@@ -3,13 +3,13 @@
 //
 //   layModels(text, names) -> text      models.ini with the models named after its own. A folder that has STILL (falling water standing still) has the first of them in its place meanwhile: the game reads the list without a gap
 //   takeModels(text) -> { text, names } names: what was laid in; [] where nothing was
-//   layIni(text or null) -> text        ext_config.ini with one line that takes in SETTINGS; null: there is no such file
+//   layIni(text or null) -> text        ext_config.ini with a line that takes in SETTINGS, and one for the street lamps, STREET, unless the track lights its own; null: there is no such file
 //   takeIni(text) -> text or null       null: there was no such file
 //   layFolder(from, folder) -> names    from: what writeFx (worldfx.js) wrote. What was laid in before is taken out first
 //   takeFolder(folder) -> names
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
-const SETTINGS = 'world_fx.ini', STILL = 'still_falls.kn5', LIST = 'fx.json', OPEN = '; >>> what flows, steams and shines', SHUT = '; <<< what flows, steams and shines', JOINED = ' (the line before had no end)', STOOD = '; in the place of ';
+const SETTINGS = 'world_fx.ini', STREET = 'world_fx_street.ini', STILL = 'still_falls.kn5', LIST = 'fx.json', OPEN = '; >>> what flows, steams and shines', SHUT = '; <<< what flows, steams and shines', JOINED = ' (the line before had no end)', STOOD = '; in the place of ';
 
 const eol = (t) => (/\r\n/.test(t) ? '\r\n' : '\n'), quoted = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const block = (text, lines) => { const n = eol(text), open = !text || text.endsWith('\n'); return `${text}${open ? '' : n}${[`${OPEN}${open ? '' : JOINED}`, ...lines, SHUT].join(n)}${n}`; };
@@ -30,7 +30,7 @@ function takeModels(text) {
   const { before, inside } = split(text); if (!inside) return { text, names: [] }; const stood = inside.map((l) => (l.startsWith(STOOD) ? l.slice(STOOD.length).split(': ') : null)).find(Boolean), rest = named(inside.join('\n')); if (!stood) return { text: before, names: rest };
   const [was, now] = stood, re = new RegExp(`^(FILE\\s*=\\s*)${quoted(now)}`, 'm'); if (!re.test(before)) throw new Error(`fx: ${was} had ${now} in its place, and that is gone: models.ini was changed by hand`); return { text: before.replace(re, (_, k) => k + was), names: [now, ...rest] };
 }
-const layIni = (text) => { if (text !== null && split(text).inside) throw new Error('fx: it is laid in already'); return block(text || '', [...(text === null ? ['; (made for it)'] : []), ...(/common\/conditions\.ini/.test(text || '') ? [] : ['[INCLUDE: common/conditions.ini]']), `[INCLUDE: ${SETTINGS}]`]); };
+const layIni = (text) => { if (text !== null && split(text).inside) throw new Error('fx: it is laid in already'); return block(text || '', [...(text === null ? ['; (made for it)'] : []), ...(/common\/conditions\.ini/.test(text || '') ? [] : ['[INCLUDE: common/conditions.ini]']), `[INCLUDE: ${SETTINGS}]`, ...(/^DESCRIPTION = street lamps/m.test(text || '') ? [] : [`[INCLUDE: ${STREET}]`])]); };
 const takeIni = (text) => { const { before, inside } = split(text); return inside && inside.includes('; (made for it)') && !before ? null : before; };
 
 // a folder's files may be second names of files elsewhere: a text is put down as a new file under the old name, never written into the old one
@@ -40,7 +40,7 @@ const places = (dir) => ({ models: path.join(dir, 'models.ini'), ext: path.join(
 
 function takeFolder(dir) {
   const at = places(dir), models = read(at.models); if (models === null) throw new Error(`fx: ${dir} is no track folder: it has no models.ini`); const m = takeModels(models), ini = read(at.ini), list = read(at.list); if (!m.names.length && list === null) return [];
-  const own = list === null ? { models: m.names, beside: [SETTINGS] } : JSON.parse(list); if (m.names.length) put(at.models, bytes(m.text)); if (ini !== null) { const t = takeIni(ini); if (t === null) fs.unlinkSync(at.ini); else if (t !== ini) put(at.ini, bytes(t)); }
+  const own = list === null ? { models: m.names, beside: [SETTINGS, STREET] } : JSON.parse(list); if (m.names.length) put(at.models, bytes(m.text)); if (ini !== null) { const t = takeIni(ini); if (t === null) fs.unlinkSync(at.ini); else if (t !== ini) put(at.ini, bytes(t)); }
   for (const f of [...own.models.map((n) => path.join(dir, path.basename(n))), ...own.beside.map((n) => path.join(at.ext, path.basename(n))), at.list]) if (fs.existsSync(f)) fs.unlinkSync(f); if (fs.existsSync(at.ext) && !fs.readdirSync(at.ext).length) fs.rmdirSync(at.ext); return own.models;
 }
 function layFolder(from, dir) {
@@ -48,4 +48,4 @@ function layFolder(from, dir) {
   for (const [a, b] of files) { if (!fs.existsSync(a)) throw new Error(`fx: ${a} is not there`); if (fs.existsSync(b)) throw new Error(`fx: the track has a ${path.basename(b)} of its own`); }   // all is asked before anything is changed
   fs.mkdirSync(at.ext, { recursive: true }); put(at.list, JSON.stringify(own)); for (const [a, b] of files) set(a, b); put(at.ini, bytes(ini)); put(at.models, bytes(models)); return own.models;
 }
-module.exports = { layModels, takeModels, layIni, takeIni, layFolder, takeFolder, SETTINGS, STILL, LIST };
+module.exports = { layModels, takeModels, layIni, takeIni, layFolder, takeFolder, SETTINGS, STREET, STILL, LIST };

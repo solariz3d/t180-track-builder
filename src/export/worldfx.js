@@ -10,7 +10,7 @@
 // OVER THE WORLD'S OWN WATER. A river, a pool and the water on the loop stand in the world's files as still water: here is only what moves on them, laid LIFT over it, and further over it where it is seen from far,
 // since the game tells depths apart less finely there. Falling and thrown water is whole here: the world's own still one goes while this is in (fxlay.js STILL).
 'use strict';
-const PLACE = require('./worldplace.js'), { openLook } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { SETTINGS } = require('./fxlay.js');
+const PLACE = require('./worldplace.js'), { openLook } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { SETTINGS, STREET } = require('./fxlay.js');
 const WORLD = '../../app/home/world', LIMIT = 32768, G = 9.81, UNSAID = 'nobody has said why', LIFT = { near: 0.12, far: 0.6 }, I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 // far: m, as the hub lets go of it where it does, else where it has become a few dots
@@ -134,9 +134,9 @@ function dressFx(found) {
   for (const [what, list] of Object.entries(nodes)) { if (!list.length) continue; const all = list.flatMap((n) => (n.type === 'mesh' ? [n] : n.children)), worn = materials.filter((m) => all.some((q) => q.material === m.name)), pics = new Set(worn.flatMap((m) => m.samplers.map((s) => s.texture))), at = new Map(worn.map((m, i) => [m.name, i])), of = (n) => (n.type === 'mesh' ? { ...n, material: at.get(n.material) } : { ...n, children: n.children.map(of) });
     files.push({ name: `fx_${what}.kn5`, scene: { textures: textures.filter((t) => pics.has(t.name)), materials: worn, root: { type: 'dummy', name: `fx_${what}`, matrix: I, children: list.map(of) } } }); }
   // look.ini begins with what a whole track is told: here only what is this one's own
-  const own = look.ini().replace(/\r\n/g, '\n').split(/^(?=\[)/m).filter((s) => /^\[(SHADER_REPLACEMENT|MATERIAL_ADJUSTMENT|SCRIPT)_/.test(s)).map((s) => s.trim()), ini = ['; written by the track builder: what flows, steams and shines, and the lamps by night', ...own, lampsIni(found.lamps).trim()].filter(Boolean).join('\n\n') + '\n';
+  const own = look.ini().replace(/\r\n/g, '\n').split(/^(?=\[)/m).filter((s) => /^\[(SHADER_REPLACEMENT|MATERIAL_ADJUSTMENT|SCRIPT)_/.test(s)).map((s) => s.trim()), ini = ['; written by the track builder: what flows, steams and shines, and the lamps by night', ...own, lampsIni(found.lamps.filter((l) => !l.street)).trim()].filter(Boolean).join('\n\n') + '\n', street = `; written by the track builder: the street lamps by night, for a track that has not lit them itself\n\n${lampsIni(found.lamps.filter((l) => l.street))}`, crlf = (t) => Buffer.from(t.replace(/\n/g, '\r\n'));
   if (found.lamps.length) said.set('lamps', { things: found.lamps.length, meshes: 0, triangles: 0 });
-  return { files, beside: [{ name: SETTINGS, data: Buffer.from(ini.replace(/\n/g, '\r\n')) }, ...look.files()], said };
+  return { files, beside: [{ name: SETTINGS, data: crlf(ini) }, { name: STREET, data: crlf(street) }, ...look.files()], said };
 }
 // the water on the loop's road, [metres from the top, seconds from the top], and the white heap at each foot, whose first number is past all of that water's (roadside/ring/loop.js FOAM). Both a little off the road
 function loopOf(s) {
@@ -148,7 +148,7 @@ function loopOf(s) {
 function stopsOf(found) {
   const out = [], see = (name, eye, look, more = {}) => out.push({ name, eye: eye.map((v) => +v.toFixed(2)), look: look.map((v) => +v.toFixed(2)), fov: 56, hour: 'noon', ...more }), off = (p, to, d, up) => { const a = [to[0] - p[0], to[2] - p[2]], l = Math.hypot(...a) || 1; return [p[0] + a[0] / l * d, p[1] + up, p[2] + a[1] / l * d]; };
   const mean = (l) => [0, 1, 2].map((k) => l.reduce((s, p) => s + p[k], 0) / l.length), HUB = [0, 0, 0], rows = found.river.flatMap((r) => r.rows), at = (r) => [r.x, r.y, r.z];
-  if (rows.length > 60) { const i = rows.length >> 1, w = rows.findIndex((r) => r.broken > 0.8); see('fx-river', [rows[i].x, rows[i].y + 9, rows[i].z], at(rows[i + 16]), { again: 2 }); if (w >= 14) see('fx-white-water', [rows[w - 12].x, rows[w - 12].y + 5, rows[w - 12].z], at(rows[Math.min(rows.length - 1, w + 8)]), { again: 2 }); }
+  if (rows.length > 60) { const i = rows.length >> 1, w = rows.findIndex((r, k) => k >= 14 && r.broken > 0.8); see('fx-river', [rows[i].x, rows[i].y + 9, rows[i].z], at(rows[i + 16]), { again: 2 }); if (w > 0) see('fx-white-water', [rows[w - 12].x, rows[w - 12].y + 5, rows[w - 12].z], at(rows[Math.min(rows.length - 1, w + 8)]), { again: 2 }); }
   const jets = found.thrown.filter((j) => (j.k || 1) > 0.5); if (jets.length) { const m = mean(jets.map((j) => along(j, j.land))); see('fx-dam', off(m, HUB, 150, 34), mean([m, ...jets.map((j) => j.from)]), { again: 1 }); }
   if (found.jets.length) { const far = found.jets.filter((j) => Math.hypot(j.from[0], j.from[2]) > 90), m = mean((far.length ? far : found.jets).map((j) => j.from)); see('fx-ring', off(m, HUB, -58, 5), [m[0], m[1] + 8, m[2]], { again: 1 }); see('fx-ring-night', off(m, HUB, -58, 5), [m[0], m[1] + 8, m[2]], { hour: 'night' }); }
   const tall = found.steam.filter((s) => s.k > 0.5); if (tall.length) { const m = mean(tall.map((s) => s.at)); see('fx-towers', off(m, HUB, 620, 70), [m[0], m[1] + 20, m[2]], { again: 4 }); }
