@@ -16,7 +16,8 @@ module.exports = function crossing({ noise, ss }, { at, dir, stands = [], takes 
     const rag = 5 * noise(x / 23, z / 23) + 2.2 * noise(x / 8, z / 8);   // m the face goes in and out: buttresses, and what has broken off them
     for (const q of stands) { const d = out(q, s, v); if (d > reach) continue; const e = Math.max(0, d + (d > 1.5 ? rag * ss(1.5, 9, d) : 0)), k = q.down || 3.4, fall = e * k, ledge = q.down ? 0 : 0.55 * k * (4 + 3 * noise(x / 31 + 9, z / 31)) * (ss(5, 8, e) + ss(16, 20, e)); h = Math.max(h, q.y + (d < 0 ? 0.5 * rag * ss(0, -6, d) : 0) - Math.max(0, fall - ledge)); }
     for (const q of takes) { const d = out(q, s, v); if (d > reach) continue; const e = Math.max(0, d + (d > 1 ? 0.6 * rag * ss(1, 8, d) : 0)); h = Math.min(h, q.y + e * (q.up || 4)); }
-    for (const q of seats) { const d = out(q, s, v), k = ss(3.5, 1.2, d); if (k > 0) h += (q.y - h) * k; }
+    let near = null, off = 1e9; for (const q of seats) { const d = out(q, s, v); if (d < off) { off = d; near = q; } }   // the nearest alone: a foot and the seat over it lie a metre apart, and the edge of one would run up over the other
+    const k = near ? ss(3.5, 1.2, off) : 0; if (k > 0) h += (near.y - h) * k;
     return h; };
   return { shape, box };
 };
