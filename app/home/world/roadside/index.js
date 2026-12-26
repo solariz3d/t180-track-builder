@@ -12,7 +12,7 @@
 //   gather({ land, roads, bridges, river, mark, beds }) -> steps, each short; the last holds { bags, halos, dress }     pure: node counts with it. beds: a Map, a road's name to its roadBed
 //   standing(got, mats)   the meshes from it, with look and night, in steps too; stand(got, mats) all at once and looked at once. A square of TILE metres is one mesh for each material near. From afar a material is one mesh for each
 //                         SECTOR, and its triangles are listed anew when a square changes: few draws, and nothing twice
-// On every point: position, normal, uv, aLamp (metres along to the nearest lamp, metres across, half the road, the lamp's side times its power) and aMark (tint, lift, and
+// On every point: position, normal, uv, aLamp (metres along to the nearest lamp, metres across, half the road, the lamp's side times its power; on a lamp itself: 0, how far up it, 0 to 1, then -1 and its power) and aMark (tint, lift, and
 // two of skins.js markOf). What throws the posts', rails', lamps' and signs' shadows is handed on beside them, as casts (castshade.js). The ground behind a wall has the land's own attributes, a bridge's shadow bridgeshade.js's.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
@@ -98,7 +98,7 @@ export function* gather({ land, roads, bridges = BRIDGES, river = RIVER, mark = 
         const q = st[i], [ds, tone] = lampAt(q.s), v = (p.x - q.x) * q.n[0] + (p.z - q.z) * q.n[1], m = stood(c.model, p); m.uv = up(m, p, q.s); yield* put(c, levelOf(c), m, all(count(m), [ds, v, half, tone])); } }
       yield road.name;
     }
-    for (const c of lamps) for (const level in shape) for (const part in shape[level]) { yield 'the lamps'; const m = stood(shape[level][part], c), piece = { name: 'lamp', mat: part, tint: part === 'steel' ? POLE : 0 }; m.uv = up(m, c, c.s); yield* put(piece, level, m, all(count(m), [0, c.v, half, c.side * c.power])); }
+    for (const c of lamps) for (const level in shape) for (const part in shape[level]) { yield 'the lamps'; const m = stood(shape[level][part], c), piece = { name: 'lamp', mat: part, tint: part === 'steel' ? POLE : 0 }; m.uv = up(m, c, c.s); const own = all(count(m), [0, 0, -1, c.power]); for (let i = 0; 4 * i < own.length; i++) own[4 * i + 1] = Math.min(1, Math.max(0, (m.position[3 * i + 1] - c.y) / (c.head[1] - c.y))); yield* put(piece, level, m, own); }
     yield road.name; for (const c of yield* Cast.casting(line, throws, lamps)) casts.push(c);
     for (const { position, normal, aSpan, aDeck, aUnder, aLie, index } of (yield* BridgeShade.making(line, spots, tools)).strips) yield* bag('shade', 'near', { position, normal, aSpan, aDeck, aUnder, aLie, index });
     halos.push(...Glow.headsOf(lamps)); dress.set(road.name, yield* Glow.toning(line, lamps, yield* dressing(line, { lamps }, roads))); yield road.name;

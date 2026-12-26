@@ -23,6 +23,7 @@ const { Fn, float, vec2, vec3, vec4, attribute, uv, texture, positionWorld, norm
 
 export const KIND = { plain: 0, gutter: 1, wall: 2, below: 3, kerb: 4, beam: 5 };
 const BACK = 0.1, MOST = 3;   // the light a face gets back from the lit road whichever way it looks; the most a face near the head may have
+const OWN = 2.2;              // how strong a lamp of the mean power is on its own arm
 const kindOf = (piece) => { const n = piece.name || piece.part || ''; return /^gutter/.test(n) ? KIND.gutter : /^kerb/.test(n) ? KIND.kerb : /^wall below/.test(n) ? KIND.below : /^wall/.test(n) ? KIND.wall : /^rail(, far)?$/.test(n) ? KIND.beam : KIND.plain; };
 
 // the same in steps, for whoever has frames to keep (index.js): a long strip has thousands of points, and each looks for its lamp
@@ -115,7 +116,9 @@ export function openSkins({ basic, light: { U, lit, fog, shadeOf }, place, pics 
     const dust = smoothstep(0.1, 0.8, N.y).mul(mid.a.mul(0.5).add(0.3)).add(big.g.mul(0.16)); c = mix(c, vec3(0.53, 0.315, 0.195), dust);
     const E = normalize(P.sub(cameraPosition)), R = reflect(E, N), soft = mix(air.plain(normalize(vec3(R.x, R.y.max(0.02), R.z))), vec3(U.zen), pow(smoothstep(0, 0.55, R.y), float(0.7))), ground = vec3(0.32, 0.17, 0.10).mul(vec3(U.oAmb)), sky = mix(ground, soft, smoothstep(-0.25, 0.2, R.y));
     const clean = float(1).sub(max(rust, dust)).mul(float(1).sub(mark.x)), face = pow(float(1).sub(dot(E.negate(), N).max(0)), float(4)).mul(0.3).add(0.14), glint = vec3(U.sunCol).mul(U.oSun).mul(shadeOf(P).x).mul(pow(dot(R, vec3(U.toSun)).max(0), float(24))).mul(0.16);
-    return shown(c, N, P, sky.mul(face).add(glint).mul(clean)); });
+    // a street lamp's own arm and the top of its post: its light falls away from them (street.js), but in the glow of the head they are never dark. The foot has the street's light already
+    const post = attribute('aLamp', 'vec4'), own = vec3(...COLOUR).mul(step(post.z, -0.5).mul(post.y).mul(post.w).mul(mark.w).mul(OWN)).mul(dusk);
+    return shown(c, N, P, sky.mul(face).add(glint).mul(clean).add(c.mul(float(1).sub(mark.x)).mul(own))); });
 
   // ---- THE NET: wire near by, ropes over it from plate to plate, and from afar only a shade on the rock
   { const m = basic(); m.name = 'roadside-net'; m.positionNode = place; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; mats.net = m;
