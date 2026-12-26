@@ -3,16 +3,17 @@
 #   blender -b --factory-startup -P tools/blender/rim_bridges/gap.py -- app/home/world/assets/rim_bridges [quick] [anyway] [parts=<file.glb>]
 # Writes gap.glb: `gap` and `gap_far`. What the file carries is told in hubkit.py. parts= writes the near one with every part an object of its own name, for a check of its joints.
 # THE FRAME: x along the bridge from its middle (s = x + 110 m along the crossing, areas/rim_bridges/way.js), y to its left, z = 0 the top of the tar at the middle. The tar itself is not in the file.
-# WHERE PARTS MEET is listed in joints.md. Every part is a closed body of its own (only the rivets are caps without a back) and ends G before the next; the file is not written if one runs through another, if one touches nothing that
+# WHERE PARTS MEET is listed in joints.md. Every part is a closed body of its own and ends G before the next; the file is not written if one runs through another, if one touches nothing that
 # stands, or if two touch that the list does not name.
 # THE SLOPE: the whole of the steel is drawn level and then sheared (sloped), which can make no two parts meet; the concrete is drawn plumb where the sloped steel comes down.
 import math, os, sys
+import bmesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.dont_write_bytecode = True
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
-from mathutils.geometry import convex_hull_2d
+from mathutils.geometry import convex_hull_2d, delaunay_2d_cdt
 import hubkit as hk
 from notch import G, V, loft, slab, block, along, mirrored, fits
 
@@ -29,7 +30,8 @@ PADDED = FACE + PAD + G                         # and to beside the pad on that
 STRINGER = (-.65 - G, -1.85)                    # the long beams' top and bottom
 BEAM = (-1.85 - G, -2.72)                       # the cross beams'
 SHELF = -2.22                                   # how far under the tar the deck's ends rest
-WEB_UV = 'web_uv'                               # where a bar keeps its web's uv until the whole has its own
+BOLT = .16                                      # m from one bolt to the next, both ways (index.js draws them on the faces called `bolts`, and has the same number)
+WEB_UV = 'web_uv'                               # where a bar's web and a plate's bolts keep their uv until the whole has its own
 COS, SIN = 1 / math.hypot(1, LEAN), LEAN / math.hypot(1, LEAN)
 KNOTS = range(PANELS + 1)
 X = lambda i: -HALF + STEP * i
@@ -182,34 +184,75 @@ def plate(name, e, outline, sx, n0, n1, mat='truss', bevel=0):
     return name, slab([(sx * p[0], p[1]) for p in outline], lambda a, b, t: world(e, (a, b), t), n0, n1, mat, bevel)
 
 
-def studs(bar, end):
-    """Where a plate is riveted to a bar's end: two rows of two."""
-    return [bar.at(end, bar.cut(end, a) + t, a) for a in (-bar.w * .55, bar.w * .55) for t in (.13, .36)]
+class Patch:
+    """A field of bolts on a plate, from p along d and as wide to either side: long by wide of them, BOLT apart."""
+    def __init__(self, p, d, long, wide): self.p, self.d, self.long, self.wide, self.left = p, d, long, wide, Vector((-d.y, d.x))
+    def ring(self, more=0):
+        a, t = self.wide * BOLT / 2 + more, self.long * BOLT + more
+        return [self.p + self.d * x + self.left * y for x, y in ((-more, -a), (t, -a), (t, a), (-more, a))]
+    def uv(self, q): return (q - self.p).dot(self.left) + self.wide * BOLT / 2, (q - self.p).dot(self.d)
+    def has(self, q): u, v = self.uv(q); return 0 < u < self.wide * BOLT and 0 < v < self.long * BOLT
 
 
-def rivets(e, where, sx, n):
-    """Low caps on a plate's outer face, n from the truss's plane: so low that they shade round, which keeps the file small."""
-    r, vs, fs = .055, [], []
-    for p in where:
-        k = len(vs)
-        vs += [world(e, (sx * (p[0] + r * c), p[1] + r * s), n + G / 2) for c, s in ((1, 0), (0, 1), (-1, 0), (0, -1))] + [world(e, (sx * p[0], p[1]), n + G / 2 + .02)]
-        fs += [(k + j, k + (j + 1) % 4, k + 4) if e * sx < 0 else (k + (j + 1) % 4, k + j, k + 4) for j in range(4)]
-    return 'rivets', hk.mesh(vs, fs, 'truss')
+def studs(bar, end, long=5):
+    """The field where a plate holds a bar's end, along the bar."""
+    t = max(bar.cut(end, a) for a in (-bar.w, 0, bar.w)) + .05
+    return Patch(bar.at(end, t, 0), bar.d if end == 0 else -bar.d, long, int((2 * bar.w - .08) / BOLT))
+
+
+def apart(a, b):
+    """Is there a line between two fields?"""
+    return any(min(q.dot(n) for q in a) > max(q.dot(n) for q in b) or min(q.dot(n) for q in b) > max(q.dot(n) for q in a) for ring in (a, b) for n in [(ring[1] - ring[0]).normalized(), (ring[2] - ring[1]).normalized()])
+
+
+def fitted(outline, fields):
+    """Every field made as short, then as narrow, as it must be to lie on the plate and clear of those before it."""
+    inside = lambda q: all(cross2((b - a).normalized(), q - a) > .012 for a, b in zip(outline, [*outline[1:], outline[0]]))
+    out = []
+    for f in fields:
+        sizes = [(l, w) for w in range(f.wide, 1, -1) for l in range(f.long, 1, -1)]
+        for l, w in sorted(sizes, key=lambda s: -s[0] * s[1]):
+            g = Patch(f.p, f.d, l, w)
+            if all(inside(q) for q in g.ring()) and all(apart(g.ring(.01), h.ring(.01)) for h in out): out.append(g); break
+    return out
+
+
+def bolted(name, e, outline, sx, side, fields):
+    """A plate on one side of a truss, the fields of bolts cut into the face that looks away from it as a surface of their own."""
+    near, far = side * (W / 2 + G), side * (W / 2 + G + PLATE)
+    k, edges, at = len(outline), [(i, (i + 1) % len(outline)) for i in range(len(outline))], list(outline)
+    for f in fields: n = len(at); at += f.ring(); edges += [(n + i, n + (i + 1) % 4) for i in range(4)]
+    flat, _, tris, *_ = delaunay_2d_cdt(at, edges, [], 0, 1e-5)
+    if len(flat) != len(at) or any((p - q).length > 1e-4 for p, q in zip(flat, at)): raise SystemExit('gap: a field of bolts runs over the edge of its plate')
+    vs = [world(e, (sx * p.x, p.y), far) for p in flat] + [world(e, (sx * p.x, p.y), near) for p in outline]
+    m = len(flat); fs = [list(t) for t in tris] + [[m + i for i in range(k)]] + [[a, b, m + b, m + a] for a, b in edges[:k]]
+    ob = hk.mesh(vs, fs, 'truss'); me = ob.data
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free(); hk.uv_box(ob)
+    me.materials.append(hk.material('bolts')); uv = me.attributes.new(WEB_UV, 'FLOAT2', 'CORNER').data
+    for f in me.polygons:
+        if any(v >= m for v in f.vertices): continue
+        mid = sum((flat[v] for v in f.vertices), Vector((0, 0))) / len(f.vertices); own = next((q for q in fields if q.has(mid)), None)
+        if own:
+            f.material_index = 1
+            for c in f.loop_indices: uv[c].vector = own.uv(flat[me.loops[c].vertex_index])
+    return name, ob
 
 
 def gussets(sx):
-    """The outlines of a half truss's knot plates: [(outline, kind, where its rivets are)]. sx -1: the other half (the crown's belong to the first)."""
-    half = PANELS // 2
+    """The outlines of a half truss's knot plates: [(outline, kind, its fields of bolts)]. sx -1: the other half (the crown's belong to the first)."""
+    half, right = PANELS // 2, Vector((1, 0))
+    turned = lambda fields: [Patch(flip(f.p), flip(f.d), f.long, f.wide) for f in fields]
     for i in range(half + 1):
         bars = [(POSTS[i], 1)] + ([(DIAGONALS[i], 0)] if i < half else [])
-        pts, dots = [p for b, end in bars for p in b.tip(end, .55)], [p for b, end in bars for p in studs(b, end)]
+        pts, fields = [p for b, end in bars for p in b.tip(end, .9)], [studs(b, end) for b, end in bars]
         c = 1.0 if i < half else .8
         pts += [T[i] + Vector((x, y)) for x in (-c if i else -.75, c) for y in (th - .05, .05 - th)]
-        dots += [T[i] + Vector((x, y)) for x in ((-.82, -.55, .55, .82) if i < half else (.3, .6)) for y in (-.27, .27) if i or x > -.6]
-        if i == half: pts += [flip(p) for p in pts]; dots = [p for p in dots if p.x > 1e-6] + [flip(p) for p in dots if p.x > 1e-6] + studs(POSTS[i], 1)[2:]
-        if i < half or sx > 0: yield hull(pts), 'upper', dots
+        reach = -.88 if i else -.62
+        fields = [Patch(T[i] + right * reach, right, int((.88 - reach) / BOLT), 5)] + fields
+        if i == half: pts += [flip(p) for p in pts]
+        if i < half or sx > 0: yield hull(pts), 'upper', fields
         bars = [(POSTS[i], 0)] + ([(DIAGONALS[i - 1], 1)] if i else []) + [(s, 1) for s in STRUTBARS if (s.b - A[i]).length < 1e-6]
-        pts, dots = [p for b, end in bars for p in b.tip(end, .55)], [p for b, end in bars for p in studs(b, end)]
+        pts, fields = [p for b, end in bars for p in b.tip(end, .9)], [studs(b, end) for b, end in bars]
         def on(line, k, way):                                               # a place on the arch's edge, some way from the knot, a little in from it
             p, q = line[k], line[k + way]
             inn = (LOWER[k] + UPPER[k]) / 2 - p
@@ -218,12 +261,11 @@ def gussets(sx):
         pts += [on(line, k, 1) for line in (UPPER, LOWER)]
         if i: pts += [on(line, k, -1) for line in (UPPER, LOWER)]
         else: pts += [foot(s, h) for s, h in ((BACK, .78), (BACK, -.78), (1.9, .56), (1.9, -.56))]
-        for way in ((1, -1) if i else (1,)):
-            d = (A[i + way] - A[i]).normalized() if 0 <= i + way < len(A) else None
-            dots += [A[i] + d * s + Vector((-d.y, d.x)) * h * ah[i] for s in ((.7, .98, 1.26) if i < half else (.75, 1.1, 1.75, 2.05)) for h in (-.62, 0, .62)]
-        if not i: dots += [foot(s, h) for s in (.45, .75, 1.3, 1.6) for h in (-.4, .4)]
-        if i == half: pts += [flip(p) for p in pts]; dots = [p for p in dots if p.x < -1e-6] + [flip(p) for p in dots if p.x < -1e-6] + [p for p in studs(POSTS[i], 0) if p.x > 0]
-        if i < half or sx > 0: yield hull(pts), 'crown' if i == half else 'arch', dots
+        first, wide = (.5 if i == half else .1), int((2 * ah[i] - .14) / BOLT)
+        along_arch = [Patch(A[i] + d * first, d, 11 if i == half else 8, wide) for way in ((1, -1) if i else (1,)) if 0 <= i + way < len(A) for d in [(A[i + way] - A[i]).normalized()]]
+        if not i: along_arch.append(Patch(foot(.05, 0), -C0[0], 11, 6))
+        if i == half: pts += [flip(p) for p in pts]; fields += turned(fields[1:])
+        if i < half or sx > 0: yield hull(pts), 'crown' if i == half else 'arch', along_arch + fields
 
 
 def foot(s, h):
@@ -418,16 +460,15 @@ def parts(lite=False):
                 steel.append((bar.name, b.body(e, lite)))
             steel += shoes(e, sx, lite)
             if lite: continue
-            for outline, kind, dots in gussets(sx):
-                steel.append(rivets(e, dots, sx, W / 2 + G + PLATE))
-                for side in (-1, 1): steel.append(plate('gusset', e, outline, sx, *sorted((side * (W / 2 + G), side * (W / 2 + G + PLATE)))))
+            for outline, kind, fields in gussets(sx):
+                fields = fitted(outline, fields)
+                for side in (-1, 1): steel.append(bolted('gusset', e, outline, sx, side, fields))
                 if kind == 'crown': steel.append(('crown cap', slab([(A[PANELS // 2].x + .32 * math.cos(math.tau * k / 20), A[PANELS // 2].y + .32 * math.sin(math.tau * k / 20)) for k in range(20)], lambda a, b, t: world(e, (a, b), t), FACE, FACE + .06, 'truss')))
             for p, q, before, after, n in PASSES:
                 pts = [p + q.d * s * .5 + q.left * a * (q.w - .04) for s in (-1, 1) for a in (-1, 1)]
-                pts += after.tip(0, .42) + (before.tip(1, .42) if before else [])
-                dots = [r for bar, end in ((after, 0), (before, 1)) if bar for r in [bar.at(end, bar.cut(end) + .24, a) for a in (-.1, .1)]] + [p + q.d * s * .3 + q.left * a * q.w * .55 for s in (-1, 1) for a in (-1, 1)]
-                steel.append(rivets(e, dots, sx, W / 2 + G + PLATE))
-                for side in (-1, 1): steel.append(plate('splice', e, hull(pts), sx, *sorted((side * (W / 2 + G), side * (W / 2 + G + PLATE)))))
+                pts += after.tip(0, .55) + (before.tip(1, .55) if before else [])
+                outline = hull(pts); fields = fitted(outline, [Patch(p - q.d * BOLT, q.d, 2, 3)] + [studs(bar, end, 3) for bar, end in ((after, 0), (before, 1)) if bar])
+                for side in (-1, 1): steel.append(bolted('splice', e, outline, sx, side, fields))
     for i in KNOTS: steel += frame(i, lite)
     for i in range(PANELS): steel += laterals(i, lite)
     steel += deck(lite)
@@ -444,13 +485,28 @@ def mirror(bar):
 
 
 def web_uv(ob):
-    """The webs' own uv put in place of the boxed one."""
+    """The webs' and the bolts' own uv put in place of the boxed one."""
     me = ob.data; own, uv = me.attributes[WEB_UV].data, me.uv_layers.active.data
-    web = next(i for i, m in enumerate(me.materials) if m.name == 'web')
+    mine = {i for i, m in enumerate(me.materials) if m.name in ('web', 'bolts')}
+    if len(mine) != 2: raise SystemExit('gap: the webs or the bolts have no surface of their own')
     for f in me.polygons:
-        if f.material_index == web:
+        if f.material_index in mine:
             for c in f.loop_indices: uv[c].uv = own[c].vector
     me.attributes.remove(me.attributes[WEB_UV])
+
+
+def open_sky(ob, reach=3.0, rays=24):
+    """The open sky of the long steel faces, measured at the middle of each. A bar's only corners are its ends, and those lie between the knots' plates: what is hidden there made the whole bar black."""
+    me = ob.data; tree = BVHTree.FromPolygons([v.co for v in me.vertices], [tuple(f.vertices) for f in me.polygons])
+    red, steel = me.color_attributes.active_color.data, {i for i, m in enumerate(me.materials) if m.name in ('truss', 'web')}
+    for f in me.polygons:
+        if f.material_index not in steel or max((me.vertices[a].co - me.vertices[b].co).length for a, b in f.edge_keys) < 1.2: continue
+        x = f.normal.orthogonal().normalized(); y = f.normal.cross(x); p, hit = f.center + f.normal * .012, 0.0
+        for i in range(rays):
+            r, a = math.sqrt((i + .5) / rays), i * 2.399963
+            t = tree.ray_cast(p, x * (r * math.cos(a)) + y * (r * math.sin(a)) + f.normal * math.sqrt(1 - r * r), reach)[3]
+            if t is not None: hit += 1 - t / reach
+        for c in f.loop_indices: k = red[c].color; red[c].color = (1 - hit / rays, k[1], k[2], k[3])
 
 
 # ---- the check ------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -513,6 +569,7 @@ def main():
     if 'quick' not in args:
         hk.bake_masks(ob, ground=False, stains=stains, reach=3.0, rays=24)
         hk.bake_masks(far, ground=False, stains=stains, reach=3.0, rays=24)
+        open_sky(ob); open_sky(far)
     hk.export_glb([ob, far], os.path.join(out, 'gap.glb'))
 
 
