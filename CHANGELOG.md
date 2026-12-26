@@ -317,6 +317,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **HALO is one piece with its road.** The station stood on a kerbed box with two straight strips laid up to it. Its yard has one worn outline now, open to the highway at two curved mouths with an island of sand and the
+  sign between them, as real stations have; a clean floor lies under the roof only, and the sand is swept from the highway before it. No building moved and the land is as it was. `hub/roads_yards.js`: a row in `YARDS` for each place.
 - **A camera in flight costs the page an eighth to over a third less.** Each thing in the picture was worked out from the start for every frame, some 4 microseconds apiece, and a camera on its way sees 300 to 600 of them. What has not
   changed is now drawn from a record of its draw, in the same order, so the picture is the same. What moves or changes colour is followed in the same frame. `app/home/world/replay.js`, `app/home/world/kit/worn.js`, `world.js`.
 - **The trees have bark and their leaves have veins.** A trunk was one smooth brown and had nothing in it to see from near. Trunks and limbs in and on the hub, and the palms and olives round it, now wear

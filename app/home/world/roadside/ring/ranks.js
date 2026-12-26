@@ -15,6 +15,8 @@
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { WIND } from '../../hub/roads_surface.js';
+import { sweptBy } from '../../hub/roads_yards.js';
+import { FLATS } from '../../outside/network.js';
 import { LINE, DASH } from './kept.js';
 import { onwardOf, dashOf } from '../onward.js';
 import { TOWN_RANKS } from '../../outside/town_line.js';
@@ -43,7 +45,7 @@ export const RANKS = {
   'the east rim': [[0, 2.4], [2000, 2.6], [7000, 2.3], [11000, 2.3]],   // the road over the river gives way to it at its end
   'the mountain road': [[0, 1], [260, 1], [900, 1.7]], 'lookout, the way back': 1.7, 'over the river': [[0, 1.7], [1000, 1.7], [4300, 2.3]], 'to the west climb': [[0, 1.6], [900, 2]], 'the west climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the east climb': [[0, 1], [300, 1.3], [2600, 2]], 'the east climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the dam': [[0, 1], [220, 1], [560, 2]], 'to the nuclear plant': [...out(1080), [1430, 3], [1590, 1.9]], 'the west valley': [[0, 1], [300, 1.3], [1900, 1.6]], 'the south loop': [[0, 1], [500, 1.15], [13540, 1.15], [14075, 1]], 'the narrow way': out(1150),
   ...Object.fromEntries([1, 2, 3, 4].map((k) => [`town, side street ${k}`, street(340)])), 'town, west lane': 2, 'town, east lane': 2,
-  ...Object.fromEntries(['station west', 'station town', 'station east', 'motel', 'drive-in'].flatMap((n) => ['first', 'second'].map((k) => [`${n}, ${k} way in`, off(45)]))), 'visitors, first way in': 2, 'visitors, second way in': 2, ...TOWN_RANKS, ...GOOSE_RANKS, ...GATE_RANKS, ...DRIFT_RANK,
+  ...Object.fromEntries(['station west', 'station town', 'motel', 'drive-in'].flatMap((n) => ['first', 'second'].map((k) => [`${n}, ${k} way in`, off(45)]))), 'visitors, first way in': 2, 'visitors, second way in': 2, ...TOWN_RANKS, ...GOOSE_RANKS, ...GATE_RANKS, ...DRIFT_RANK,
   'the north-east road': [[0, 1.5], [900, 2], [3300, 2.3]], 'the north-east road, its round': 2.3, 'to the spur road': 2, 'the north-east arm': [[0, 2.3], [300, 2.4]], 'the north-east arm, its round': 2.4,
   'the high canyon': [[0, 2], [700, 2.3]], 'the high canyon, its round': 2.3, 'to the north rim': 2, 'the north rim': [[0, 2], [400, 2], [2300, 2.4]], 'up to the corner': 2.4, 'into the north canyon': [[0, 2.3], [1100, 2.4]], 'the spur road': [[0, 2], [400, 2], [2300, 2.4]], 'the north descent': [[0, 2.4], [2300, 2]],
   'the west rim': [[0, 2.4], [10000, 2.4], [13000, 2]],
@@ -91,6 +93,7 @@ export function earthGives(group, paved) {
 const OPENS = 5;   // m: over so much a road's open end runs out into the sand (outside/desert.js)
 
 export function rankRoads(group, roads) {
+  const swept = sweptBy(FLATS);
   const tar = tarOf(roads), onward = onwardOf(roads), of = new Map(roads.map((r) => [r.name, r])), known = new Map();
   const about = (name, bed) => { if (known.has(name)) return known.get(name); const road = of.get(name); if (!road) throw new Error(`ranks: ${name} is not among the roads`);
     const rows = bed.rows, order = ORDER.indexOf(name), last = rows[rows.length - 1], lies = (r) => !!road.closed || !RANKS[name] || tar(r.x, r.z, (q) => q.name !== name) < ENDS;
@@ -109,7 +112,7 @@ export function rankRoads(group, roads) {
     for (let i = 0; i < pos.count; i++) { const w = wide(R.getY(i)); beside.set([w.shoulder, w.gravel], 2 * i); if (w.half !== half) R.setZ(i, w.half); }
     ends.forEach((e, end) => { const i = end ? pos.count / across - 1 : 0, r = bed.rows[row + i]; if (e && r === bed.rows[end ? bed.rows.length - 1 : 0]) { for (let j = i * across; j < (i + 1) * across; j++) pos.setXYZ(j, pos.getX(j) + r.tx * LAP * (end ? 1 : -1), pos.getY(j), pos.getZ(j) + r.tz * LAP * (end ? 1 : -1)); pos.needsUpdate = true; } });
     for (let i = 0; i < pos.count; i += across) {
-      const r = bed.rows[row + i / across], goesOn = next(r.s), k = rank(r.s), kept = by(KEPT, k), lean = -LEAN * (-r.tz * WIND[0] + r.tx * WIND[1]), sand = by(SAND, k) * dry(r.s) * (road.sand === undefined ? 1 : road.sand), mid = line ? line(row + i / across) : 0;
+      const r = bed.rows[row + i / across], goesOn = next(r.s), k = rank(r.s), kept = by(KEPT, k), lean = -LEAN * (-r.tz * WIND[0] + r.tx * WIND[1]), sand = by(SAND, k) * dry(r.s) * (road.sand === undefined ? 1 : road.sand) * swept(name, r.x, r.z), mid = line ? line(row + i / across) : 0;
       for (let c = 0; c < across; c++) { const j = i + c, v = R.getX(j); let g = sand * (1 + lean * Math.max(-1, Math.min(1, v / half)));
         if (line) { const t = Math.min(1, Math.max(0, (Math.abs(v - mid) - LINE_CLEAR[0]) / (LINE_CLEAR[1] - LINE_CLEAR[0]))); g *= 1.5 * t; }   // what the wheels throw off the line lies beside it
         a.set([kept, Math.min(1, g), RANKS[name] ? tar(pos.getX(j), pos.getZ(j), (q) => q.order < order && !goesOn.includes(q.name)) : GIVE, RANKS[name] ? dash : 0], 4 * j); R.setW(j, road.bar ? OPEN + long - r.s : on[R.getY(j) < long / 2 ? 0 : 1] ? OPEN : Math.min(OPEN, R.getW(j))); }

@@ -20,6 +20,7 @@ import { MOUTHS as SOLAR } from '../outside/solarback_line.js';
 import { MOUTHS as SHELF } from '../outside/shelf_line.js';
 import { MOUTHS as SOUTH } from '../outside/southgap_line.js';
 import { meetAt, meetsIn } from './roads_meets.js';
+import { yardAt } from './roads_yards.js';
 export { openRoads } from './roads_surface.js';
 
 const own = (name, pts) => pts.map(([x, z]) => toWorld(A[name], x, z));
@@ -99,7 +100,7 @@ export function mouthOf({ road, bed, end, on, host, r, land, edge }) {
 const told = new WeakMap();   // a list of roads is asked about once for each road in it
 export function mouthsIn(roads) {
   if (told.has(roads)) return told.get(roads); const all = MOUTHS.flatMap(({ road: name, r }) => { const road = roads.find((q) => q.name === name); return road ? [0, 1].flatMap((end) => { const on = meetAt(name, end) ? null : meetsAt(road, end, roads); return on ? cornersOf(road, lineOf(road), end, on, lineOf(on), r).map((c) => ({ ...c, r })) : []; }) : []; });
-  const met = meetsIn(roads), inside = (x, z) => met(x, z, PAD) || all.some(({ c, r, a0, turn, sweep, long }) => { const dx = x - c[0], dz = z - c[1], l = Math.hypot(dx, dz); if (l < r - PAD || l > 6 * r) return false; const t = turn(Math.atan2(dz, dx)) / sweep; return t >= 0 && t <= 1 && l <= long([dx / l, dz / l]); });
+  const met = meetsIn(roads), yard = yardAt(FLATS), inside = (x, z) => met(x, z, PAD) || yard(x, z) > -PAD || all.some(({ c, r, a0, turn, sweep, long }) => { const dx = x - c[0], dz = z - c[1], l = Math.hypot(dx, dz); if (l < r - PAD || l > 6 * r) return false; const t = turn(Math.atan2(dz, dx)) / sweep; return t >= 0 && t <= 1 && l <= long([dx / l, dz / l]); });
   told.set(roads, inside); return inside;
 }
 
