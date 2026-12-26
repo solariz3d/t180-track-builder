@@ -537,6 +537,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **No desert bush flashes up where none grows.** As the camera moved, a bush now and then jumped off its own shade for a single picture. The list of near plants is refilled over several frames, and the card
+  was reading it half filled. It is filled apart now and handed over whole. `app/home/world/hub/garden_wild.js`.
+- **Joints, seams and leaves on the hub hold still from afar.** A joint in the concrete, the ceiling or a car's disc was thinner than a point of the picture, so a whole line showed in one picture and was gone in the
+  next. It is never drawn thinner than two points now, and paler by as much. The hub's leaves, too small to hit from there, grow a little sooner and are fewer, and the olives, shrubs and grass by the drive have soft
+  edges. `app/home/world/hub/cast.js`, `garden_leaf.js`, `app/home/world/areas/farms/leaves.js`.
 - **The first half minute runs more evenly.** While the places outside came in, the roads, the Ring and up to six places each did a piece of their work in the same frame, on top of the drawing, so many frames took two or three times as long as they should. They now wait in one line and
   take turns: a frame lets the next begin only while there is room left in it. `app/home/world/outside/turns.js`, `app/home/world/outside/desert.js`.
 - **The places outside stand sooner.** After the hub was shown its card went on building shaders for the best part of a minute, 864 of them, and most differed from another only in a number: a colour, how high the dirt lies, where a lamp hangs,
