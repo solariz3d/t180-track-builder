@@ -7,6 +7,8 @@
 // nothing. A shot about one car has no row: it stands among the cars, so the hub's row is its own. A place whose pieces went by no name could not be told: that ends the packing.
 // Anew after every bake of the land, and after a place, a road or a shot was changed. On another land the table is let be and everything is loaded.
 const fs = require('fs'), path = require('path'), OUT = path.join(__dirname, '../app/home/world/areas/shows.json'), W = '../app/home/world/', EYES = ['hub', 'roof', 'protos'];
+// the rows' own mark, kept in the table: a place put out of a row by hand, or by a bad merge, no longer fits it (app/test/world-shows.test.js)
+const sumOf = (t) => require('crypto').createHash('sha256').update(JSON.stringify([t.land, ...EYES.map((n) => t[n]), Object.entries(t.shots)])).digest('hex').slice(0, 16);
 const markNow = async () => { const { markOf } = await import(W + 'outside/seen.js'), it = markOf(require('../app/test/landfile.js').openedLand().at); let s; while (!(s = it.next()).done); return s.value; };
 const around = (x, y, z, n, fov, tilt = 0, from = 0) => Array.from({ length: n }, (_, i) => { const a = from + 2 * Math.PI * i / n; return [x, y, z, Math.cos(a) * Math.cos(tilt), Math.sin(tilt), Math.sin(a) * Math.cos(tilt), fov]; });
 const grid = (r, step, f) => { const out = []; for (let x = -r; x <= r; x += step) for (let z = -r; z <= r; z += step) if (Math.hypot(x, z) <= r) out.push(...f(x, z)); return out; };
@@ -35,6 +37,6 @@ function rowOf(l, what) { const got = new Set(); if (!l.length) throw new Error(
   for (const f of arg) { const got = JSON.parse(fs.readFileSync(f, 'utf8')); if (got.mark !== mark) throw new Error(`${f} was measured on another land than the one baked here`);
     for (const [n, s] of Object.entries(got.shots)) { const row = rowOf(s.runs.all.l, n); if (EYES.includes(n)) t[n] = row; else if (shots.includes(n)) t.shots[n] = row; else throw new Error(`${f}: no shot is called "${n}"`); } }
   const none = [...shots.filter((n) => !t.shots[n]), ...EYES.filter((n) => !t[n])]; if (none.length) throw new Error('not measured: ' + none.join(', '));
-  const say = (o) => JSON.stringify(o), text = `{\n  "land": ${say(t.land)},\n${EYES.map((n) => `  "${n}": ${say(t[n])},\n`).join('')}  "shots": {\n${shots.map((n) => `    ${say(n)}: ${say(t.shots[n])}`).join(',\n')}\n  }\n}\n`;
+  const say = (o) => JSON.stringify(o), text = `{\n  "land": ${say(t.land)},\n  "sum": ${say(sumOf({ ...t, shots: Object.fromEntries(shots.map((n) => [n, t.shots[n]])) }))},\n${EYES.map((n) => `  "${n}": ${say(t[n])},\n`).join('')}  "shots": {\n${shots.map((n) => `    ${say(n)}: ${say(t.shots[n])}`).join(',\n')}\n  }\n}\n`;
   fs.writeFileSync(OUT, text); console.log(`${shots.length} shots; ` + EYES.map((n) => `${n} ${t[n].length} places`).join(', '));
 })().catch((e) => { console.error(e.message); process.exitCode = 1; });
