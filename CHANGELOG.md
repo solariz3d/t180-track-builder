@@ -529,6 +529,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Three roads are mended before the land is cut to them again.** The road up to the corner ran along the lip of the cliff on its drop side, whose broken edge stood beside it in teeth; it lies some 5 m further into the rock there. The north rim road climbed at up to 9.3 %; it stays
+  under 9. The two turning circles in the town are wide enough to drive round, 15.5 m instead of 13 and 14. `app/home/world/outside/corner_line.js`, `rimnorth_line.js`, `town_line.js`.
 - **The places outside stand sooner.** After the hub was shown its card went on building shaders for the best part of a minute, 864 of them, and most differed from another only in a number: a colour, how high the dirt lies, where a lamp hangs,
   how large a place is. Those numbers are handed to the shader now and not written into it, so 296 are built, and the last place stands 40 s after the picture and not 55. Nothing looks another way, and a frame costs what it did.
   `app/home/world/kit/surface.js`, `shadow.js`, `areas/stops/parts.js`, `areas/circuit/lights.js`.
