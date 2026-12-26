@@ -16,11 +16,11 @@ import { JOINS, markEnds } from '../hub/roads_joins.js';
 import { gather, join, bare, slimmed } from '../roadside/index.js';
 import { whole } from '../roadside/lay.js';
 import { markOf } from '../roadside/skins.js';
-import { rankRoads } from '../roadside/ring/ranks.js';
+import { rankRoads, earthGives } from '../roadside/ring/ranks.js';
 import { firstFrom } from './halves.js';
 
 export const roadsHere = () => [...ROADS, ...JOINS];
-const roadsOf = (land, paved, beds) => { const all = roadsHere(), some = all.filter((r) => (r.kind === 'paved') === paved), g = markEnds(drawRoads({ land, roads: some, all, mat: null, dress: bare })); if (paved) rankRoads(g, some); for (const { userData: u } of g.children) if (u.bed) beds.set(u.road, u.bed); return roadsToKeep(g); };
+const roadsOf = (land, paved, beds) => { const all = roadsHere(), some = all.filter((r) => (r.kind === 'paved') === paved), g = markEnds(drawRoads({ land, roads: some, all, mat: null, dress: bare })); if (paved) rankRoads(g, some); else earthGives(g, all.filter((r) => r.kind === 'paved')); for (const { userData: u } of g.children) if (u.bed) beds.set(u.road, u.bed); return roadsToKeep(g); };
 export function wildOf({ land, seed, keep, mouths = mouthsHere(), beds = new Map() }) {
   const river = layRiver(land, through()), { taken, hangs } = groundOf({ river }), list = scatter({ seed, keep, field: plantAt(), land: { normalAt: land.normalAt, pathOff, pathHalf: PATH.half, pathEnd: PATH.r1, taken } });
   for (const k of ['rubble', 'boulder']) list[k] = list[k].filter((q) => !hangs(q));

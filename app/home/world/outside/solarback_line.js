@@ -20,5 +20,7 @@ const PLANS = [
     corners: [['behind the solar farm', -4066, -1186], [-4190, -1250, 120], [-4335, -1400, 260], [-4430, -1520, 400], [-4555, -1618, 260], [-4690, -1700, 260], [-4738, -1752]],
     heights: [[0, 6.31, 60], [68, 6.35, 60], [137, 5.71, 60], [205, 4.28, 60], [273, 4.86, 60], [341, 6.01, 60], [410, 5.97, 60], [478, 6.15, 60], [546, 5.77, 60], [615, 5.66, 60], [683, 5.79, 60], [751, 6.32, 60], [820, 6.49, 60], ['end', 5.52]] },
 ];
-export const roads = (kit) => floorRoads(PLANS, kit);
+// the valley's tar stops short of the farm's earth road, cut straight with a line across: tar that ran out over loose earth had half a corner's paint on it
+const SHORT = 2;   // points
+export const roads = (kit) => floorRoads(PLANS, kit).map((r) => (r.name === 'the east valley' ? { ...r, ...Object.fromEntries(Object.entries(r).filter(([, v]) => Array.isArray(v) && v.length === r.p.length).map(([k, v]) => [k, v.slice(0, -SHORT)])), runsOn: true, bar: true } : r));
 export const RANKS = ranksOf(PLANS, { 'the east valley': [[0, 1.4], [900, 1.8]], 'behind the solar farm': [[0, 1.7], [1500, 2.2]] }), MOUTHS = mouthsOf(PLANS);

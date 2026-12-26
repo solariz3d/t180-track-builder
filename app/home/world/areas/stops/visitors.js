@@ -45,12 +45,12 @@ export function make(w, ground) {
   for (const [W, heap] of [[w, both], [f, mine], [l, lite]]) { const base = W.put.bind(W); W.put = (s, g) => (PAINT[s] ? keep(W, heap.paint, g, { aTone: PAINT[s], aSky: [W.sky] }) : GLOW[s] ? keep(W, heap.glow, g, { aLamp: [...GLOW[s].slice(0, 3).map((c) => c * GLOW[s][3] * dim), phase] }) : base(s, g)); }
   const running = (p, fn) => { phase = p; fn(); phase = -1; }, inB = (fn) => w.at(...B, 0, () => f.at(...B, 0, () => l.at(...B, 0, fn)));
 
-  // ---- the court: tar thick enough to stand on the sand as it lies, a kerb, and two ways down to the road ----
+  // ---- the court: tar thick enough to stand on the sand as it lies, a kerb, and in it the gaps for the two ways in ----
   const X = 45, Z = 30, RC = 14, edge = round(-X, X, -Z, Z, RC, 8); w.plan('asphalt', edge, 1.0, -0.94);
   edge.forEach(([x0, z0], i) => { const [x1, z1] = edge[(i + 1) % edge.length], L = Math.hypot(x1 - x0, z1 - z0), rim = (a, b) => w.box('concrete', (b - a) * L + 0.1, 1.1, 0.3, x0 + (x1 - x0) * (a + b) / 2, -0.9, z0 + (z1 - z0) * (a + b) / 2, { ry: -Math.atan2(z1 - z0, x1 - x0) });
     if (L < 40 || z0 < 0 || z1 < 0) return rim(0, 1); const at = (x) => (x - x0) / (x1 - x0), gap = sides.map((k) => [at(k * M - 4.9), at(k * M + 4.9)].sort((a, b) => a - b)).sort((a, b) => a[0] - b[0]); let from = 0; for (const [a, b] of gap) { if (a > from) rim(from, a); from = b; } if (from < 1) rim(from, 1); });
-  for (const k of sides) { const zs = [27.5, 30.5, 34, 37.5, 43], ys = zs.map((z, i) => (i < 2 ? 0.055 : Math.max(...[-4, -2, 0, 2, 4].map((u) => ground(k * M + u, z))) + 0.06)); for (let i = 0; i < 4; i++) w.plate('asphalt', [[k * M - 4.4, ys[i], zs[i]], [k * M + 4.4, ys[i], zs[i]], [k * M + 4.4, ys[i + 1], zs[i + 1]], [k * M - 4.4, ys[i + 1], zs[i + 1]]], 0.6);
-    w.at(k * M, 0.062, 22, k > 0 ? 0 : PI, () => { w.box('white', 0.22, 0.012, 2.4, 0, 0, 0.6); w.plan('white', [[-0.7, -0.6], [0.7, -0.6], [0, -2.0]], 0.012); }); }
+  // (the ways themselves are roads: hub/roads_joins.js)
+  for (const k of sides) { w.at(k * M, 0.062, 22, k > 0 ? 0 : PI, () => { w.box('white', 0.22, 0.012, 2.4, 0, 0, 0.6); w.plan('white', [[-0.7, -0.6], [0.7, -0.6], [0, -2.0]], 0.012); }); }
 
   // ---- the building. Its front is z = 0, 23.4 m long: the shop, the open bay, the shut one. Walls are 0.3 thick and go 0.65 m past the roof ----
   const L0 = -12.4, R0 = 11, D = 9, TOP = 4.95, wall = (x0, x1, y0, y1) => w.box('mint', x1 - x0, y1 - y0, 0.3, (x0 + x1) / 2, y0, -0.15);

@@ -43,7 +43,7 @@ export const RANKS = {
   'the east rim': [[0, 2.4], [2000, 2.6], [7000, 2.3], [11000, 2.3]],   // the road over the river gives way to it at its end
   'the mountain road': [[0, 1], [260, 1], [900, 1.7]], 'lookout, the way back': 1.7, 'over the river': [[0, 1.7], [1000, 1.7], [4300, 2.3]], 'to the west climb': [[0, 1.6], [900, 2]], 'the west climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the east climb': [[0, 1], [300, 1.3], [2600, 2]], 'the east climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the dam': [[0, 1], [220, 1], [560, 2]], 'to the nuclear plant': out(1080), 'the west valley': [[0, 1], [300, 1.3], [1900, 1.6]], 'the south loop': [[0, 1], [500, 1.15], [13540, 1.15], [14075, 1]], 'the narrow way': out(1150),
   ...Object.fromEntries([1, 2, 3, 4].map((k) => [`town, side street ${k}`, street(340)])), 'town, west lane': 2, 'town, east lane': 2,
-  ...Object.fromEntries(['station west', 'station town', 'station east', 'motel', 'drive-in'].flatMap((n) => ['first', 'second'].map((k) => [`${n}, ${k} way in`, off(45)]))), ...TOWN_RANKS, ...GOOSE_RANKS, ...GATE_RANKS, ...DRIFT_RANK,
+  ...Object.fromEntries(['station west', 'station town', 'station east', 'motel', 'drive-in'].flatMap((n) => ['first', 'second'].map((k) => [`${n}, ${k} way in`, off(45)]))), 'visitors, first way in': 2, 'visitors, second way in': 2, ...TOWN_RANKS, ...GOOSE_RANKS, ...GATE_RANKS, ...DRIFT_RANK,
   'the north-east road': [[0, 1.5], [900, 2], [3300, 2.3]], 'the north-east road, its round': 2.3, 'to the spur road': 2, 'the north-east arm': [[0, 2.3], [300, 2.4]], 'the north-east arm, its round': 2.4,
   'the high canyon': [[0, 2], [700, 2.3]], 'the high canyon, its round': 2.3, 'to the north rim': 2, 'the north rim': [[0, 2], [400, 2], [2300, 2.4]], 'up to the corner': 2.4, 'into the north canyon': [[0, 2.3], [1100, 2.4]], 'the spur road': [[0, 2], [400, 2], [2300, 2.4]], 'the north descent': [[0, 2.4], [2300, 2]],
   'the west rim': [[0, 2.4], [10000, 2.4], [13000, 2]],
@@ -81,6 +81,15 @@ function tarOf(roads) {
 
 const lengthOf = ({ p }) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 const NEW = 0.66, TURNED = 0.24;   // how well the tar is kept where two roads meet as one piece (hub/roads_meets.js), and how much darker it is where wheels turn
+// an earth road ends where tar begins: over the last EASY metres before it, as at an open end, and never on it. group: the earth roads', once markEnds has been over it; paved: every road of tar
+const EASY = 2.5;
+export function earthGives(group, paved) {
+  const tar = tarOf(paved.filter((r) => RANKS[r.name] !== undefined));
+  for (const o of group.children) { const pos = o.geometry.attributes.position, R = o.geometry.attributes.aRoad; for (let i = 0; i < pos.count; i++) { const off = tar(pos.getX(i), pos.getZ(i), () => true); if (off < EASY) R.setW(i, Math.min(R.getW(i), Math.max(0, off) * OPENS / EASY)); } R.needsUpdate = true; }
+  return group;
+}
+const OPENS = 5;   // m: over so much a road's open end runs out into the sand (outside/desert.js)
+
 export function rankRoads(group, roads) {
   const tar = tarOf(roads), onward = onwardOf(roads), of = new Map(roads.map((r) => [r.name, r])), known = new Map();
   const about = (name, bed) => { if (known.has(name)) return known.get(name); const road = of.get(name); if (!road) throw new Error(`ranks: ${name} is not among the roads`);

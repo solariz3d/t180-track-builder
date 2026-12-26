@@ -131,6 +131,15 @@ function tilted(road, on) {
   return { ...road, tilt };
 }
 
+// before a road it meets this one lies level for a car or two, and then climbs at once at up to 10 %: a corner in the tar, seen from the seat as a fold. Filled to a round hollow; only ever filled,
+// so the rock under it stays as it was cut
+const HOLLOW = 14, NEAR = [6, 40];   // m: how far to each side of a place its height is evened out over; how far from the end that is done
+function hollowed(road, on) {
+  const { s, y } = road, n = s.length - 1, at = (d) => { let i = 0; while (i < n - 1 && s[i + 1] < d) i++; return y[i] + (y[i + 1] - y[i]) * Math.min(1, Math.max(0, (d - s[i]) / (s[i + 1] - s[i]))); };
+  return { ...road, y: y.map((v, i) => { const off = Math.min(on[0] ? s[i] : Infinity, on[1] ? s[n] - s[i] : Infinity); if (off < NEAR[0] || off > NEAR[1]) return v;
+    const w = Math.min(HOLLOW, off, s[i], s[n] - s[i]); let sum = 0; for (let k = -7; k <= 7; k++) sum += at(s[i] + w * k / 7); return Math.max(v, sum / 15); }) };
+}
+
 export function roads({ curve, even, runs, highLine, part, ROADS }) {
   const by = (name) => ROADS.find((r) => r.name === name), kit = { curve, even, runs }, meet = (road, end, bed) => (road ? [{ road, end, bed }] : []);
   const rim = highLine({ via: RIM, easy: 1, joins: [...meet(by('the west rim'), 0, 20), ...meet(by('the south face'), 1, 20)] }, kit);
@@ -140,6 +149,6 @@ export function roads({ curve, even, runs, highLine, part, ROADS }) {
   const ends = [[NOTCH, RUNS], [GAP, GAP_RUNS]].map(([B, two]) => two.map((r) => { const f = straight(B.A, B.B, B.y, B.w, B.y1).at(r.to); return [f.x, f.z, f.y, f.t]; })), first = [...rim.p[0], rim.y[0]], last = [...rim.p.at(-1), rim.y.at(-1)];
   const piece = (from, to, square) => { const r = part(rim, from, to, runs), n = r.p.length - 1, y = [...r.y]; let p = r.p; for (const [on, q, off] of [[square[0], from, (i) => r.s[i]], [square[1], to, (i) => r.s[n] - r.s[i]]]) { if (!on) continue; const by = q[2] - r.y[q === from ? 0 : n]; r.y.forEach((_, i) => { const t = Math.max(0, 1 - off(i) / LEVEL); y[i] += by * t * t * (3 - 2 * t); }); if (q[3]) p = runsOut(p, q !== from, q[3], runs); } return { ...r, p, s: runs(p), y, square }; };
   const rock = () => ({ beds: true, heaps: [], takes: [], worn: 5 }), [[a, b], [c, d]] = ends;
-  return [{ name: 'the rim loop, south', ...as, ...tilted(piece(first, a, [false, true]), [by('the west rim'), null]), rock: rock() }, { name: 'the rim loop, south to the gap', ...as, ...piece(b, c, [true, true]), rock: rock() },
-    { name: 'the rim loop, south past the gap', ...as, ...tilted(piece(d, last, [true, false]), [null, by('the south face')]), rock: rock() }, { name: 'the loop at the edge', ...as, ...tilted(edge, [rim, rim]), rock: rock() }];
+  return [{ name: 'the rim loop, south', ...as, ...tilted(hollowed(piece(first, a, [false, true]), [true, false]), [by('the west rim'), null]), rock: rock() }, { name: 'the rim loop, south to the gap', ...as, ...piece(b, c, [true, true]), rock: rock() },
+    { name: 'the rim loop, south past the gap', ...as, ...tilted(hollowed(piece(d, last, [true, false]), [false, true]), [null, by('the south face')]), rock: rock() }, { name: 'the loop at the edge', ...as, ...tilted(hollowed(edge, [true, true]), [rim, rim]), rock: rock() }];
 }

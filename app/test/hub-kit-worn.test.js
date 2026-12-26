@@ -13,6 +13,10 @@ test('two places and any two looks of one surface share a graph; another surface
     assert.equal(key({ shadow: b, rust: 0, wear: 0.1 }), one); assert.notEqual(s.surface('painted', { shadow: a, colour: [1, 0, 0] }), s.surface('painted', { shadow: b, rust: 0, wear: 0.1 }));
     for (const other of [key({ shadow: a, far: true }), key({}), key({ shadow: a }, 'concrete'), key({ shadow: a, copies: 'list' })]) assert.notEqual(other, one); } finally { close(); }
 });
+test('gravel that takes its place\'s colour, and a patch that runs out into the land, have graphs of their own', async () => {
+  const { s, place, close } = await open(); try { const a = place(1), key = (o) => s.surface('gravel', { shadow: a, ...o }).customProgramCacheKey(), plain = key({}); assert.notEqual(key({ local: 0.6 }), plain); assert.notEqual(key({ edge: { x: 0, z: 0, r: 9 } }), plain); assert.equal(key({ rust: 0.1 }), plain);
+    const both = (local) => s.surfaces([{ name: 'gravel', opts: { local } }, { name: 'steel' }], { shadow: a }).customProgramCacheKey(); assert.notEqual(both(0.6), both(0)); } finally { close(); }
+});
 test('each material hands over its own row and its own place\'s shadow', async () => {
   const { s, place, close } = await open(); try { const a = place(1), b = place(2), m = s.surface('painted', { shadow: a }), n = s.surface('painted', { shadow: b, rust: 0 }); assert.equal(m.worn.shadow, a); assert.equal(n.worn.shadow, b); assert.notEqual(m.worn.shadowRow, n.worn.shadowRow); assert.notDeepEqual(m.worn.rows, n.worn.rows); } finally { close(); }
 });

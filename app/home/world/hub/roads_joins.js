@@ -9,6 +9,7 @@
 //   markEnds(g)    a group from drawRoads: puts in aRoad.w how many metres a point is from its road's nearer end, so the surface can let it run out there
 import { AREAS as A, toWorld } from '../areas/plan.js';
 import { curve } from '../areas/links.js';
+import { FLATS } from '../outside/network.js';
 import { TOWN_MOUTHS } from '../outside/town_line.js';
 import { GOOSE_MOUTHS } from '../outside/gooseneck_line.js';
 import { GATE_MOUTHS } from '../outside/gates_line.js';
@@ -22,9 +23,12 @@ import { meetAt, meetsIn } from './roads_meets.js';
 export { openRoads } from './roads_surface.js';
 
 const own = (name, pts) => pts.map(([x, z]) => toWorld(A[name], x, z));
+const VISITORS = FLATS.find((f) => f.name === 'visitors');
 export const JOINS = [
   // the ground before the solar tower's gate is worn where trucks wait, on both sides of its way out and never over the tar
   { name: 'before the tower gate', w: 11, kind: 'dirt', p: curve(own('solartower', [[60, 1476], [30, 1481], [13, 1482]]), 4) },
+  // the two ways in to the filling station on the narrow way, from that road's middle to the kerb of its court
+  ...[-31, 31].map((x, k) => ({ name: `visitors, ${k ? 'second' : 'first'} way in`, w: 9, kind: 'paved', dark: true, runsOn: true, p: [45.7, 42, 39, 36, 33, 29.6].map((z) => toWorld(VISITORS, x, z)) })),
   { name: 'before the tower gate, past it', w: 11, kind: 'dirt', p: curve(own('solartower', [[-13, 1481], [-22, 1478], [-34, 1464], [-30, 1448]]), 4) },
 ];
 
@@ -32,9 +36,10 @@ export const MOUTHS = [{ road: 'the west valley', r: 12 }, { road: 'to the west 
   { road: 'the north-east road', r: 12 }, { road: 'to the north rim', r: 12 }, { road: 'the spur road', r: 8 }, { road: 'the north descent', r: 8 },
   { road: 'the west rim', r: 12 },
   { road: 'the high canyon', r: 12 }, { road: 'to the spur road', r: 12 }, { road: 'the north-east arm', r: 12 }, { road: 'into the north canyon', r: 8 },
+  { road: 'visitors, first way in', r: 5 }, { road: 'visitors, second way in', r: 5 },
   ...PLANT, ...SOLAR, ...SHELF, ...SOUTH, ...FACE_MOUTHS];
 const PAST = 0.9;   // m: so far past the edge line a mouth's floor counts at the least, or all of it is told it lies on the line and is painted white
-const overOf = (on) => PAST + (on.shoulder || 0.35), MEET = 0.6, INNER = 2.05, PAD = 0.5, TURN = 7 * Math.PI / 180;   // m: how far a mouth lies over the other road's tar: past its edge line, wherever that road has it, or the line runs on across the opening; and each corner over the road's middle, or two of them leave a wedge open where the road bends at once; in from the edge no wheel's track begins nearer than this; one row of points to so much of the corner
+const overOf = (on) => PAST + (on.shoulder || 0.35), MEET = 0.6, EASY = 0.06, INNER = 2.05, PAD = 0.5, TURN = 7 * Math.PI / 180;   // m: how far a mouth lies over the other road's tar: past its edge line, wherever that road has it, or the line runs on across the opening; and each corner over the road's middle, or two of them leave a wedge open where the road bends at once; in from the edge no wheel's track begins nearer than this; one row of points to so much of the corner
 
 // the nearest place on a line of { s, x, z }: metres along, metres across (+ to the side (-tz, tx)), metres off, the way it runs. Only the pieces near `by` are asked
 function footOn(line, by, reach) {
@@ -69,7 +74,7 @@ function cornersOf(road, own, end, on, other, r) {
 }
 
 export function mouthOf({ road, bed, end, on, host, r, land, edge }) {
-  const h = road.w / 2, H = on.w / 2, g = road.gravel || 0, deep = Math.max(INNER, PAST + (road.shoulder || 0.35), PAST + (on.shoulder || 0.35)), corners = cornersOf(road, bed.rows, end, on, host.rows, r), P = [], N = [], v = [], s = [], share = [], index = [];
+  const h = road.w / 2, H = on.w / 2, g = road.gravel || 0, deep = Math.max(INNER, PAST + (road.shoulder || 0.35), PAST + (on.shoulder || 0.35)), corners = cornersOf(road, bed.rows, end, on, host.rows, r), P = [], N = [], v = [], s = [], share = [], outer = [], index = [];
   const hold = (x, a) => Math.max(-a, Math.min(a, x));
   corners.forEach(({ c, a0, sweep, kink, long, mine, its, from }) => {
     // each road's height carried straight out from its edge, and between the two the nearer edge counts for more: on either edge it is that road's own
@@ -79,12 +84,14 @@ export function mouthOf({ road, bed, end, on, host, r, land, edge }) {
       // in from the arc: the strip's outer edge, on the land; the stones' edge; the tar's; as far in as the paint and the wear at the sides go; the ray's end
       for (const into of [-edge, -g, 0, Math.min(deep, most), most]) { const x = c[0] + d[0] * (r + into), z = c[1] + d[1] * (r + into), out = into === -edge, y = out ? land.at(x, z) : top(x, z) + Math.min(0, into) / 10;
         const k = 0.5, no = out ? land.normalAt(x, z, 4) : [top(x - k, z) - top(x + k, z), 2 * k, top(x, z - k) - top(x, z + k)], l = Math.hypot(...no);
-        P.push(x, y, z); N.push(no[0] / l, no[1] / l, no[2] / l); v.push(h - Math.min(deep, into)); s.push(mine(x, z).s); share.push(t / sweep); } }
+        P.push(x, y, z); N.push(no[0] / l, no[1] / l, no[2] / l); v.push(h - Math.min(deep, into)); s.push(mine(x, z).s); share.push(t / sweep); outer.push(into < 0); } }
     const w = 5; for (let i = 0; i + 1 < turns.length; i++) for (let q = 0; q + 1 < w; q++) { const a = first + i * w + q, b = a + 1, e = a + w, f = e + 1; if (sweep < 0) index.push(a, b, e, b, f, e); else index.push(a, e, b, b, e, f); }
   });
-  // where the land stands over it, its points are raised by as much, as a road's are
-  const lift = new Float32Array(v.length); for (let i = 0; i < index.length; i += 3) { const t = [index[i], index[i + 1], index[i + 2]]; let most = 0;
-    for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) { const at = (k) => t.reduce((a, j, q) => a + w[q] * P[3 * j + k], 0); most = Math.max(most, land.at(at(0), at(2)) - at(1)); } for (const j of t) lift[j] = Math.max(lift[j], most); }
+  // where the land stands over it, its points are raised by as much, as a road's are. Over the stones only the stones go up: they took the tar's edge with them. And at its two ends the tar lies on
+  // the road's own, which has been raised already, or its edge and the white line break off there and go on a hand higher; from there it rises at no more than EASY
+  const lift = new Float32Array(v.length); for (let i = 0; i < index.length; i += 3) { const t = [index[i], index[i + 1], index[i + 2]], beside = t.some((j) => outer[j]); let most = 0;
+    for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) { const at = (k) => t.reduce((a, j, q) => a + w[q] * P[3 * j + k], 0); most = Math.max(most, land.at(at(0), at(2)) - at(1)); } for (const j of t) if (!beside || outer[j]) lift[j] = Math.max(lift[j], most); }
+  for (let i = 0; i < lift.length; i++) if (!outer[i]) lift[i] = Math.min(lift[i], EASY * r * Math.abs(corners[0].sweep) * Math.min(share[i], 1 - share[i]));
   lift.forEach((d, i) => { P[3 * i + 1] += d; });
   const e = bed.rows[end]; return { position: new Float32Array(P), normal: new Float32Array(N), index, v, s, share, at: corners[0].its(e.x, e.z).s, lift: Math.max(...lift) };
 }
