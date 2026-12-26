@@ -90,6 +90,7 @@ file in both places.
 **`src/export/`, the Assetto Corsa track folder.**
 - `fromwords.js`: the document → a complete track folder (`exportTrack`, `buildExport`). *why: see header*
 - `kn5write.js`: the scene → a `.kn5` file (`writeKn5`). `trackfiles.js`: every other file of the folder (`surfacesIni`, `modelsIni`, `uiTrack`, `mapParams`, `mapPng`, `outlinePng`).
+- `src/export/look/`: what each kind of surface of the hub's world wears in the game: `index.js` `openLook` (`dress`, `land`, `road`, `ini`), `table.js` a row a kind, `cells.js` one material for every tint, `pictures.js`, `light.js` the baked noon, `vao.js` the soft dark's file, `trial.js` a small track that shows every row, written by `tools/look-ac.cjs`. A new file under `app/home/world` that makes a material must be named in `table.js`: a test holds it.
 - `lightthumb.js`: the Light picture of the road for `ui/outline.png` (`lightRgba`; the view by the overlay's rule, `chooseView`). `lightmap.js`: the Light look's layout and painter, the stream overlay's (`layout`, `paint`). `softcanvas.js`: the few canvas calls that painter makes, drawn in plain JS for the export (`SoftCanvas`).
 - `ailine.js`: the AI line (`generateAiLine`, `readAiLine`; an open line's ends sit `END_IN_M` into the road, `endsIn`). *why: see header* `scene.js`: the one scene shape every exporter builds to (`validateScene`).
 - `acready.js`: the last step before the kn5 (`flattenForAc`, `weldSeams`, `mergeForAc`). `layouts.js`: several tracks as one folder with a layout each (`exportProject`).
