@@ -12,10 +12,12 @@ import { leafed, plantsOf, thinLeavesTo, FULL as WHOLE } from '../../kit/green.j
 import { pace } from '../aqueduct/mesh.js';
 import { MIRROR, normalOf } from './layout.js';
 import { pixelOf } from './pixel.js';
+import { dotAt } from '../../kit/thin.js';
 
 const FULL = 95, PLAIN = 320, STEP = 5;       // m: how far the real frames and the plain ones are drawn; how far the eye goes before they are picked again
 const STONES = 75, GRASS = 260, SOFT = 240;   // m: how far the stones, the grass and the soft edge of the shade are drawn. The grass has no plain version: its blades thin with the distance (the kit's thin.js)
 const ROOM = 2048;                             // more mirrors than can stand within PLAIN of any point (they are over 15.4 m apart: 1700)
+const GAP = 0.035;                             // m: between two panes of a near mirror (tools/blender/solartower/heliostat.py)
 const FACE = 0.6;                              // m: the glass in front of the pivot
 
 export async function makeField({ ctx, kit, shapes, places }) {
@@ -39,7 +41,9 @@ export async function makeField({ ctx, kit, shapes, places }) {
     const sky = light.skyOf(vec3(R.x, R.y.max(0.02), R.z)), seen = mix(sand, mix(rock, sky, smoothstep(0.055, 0.085, R.y.add(mx_noise_float(vec3(R.x.mul(9), 0, R.z.mul(9))).mul(0.02)))), smoothstep(-0.012, 0.004, R.y));
     const s = dot(R, toSun).max(0), sun = C('sunCol').mul(U.oSun).mul(pow(s, glint).mul(glint.mul(260 / 9000)).add(pow(s, float(260)).mul(2.2)));
     const film = mx_noise_float(vec3(uvM.mul(0.6), id)).mul(0.5).add(0.5).mul(0.09).add(mix(smoothstep(0.35, 0, q.y), float(0.175), goneY).mul(0.10)).add(smoothstep(0.55, 0.9, mx_noise_float(vec3(uvM.x.mul(7), uvM.y.mul(0.5), id.mul(1.7)))).mul(float(1).sub(wash(px.x, 7))).mul(0.10)).add(0.03);
-    const joint = float(1).sub(every(q.x.min(float(1).sub(q.x)), 0.012, 0.028, px.x.div(PAN[0]), 1)).mul(float(1).sub(every(q.y.min(float(1).sub(q.y)), 0.009, 0.02, px.y.div(PAN[1]), 1)));
+    // at the mirror's own edge only half a joint shows, and half of a thin line is a row of dashes: there it is drawn a point wide at least, and as much fainter
+    const rule = (t, count, a, b, f) => { const c = (a + b) / 2, k = t.round(), d = abs(t.sub(k)), wide = f.mul(0.9).max(c); return select(k.lessThan(0.5).or(k.greaterThan(count - 0.5)), mix(d.add(f.mul(0.5)).min(wide).sub(d.sub(f.mul(0.5)).max(wide.negate())).max(0).div(f).mul(float(c).div(wide)), float(a + b), gone(f, 1)), every(d, a, b, f, 1)); };
+    const joint = float(1).sub(rule(cell.x, 7, 0.012, 0.028, px.x.div(PAN[0]))).mul(float(1).sub(rule(cell.y, 5, 0.009, 0.02, px.y.div(PAN[1]))));
     return mix(seen.mul(0.88).add(sun), light.lit(vec3(0.62, 0.44, 0.31), N, P), film).mul(joint.mul(0.75).add(0.25)); });
   // BEHIND. Grey-coated steel pans, one to a facet, each with a folded rim; dust along each pan's foot and in blotches, and runs down from old rain. A back never
   // sees the sun: it is lit by the sky and by what the sunlit sand throws up. The sand close behind lies in the mirror's own shade, so its foot gets less
@@ -55,9 +59,19 @@ export async function makeField({ ctx, kit, shapes, places }) {
     // on the slab, the trusses and the tube that a far one has no shape for
     if (slab) { const x = abs(p.x), bar = mix(line(abs(x.sub(3.7)), 0.05, 0.22, px.x).add(line(abs(x.sub(2.2)), 0.05, 0.22, px.x)).add(line(x, 0.05, 0.22, px.x)).min(1), float(5 * 0.27 / MIRROR.w), gone(px.x, 1.5)), tube = line(abs(p.y), 0.28, 0.42, px.y).mul(smoothstep(3.5, 3.3, x)); alb = mix(alb, vec3(0.36, 0.34, 0.32), bar.mul(0.55)); alb = mix(alb, vec3(0.40, 0.38, 0.35), tube); }
     return thrown(alb, N, P); };
+  // how far the gap between two panes is shut (mirror() below), and how much of a point it takes there: painted as dark as it is when it stands open, or a joint would pale as the eye draws back
+  // Farther off the painted joint alone is left, which is all a far mirror has
+  const dotOf = (at) => dotAt(length(modelWorldMatrix.mul(vec4(at, 1)).xyz.sub(cameraPosition))), shut = (at) => smoothstep(GAP / 3, GAP / 1.5, dotOf(at)).mul(smoothstep(0.02, 0.1, length(nor.xz)));
+  const gapped = (p, px, k) => { const across = (t, count, pan, f) => { const n = t.round(); return line(abs(t.sub(n)).mul(pan), GAP / 2, GAP / 2, f).mul(select(n.lessThan(0.5).or(n.greaterThan(count - 0.5)), float(0), float(1))); };
+    return float(1).sub(float(1).sub(across(p.x.div(PAN[0]).add(3.5), 7, PAN[0], px.x)).mul(float(1).sub(across(p.y.div(PAN[1]).add(2.5), 5, PAN[1], px.y))).oneMinus().mul(k).mul(0.8)); };
   const mirror = (slab) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = slab ? 'heliostat-slab' : 'heliostat-glass'; m.setupEnvironment = () => null; mats.push(m);
-    m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), p = positionGeometry, id = floor(varying(mir.z).add(0.5)), px = fwidth(p.xy).toVar();   // px before the two faces part
-      return light.fog(select(normalGeometry.z.greaterThan(0.5), glass(N, P, p.xy, id, px), back(N, P, p.xy, id, slab, px)), P); })();
+    m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), p = positionGeometry, id = floor(varying(mir.z).add(0.5)), px = fwidth(p.xy).toVar(), face = slab ? float(1) : gapped(p, px, varying(shut(vec3(mir.x, MIRROR.pivot, mir.y)).mul(smoothstep(GAP * 2, GAP * 0.7, dotOf(vec3(mir.x, MIRROR.pivot, mir.y))))));   // px before the two faces part
+      return light.fog(select(normalGeometry.z.greaterThan(0.5), glass(N, P, p.xy, id, px).mul(face), back(N, P, p.xy, id, slab, px)), P); })();
+    // THE GAP BETWEEN TWO PANES is open near by. Where it is hardly wider than a point it would break into dots that run along the joint, so there the panes grow until they meet, and the line
+    // painted over the joint, which knows how large a point is, is what one sees of it. (Face up, by night, a mirror has no way its sides run that its normal could tell: the gap stays)
+    if (!slab) m.positionNode = Fn(() => { const X = normalize(vec3(nor.z.add(1e-4), 0, nor.x.negate())), Y = cross(nor, X), d = positionLocal.sub(vec3(mir.x, MIRROR.pivot, mir.y)), u = vec2(dot(d, X), dot(d, Y)).toVar(), pan = vec2(...PAN), half = vec2(3.5, 2.5);
+      const n = u.div(pan).add(half).round().sub(half).toVar(), by = n.mul(pan).sub(u).mul(shut(vec3(mir.x, MIRROR.pivot, mir.y))).mul(TSL.step(abs(n), half.sub(0.5))).toVar();
+      return positionLocal.add(X.mul(by.x)).add(Y.mul(by.y)); })();
     if (slab) m.positionNode = Fn(() => select(off.lessThan(uCut), vec3(mir.x, -9, mir.y), positionLocal))();   // the near ones have a shape of their own: this one is folded to a point
     return m; };
   // the shade a mirror throws on its own frame, post and grass, for the kit's surfaces: is the glass between this point and the sun?

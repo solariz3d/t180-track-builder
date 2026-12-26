@@ -549,6 +549,13 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The solar tower's mirrors have whole joints.** Between two panes of a near mirror is an open gap of 3.5 cm. From some 20 m on it is about as wide as a point of the picture, and it broke into
+  dots with the sand showing through. There the panes grow until they meet and the gap is painted, and fades as it shrinks; nearer it is open as before. The half joint at a mirror's own edge is a
+  line and no longer dashes. `areas/solartower/field.js`.
+- **The hub's leaves are never narrower than about two points of the picture.** A leaf kept two points of length, which is one of width, and trailing green on a pale wall glittered. It now keeps
+  three: past some 60 m through a 35 mm lens at 720 lines there are fewer leaves, each larger, covering as much; nearer nothing changes. `hub/garden_leaf.js` `POINTS`.
+- **By night the water on the dam and the farms' shade cloths no longer stand out blue.** White water that no lamp reaches took the blue night sky whole and looked as if it gave light; it takes
+  less of it now, and by day it is as it was. The cloths are grey with hardly any blue, near and far. `areas/aqueduct/water.js`, `areas/farms/index.js`, `far.js`.
 - **The palms by the drive and the fountain's water hold still from afar.** A palm's leaflet, and a streak of falling water, was thinner than a point of the picture, so it showed in one picture and was gone in the
   next. Each is now drawn at least two points wide; fewer leaflets stand for it, and the water is paler by as much. `app/home/world/kit/thin.js`, `pack.js`, `app/home/world/roadside/ring/beds.js`, `jets.js`.
 - **No white flare in the disc under a car.** The sun in a curved panel was a point or two of the disc's mirror, hundreds of times brighter than white and never the same in two pictures, and the mirror's blur spread
