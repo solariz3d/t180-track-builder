@@ -25,7 +25,7 @@ const PICTURE = {
   steps: draw('steps', 512, 512, (u, v) => { const k = ss(-0.15, 0.9, noise(u, v, 18, 4, 1) * 0.7 + noise(u, v, 56, 13, 5) * 0.42 + 0.34); return [...mix3([0.07, 0.13, 0.12], [0.8, 0.84, 0.84], k), k * 0.45 + 0.5]; }),
   // a jet: a torn white rope and the drops round it
   rope: draw('rope', 128, 512, (u, v) => { const x = Math.abs(2 * u - 1), lump = noise(u, v, 5, 9, 2) * 0.16 + noise(u, v, 11, 31, 3) * 0.1, core = ss(0.46, 0.16, x + lump) * (0.72 + 0.28 * noise(u, v, 13, 40, 6)), drops = ss(0.42, 0.72, noise(u, v, 18, 72, 8)) * ss(1, 0.35, x) * 0.8; return [0.9, 0.94, 0.95, Math.max(core, drops)]; }),
-  flecks: draw('flecks', 1024, 512, river(0.86)), white: draw('white', 1024, 512, river(0.34)),
+  flecks: draw('flecks', 1024, 512, river(0.86)), white: draw('white', 1024, 512, river(0.5)),
   // steam: soft rags, nothing at the card's two sides
   steam: draw('steam', 256, 512, (u, v) => { const rag = noise(u, v, 3, 5, 2) * 0.55 + noise(u, v, 7, 11, 5) * 0.3 + noise(u, v, 17, 27, 9) * 0.15; return [0.82, 0.82, 0.82, ss(0, 0.42, u) * ss(1, 0.58, u) * ss(-0.45, 0.6, rag) * 0.07]; }),
   // a wire, WIRE of its card wide. The smaller sizes of the picture are its mean, so far off it is as faint as it is thin
@@ -33,6 +33,10 @@ const PICTURE = {
   beam: draw('beam', 128, 256, (u, v) => lightOf(Math.exp(-(((2 * u - 1) / 0.42) ** 2)) * ss(1, 0.8, Math.abs(2 * u - 1)) * (1 - v) ** 2 * ss(0, 0.02, v))),
   shaft: draw('shaft', 128, 256, (u, v) => lightOf(Math.max(0, 1 - (2 * u - 1) ** 2) ** 2 * ss(0, 0.16, v) * ss(1, 0.97, v) * (0.72 + 0.28 * v))),
   air: draw('air', 128, 128, (u, v) => { const x = 2 * u - 1, y = 2 * v - 1, d = Math.hypot(x, y); return lightOf((Math.exp(-14 * Math.hypot(x, Math.max(0, Math.abs(y) - 0.09))) * 0.8 + Math.exp(-4.6 * d) * 0.24) * ss(1, 0.55, d)); }),
+  // foam where thrown water strikes a pool: white in the middle, going to pieces outward, nothing at its rim. It lies still
+  foam: draw('foam', 512, 512, (u, v) => { const r = Math.hypot(2 * u - 1, 2 * v - 1), lace = noise(u, v, 14, 14, 3) * 0.5 + noise(u, v, 37, 37, 7) * 0.35 + noise(u, v, 90, 90, 9) * 0.2; return [0.8, 0.84, 0.83, ss(0.1, 0.55, Math.exp(-3.2 * r) * 1.5 + lace * 0.55 - 0.12) * ss(1, 0.7, r) * 0.9]; }),
+  // tubes that glow with heat: sixteen panels round, a dark line between two, less at both ends
+  hot: draw('hot', 256, 64, (u, v) => { const q = (u * 16) % 1; return lightOf(ss(0, 0.06, Math.min(q, 1 - q)) * 0.75 * (0.35 + 0.65 * ss(0, 0.22, v) * ss(1, 0.78, v)) + 0.1); }),
   // the clock of the scroll: ten steps of grey, dark to pale, and the first of them red
   clock: draw('clock', 16, 320, (u, v) => rung(v)), clockside: draw('clockside', 320, 16, (u) => rung(u)),
 };

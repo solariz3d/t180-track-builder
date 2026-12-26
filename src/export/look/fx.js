@@ -10,6 +10,7 @@
 //     fx.wires(name, spans, hang)             spans as areas/lines/wires.js has them
 //     fx.shaft(name, { from, to, r, colour, power })    a beam of sun in dust        fx.beam(name, { from, to, r0, r1, colour, power })   a lamp's, at night alone
 //     fx.air(name, { at, size, colour, power, night })  a glow about a point, by day or at night alone         fx.lampBeam({ at, dir, reach, spot, colour, power })  a beam as the patch draws it itself
+//     fx.foam(name, { at, size })             broken white on a pool, flat, where water is thrown into it         fx.hot(name, geo, { colour, power })    a surface that is there and glows by day, laid just off it
 //     fx.turn(node, rate)                     that node of the file turns about its own upright, radians a second: the one thing here that takes a script, since the settings turn a thing by the wind alone
 //     fx.clock(name, at, half)                two boards side by side that tell how the scroll runs: the first's red bar climbs, the second's goes toward +half, a board's length in PERIOD.clock seconds
 //
@@ -68,10 +69,12 @@ function openFx(look) {
   const shaft = (name, { from, to, r, colour, power }) => [cards(name, lit('shaft', colour, power, false), from, to, r, r)];
   const beam = (name, { from, to, r0, r1, colour, power }) => [cards(name, lit('beam', colour, power, true), from, to, r0 / 0.42, r1 / 0.42)];
   const air = (name, { at, size, colour, power, night = false }) => { finite(name, at, size); const m = mesher(); for (const half of [[1, 0, 0], [0, 0, 1], [Math.SQRT1_2, 0, Math.SQRT1_2], [Math.SQRT1_2, 0, -Math.SQRT1_2]]) m.ribbon([0, 1].map((v) => ({ mid: [at[0], at[1] + (v - 0.5) * size, at[2]], half: half.map((q) => q * size / 2), v }))); return [m.done(name, lit('air', colour, power, night))]; };
+  const foam = (name, { at, size }) => { finite(name, at, size); const m = mesher(), what = 'fx_foam'; m.ribbon([0, 1].map((v) => ({ mid: [at[0], at[1], at[2] + (v - 0.5) * size], half: [size / 2, 0, 0], v }))); make(what, 'ksPerPixel', WHITE, {}, [['txDiffuse', need(PICTURE.foam())[0]]], clear); say(what, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${what}\nIS_TRANSPARENT = 1\nCAST_SHADOWS = 0\n`); return [m.done(name, what)]; };
+  const hot = (name, geo, { colour, power }) => { const g = both(geo, name, lit('hot', colour, power * PLANES / 2, false), (u, v) => [u, v]), positions = g.positions.map((v, i) => v + 0.12 * g.normals[i]); return [{ ...g, positions, indices: Uint32Array.from(geo.indices) }]; };   // (its outside alone: light laid twice would be twice the light)
   const lampBeam = ({ at, dir, reach, spot, colour, power }) => { finite('a lamp', at, dir, reach, spot, colour, power); const l = (v, n = 2) => v.map((q) => +q.toFixed(n)).join(', '); say(`beam ${l(at)}`, `[LIGHT_...]\nDESCRIPTION = a lamp's beam\nPOSITION = ${l(at)}\nDIRECTION = ${l(unit(dir), 4)}\nSPOT = ${spot}\nSPOT_SHARPNESS = 0.5\nRANGE = ${reach}\nRANGE_GRADIENT_OFFSET = 0.1\nCOLOR = ${l([...colour, power])}\nFADE_AT = 700\nFADE_SMOOTH = 150\nSHADOWS = 0\nVOLUMETRIC_LIGHT = 1\nCONDITION = ${NIGHT}\n`); };
   const turn = (node, rate) => { if (!/^\w+$/.test(node) || !Number.isFinite(rate)) throw new Error(`fx: "${node}" cannot turn at ${rate}`); turning.push(`  { node = ac.findNodes('${node}'), rate = ${rate} },`); say('script', `[SCRIPT_...]\nSCRIPT = ${SCRIPT}\n`);
     file({ name: SCRIPT, data: Buffer.from(`-- written by the track builder: what turns, turned about its own upright\nlocal turning = {\n${turning.join('\n')}\n}\nfunction script.update(dt)\n  local t = ac.getSim().gameTime\n  for _, q in ipairs(turning) do q.node:setRotation(vec3(0, 1, 0), (t * q.rate) % (2 * math.pi)) end\nend\n`) }); };
   const clock = (name, at, half, tall = 4) => [['clock', 'v', 0], ['clockside', 'u', 1]].map(([what, way, k]) => { const m = mesher(); m.ribbon([0, 1].map((v) => ({ mid: [at[0] + half[0] * 2.4 * k, at[1] + tall * v, at[2] + half[2] * 2.4 * k], half, v }))); return m.done(`${name}_${what}`, flowing(what, { way, gain: 1 })); });
-  return { sheet, steps, run, jets, river, steamCards, steamSmoke, wires, shaft, beam, air, lampBeam, turn, clock };
+  return { sheet, steps, run, jets, river, steamCards, steamSmoke, wires, shaft, beam, air, foam, hot, lampBeam, turn, clock };
 }
 module.exports = { openFx, RISE, LIFE, SCRIPT, G };
