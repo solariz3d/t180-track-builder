@@ -54,6 +54,11 @@ test('a picture keeps its colours, and its top stays its top', async () => {
 test('a dent in a normal map stays a dent: green points the other way in the game', async () => {
   const j = sceneOf([{ ...sheet(), uv: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]) }], { materials: [{ normalTexture: { index: 0 } }], pictures: [picture(4, 4, () => [128, 200, 220])] }), k = (await written({ plain: null, pieces: [piece(j)] })).kn5s[0], t = k.textures.find((q) => q.name === k.materials[0].samplers.txNormal); assert.ok(decodeDds(t.data).rgba[1] < 70);
 });
+test('a face whose points have colours of their own takes their middle colour', async () => {
+  const j = sceneOf([sheet()]), add = new Float32Array([1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0]), at = j.bin.length, bin = new Uint8Array(at + add.byteLength); bin.set(j.bin); bin.set(new Uint8Array(add.buffer), at); j.bin = bin; j.json.buffers[0].byteLength = bin.length;
+  j.json.bufferViews.push({ buffer: 0, byteOffset: at, byteLength: add.byteLength }); j.json.accessors.push({ bufferView: j.json.bufferViews.length - 1, componentType: 5126, count: 4, type: 'VEC3' }); j.json.meshes[0].primitives[0].attributes.COLOR_0 = j.json.accessors.length - 1;
+  const k = (await written({ plain: null, pieces: [piece(j)] })).kn5s[0], m = k.meshes[0], img = decodeDds(k.textures.find((t) => t.name === k.materials[0].samplers.txDiffuse).data), o = 4 * (Math.floor(m.uvs[1] * img.height) * img.width + Math.floor(m.uvs[0] * img.width)); assert.deepEqual([...img.rgba.subarray(o, o + 3)], [255, 0, 0]);
+});
 test('pictures that would not fit are made smaller, the largest first', () => { const s = SX.sidesOf([[8192, 8192], [4096, 4096], [512, 512]], 100e6); assert.deepEqual(s, [2048, 2048, 512]); assert.deepEqual(SX.sidesOf([[1024, 512]]), [1024]); });
 
 const track = () => { const f = (p, t) => ({ path: p, bytes: new TextEncoder().encode(t) }); return [f('t180b_x.kn5', 'road'), f('models.ini', '[MODEL_0]\nFILE=t180b_x.kn5\nPOSITION=0,0,0\nROTATION=0,0,0\n'), f('data/surfaces.ini', '[SURFACE_0]\nKEY=PIT\n\n[SURFACE_1]\nKEY=GRIP080\n'), f('.t180b-builder.json', '{"tool":"t180-track-builder","files":["t180b_x.kn5"]}')]; };

@@ -67,6 +67,15 @@ test('two saved tracks export to Aurora\'s folder shape, each layout\'s kn5 the 
   assert.notDeepEqual(out.files.find((f) => f.path === 't180b_elysium_long.kn5').bytes, out.files.find((f) => f.path === 't180b_elysium_short.kn5').bytes);
 });
 
+test('two layouts in the same scene share its files, and each names them; one on plain ground names none', async () => {
+  const E = require('../../src/export/environment.js'), world = `own-${'a'.repeat(28)}`, at = (d) => ({ ...d, world, environment: { name: 'Scene', sha: 'b'.repeat(64) } }), st = store({ One: at(TRACKS.Elysium), Two: at(TRACKS['Elysium Short']), Plain: TRACKS.Elysium }), shim = createShim(), asked = [];
+  const taker = { layInto: E.layInto, prepare: async (d) => { asked.push(d.world); return { went: true, words: 'Scene goes along.', files: async (base) => [{ name: `${base}_scene.kn5`, bytes: new Uint8Array([1]) }] }; } };
+  const lx = createLayoutsExport({ C, layouts: await loadCjs('src/export/layouts.js', get, { builtins: shim.builtins, globals: { Buffer: shim.Buffer } }), shim, storage: st, scenes: () => taker });
+  const out = await lx.build([{ track: 'One', layout: 'one', name: 'One', main: true }, { track: 'Two', layout: 'two', name: 'Two' }, { track: 'Plain', layout: 'plain', name: 'Plain' }], { name: 'Elysium' }), text = (p) => Buffer.from(out.files.find((f) => f.path === p).bytes).toString();
+  assert.deepEqual(out.files.filter((f) => /scene/.test(f.path)).map((f) => f.path), ['t180b_elysium_one_scene.kn5']); for (const L of ['one', 'two']) { assert.match(text(`models_${L}.ini`), /FILE=t180b_elysium_one_scene\.kn5/); assert.match(text(`${L}/data/surfaces.ini`), /KEY=SCENE/); }
+  assert.doesNotMatch(text('models_plain.ini'), /scene/); assert.deepEqual(asked, [world]); assert.equal(out.scene, 'Scene goes along.'); assert.ok(JSON.parse(text('.t180b-builder.json')).files.includes('t180b_elysium_one_scene.kn5'));
+});
+
 test('Content Manager finds both layouts in the written folder, by their shown names, with the marked one as main', async () => {
   const st = store(TRACKS), lx = await lxFor(st), dir = tmp();
   // "short" is main; "long" has no CM-preferred word, so this also checks that priority, not the order, decides
