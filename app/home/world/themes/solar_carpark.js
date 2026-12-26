@@ -82,7 +82,7 @@ export async function build(ctx) {
   await ctx.timed('the sun\'s shadow', () => sun.start());
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
-  const desert = await ctx.timed('desert', () => buildDesert({ scene, made, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn, hubEdge: S.gate.r1 }));
+  const desert = await ctx.timed('desert', () => buildDesert({ scene, made, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn, hubAir: sun.takeDust, hubEdge: S.gate.r1 }));
   sun.follow(desert);
   const sky = skyLast(sun.moonOn(scene.backgroundNode)); scene.backgroundNode = null; scene.add(sky);   // (THE SKY IS DRAWN LAST, above)
   ctx.cleanup(() => { sky.removeFromParent(); sky.geometry.dispose(); sky.material.dispose(); });

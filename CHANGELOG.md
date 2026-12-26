@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Dust lies low in the far valleys.** The distance was all plain grey haze, more of it than real desert air has. Nearly half of that is gone, and pale dust the colour of the sand lies along the floor from 250 m out, thicker toward the
+  sun, in wide patches that creep with the wind; the buttes stand clear out of it. Seen from afar the hub's building stands in it too. `app/home/world/outside/dust.js`, `outside/desert.js`, `hub/sun.js`, `kit/light.js`.
 - **The desert has its own sound.** Out there it was silent unless an engine ran. Wind now blows over open sand by day and a stiller wind by night, the one easing into the other with the hub's sun,
   quieter in the hall than outside. Two recordings given to the public domain, 5 MB, fetched once the hub stands and unpacked a few seconds at a time. Silent behind another page, in a hidden window and
   during a race. `app/home/world/sound/wind.js`, `wind/sources.txt`.
