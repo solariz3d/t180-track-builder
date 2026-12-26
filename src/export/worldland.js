@@ -10,6 +10,9 @@
 //
 //   sheetsOf(land)                    -> { y0, rowH, sheets: [{ name, x0, z0 }] }; refuses a land higher than a strip
 //   tileMeshes(land, tile, S, opt)    -> { near: [mesh], mid: [mesh], far: [mesh], hit: mesh }; a mesh is scene.js's, without its material: `skin` says 'floor' | 'wall' | 'far' | 'hit', `sheet` which
+//                                        opt.open(x, y, z): is a place in a mouth in the rock? A face whose middle lies in one is left out, near, far and hit
+//                                        opt.lower: lowered's answer for this tile: what is hit lies so much lower there
+//   lowered(land, points)             -> a Map, tile to m a point: how far the land that is hit has to go down so that none of it stands over [x, y, z, x, y, z, ...], the points of the roads
 //   joinFar(list, cell)               -> the farthest versions of [{ t, m }] (m: what tileMeshes gave) that lie in one square of `cell` metres and come in at one distance, joined: [{ mesh, tiles: [m] }]
 //   sealed(fine, coarse)              the fine meshes stay until every coarse one is there: the game measures to a mesh's middle, and theirs are not in one place
 //   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
@@ -37,11 +40,12 @@ function stripOf(sh, alongZ, x, z) {
 }
 
 // every k-th point's triangles, sorted by sheet and by how they are laid. to(sheet, wall) names the mesh a triangle goes to; null leaves it out
-function cut(land, t, k, S, to, skirts = true) {
+function cut(land, t, k, S, to, skirts = true, open = null, lower = null) {
   const m = land.meshOf(t), index = land.indexFor(k), top = (land.TILE_N + 1) ** 2, P = m.position, N = m.normal, out = new Map();
   for (let i = 0; i < index.length; i += 3) {
     const tri = [index[i], index[i + 1], index[i + 2]], skirt = tri.some((q) => q >= top); if (skirt && !skirts) continue;
-    const [a, b, c] = tri.map((q) => [P[3 * q] + t.x0, P[3 * q + 1], P[3 * q + 2] + t.z0]);
+    const [a, b, c] = tri.map((q) => [P[3 * q] + t.x0, P[3 * q + 1] - (lower ? lower[q] : 0), P[3 * q + 2] + t.z0]);
+    if (open && open((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3)) continue;
     // a skirt can hang exactly on the line between two sheets: it goes with its own tile, not with the next one
     const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n);
     if (!(l > 0)) continue;
@@ -73,11 +77,28 @@ function stepsOf(t, reach = 1, last = 4) {
   if (t.keep === 'half') { const to = Math.round(WHOLE * reach + t.size * Math.SQRT1_2); return [{ k: 1, from: 0, to }, { k: 2, from: to, to: FAR_END }]; }
   const out = []; let from = 0; for (const [k, m] of DETAIL) { const to = Math.min(FAR_END, m === Infinity ? FAR_END : Math.round(m * reach * t.step / 5 + t.size * Math.SQRT1_2)); if (to > from) out.push({ k: m === Infinity ? last : k, from, to }); from = to; } return out;
 }
-function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, last = 4 } = {}) {
+function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, last = 4, open = null, lower = null } = {}) {
   const steps = stepsOf(t, reach, last).map(({ k, from, to }, i) => { const lod = { castShadows: i === 0, lodIn: from, lodOut: to };
-    return i === 0 ? [...cut(land, t, k, S, (s, wall) => `${wall ? 'wall' : 'floor'}_${s}`)].map(([key, g]) => mesh(`LAND_${name}_${key}`, g, key.split('_')[0], lod)) : [...cut(land, t, k, S, (s) => `far_${s}`)].map(([key, g]) => mesh(`LAND_${name}_${key}_${k}`, g, 'far', lod)); });
-  const g = cut(land, t, HIT_EVERY, S, () => 'hit', false).get('hit');
+    return i === 0 ? [...cut(land, t, k, S, (s, wall) => `${wall ? 'wall' : 'floor'}_${s}`, true, open)].map(([key, g]) => mesh(`LAND_${name}_${key}`, g, key.split('_')[0], lod)) : [...cut(land, t, k, S, (s) => `far_${s}`, true, open)].map(([key, g]) => mesh(`LAND_${name}_${key}_${k}`, g, 'far', lod)); });
+  const g = cut(land, t, HIT_EVERY, S, () => 'hit', false, open, lower).get('hit');
   return { near: steps[0], mid: steps.length > 2 ? steps[1] : [], far: steps.length > 1 ? steps[steps.length - 1] : [], hit: mesh(`1SAND_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
+}
+
+// What is hit has every HIT_EVERY-th point of the land, and between two of those the real land can lie lower, with a road in it: there the coarse ground would stand up through the tar
+const UNDER = 0.02;   // m: how far under a road it is brought
+function lowered(land, points) {
+  const n = land.TILE_N + 1, k = HIT_EVERY, m = land.TILE_N / k, out = new Map(), heights = new Map(), CELL = 160, where = new Map();
+  for (const t of land.tiles) for (let i = Math.floor(t.x0 / CELL); i * CELL < t.x0 + t.size; i++) for (let j = Math.floor(t.z0 / CELL); j * CELL < t.z0 + t.size; j++) { const key = `${i},${j}`; if (!where.has(key)) where.set(key, []); where.get(key).push(t); }
+  for (let o = 0; o < points.length; o += 3) { const x = points[o], y = points[o + 1], z = points[o + 2];
+    for (const t of where.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) || []) { if (x < t.x0 || x > t.x0 + t.size || z < t.z0 || z > t.z0 + t.size) continue;
+      if (!heights.has(t)) { const p = land.meshOf(t).position; heights.set(t, Float32Array.from({ length: n * n }, (_, i) => p[3 * i + 1])); } const h = heights.get(t), low = out.get(t), s = t.step * k, i = Math.min(m - 1, Math.floor((x - t.x0) / s)), j = Math.min(m - 1, Math.floor((z - t.z0) / s)), u = (x - t.x0) / s - i, v = (z - t.z0) / s - j;
+      const at = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => (j + b) * k * n + (i + a) * k), [a, b, c, d] = at.map((q) => h[q]);   // (whichever way its square is cut in two: the higher of the two)
+      const over = Math.max(u + v < 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d), u > v ? a + u * (b - a) + v * (d - b) : a + v * (c - a) + u * (d - c)) - y + UNDER; if (!(over > 0)) continue;
+      const l = low || new Float32Array(n * n); if (!low) out.set(t, l); for (const q of at) l[q] = Math.max(l[q], over); } }
+  // the same point on two tiles' common edge goes down on both, or a gap opens between them
+  const edge = new Map(), each = (f) => { for (const t of out.keys()) for (const [q, x, z] of rim(t)) f(t, q, `${x},${z}`); }, rim = (t) => { const r = []; for (let i = 0; i < n; i += k) for (const [a, b] of [[i, 0], [i, n - 1], [0, i], [n - 1, i]]) r.push([b * n + a, t.x0 + a * t.step, t.z0 + b * t.step]); return r; };
+  each((t, q, key) => { const l = out.get(t)[q]; if (l > 0) edge.set(key, Math.max(edge.get(key) || 0, l)); }); for (const t of land.tiles) for (const [q, x, z] of rim(t)) { const l = edge.get(`${x},${z}`); if (!l) continue; if (!out.has(t)) out.set(t, new Float32Array(n * n)); out.get(t)[q] = Math.max(out.get(t)[q], l); }
+  return out;
 }
 
 const middle = (m) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], P = m.positions; for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; } return lo.map((v, k) => (v + hi[k]) / 2); };
@@ -115,4 +136,4 @@ function drawn(N, g, q) {
   return r.map((v) => v / rl);
 }
 
-module.exports = { SPAN, WALL_NY, sheetsOf, stepsOf, tileMeshes, joinFar, sealed, painter };
+module.exports = { SPAN, WALL_NY, sheetsOf, stepsOf, tileMeshes, lowered, joinFar, sealed, painter };
