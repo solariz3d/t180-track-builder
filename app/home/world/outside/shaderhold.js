@@ -6,7 +6,8 @@
 // colour of a point, is heavy; the other two take next to nothing, and a rest before each was most of the time a place took. Once the eye rests nothing waits. What is remembered already is let through at once.
 //
 //   const held = holdShaders({ renderer, moving, now, share, most })
-//     moving()        does the eye move now
+//     moving()        does the eye move now, or something before it
+//     share           a number, or a function that says it for the moment
 //   await held.during(run)    only what is compiled while run()'s promise is open waits: a car he has asked for never does
 //   held.close()              three's own way again
 export const SHARE = 40, MOST = 1000, FREE = 1.5, KINDS = 3;   // times a stage's own length; ms; ms of a stage no rest follows, no more than any other piece of work puts on a frame; three's shaderStages: fragment, vertex, compute
@@ -17,7 +18,7 @@ export function holdShaders({ renderer, moving, now = () => performance.now(), s
   // turn() is three's own: it puts the compile's state away, lets a frame go by and takes it up again, but only once the time a slice may take is used up. That time is none while we wait
   const wait = async (turn) => { while (open && moving() && now() - last < rest) { const slice = renderer.compileYieldInterval; renderer.compileYieldInterval = 0; const go = turn(); renderer.compileYieldInterval = slice; await go; } };
   nodes.getForRenderAsync = function (ro, turn) { if (!open || !turn || known(ro)) return was.call(nodes, ro, turn);
-    let from = 0, n = 0; const stage = () => { const t = now(), cost = t - from; n++; if (cost > FREE) { last = t; rest = Math.min(most, cost * share); } };
+    let from = 0, n = 0; const stage = () => { const t = now(), cost = t - from; n++; if (cost > FREE) { last = t; rest = Math.min(most, cost * (typeof share === 'function' ? share() : share)); } };
     return (async () => { await wait(turn); from = now(); const got = await was.call(nodes, ro, async () => { stage(); await turn(); if (n % KINDS === 0) await wait(turn); from = now(); }); stage(); return got; })(); };
   return { during: async (run) => { open++; try { return await run(); } finally { open--; } }, close: () => { open = 0; if (own) nodes.getForRenderAsync = was; else delete nodes.getForRenderAsync; } };
 }

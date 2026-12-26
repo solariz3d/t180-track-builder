@@ -35,3 +35,9 @@ test('closed, three writes as it did', async () => {
 });
 
 test('a three that writes its shaders another way is said to be one', async () => { const { holdShaders } = await load(); assert.throws(() => holdShaders({ renderer: {}, moving: () => true }), /another way/); });
+test('the share may be a function, asked after each long stage: a shorter wait while only the car turns', async () => {
+  const { holdShaders } = await import('../home/world/outside/shaderhold.js'); let now = 0, share = 40; const waits = [];
+  const nodes = { get: () => ({}), nodeBuilderCache: new Map(), getForRenderCacheKey: () => 1, async getForRenderAsync(ro, turn) { for (let i = 0; i < 3; i++) { now += i ? 0 : 10; await turn(); } } }, renderer = { _nodes: nodes, compileYieldInterval: 1 };
+  const held = holdShaders({ renderer, moving: () => true, now: () => now, share: () => share }), turn = async () => { now += 1; };
+  for (const s of [40, 10]) { share = s; await held.during(async () => { await nodes.getForRenderAsync({}, turn); const t = now; await nodes.getForRenderAsync({}, turn); waits.push(now - t); }); }
+  assert.ok(waits[0] > 350 && waits[1] < 250 && waits[1] > 60, String(waits)); });

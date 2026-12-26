@@ -62,7 +62,7 @@ import { openStars } from './stars_draw.js';
 import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
 import { createTurns, createStep } from './turns.js';
 import { afterThis } from '../pageturn.js';
-import { holdShaders } from './shaderhold.js';
+import { holdShaders, SHARE } from './shaderhold.js';
 import { openClearing } from './clearing.js';
 import { openTapes } from '../kept/tape.js';
 import { openDust } from './dust.js';
@@ -358,7 +358,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     const run = () => { if (objs.length > 1) for (const o of objs) o.updateMatrixWorld(); return card.compileAsync(all, eye, scene); }, go = () => (W && W.inPass ? W.inPass(run) : run()); return (hold ? hold.during(go) : go()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
   const compileLine = async () => { compiling = true; try { while (line.length) { const ours = line.findIndex((q) => !q.first), some = line.splice(0, ours > 0 ? ours : ours < 0 ? SIDE : before && !rushing() ? FIRST : SIDE); try { await compileThese(some.map((q) => q.obj)); some.forEach((q) => q.yes()); } catch (e) { if (some.length === 1) some[0].no(e); else for (const q of some) await compileThese([q.obj]).then(q.yes, q.no); } } } finally { compiling = false; } };
   const compile = (obj, first = false) => (!rushing() && !compiling ? compileThese([obj]) : new Promise((yes, no) => { const at = first ? line.findIndex((q) => !q.first) : -1; line.splice(at < 0 ? line.length : at, 0, { obj, yes, no, first }); if (!compiling) compileLine(); })), compileFirst = (obj) => compile(obj, true);
-  const startAreas = async (renderer) => { const W = host(); card = renderer; hold = holdShaders({ renderer, moving: () => !rushing() && !resting() });   // (shaderhold.js)
+  const startAreas = async (renderer) => { const W = host(); card = renderer; hold = holdShaders({ renderer, moving: () => !rushing() && (turning() || !resting()), share: () => (resting() ? SHARE / 4 : SHARE) });   // (the car alone turns: a shorter wait, or the far places would take minutes)   // (shaderhold.js)
     // the first call comes from a render inside the hub's own opening, before the world has made drawnWhole: wait for that too, or the areas load on top of it
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
     if (gone) return; const device = renderer.backend && renderer.backend.isWebGPUBackend ? renderer.backend.device : null; if (device) shaders = shaderLine(device, atOnce);
