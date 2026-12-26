@@ -132,11 +132,12 @@ function onDrive(w, far) { const b = driveOf(w), d = (i) => Math.hypot(b.x[i], b
 const ringAt = (w) => { const q = onDrive(w, 145); return [q.x, q.y, q.z]; };
 
 // ---- what a car meets ----
+const LOW = 0.03;   // m: a steep face no higher is no wall: the rim of a thin sheet that lies on the ground would catch a wheel on a painted line
 // every point of the roads, and the middle of every triangle: where no ground may stand over them
 function tarPoints(w) { const out = []; for (const { lengths } of [...w.roads, ...w.joined || []]) for (const { attributes: { position: [P] }, index: I } of lengths) { for (const v of P) out.push(v); for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) out.push((P[3 * I[t] + k] + P[3 * I[t + 1] + k] + P[3 * I[t + 2] + k]) / 3); } return out; }
 function hitMeshes(name, pieces) {
   const road = [], wall = []; for (const p of pieces) { const { positions: P, indices: I } = p, up = [], side = []; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], e = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], f = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n); if (!(l > 1e-9)) continue;
-    const v = n[1] / l; if (v > UP) up.push(I[t], I[t + 1], I[t + 2]); else if (p.both && v < -UP) up.push(I[t], I[t + 2], I[t + 1]); else side.push(I[t], I[t + 1], I[t + 2]); }
+    const v = n[1] / l; if (v > UP) up.push(I[t], I[t + 1], I[t + 2]); else if (p.both && v < -UP) up.push(I[t], I[t + 2], I[t + 1]); else if (v < -UP || Math.max(P[a + 1], P[b + 1], P[c + 1]) - Math.min(P[a + 1], P[b + 1], P[c + 1]) > LOW) side.push(I[t], I[t + 1], I[t + 2]); }
     const q = { ...p, materialKey: 'hit', both: false, clear: false }; if (up.length) road.push({ ...q, indices: Uint32Array.from(up) }); if (side.length) wall.push({ ...q, indices: Uint32Array.from(side) }); }
   return [['1ROAD', road], ['1WALL', wall]].flatMap(([kind, l]) => PLACE.meshesOf(l, { limit: LIMIT, cell: BIG }).map((m, i) => ({ type: 'mesh', name: `${kind}_${name}_${i}`, skin: 'hit', positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, castShadows: false, visible: false, transparent: false, renderable: false })));
 }
