@@ -30,7 +30,7 @@ const { float, vec2, abs, floor, max, mix, smoothstep, fwidth, attribute, vec3, 
 
 export const GIVE = 6, OPEN = 1000;   // m
 const SEEN = 0.5, CELL = 40, ENDS = 3;       // m: how far a road that gives way still lies on the other's edge, over the line there; the squares roads are looked up in; how near another's tar an end has to be to lie on it
-const LEAN = 0.4, LINE_CLEAR = [1.3, 2.6], DECK = 8;   // how much more sand comes in from the side the wind is on; m off the line a driver takes: none, all; m before a bridge where it ends
+const LEAN = 0.4, LINE_CLEAR = [1.3, 2.6], DECK = 8, SWEPT = 40;   // how much more sand comes in from the side the wind is on; m off the line a driver takes: none, all; m before a bridge where it ends, and before an end cut square, where a bridge's own tar goes on
 
 const out = (m) => [[0, 1], [220, 1], [560, 2], [m, 3]], off = (m) => [[0, 1], [m, 2]];
 const street = (cross) => [[0, 2.2], [cross - 70, 2], [cross - 8, 1.1], [cross + 8, 1.1], [cross + 70, 2], [2 * cross, 2.2]];   // a side street, over the main one in its middle
@@ -78,7 +78,7 @@ export function rankRoads(group, roads) {
     const rows = bed.rows, order = ORDER.indexOf(name), last = rows[rows.length - 1], lies = (r) => !!road.closed || !RANKS[name] || tar(r.x, r.z, (q) => q.name !== name) < ENDS;
     const every = 4, line = road.wall ? lineOf(rows.filter((_, i) => i % every === 0).map((r) => [r.x, r.z]), road.w / 2 - 1.7) : null;
     const decks = rows.filter((r) => r.deck).map((r) => r.s), it = { road, order, rank: rankOf(name), long: last.s, on: [!!(road.square && road.square[0]) || lies(rows[0]), !!(road.runsOn || (road.square && road.square[1])) || lies(last)], line: line && ((i) => { const k = Math.min(line.length - 1, i / every), a = Math.floor(k), b = Math.min(line.length - 1, a + 1); return line[a] + (line[b] - line[a]) * (k - a); }),
-      dry: (s) => { let d = DECK; for (const q of decks) d = Math.min(d, Math.abs(q - s)); return d / DECK; } }; known.set(name, it); return it; };
+      dry: (s) => { let d = DECK; for (const q of decks) d = Math.min(d, Math.abs(q - s)); const e = Math.min(road.square && road.square[0] ? s - rows[0].s : SWEPT, road.square && road.square[1] ? last.s - s : SWEPT) / SWEPT; return Math.min(d / DECK, Math.max(0.1, e * e * (3 - 2 * e))); } }; known.set(name, it); return it; };
   for (const o of group.children) {
     // a mouth goes over from the one road's tar to the other's round its corners, and lies on both
     if (o.userData.mouth && o.userData.mouth.meet) { const { road: name, mouth: { on, meet } } = o.userData, n = meet.middle.length, a = new Float32Array(4 * n), R = o.geometry.attributes.aRoad, ranks = [rankOf(name), rankOf(on)];
@@ -91,7 +91,7 @@ export function rankRoads(group, roads) {
     const was = FROM[name]; for (let i = 0; i < pos.count; i++) { const t = was ? Math.min(1, R.getY(i) / was.over) : 1, k = t * t * (3 - 2 * t), of = (a, b) => (was ? a + (b - a) * k : b);
       beside.set([of(was && was.shoulder, was ? LINE.at : road.shoulder || 0), of(was && was.gravel, road.gravel || 0)], 2 * i); if (t < 1) R.setZ(i, of(was.w, road.w) / 2); }
     for (let i = 0; i < pos.count; i += across) {
-      const r = bed.rows[row + i / across], k = rank(r.s), kept = by(KEPT, k), lean = -LEAN * (-r.tz * WIND[0] + r.tx * WIND[1]), sand = by(SAND, k) * dry(r.s), mid = line ? line(row + i / across) : 0;
+      const r = bed.rows[row + i / across], k = rank(r.s), kept = by(KEPT, k), lean = -LEAN * (-r.tz * WIND[0] + r.tx * WIND[1]), sand = by(SAND, k) * dry(r.s) * (road.sand === undefined ? 1 : road.sand), mid = line ? line(row + i / across) : 0;
       for (let c = 0; c < across; c++) { const j = i + c, v = R.getX(j); let g = sand * (1 + lean * Math.max(-1, Math.min(1, v / half)));
         if (line) { const t = Math.min(1, Math.max(0, (Math.abs(v - mid) - LINE_CLEAR[0]) / (LINE_CLEAR[1] - LINE_CLEAR[0]))); g *= 1.5 * t; }   // what the wheels throw off the line lies beside it
         a.set([kept, Math.min(1, g), RANKS[name] ? tar(pos.getX(j), pos.getZ(j), (q) => q.order < order) : GIVE, RANKS[name] ? 1 : 0], 4 * j); if (on[R.getY(j) < long / 2 ? 0 : 1]) R.setW(j, OPEN); }
