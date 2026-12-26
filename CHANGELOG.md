@@ -308,6 +308,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **HALO is one piece with its road.** The station stood on a kerbed box with two straight strips laid up to it. Its yard has one worn outline now, open to the highway at two curved mouths with an island of sand and the
+  sign between them, as real stations have; a clean floor lies under the roof only, and the sand is swept from the highway before it. No building moved and the land is as it was. `hub/roads_yards.js`: a row in `YARDS` for each place.
 - **An idle shot draws only what it can see.** Its way is known before it begins, so what never puts a point on the screen along it, behind rock, behind the building or behind a place, was looked up once and is
   not drawn while the shot runs: over a quarter of all that was. All of it is there again the moment the camera leaves the shot's way. After a change to the land the lists are made anew: `tools/shot-sees.cjs`.
 - **The top of the hub's two outer walls no longer flashes from far off.** Seen edge on it is less than a point high, sunlit over a shaded wall, and stood for one picture and was gone in the next.
