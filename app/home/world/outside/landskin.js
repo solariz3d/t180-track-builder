@@ -80,7 +80,8 @@ export function makeSkin({ pics }) {
       sand = sand.mul(ease(s2c, smoothstep(900, 120, dCam).mul(0.55))).mul(mix(ease(s1c, near.mul(0.7)), ease(g1c, 0.9).mul(vec3(0.92, 0.84, 0.79)), stones));
       sand = placed(sand);
       // the dry lake's clay; and moist soil, darker
-      sand = mix(sand, clay, cover.x); sand = mix(sand, vec3(0.19, 0.115, 0.065).mul(float(1).add(mid.mul(2)).add(grit)), cover.y.mul(0.8));
+      sand = mix(sand, clay.mul(mix(placed.whole, vec3(1), smoothstep(0.4, 0.65, cover.x))), cover.x);   // ground dug for a road is the place's own, only paler
+      sand = mix(sand, vec3(0.19, 0.115, 0.065).mul(float(1).add(mid.mul(2)).add(grit)), cover.y.mul(0.8));
       // what the eye reads as sand is mostly its slopes: ripples and small stones near, long low waves farther off. In a scan, up the picture is -z
       const sl = mix(s1s.mul(0.42), g1s.mul(0.8), stones).mul(near).add(vec2(s2s.y.negate(), s2s.x).mul(0.38).mul(smoothstep(520, 90, dCam))).mul(float(1).sub(cover.x.mul(0.75)));
       return { sand, Ns: normalize(Ng.add(vec3(sl.x, 0, sl.y.negate()))) }; };

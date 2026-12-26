@@ -15,7 +15,7 @@ export const GROUNDS = {
   red:     { at: [[0, 0, 1900]], lean: [0.84, 0.58, 0.47], bush: 0.6, streak: 0, slab: 0.10, paint: 0, wash: 1 },
   lake:    { at: [[3850, -2250, 1500]], lean: [1.06, 1.36, 1.55], bush: 0, streak: 0.12, slab: 0, paint: 0, wash: 0.35 },
   streaks: { at: [[-3668, 700, 1250]], lean: [0.93, 0.95, 0.74], bush: 0.6, streak: 1, slab: 0, paint: 0, wash: 0.3 },
-  grey:    { at: [[-3860, 1950, 700]], lean: [0.80, 1.00, 1.16], bush: 0.1, streak: 0, slab: 0, paint: 0.35, wash: 1 },
+  grey:    { at: [[-3860, 1950, 950]], lean: [0.70, 0.98, 1.24], bush: 0.1, streak: 0, slab: 0, paint: 0.35, wash: 1 },
   painted: { at: [[3477, 1405, 1500]], lean: [0.95, 0.84, 0.84], bush: 0.2, streak: 0, slab: 0, paint: 1, wash: 0.8 },
   slab:    { at: [[-1950, -5940, 1700], [600, -6000, 1300]], lean: [1.03, 1.22, 1.22], bush: 0.7, streak: 0, slab: 1, paint: 0, wash: 0.5 },
   buff:    { at: [[-1315, -2850, 1300], [-900, 3500, 1500]], lean: [1.00, 1.16, 1.00], bush: 0.35, streak: 0.3, slab: 0.25, paint: 0, wash: 0.7 },
@@ -55,5 +55,5 @@ export function patternsAt({ q, nz, dCam }) {
   // bushes stand in drifts, thicker along a wash, none on bare rock or chalk
   const grown = b1.mul(0.75).max(b2).mul(far).mul(k.r).mul(smoothstep(0.30, 0.62, patch.a.mul(0.5).add(slow.r.mul(0.5))).mul(0.8).add(0.2).add(c.a.mul(0.5)).min(1)).mul(float(1).sub(slab.max(chalk).mul(0.85))).toVar();
   const put = (sand) => { let s = sand.mul(leaning(c)); s = s.mul(mix(vec3(1), vec3(1.17, 1.24, 1.32), streak)); s = mix(s, vec3(0.70, 0.47, 0.335), slab.mul(0.62)); s = mix(s, vec3(0.52, 0.195, 0.115), rust.mul(0.55)); s = mix(s, vec3(0.72, 0.53, 0.42), chalk.mul(0.5)); return mix(s, vec3(0.155, 0.125, 0.065), grown.mul(0.85)); };
-  put.half = mix(vec3(1), leaning(c), 0.5); return put;   // half the lean, for what fell off the walls and lies in the sand
+  put.whole = leaning(c); put.half = mix(vec3(1), put.whole, 0.5); return put;   // half the lean, for what fell off the walls and lies in the sand
 }
