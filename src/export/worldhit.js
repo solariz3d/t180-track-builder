@@ -12,7 +12,7 @@
 //   lost(levels, far, { at, roads }) -> { squares, most, at }: over how many squares a car could stand on the far version and has nothing under it now but land more than ON lower: there it would fall. A ramp is no such place
 //
 // How it is found: the floors are laid out in squares, each with the heights that lie over one another in it. One starts where a floor lies by the land or by a road, and goes on to every height next to it that is no
-// more than STEP higher or lower: a ramp and a kerb are gone over, a stand's rows, a stair and a roof are not. Walls do not stop the search, so a room is held to be reached when its floor is.
+// more than STEP higher or lower, and all the way along one slope, for a hillside rises more than that in a metre: a ramp, a kerb and a rock's back are gone over, a stand's rows, a stair and a roof are not. Walls do not stop the search, so a room is held to be reached when its floor is.
 'use strict';
 const CELL = 1, STEP = 0.3, BY = 1.5, ON = 0.6, TALL = 2.4, UP = 0.7, SIDE = 2, SAME = 0.05, PART = 0.05, DUG = 0.3;   // m. BY, ON: so near the land, or a road, a floor can be driven on to. UP: as worldwrite.js has it. DUG: so far the land may stand over a floor and still be open there
 const keyOf = (x, z) => (Math.floor(x / CELL) + 32768) * 65536 + Math.floor(z / CELL) + 32768;
@@ -40,10 +40,22 @@ function facing(P, a, b, c, both) {
 }
 function* triangles(pieces) { for (const [q, p] of pieces.entries()) for (let t = 0; t < p.indices.length; t += 3) { const v = [3 * p.indices[t], 3 * p.indices[t + 1], 3 * p.indices[t + 2]], up = facing(p.positions, ...v, p.both); if (up !== null) yield { q, p, t, v, up }; } }
 // square -> [[height, reached]]
-function floorsOf(pieces) { const cells = new Map(); for (const { p, v, up } of triangles(pieces)) if (up) for (const [x, y, z] of laid(p.positions, ...v)) { const k = keyOf(x, z), l = cells.get(k); if (!l) cells.set(k, [[y, false]]); else if (!l.some((q) => Math.abs(q[0] - y) < SAME)) l.push([y, false]); } return cells; }
+// (tie, when asked for: told of every triangle's squares, as it lies in them)
+function floorsOf(pieces, tie) {
+  const cells = new Map();
+  for (const { p, v, up } of triangles(pieces)) if (up) { const own = tie && []; for (const [x, y, z] of laid(p.positions, ...v)) { const k = keyOf(x, z); let l = cells.get(k); if (!l) cells.set(k, l = []); let q = l.find((o) => Math.abs(o[0] - y) < SAME); if (!q) l.push(q = [y, false]); if (own) own.push(q); } if (own) tie(p.positions, v, own); }
+  return cells;
+}
+// which squares lie on one slope: triangles that share a corner are one, however steep they are as floors go. -> { tie, all(cells) -> (square) -> [square's key, square, ...]: all that are tied to it, once }
+function slopes() {
+  const corners = new Map(), of = new Map(), root = (n) => { while (n.up) { if (n.up.up) n.up = n.up.up; n = n.up; } return n; }, one = (a, b) => { a = root(a); b = root(b); if (a !== b) b.up = a; return a; };
+  const cornerOf = (P, a) => ((Math.round((P[a] + 16384) * 20) * 655360) + Math.round((P[a + 2] + 16384) * 20)) * 16384 + Math.round((P[a + 1] + 500) * 10);   // 5 cm, and 10 up: as whole numbers a double still holds
+  const tie = (P, v, own) => { let n = null; for (const a of v) { const k = cornerOf(P, a), c = corners.get(k); if (!c) { n = n || { up: null }; corners.set(k, n); } else n = n ? one(n, c) : root(c); } for (const q of own) { const c = of.get(q); if (c) n = one(n, c); else of.set(q, n); } };
+  return { tie, all: (cells) => { const by = new Map(); for (const [k, l] of cells) for (const q of l) { const n = root(of.get(q)); if (!by.has(n)) by.set(n, []); by.get(n).push(k, q); } corners.clear(); return (q) => { const n = root(of.get(q)), l = by.get(n) || []; by.delete(n); return l; }; } };
+}
 
 function walked(pieces, { at, roads = new Map() }) {
-  const cells = floorsOf(pieces), todo = [], midOf = (k) => [(Math.floor(k / 65536) - 32768 + 0.5) * CELL, (k % 65536 - 32768 + 0.5) * CELL], reach = (k, q) => { if (!q[1]) { q[1] = true; todo.push(k, q[0]); } };
+  const sl = slopes(), cells = floorsOf(pieces, sl.tie), slopeOf = sl.all(cells), todo = [], midOf = (k) => [(Math.floor(k / 65536) - 32768 + 0.5) * CELL, (k % 65536 - 32768 + 0.5) * CELL], reach = (k, q) => { if (q[1]) return; q[1] = true; todo.push(k, q[0]); const l = slopeOf(q); for (let i = 0; i < l.length; i += 2) if (!l[i + 1][1]) { l[i + 1][1] = true; todo.push(l[i], l[i + 1][0]); } };
   for (const [k, l] of cells) { const [x, z] = midOf(k), land = at(x, z), road = roads.get(k); for (const q of l) if (Math.abs(q[0] - land) <= BY || (road && road.some((y) => Math.abs(q[0] - y) <= ON))) reach(k, q); }
   while (todo.length) { const y = todo.pop(), k = todo.pop(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const n = k + 65536 * i + j, l = cells.get(n); if (l) for (const q of l) if (!q[1] && Math.abs(q[0] - y) <= STEP) reach(n, q); } }
   const on = (x, y, z) => { const l = cells.get(keyOf(x, z)); return !!l && l.some((q) => q[1] && Math.abs(q[0] - y) < 2 * SAME); };
