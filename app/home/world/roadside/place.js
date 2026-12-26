@@ -39,7 +39,7 @@ function* runsOf(line, side, need, blocked, { gap = 0, more = 0 }) {
 export function wallTop(line, s, side) { const edge = line.point(s, side, 0)[1]; let top = -Infinity; for (let o = 0; o <= WALL.behind + 1e-9; o += 0.25) top = Math.max(top, line.point(s, side, OUT.wall + o, 0, 'land')[1]); return top + WALL.over - edge; }
 
 export const places = (line) => whole(placing(line));
-export function* placing(line) {
+export function* placing(line) {   // (where a pavement runs beside a road, network.js swept, no post of its own stands by it)
   const { road, stations, length: L, closed, bridges, meets } = line, paved = road.kind === 'paved', once = closed ? stations.slice(0, -1) : stations, rails = [], walls = [], nets = [], below = [];
   const apart = (a, b) => { const d = Math.abs(a - b); return closed ? Math.min(d % L, L - (d % L)) : d; }, within = (s, r, m) => [0, closed ? L : 0, closed ? -L : 0].some((k) => s + k > r.from - m && s + k < r.to + m);
   const nearest = (s) => { const d = closed ? ((s % L) + L) % L : s; return once.reduce((b, q) => (apart(q.s, d) < apart(b.s, d) ? q : b)); };
@@ -63,8 +63,8 @@ export function* placing(line) {
   const hard = turns.filter((t) => t.sum > Math.PI / 3); for (const t of hard) { const side = -t.e, n = Math.max(1, Math.round((t.to - t.from) / BOARD)); yield 'the boards\' places'; for (let i = 0; i <= n; i++) { const q = nearest(t.from + (t.to - t.from) * i / n); if (!q.bridge && q.open[K(side)]) boards.push({ s: q.s, side }); } }
 
   // markers close up as a road turns, 6 m to 80 m apart, and leave the place to a board
-  const markers = []; if (!kerbed && !road.calm) for (const side of [1, -1]) { const list = []; let at = 0; for (const q of once) { if (++at % 128 === 0) yield 'the markers\' places'; const R = 1 / Math.max(1e-6, Math.abs(q.bend)), gap = Math.min(80, Math.max(6, 1.66 * Math.sqrt(Math.max(0, R - 15)))); if (list.length && (q.s - list[list.length - 1] < gap - 1e-6 || (closed && L - q.s + list[0] < 0.6 * gap))) continue;
-    if (q.bridge || !q.open[K(side)] || walls.some((w) => w.side === side && within(q.s, w, 1)) || boards.some((b) => b.side === side && apart(b.s, q.s) < 3) || signs.some((b) => b.side === side && apart(b.s, q.s) < 2) || lamps.some((b) => b.side === side && apart(b.s, q.s) < 1)) continue; list.push(q.s); markers.push({ s: q.s, side }); } }
+  const [bare0, bare1] = road.swept || [0, 0], markers = []; if (!kerbed && !road.calm) for (const side of [1, -1]) { const list = []; let at = 0; for (const q of once) { if (++at % 128 === 0) yield 'the markers\' places'; const R = 1 / Math.max(1e-6, Math.abs(q.bend)), gap = Math.min(80, Math.max(6, 1.66 * Math.sqrt(Math.max(0, R - 15)))); if (list.length && (q.s - list[list.length - 1] < gap - 1e-6 || (closed && L - q.s + list[0] < 0.6 * gap))) continue;
+    if (q.s < bare0 || q.s > L - bare1 || q.bridge || !q.open[K(side)] || walls.some((w) => w.side === side && within(q.s, w, 1)) || boards.some((b) => b.side === side && apart(b.s, q.s) < 3) || signs.some((b) => b.side === side && apart(b.s, q.s) < 2) || lamps.some((b) => b.side === side && apart(b.s, q.s) < 1)) continue; list.push(q.s); markers.push({ s: q.s, side }); } }
   const spots = { rails, walls, below, nets, lamps, boards, markers, signs }; return road.rough ? yield* sharing(line, spots) : spots;   // rough: the rock guards the road where it can (rough.js)
 }
 

@@ -29,14 +29,14 @@ const ASSETS = new URL('../assets/', import.meta.url);
 const SEND = 384 * 1024;   // bytes of picture handed to the card in one frame
 const STEP_MS = 1;   // ms of a frame the kit's own long work takes: the noise picture, a file unpacked
 
-export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null, haze = null, fog = null, breathe = null } = {}) {
+export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null, haze = null, fog = null, lamps = null, breathe = null } = {}) {
   if (!renderer) throw new Error('kit: needs the renderer');
   const get = async (rel, how) => { if (/^[a-z]+:|\.\.|^\//i.test(rel)) throw new Error(`kit: "${rel}" is not a file under assets/`); const r = await askFor(new URL(rel, ASSETS)); if (!r.ok) throw new Error(`kit: ${rel} answered ${r.status}`); return r[how](); };
   // the kit opens and works once the hub is shown, beside its frames: whatever is long in it is done STEP_MS at a time. (No frames to wait for, as in a test: no waiting)
   // breathe: the caller's own way to hand the frame back, where it has one (outside/desert.js: it runs on while nobody needs the frames)
   const nextFrame = breathe || (() => new Promise((r) => (typeof requestAnimationFrame === 'undefined' ? r() : typeof document === 'undefined' || document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30))));
   const pace = () => { let t = performance.now(); return async () => { if (performance.now() - t < STEP_MS) return; await nextFrame(); t = performance.now(); }; };
-  const light = makeLight({ toSun, uniforms, shadeOf, haze, fog }), shadowRows = openShadowRows({ readAt, readLamps }), sheets = makeSurfaces({ base: new URL('kit/', ASSETS), table: await get('kit/surfaces.json', 'json'), light, shadows: shadowRows });
+  const light = makeLight({ toSun, uniforms, shadeOf, haze, fog, lamps }), shadowRows = openShadowRows({ readAt, readLamps }), sheets = makeSurfaces({ base: new URL('kit/', ASSETS), table: await get('kit/surfaces.json', 'json'), light, shadows: shadowRows });
   const files = new Map(), shadows = [], shapes = [], ground = [];
   await noiseInSteps(pace());   // before any material asks for it
 
