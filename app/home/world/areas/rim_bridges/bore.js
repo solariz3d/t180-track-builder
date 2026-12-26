@@ -15,4 +15,4 @@ const way = straight(NOTCH.A, NOTCH.B, NOTCH.y, NOTCH.w), HIGH = 31, CLEAR = 2.5
 export const RUNS = ENDS.map(({ s, out, deep }) => ({ from: out > 0 ? NOTCH.from : NOTCH.to, face: s, end: s - out * deep, to: s - out * (deep + CLEAR) }));
 export const GAP_RUNS = [{ from: GAP.from, to: GAP.from - 4 }, { from: GAP.to, to: GAP.to + 4 }];
 export const BORES = TUNNEL ? ENDS.flatMap(({ of, s, out, deep }) => [[s, out, 'notch bore ' + of], [s - out * deep, -out, 'notch bore ' + of + ', behind']].map(([at, way_, name]) => { const f = way.at(at);
-  return { name, x: f.x, z: f.z, y: NOTCH.y - BED, heading: Math.atan2(way_ * f.t[1], way_ * f.t[0]) * 180 / Math.PI, opening: { w: 11.4, h: 7.8, depth: deep / 2, arch: 0.62, bored: true, through: true }, shelf: { w: 32, d: 25, top: NOTCH.y - BED + HIGH } }; })) : [];
+  return { name, x: f.x, z: f.z, y: NOTCH.y - BED, heading: Math.atan2(way_ * f.t[1], way_ * f.t[0]) * 180 / Math.PI, opening: { w: 11.4, h: 7.8, depth: deep / 2, arch: 0.9, bored: true, through: true }, shelf: { w: 32, d: 25, top: NOTCH.y - BED + HIGH } }; })) : [];
