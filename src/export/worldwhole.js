@@ -42,7 +42,7 @@ const NAMED = [
   [/^hub\|.*light/, [0.9, 0.8, 0.62], 'the lamps\' own warm white, unlit'], [/^hub\|.*roads-drive/, [0.175, 0.176, 0.18], 'hub/roads.js:44'], [/^hub\|.*(floor)/, [0.385, 0.375, 0.355], 'hub/floor.js:39'], [/^hub\|hub-green|^hub\|.*(leaf|leaves|vine|green|fern|grass|plant|canopy|palm)/i, [0.03, 0.05, 0.018], 'hub/garden_leaf.js:111'], [/^hub\|/, CAST, 'hub/materials.js:41, hub/roof.js:39'],
   [/^ring\|ring-stone/, [0.62, 0.6, 0.56], 'roadside/ring/marble.js, pale marble'], [/desert-beyond/, [0.5, 0.26, 0.15], 'the land\'s own mean'], [/desert-(room|fallen)|wild-(stone|pebble)|far-city-rock|cliffs-(rock|back)|cave-floor|base-face|stand-face|north-arch|north_arch|dam-beard/, ROCK, 'the land\'s own banded rock'],
   [/^cliffs\|cliffs-(lip|floor)|needle-arch|north_pool\|/, ROCK, 'the land\'s own banded rock'], [/pool-bank/, SAND, 'aqueduct/cast.js:38'], [/circuit-gravel/, [0.45, 0.27, 0.17], 'src/export/look/table.js gravel'], [/circuit-(service-road|gate-paving)|base-strip/, [0.2, 0.17, 0.14], 'hub/roads_surface.js:63'],
-  [/^well\|.*land-small/, [0.5, 0.26, 0.15], 'the land\'s own mean'], [/^well\|.*small-roads/, [0.14, 0.12, 0.1], 'hub/roads_surface.js:63'], [/town-oldbrick|stops-brick/, mid([0.28, 0.105, 0.062], [0.45, 0.24, 0.15]), 'areas/town_streets/worn.js:37'], [/town-oldpaint/, [0.42, 0.33, 0.25], 'areas/town_streets/worn.js:96'], [/town-oldwalk/, [0.36, 0.33, 0.285], 'areas/town_streets/worn.js:117'],
+  [/^well\|.*land-small/, [0.5, 0.26, 0.15], 'the land\'s own mean'], [/town-oldbrick|stops-brick/, mid([0.28, 0.105, 0.062], [0.45, 0.24, 0.15]), 'areas/town_streets/worn.js:37'], [/town-oldpaint/, [0.42, 0.33, 0.25], 'areas/town_streets/worn.js:96'], [/town-oldwalk/, [0.36, 0.33, 0.285], 'areas/town_streets/worn.js:117'],
   [/(-|:)?sand(\||$)|ruts-sand|-drift(\||$)/, SAND, 'aqueduct/cast.js:38'], [/rammed-earth/, mid([0.41, 0.2, 0.122], [0.7, 0.5, 0.36]), 'cliffs/earth.js:34'], [/(-|\|)tar(\||$)|circuit-(tar|lap)|drift-tar/, [0.09, 0.083, 0.076], 'hub/roads_surface.js:18, worn'], [/heliostat-mirror|craft-mirror|mirror_face/, [0.45, 0.52, 0.6], 'the sky it mirrors, by day'],
   [/dam-panes/, [0.17, 0.13, 0.095], 'dam/glass.js: a third of a pane is the dust on it, the rest the dark hall behind'],
   [/leaf|leaves|weed|crop|green|palm|litter|vine/i, [0.1, 0.13, 0.05], BY_NAME], [/glass|pane|window|dome|cells|panel/i, [0.05, 0.06, 0.07], BY_NAME], [/neon|lamps|film|warm/i, [0.75, 0.6, 0.4], BY_NAME], [/canvas|sail|hem|awning|mat_/i, [0.55, 0.48, 0.38], BY_NAME], [/rubber|dark|cable|line|joint|marks|scuffs|worn|wear|tarmarks/i, [0.07, 0.065, 0.06], BY_NAME], [/brass/i, [0.5, 0.33, 0.12], BY_NAME],
@@ -107,4 +107,7 @@ function openIn(mouths, { toLocal }) {
     return Math.abs(lx) < o.w / 2 && lz > -14 && lz < 4 && ly > (o.through ? (lz < -0.8 ? 0.25 : 0.62) : 0.25) && ly < m.arch(lx); });
 }
 
-module.exports = { openWhole, openIn, named, listen, PageWorker };
+// where the small copy of the land stands and how small it is, as areas/well/index.js puts it
+function smallOf({ WELL, land }) { const [x, z] = WELL.AT, y = land.at(x, z); return { at: [x, y < 0 ? WELL.FLOOR : y + 2.2, z], scale: WELL.SCALE }; }
+
+module.exports = { smallOf, openWhole, openIn, named, listen, PageWorker };

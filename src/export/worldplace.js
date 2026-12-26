@@ -82,7 +82,7 @@ async function open() {
   const kit = { ...real, one: (part, o = {}) => told(real.one(part, o), [part, o.far], o.wear), many: (part, places, o = {}) => told(real.many(part, places, o), [part, o.far], o.wear),
     surface: (as, o = {}) => { const m = real.surface(as, o); m.userData.wears = { name: as, as, o }; return m; }, apron: (as, o) => { const m = real.apron(as, o); m.userData.wears = { name: as, as, o: {} }; return m; } };
   const water = () => { const m = new THREE.MeshBasicNodeMaterial(); m.name = 'water'; return m; };
-  return { THREE, TSL, PLAN, THIN, ROWS, GLASS, land, light, renderer, kit, water, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }) };
+  return { THREE, TSL, PLAN, WELL: await import('../../app/home/world/areas/well/sums.js'), THIN, ROWS, GLASS, land, light, renderer, kit, water, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }) };
 }
 
 // ---- one place, built and stood where it belongs. Its far side is read first: the near one, once asked for, stays in the group ----
@@ -137,9 +137,10 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     const own = lit && !wears ? { colour: WARM, from: 'the lamps\' warm white', is: 'lampglass' } : !wears && !water && W.named ? W.named(place, o, m) : null; if (own && own.water) water = true;
     if (!panes && (names.some((n) => PANE.test(n) && !NOT_PANE.test(n)) || (wears && wears.name === 'glass'))) return drop(what, 'glass', tris);
     if (many && !g.attributes.aTab) return drop(what, 'stood round the eye by its own shader', tris); if (o.name === 'tracker-sheet') return drop(what, 'a picture of rows seen from high up', tris);
-    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : own && !leafHue(g) ? nameOf(own, both, clear, o, m) : keyOf(o, m, both, clear), shape = shapeOf(W, g, far ? d : 0), runs = [];
+    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : own && !leafHue(g) ? nameOf(own, both, clear, o, m) : keyOf(o, m, both, clear), ribbon = o.name === 'small-roads' ? ribboned(g, W.WELL, far) : null, shape = ribbon ? ribbon.shape : shapeOf(W, g, far ? d : 0), runs = [];
     const at = []; if (o.isInstancedMesh) for (let i = 0; i < count; i++) { if (nearMirrors.size && /^heliostats-(slabs|posts)$/.test(o.name) && nearMirrors.has(i)) continue; const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() !== 0) at.push(q.premultiply(o.matrixWorld)); } else if (!many) at.push(o.matrixWorld.clone());
-    if (many) runs.push(...trackers(W, o, g, count, key, tell));
+    if (ribbon) { for (const [k, pick] of [['small-roads-tar', ribbon.tar], ['small-roads-earth', ribbon.earth]]) if (pick.length) { table[k + '+both+clear'] = { colour: SMALL_ROADS[k], from: 'well/index.js roadsOf' }; runs.push({ at, pick, key: `${k}+both+clear`, is: k }); } }
+    else if (many) runs.push(...trackers(W, o, g, count, key, tell));
     else if (key === 'heliostat') { const front = [], back = []; for (let t = 0; t < shape.tris; t++) (shape.nor[3 * shape.ix[3 * t] + 2] > 0.5 ? front : back).push(t); for (const [k, pick] of [['heliostat-mirror', front], ['heliostat-back', back]]) if (pick.length) runs.push({ at, pick, key: tell(k) }); }
     else if (W.told && !water && tintedBy(g, wears)) runs.push(...tinted(g, shape, at, wears, table, `${both ? '+both' : ''}${clear ? '+clear' : ''}`));
     else if (W.told && o.isInstancedMesh && g.attributes.aLeaf && g.attributes.aLeaf.itemSize === 4) { const a = g.attributes.aLeaf, by = new Map(); for (let i = 0; i < count; i++) { const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() === 0) continue; const c = LEAF.cellOf(a.getX(i), a.getY(i), a.getZ(i)); if (!by.has(c)) by.set(c, []); by.get(c).push(q.premultiply(o.matrixWorld)); } for (const [leafCut, l] of by) runs.push({ at: l, pick: null, key: tell(key), leafCut }); }
@@ -187,7 +188,8 @@ function shapeOf({ THIN }, g, d) {
   const P = g.attributes.position, pos = read(P, 3), nv = P.count; let ix = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: nv - nv % 3 }, (_, i) => i);
   if (leafed) { const at = g.attributes.aLeafAt, to = g.attributes.aLeafIn; ix = ix.slice(0, 3 * (g.userData.wood + THIN.countAt(g.userData.leaves, d)));
     for (const v of ix) { const rank = at.getW(v); if (rank < 0) continue; const s = THIN.sizeAt(d, rank), pull = Math.max(0, Math.min(1, to.getW(v) * (s - 1))); for (let c = 0; c < 3; c++) { const m = at.getComponent(v, c); pos[3 * v + c] = m + (pos[3 * v + c] - m) * s + to.getComponent(v, c) * pull; } } }
-  const made = !g.attributes.normal, nor = made ? facesOf(pos, ix) : read(g.attributes.normal, 3); let uv;
+  const own = g.attributes.aNor, N = g.attributes.normal || (own && own.itemSize === 4 && own.count === nv ? own : null), made = !N, nor = made ? facesOf(pos, ix) : read(N, 3);   // aNor, four numbers a point: the land's own, large and small (outside/landsmall.js): with ones worked out here a tile's edge would lean toward its skirt
+  let uv;
   if (g.attributes.uv) uv = read(g.attributes.uv, 2); else { uv = new Float32Array(nv * 2); for (let i = 0; i < nv; i++) { const [nx, ny, nz] = [nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]], [x, y, z] = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]], [ax, ay, az] = [nx, ny, nz].map(Math.abs); uv.set(ay >= ax && ay >= az ? [x, -z] : ax >= az ? [-z * Math.sign(nx), y] : [x * Math.sign(nz), y], 2 * i); } }   // in metres, laid on from six sides, as kit/place.js geo() does
   const s = { pos, nor, uv, ix, tris: ix.length / 3, made }; if (g.attributes.aLap && g.attributes.aWear) { s.lap = read(g.attributes.aLap, 4); s.wear = read(g.attributes.aWear, 4); } kept.set(k, s); return s;
 }
@@ -195,6 +197,18 @@ function cross(p, a, b, c) { const x1 = p[b] - p[a], y1 = p[b + 1] - p[a + 1], z
 function facesOf(pos, ix) { const n = new Float32Array(pos.length); for (let t = 0; t < ix.length; t += 3) { const q = cross(pos, 3 * ix[t], 3 * ix[t + 1], 3 * ix[t + 2]); for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) n[3 * ix[t + k] + c] += q[c]; } return n; }
 
 // ---- a draw's runs as pieces, every instance stood in the world ----
+// THE SMALL DESERT'S ROADS (areas/well/index.js roadsOf) are a line with no width until its shader gives it one: the road's own, and never less than about a dot from where the eye stands. Here they get it for good, for an eye
+// SEEN metres off, and what the shader leaves away outside the small desert and in its open middle goes. -> a shape as shapeOf's, and which of its triangles are paved and which are earth
+const SEEN = { near: 70, far: 250 }, DOT_AT = 0.0009, RISE = 0.3;   // m; a dot's half width for each metre off; how high the shader lays them at the least, in the large desert's metres
+const SMALL_ROADS = { 'small-roads-tar': [0.085, 0.078, 0.074], 'small-roads-earth': [0.5, 0.33, 0.22] };
+function ribboned(g, { SCALE, IN, OPEN }, far) {
+  const P = g.attributes.position, S = g.attributes.aSide, n = P.count, least = (far ? SEEN.far : SEEN.near) * SCALE * DOT_AT, pos = new Float32Array(3 * n), nor = new Float32Array(3 * n), uv = new Float32Array(2 * n), ix = [], tar = [], earth = [], from = g.index.array;
+  for (let i = 0; i < n; i++) { const half = Math.max(S.getZ(i), least), x = P.getX(i) + S.getX(i) * half, z = P.getZ(i) + S.getY(i) * half; pos.set([x, P.getY(i) + RISE, z], 3 * i); nor[3 * i + 1] = 1; uv.set([x, -z], 2 * i); }
+  const inside = (i) => { const r = Math.hypot(P.getX(i), P.getZ(i)); return r <= IN * SCALE && r >= OPEN * SCALE; };
+  for (let t = 0; t < from.length; t += 3) { const v = [from[t], from[t + 1], from[t + 2]]; if (!v.every(inside)) continue; (S.getW(v[0]) > 0.5 ? tar : earth).push(ix.length / 3); ix.push(...v); }
+  return { shape: { pos, nor, uv, ix: Uint32Array.from(ix), tris: ix.length / 3, made: false }, tar, earth };
+}
+
 function piecesOf(draws) {
   const out = [];
   for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear }, runs, what, both, clear, sheet, order, leafy } of draws) for (const { at, pick, key, is, leafCut } of runs) {
@@ -252,4 +266,4 @@ function paletteOf(materials, keys = Object.keys(materials)) {
   return { size, pixels, at };
 }
 
-module.exports = { marbleOf, marbles, looksOf, countPlaces, openPlace, meshesOf, paletteOf, openWorld, drawsOf, piecesOf, LIMIT };
+module.exports = { ribboned, shapeOf, marbleOf, marbles, looksOf, countPlaces, openPlace, meshesOf, paletteOf, openWorld, drawsOf, piecesOf, LIMIT };
