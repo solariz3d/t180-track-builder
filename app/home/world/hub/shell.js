@@ -16,7 +16,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { TAU } from './sizes.js';
 import { frameGeo, soffitGeo, ringGeo, soilGeo, gateGeo, glowGeo, driftGeo, pillarGeo, pillarOutline, troughs, RIB } from './shell_geo.js';
-import { cast, groove, round } from './cast.js';
+import { cast, groove, round, edgeOn, LIP_TOP } from './cast.js';
 import { whole } from '../roadside/lay.js';
 export { pillarOutline };
 const { Fn, If, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, attribute, normalize, dot, abs, fract, length, smoothstep, mix, max, min, step, select, pow, atan, hash, floor, fwidth } = TSL;
@@ -57,7 +57,7 @@ export function* steps(ctx, S, mats) {
     const lamp = vec3(...LAMP).mul(under.mul(pow(max(float(1).sub(float(R.y0).sub(P.y).div(5.5)), 0), float(2))).mul(0.8).add(door.mul(0.5))).mul(night).mul(0.6).mul(N.y.mul(0.2).add(0.8))
       .mul(mix(float(1), fallTo(R.foot[0] - 1.5, R.foot[1] + 0.4, r), step(0.5, N.y).mul(step(P.y, 0.6))));   // on the ground it is spent before the open sand, which takes none of it
     return mats.lightOf(alb, P, N).add(alb.mul(lamp)); };
-  const outside = (alb) => { const m = own(basic()); m.colorNode = Fn(() => { const P = positionWorld, N = facing(P); return haze(light(alb(P, N), P, N), P); })(); return m; };
+  const outside = (alb, lit = (P, N) => N) => { const m = own(basic()); m.colorNode = Fn(() => { const P = positionWorld, N = facing(P); return haze(light(alb(P, N), P, lit(P, N)), P); })(); return m; };
   // cast concrete out in the weather. Rain comes over the top edge and runs dark down the face, in tails of uneven length, thick where it starts; the edges are rubbed
   // and washed pale; dust lies on what faces up; and over the sand's edge a splashed band, thick low down and speckled out above. top: the height of the edge the water
   // comes over; rain: how much of it reaches this part; edges: heights of the corners that show pale
@@ -78,7 +78,7 @@ export function* steps(ctx, S, mats) {
   const joint = (P) => { const r = length(P.xz), j = abs(fract(atan(P.z, P.x).sub(G.a).div(R.step)).sub(0.5)).sub(0.5).abs().mul(R.step).mul(r); return groove(0.012, 0.028, j, round(P)).mul(0.5).add(0.5); };   // a joint in the ring over every bay between pillars
   const lip = R.y0 + R.h, ringM = outside((P, N) => { const paved = step(0.9, N.y).mul(step(P.y, 0.2)).toVar(), paving = vec3(0).toVar();
     If(paved.greaterThan(0.5), () => { paving.assign(vec3(0.39, 0.38, 0.36).mul(mx_noise_float(P.mul(2.3)).mul(0.12).add(1))); });
-    return weather(mix(cast(board.x, board.y, P, N, { lift: 0 }), paving, paved).mul(joint(P)).mul(hash(floor(atan(P.z, P.x).sub(G.a).div(R.step).add(100.5))).sub(0.5).mul(0.16).add(1)), P, N, { top: lip, edges: [lip, R.y0 + 0.4] }); });   // each bay a pour of its own; the paving at its foot was floated, not cast on boards
+    return weather(mix(cast(board.x, board.y, P, N, { lift: 0 }), paving, paved).mul(joint(P)).mul(hash(floor(atan(P.z, P.x).sub(G.a).div(R.step).add(100.5))).sub(0.5).mul(0.16).add(1)), P, N, { top: lip, edges: [lip, R.y0 + 0.4] }); }, (P, N) => edgeOn(P, N, LIP_TOP, N.y.greaterThan(0.9).and(P.y.greaterThan(lip - 0.02))));   // each bay a pour of its own; the paving at its foot was floated, not cast on boards
   add(new THREE.Mesh(ringGeo(S), ringM), 'lower ring').userData.hides = true; yield;
   const stood = (o) => outside((P, N) => weather(cast(board.x, board.y, P, N, { lift: 2.3, stand: true }), P, N, o)), plain = stood({ rain: 0.6, top: R.y0 });   // standing boards; the pillars are under the ring's shelter
   add(new THREE.Mesh(gateGeo(S), stood({ top: G.y1, edges: [G.y1] })), 'gate').userData.hides = true; yield;

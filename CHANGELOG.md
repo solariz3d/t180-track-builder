@@ -254,7 +254,9 @@ All notable changes to this project are recorded here. The format follows
 ### Changed
 
 - **An idle shot draws only what it can see.** Its way is known before it begins, so what never puts a point on the screen along it, behind rock, behind the building or behind a place, was looked up once and is
-  not drawn while the shot runs: about half of all that was. All of it is there again the moment the camera leaves the shot's way. After a change to the land the lists are made anew: `tools/shot-sees.cjs`.
+  not drawn while the shot runs: over a quarter of all that was. All of it is there again the moment the camera leaves the shot's way. After a change to the land the lists are made anew: `tools/shot-sees.cjs`.
+- **The top of the hub's two outer walls no longer flashes from far off.** Seen edge on it is less than a point high, sunlit over a shaded wall, and stood for one picture and was gone in the next.
+  Until it is a point high it is lit as the wall under it (`edgeOn`, `app/home/world/hub/cast.js`).
 - **From inside the hub, more of what the land hides is left out.** For each cell of the hub, eight metres wide, a table says which pieces outside cannot be seen from it, as the graphics card itself found: among them the solar farm's rows and the river, which
   no sum had a size for. It holds what those sums find as well, so they are not done at each opening: beside a game they took minutes, and until then nothing was left out. Only the bare land counts as hiding, drawn four metres lower than it stands, so the table holds for a hub of any size; a piece that has changed is drawn, and after a change to the land the whole table is let be until it is measured again
   (`node tools/hub-seen.cjs --check` says which). `app/home/world/outside/seen.js`, `behind.js`.
