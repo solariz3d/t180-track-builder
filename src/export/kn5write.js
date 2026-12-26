@@ -13,7 +13,8 @@
 // - Tangents are computed here (the scene carries none): per-vertex sums of each triangle's d(position)/du,
 //   orthogonalised against the normal, as the reference tracks store them.
 // - The bounding sphere is computed here: the centre of the vertices' box, and the farthest vertex from it.
-// - Layer 0, lodIn 0, lodOut 0, every node active: the values both reference tracks use for nearly every mesh.
+// - Layer 0, lodIn 0, lodOut 0, every node active: the values both reference tracks use for nearly every mesh. A mesh that says how near and
+//   how far off it is drawn (lodIn, lodOut, in metres; scene.js) has those written instead.
 // Strings are an int32 BYTE length and UTF-8 bytes.
 // A mesh with 0 triangles is refused by validateScene: the format could encode it, but it has no bounding sphere to
 // write and nothing says AC loads one.
@@ -96,7 +97,7 @@ function writeNode(out, n) {
   const ib = Buffer.alloc(n.indices.length * 2);
   for (let k = 0; k < n.indices.length; k++) ib.writeUInt16LE(n.indices[k], 2 * k);
   out.raw(ib);
-  out.i32(n.material); out.i32(0); out.f32(0); out.f32(0);   // material, layer, lodIn, lodOut
+  out.i32(n.material); out.i32(0); out.f32(n.lodIn || 0); out.f32(n.lodOut || 0);   // material, layer, lodIn, lodOut
   for (const x of sphere(P)) out.f32(x);
   out.u8(n.renderable ? 1 : 0);
 }

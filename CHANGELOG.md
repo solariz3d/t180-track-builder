@@ -7,10 +7,17 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **What flows, steams and shines can be written for Assetto Corsa.** The desert's surfaces went over and stood still: no falling water, no jets, no current, no steam, no beams, and the wires between the masts were missing. Each has a way into the track's own files now, by the game's
+  patch: pictures that run at the water's own pace, light that is added to the air and goes out by day or by night, steam as climbing cards or as the patch's smoke, wires that grow faint with distance. A player installs nothing. One of each stands on the small trial track with a camera on it, and
+  two boards that tell which way a picture runs. Not in the written world yet, and not seen in the game. `src/export/look/fx.js`, `fxpictures.js`, `fxtrial.js`.
+- **Your own environment goes along into Assetto Corsa.** A road drawn in a scene of one's own hung in nothing in the game, since the export left the scene behind. Export, Export to Assetto Corsa and Export layouts now write it beside
+  the track in a file of its own, each thing where it stood under the road, with its colours, pictures and shine. The car drives on what leans less than 60°; steeper faces stop it, and it passes through glass and cut-out leaves. A shape too large
+  for one mesh of the game is split, pictures are made smaller when all of them would take more than 1 GB, a scene of more than 8 million triangles stays behind, and what goes along is counted and said before the road is built. A scene that cannot go says why, and the track goes alone. A track on
+  plain ground or in the desert exports as before, byte for byte. `src/export/environment.js`, `src/export/look/own.js`, `app/export/environmentexport.js`.
 - **Your own environment.** A track could only be drawn over plain ground. File, New now opens a list with **Add environment**: pick a scene exported from Blender as one `.glb`, and it is copied into the app's
   data folder and gets a row with its name, its size and a picture of itself, to rename or remove. It stands under the track with its materials and pictures, and a click on its ground begins the road. A
   saved track remembers it, and says so where it is missing. Nothing a file points to outside itself is opened; one that is damaged, packed or too large (512 MB, or 20 million triangles) is refused with the reason. **Objects**, on the view, adds more files to it, or to plain ground: a click sets one down on
-  the ground, and it can be moved, turned, copied, taken away and undone. The export to Assetto Corsa carries the track, not the environment. `app/core/environments.js`, `environmentfile.js`, `objects.js`, `app/preview/ownworld.js`, `ownground.js`, `src-tauri/src/environments.rs`.
+  the ground, and it can be moved, turned, copied, taken away and undone. `app/core/environments.js`, `environmentfile.js`, `objects.js`, `app/preview/ownworld.js`, `ownground.js`, `src-tauri/src/environments.rs`.
 - **Every road ends clean.** The road to the power plant stopped in the sand a car's length short of the plant's own tar, which stood there as a slab; it bends in to the gate now, and the tar goes down to it and in to its width.
   At the solar tower a strip of sand lay between the road and the yard; at the dam and the solar farm the tar was torn off with bits of white line on it, and stops now at a line across. The two ways in to the filling station by the narrow way
   were slabs on the sand and are roads. An earth road gives out where tar lies and is no longer painted over it. A road's tar ages toward the yard it ends at, so its colour does not change on a line. `outside/network.js`, `areas/nuclear/layout.js`, `outside/solarback_line.js`, `hub/roads_joins.js`, `roadside/ring/ranks.js`.
@@ -27,6 +34,9 @@ All notable changes to this project are recorded here. The format follows
   `outside/grounds_worker.js`, `outside/landskin.js`.
 - **No land stands through the river's edge.** The damp sand beside the water is a sheet over the land, and the land came through it in pale triangles. `outside/riverwater.js`.
 - **What stands in the cave's yard is lit as the yard is.** The heaps there took the light a sunlit ground throws back though the canyon shades them, and glowed at noon and by night. `areas/cave/index.js`, `areas/cave/rock.js`.
+- **The whole world can be written for Assetto Corsa.** `node tools/world-ac.cjs --world --out <folder>` writes the land, the hub, every road with its lines, what stands beside the roads, all the places and stops, the plants and stones and the water, near and far, and the ground a car
+  drives on, with the start on the drive. Colours are plain for now, one small picture a file. The world is put up by its own builders, so a new place comes along by itself, and what is not written (lamps' glow, shadows, steam, words on signs) is listed at the end of the run. Before, only the land and nine places could be written.
+  `tools/world-ac.cjs`, `src/export/worldwhole.js`, `worldwrite.js`, `worldroads.js`, `worldplace.js`, `worldland.js`.
 - **The rim road goes on round the south.** The two rim bridges stood with no road to them. It runs now from the west rim to the south face, 28 km along the steps in the rock with a hairpin where one gives over to the next,
   over the notch and over the gap, with a loop of its own out to the edge. At the notch it goes through a rib of rock at each end of the bridge and turns in the open behind. The road is laid in three pieces that end
   where a bridge's own tar begins, and past such an end no ground is made (`square` in `outside/network.js`), or the gap under the bridge would fill. `app/home/world/outside/rimsouth_line.js`, `areas/rim_bridges/bore.js`.

@@ -8,7 +8,8 @@
 //             root: node }                                      // root is a dummy
 //   node  = { type: 'dummy', name, matrix: [16], children: [node...] }
 //         | { type: 'mesh', name, material: <index>, positions: Float32Array(3n), normals: Float32Array(3n),
-//             uvs: Float32Array(2n), indices: Uint16Array(3t), castShadows, visible, transparent, renderable }
+//             uvs: Float32Array(2n), indices: Uint16Array(3t), castShadows, visible, transparent, renderable,
+//             lodIn?, lodOut? }                                 // metres: drawn from lodIn to lodOut; absent (or 0 and 0), at any distance
 //
 // Units are metres, Y up. `matrix` is 16 floats in kn5's stored order (translation at [12..14], as tools/kn5.cjs
 // reads it). UVs are the usual image convention, v = 0 at the BOTTOM of the image; the writer flips V. Triangles are
@@ -95,6 +96,10 @@ function validateScene(scene) {
       if (n.indices[i] >= nv) throw new SceneError('INDEX_OUT_OF_RANGE', `index ${n.indices[i]} at ${i} is past the last of ${nv} vertices`, at);
     for (const f of ['castShadows', 'visible', 'transparent', 'renderable'])
       if (!isBool(n[f])) throw new SceneError('BAD_FLAG', `${f} is not a boolean`, at);
+    if (n.lodIn !== undefined || n.lodOut !== undefined) {
+      const a = n.lodIn === undefined ? 0 : n.lodIn, b = n.lodOut === undefined ? 0 : n.lodOut;
+      if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b < 0 || (b === 0 ? a !== 0 : b <= a)) throw new SceneError('BAD_LOD', `lodIn ${a}, lodOut ${b}: metres, the second past the first`, at);
+    }
   };
   visit(root, '');
 }

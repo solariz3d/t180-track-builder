@@ -81,7 +81,7 @@ function createInstaller({ build, native, getDoc, getTextures = () => null, conf
       // Assetto Corsa keeps a ghost and the CMRT HUD its laps by the track's NAME, so after a change of shape they were moved aside; never silent, either way
       const laps = retired.length ? `. The track's shape changed, so its old ghost and HUD laps were moved aside (Assetto Corsa keeps them by the track's name, and they would race the old road): ${retired.join(', ')}; move them back to restore them` : '';
       const lapsFailed = retireErrors.length ? `. The track's shape changed, but its old ghost and HUD laps could not be moved aside (${retireErrors.join('; ')}): they still race the old road until they are moved or deleted by hand` : '';
-      return { ok: true, folder: names[0], message: `exported "${doc.name || 'untitled'}" into Assetto Corsa as ${names.join(', ')} in ${where}${unfinished}; exporting this track again updates that folder (${PREFIX_NOTE})${jumps.length ? `. ${jumps.join('. ')}` : ''}${laps}${lapsFailed}` };
+      return { ok: true, folder: names[0], message: `exported "${doc.name || 'untitled'}" into Assetto Corsa as ${names.join(', ')} in ${where}${unfinished}; exporting this track again updates that folder (${PREFIX_NOTE})${out.scene ? `. ${out.scene.replace(/\.$/, '')}` : ''}${jumps.length ? `. ${jumps.join('. ')}` : ''}${laps}${lapsFailed}` };
     },
   };
 }

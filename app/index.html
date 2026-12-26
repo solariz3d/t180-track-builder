@@ -465,7 +465,7 @@
   await startCore();
 
   async function startCore() {
-    let environmentsHere = [], C, panels, shell, exporter, coreOpts, RG, authorNow = () => '';
+    let scenes = null, environmentsHere = [], C, panels, shell, exporter, coreOpts, RG, authorNow = () => '';
     try {
       // the core's modules reach tools/piecewise.cjs (its solver), whose command-line half requires fs and path: they are given
       // the exporter's in-memory node shim, so they load and nothing touches the disk (the core calls only the solver)
@@ -490,7 +490,7 @@
       // which of the marked environments are on here (src-tauri environments.json; app/core/environments.js): none, if the app cannot say. In a browser the address says it: ?here=desert, and ?world=1
       const asks = new URLSearchParams(location.search); try { const on = tauri ? await call('environments_here') : asks.getAll('here'); if (Array.isArray(on)) environmentsHere = on; } catch (e) { console.error(`the environments that are on here could not be read: ${(e && e.message) || e}`); }
       if (asks.get('world') === '1') environmentsHere = [...environmentsHere, 'desert'];
-      shell = await C.createCoreShell({ worlds: environmentsHere, storage, exporter, now: () => performance.now(), overlapRunner, closeRunner, evenRunner, world: new URLSearchParams(location.search).get('world') === '1' ? 'desert' : null });   // ?world=1: the page opens in the hub's desert at once, for the tests and the pictures; the hub itself opens ?new=1, which asks
+      shell = await C.createCoreShell({ worlds: environmentsHere, scenes: () => scenes, storage, exporter, now: () => performance.now(), overlapRunner, closeRunner, evenRunner, world: new URLSearchParams(location.search).get('world') === '1' ? 'desert' : null });   // ?world=1: the page opens in the hub's desert at once, for the tests and the pictures; the hub itself opens ?new=1, which asks
       closeDirty = () => !!shell.getState().dirty;   // the X asks to save unsaved work (closeAsk above)
     } catch (e) { $('palette').textContent = `The equation builder could not start: ${e.message}`; return; }
     const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -578,6 +578,12 @@
     const ownStore = tauri ? { list: async () => (await call('own_environments')) || [], pick: () => call('environment_pick'), read: ownFile, keep: (world, about) => call('environment_keep', { world, about }), add: (world, file) => call('environment_add', { world, file }), write: (world, about) => call('environment_write', { world, about }), rename: (world, name) => call('environment_rename', { world, name }), remove: (world) => call('environment_remove', { world }), drop: () => call('environment_drop'),
       tracksIn: async (world) => { let n = 0; for (const name of await storage.listDocs()) { try { if (JSON.parse(await storage.openDoc(name)).world === world) n++; } catch (e) { /* one that cannot be read lies nowhere */ } } return n; } } : null;
     let environments = null; try { environments = await (await loadCjs('app/core/environments.js', get)).mount($('stage'), window, shell, { here: environmentsHere, store: ownStore }); } catch (e) { status.textContent = `the environments could not be shown: ${e && e.message}`; }
+    // the scene round the track goes along into Assetto Corsa (app/export/environmentexport.js). If it cannot load, a track in one is exported without it, and the line says so
+    try {
+      const SX = await loadCjs('app/export/environmentexport.js', get), E = await loadCjs('src/export/environment.js', get, coreOpts), own = await loadCjs('src/export/look/own.js', get, coreOpts);
+      const piecesOf = (world) => { let asked = null; document.dispatchEvent(new CustomEvent('t180:environment-request', { detail: { world, reply: (p) => { asked = p; } } })); return Promise.resolve(asked); };
+      scenes = SX.createSceneExport({ E, own, piecesOf, read: async (glb) => (await import(new URL('preview/ownworld.js', document.baseURI).href)).readBare(glb), say: (t) => { status.textContent = t; banner.follow(t); } });
+    } catch (e) { const why = (e && e.message) || String(e); console.error(`the scene round a track cannot be exported: ${why}`); scenes = { prepare: async (d) => (d.environment ? { went: false, words: `${d.environment.name} did not go along: ${why}`, lay: async (out) => out } : null) }; }
     $('new').onclick = () => { if (!environments || !environments.choice) { shell.newDoc(); return; } $('m-file').open = false; const d = shell.getState().history.present; environments.ask({ back: d.pieces.length > 0 || !!d.world || !!shell.getState().name }); };
     if (environments && environments.choice && new URLSearchParams(location.search).get('new') === '1') environments.ask();
     $('save').onclick = async () => { try { await shell.save($('name').value.trim(), { confirmReplace: confirmSave }); await refreshList(); } catch (e) { status.textContent = e.message; } };
@@ -605,7 +611,7 @@
       const lxShim = (await loadCjs('app/export/node-shim.js', get)).createShim();
       const layoutsSrc = await loadCjs('src/export/layouts.js', get, { builtins: lxShim.builtins, globals: { Buffer: lxShim.Buffer } });
       const LX = await loadCjs('app/menubar/layoutsexport.js', get), LD = await loadCjs('app/menubar/layoutsdialog.js', get);
-      const lx = LX.createLayoutsExport({ C, layouts: layoutsSrc, shim: lxShim, storage });
+      const lx = LX.createLayoutsExport({ C, layouts: layoutsSrc, shim: lxShim, storage, scenes: () => scenes });
       const pickLayoutsFolder = async (title) => (await call('test_export_folder')) || call('plugin:dialog|open', { options: { directory: true, multiple: false, title } });
       $('exportlayouts').onclick = async () => {
         try { await LX.exportLayoutsFlow({ lx, shell, ask: (tracks) => LD.askLayouts(document, { tracks }), pickFolder: pickLayoutsFolder, exporter, storage, say: (t) => { status.textContent = t; banner.follow(t); }, textures: textureSet, author: authorNow() }); }
