@@ -10,7 +10,7 @@
 // program with a window makes, so the list is not the quicker way.
 // WHAT IS DRIVEN ON. Of all that is hit, a face that looks up is road (1ROAD_) and any other is a wall (1WALL_). Leaves are never hit.
 'use strict';
-const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { kindOf } = require('./look/table.js'), { encodeDds } = require('../texture/dds.js');
+const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { kindOf } = require('./look/table.js'), { encodeDds } = require('../texture/dds.js');
 
 const LIMIT = 32768, FAR_END = 20000, GREY = [0.35, 0.33, 0.31], SMALL = 240, SQUARE = 480, BIG = 960;   // m: SMALL squares lie whole in SQUARE ones, and those in BIG ones
 const UP = 0.7, MOST_HIT = 150000;   // how level a face must be to be driven on; triangles: a place whose full version has more is hit in its far one
@@ -67,10 +67,10 @@ async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new 
       yield done(`roadside_${mat}`, [{ name: `SIDE_${mat}_close`, steps: [{ pieces: close, cell: SMALL, from: 0, to: closeTo + SMALL / 2, shadows: false }] }, { name: `SIDE_${mat}`, steps: [{ pieces: near, cell: SMALL, from: 0, to, shadows: true }, { pieces: far, cell: BIG, from: to, to: SIDE.gone[mat] }] }], own); } }
 
   const rest = new Map(); for (const o of w.rest) { const { to, why } = goesTo(o); if (!to) { drop(o.name, why); continue; } if (!rest.has(to)) rest.set(to, []); rest.get(to).push(o); }
-  if (wants('hub') && rest.has('hub')) { await w.look(0, 2, 0); const near = flat(rest.get('hub').map((o) => pieces(o, { name: 'hub' }))), far = flat(rest.get('hub').map((o) => pieces(o, { name: 'hub', far: true, d: 700 }))); yield done('hub', [{ name: 'HUB', steps: [{ pieces: near, from: 0, to: 600, shadows: true }, { pieces: far, from: 600, to: FAR_END }] }]); }
-  if (wants('ring') && rest.has('ring')) { const [x, y, z] = ringAt(w); await w.look(x, y + 2, z); const near = flat(rest.get('ring').map((o) => pieces(o, { name: 'ring' }))); await w.look(x, y + 1500, z); const far = flat(rest.get('ring').map((o) => pieces(o, { name: 'ring', far: true, d: 900 }))); drop('ring: the three cars in it', 'the player\'s own, handed out by the page'); yield done('ring', [{ name: 'RING', steps: [{ pieces: near, from: 0, to: 800, shadows: true }, { pieces: far, from: 800, to: FAR_END }] }]); }
+  if (wants('hub') && rest.has('hub')) { await w.look(0, 2, 0); const near = flat(rest.get('hub').map((o) => pieces(o, { name: 'hub' }))), far = flat(rest.get('hub').map((o) => pieces(o, { name: 'hub', far: true, d: 700 }))), hall = w.hall ? hallPieces(w.hall) : { near: [], far: [], materials: {} }; Object.assign(table, hall.materials); near.push(...hall.near); far.push(...hall.far); yield done('hub', [{ name: 'HUB', steps: [{ pieces: near, from: 0, to: 600, shadows: true }, { pieces: far, from: 600, to: FAR_END }] }]); }
+  if (wants('ring') && rest.has('ring')) { const [x, y, z] = ringAt(w); await w.look(x, y + 2, z); const near = flat(rest.get('ring').map((o) => pieces(o, { name: 'ring' }))); await w.look(x, y + 1500, z); const far = flat(rest.get('ring').map((o) => pieces(o, { name: 'ring', far: true, d: 900 }))); if (w.loop) { const cars = loopCars(w.loop); Object.assign(table, cars.materials); near.push(...cars.near); far.push(...cars.far); } drop('the player\'s own cars, in the hall and in the ring', 'the player\'s: our plain car stands in their places'); yield done('ring', [{ name: 'RING', steps: [{ pieces: near, from: 0, to: 800, shadows: true }, { pieces: far, from: 800, to: FAR_END }] }]); }
 
-  for (const p of w.places) if (wants(`place_${p.name}`)) { const { near, far } = await shapesOf(w, p, pieces); yield done(`place_${p.name}`, [{ name: `PLACE_${p.name}`, steps: far ? [{ pieces: near, from: 0, to: p.swap, shadows: true }, { pieces: far, from: p.swap, to: FAR_END }] : [{ pieces: near, from: 0, to: FAR_END, shadows: true }] }]); }
+  for (const p of w.places) if (wants(`place_${p.name}`)) { const { near, far, shared, high } = await shapesOf(w, p, pieces), marks = p.name === 'town_streets' ? onRoads(near, w) : []; if (high) { yield done(`place_${p.name}`, [{ name: `PLACE_${p.name}`, steps: [{ pieces: near, cell: SQUARE, from: 0, to: ALL.from, shadows: true }, { pieces: high, cell: BIG, from: ALL.from, to: FAR_END }] }]); continue; } yield done(`place_${p.name}`, [...(marks.length ? [{ name: `MARKS_${p.name}`, steps: [{ pieces: marks, cell: SMALL, from: ROAD[0].to - SMALL / 2, to: p.swap || ROAD[1].to }] }] : []), { name: `PLACE_${p.name}`, steps: far ? [{ pieces: near, from: 0, to: p.swap, shadows: true }, { pieces: far, from: p.swap, to: FAR_END }] : [{ pieces: near, from: 0, to: FAR_END, shadows: true }] }]); }
 
   if (wants('wild')) { const by = new Map(); for (const o of rest.get('wild') || []) { const kind = /^wild-(\w+)-/.exec(o.name)[1]; if (!by.has(kind)) by.set(kind, []); by.get(kind).push(o); } drop('wild: the smallest pebbles', 'drawn close to the eye only');
     for (const [kind, list] of by) { const leafy = list[0].geometry.userData.leaves > 0, steps = leafy ? PLANT.map((s, i) => ({ pieces: flat(list.map((o) => pieces(o, { far: true, d: s.d }))), cell: [SMALL, SQUARE, BIG][i], from: s.from, to: s.to, shadows: i === 0 })) : [{ pieces: flat(list.map((o) => pieces(o))), cell: BIG, from: 0, to: 5000, shadows: true }]; yield done(`wild_${kind}`, [{ name: `WILD_${kind}`, steps }]); } }
@@ -78,9 +78,33 @@ async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new 
   if (wants('other') && rest.has('other')) yield done('other', rest.get('other').map((o, i) => ({ name: `OTHER_${i}`, steps: [{ pieces: pieces(o), from: 0, to: FAR_END }] })));
 }
 
+// WHAT IS PAINTED ON A ROAD, by its place in the town and not by its name: whatever looks up and lies no more than ON over a paved road. The road is laid higher from ROAD's second step on, and would cover it: this is
+// the same paint again, as much higher
+const ON = 0.12;
+function onRoads(list, w) {
+  const CELL = 4, at = new Map(), lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (const { positions: P } of list) for (let i = 0; i < P.length; i += 3) for (const [k, c] of [[0, 0], [1, 2]]) { lo[k] = Math.min(lo[k], P[i + c]); hi[k] = Math.max(hi[k], P[i + c]); }
+  for (const { lengths } of w.roads.slice(1)) for (const { attributes: { position: [P] }, index: I } of lengths) for (let t = 0; t < I.length; t += 3) { const v = [0, 1, 2].map((k) => [P[3 * I[t + k]], P[3 * I[t + k] + 1], P[3 * I[t + k] + 2]]), x = v.map((q) => q[0]), z = v.map((q) => q[2]); if (Math.max(...x) < lo[0] || Math.min(...x) > hi[0] || Math.max(...z) < lo[1] || Math.min(...z) > hi[1]) continue;
+    for (let i = Math.floor(Math.min(...x) / CELL); i <= Math.floor(Math.max(...x) / CELL); i++) for (let j = Math.floor(Math.min(...z) / CELL); j <= Math.floor(Math.max(...z) / CELL); j++) { const k = `${i},${j}`; if (!at.has(k)) at.set(k, []); at.get(k).push(v); } }
+  const under = (x, z) => { let y = -Infinity; for (const [a, b, c] of at.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) || []) { const d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]); if (!d) continue; const s = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d, t = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d; if (s >= -1e-6 && t >= -1e-6 && s + t <= 1 + 1e-6) y = Math.max(y, a[1] + s * (b[1] - a[1]) + t * (c[1] - a[1])); } return y; };
+  return list.flatMap((p) => { const { positions: P, normals: N, indices: I } = p, ix = []; for (let t = 0; t < I.length; t += 3) { const v = [I[t], I[t + 1], I[t + 2]]; if (v.every((q) => { if (N[3 * q + 1] < 0.9) return false; const over = P[3 * q + 1] - under(P[3 * q], P[3 * q + 2]); return over > 0 && over < ON; })) ix.push(...v); }
+    if (!ix.length) return []; const positions = P.slice(), up = ROAD[1].lift + 0.02; for (const q of new Set(ix)) positions[3 * q + 1] += up; return [{ ...p, positions, indices: Uint32Array.from(ix), sheet: false }]; });
+}
+
+// A PLACE THAT SHOWS NOTHING TO AN EYE IN ITS MIDDLE: the race circuit, twelve kilometres that are shown a stretch at a time, and whose middle in the plan is the hub, from where none of it is seen. All of it is read,
+// whatever is shown just then; a stretch another place draws as well while one is near it (the pits) is `shared`. From afar the same again, UP metres higher, over land that is drawn in fewer points there.
+// A place that has nothing even so is an error: it would be missing and nobody would be told
+const ALL = { from: 900, up: 0.6 };
+function allOf(w, p, pieces) {
+  const theirs = new Set(); for (const q of w.places) if (q !== p) q.group.traverse((o) => { if (/^circuit-tar-/.test(o.name)) theirs.add(o.name); });
+  p.group.traverse((o) => { o.visible = true; }); const list = pieces(p.group, { name: p.name }), shared = [], near = []; for (const q of list) (theirs.has(q.what.replace(/^.*: /, '')) ? shared : near).push(q);
+  if (!near.length) throw new Error(`worldwrite: the place ${p.name} stands and shows nothing at all`);
+  const up = (l) => l.map((q) => { const positions = q.positions.slice(); for (let i = 1; i < positions.length; i += 3) positions[i] += ALL.up; return { ...q, positions }; });
+  return { near, far: null, shared, high: up([...near, ...shared]) };
+}
 // a place as it shows itself to an eye in its middle, and to one beyond its swap, toward the hub. far null: it looks the same from both
 async function shapesOf(w, p, pieces) {
   const [x, y, z] = p.middle, home = Math.hypot(x, z) || 1, d = 1.2 * (p.swap || 400); await w.look(x, y + 2, z); const near = pieces(p.group, { name: p.name }); await w.look(x - x / home * d, y + 30, z - z / home * d); const far = pieces(p.group, { name: p.name, far: true, d }); await w.look(x, y + 2, z);
+  if (!near.length && !far.length) return allOf(w, p, pieces);
   if (p.sides && !far.length) return { near, far };   // beyond its swap there is nothing of it
   if (!p.swap || !far.length || count(far) > 0.9 * count(near)) return { near, far: null }; return { near, far }; }
 const driveOf = (w) => { for (const r of w.roads) if (r.beds.has('the drive')) return r.beds.get('the drive'); throw new Error('worldwrite: the drive is not among the roads'); };
@@ -101,12 +125,13 @@ async function groundOf(w, { leftOut = [] } = {}) {
   const table = {}, solid = (l) => l.filter((p) => !p.leafy && !/\+clear$/.test(p.materialKey) && p.materialKey !== 'water'), pieces = (o, opt) => solid(PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }))), hits = [];
   hits.push(...hitMeshes('ROADS', w.roads.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1 }))));
   for (const mat of ['stone', 'concrete', 'steel']) hits.push(...hitMeshes(`SIDE_${mat}`, ROADS.sidePieces(w.sides.bags.filter((b) => b.mat === mat), 'far').pieces));
-  for (const p of w.places) { const { near, far } = await shapesOf(w, p, pieces); hits.push(...hitMeshes(p.name, far && count(near) > MOST_HIT ? far : near)); }
+  for (const p of w.places) { const { near, far, shared = [] } = await shapesOf(w, p, pieces); near.push(...shared); hits.push(...hitMeshes(p.name, far && count(near) > MOST_HIT ? far : near)); }
   for (const o of w.rest) { const { to } = goesTo(o); if (to === 'ring') { const [x, y, z] = ringAt(w); await w.look(x, y + 2, z); } if (['hub', 'ring', 'rock_and_water', 'other'].includes(to)) hits.push(...hitMeshes((o.name || 'other').replace(/\W/g, '_'), pieces(o))); }
+  if (w.hall) hits.push(...hitMeshes('HALL', hallPieces(w.hall).far));
   // the start: on the drive, outside the loop and its water, one behind the other, looking out
   const spot = (name, far, side) => { const q = onDrive(w, far); return { type: 'dummy', name, matrix: [q.uz, 0, -q.ux, 0, 0, 1, 0, 0, q.ux, 0, q.uz, 0, q.x + side * q.uz, q.y + 1.5, q.z - side * q.ux, 1], children: [] }; };
   const spots = [spot('AC_START_0', 330, 1.6), spot('AC_START_1', 322, -1.6), spot('AC_PIT_0', 290, 1.6), spot('AC_PIT_1', 300, 1.6), spot('AC_HOTLAP_START_0', 310, 0), spot('AC_TIME_0_L', 345, 3.4), spot('AC_TIME_0_R', 345, -3.4)];
   return { hits, spots, at: onDrive(w, 330) };
 }
 
-module.exports = { sceneSteps, groundOf, tarPoints, stepped, hitMeshes, goesTo, WHERE };
+module.exports = { allOf, onRoads, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, goesTo, WHERE };

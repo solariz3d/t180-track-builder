@@ -3,8 +3,9 @@
 //   openLook({ ground = 'b', rock = 'b' })  -> look
 //     look.dress(pieces, colours)   pieces: worldplace.js's, each with its materialKey and uvs in metres; colours: { key: { colour } } as openPlace gives. -> { pieces, left, unknown }: the same pieces with their
 //                                   uvs laid for the game and materialKey the NAME OF A MATERIAL of look.materials(); left: what does not go over, a row of table.js LEFT each; unknown: keys no row takes
-//     look.land({ sheet, base, mask, span, ground, rock })   -> { floor, wall, far }: names, for a sheet of the land (worldskin.js bake); ground, rock: another way than the look's own
+//     look.land({ sheet, base, mask, span, gain, ground, rock })   -> { floor, wall, far }: names, for a sheet of the land (worldskin.js bake), and the gain it was painted with; ground, rock: another way than the look's own
 //     look.road(kind, { half, out }) -> a name: 'kept' (tar somebody looks after: dark, its lines whole) | 'tar' (old) | 'earth', half its tar's width and how far its strip reaches; uv: u across the strip 0 to 1, v metres along / pictures.LONG
+//     look.lap(picture, mask), look.leaves(picture) -> a name: worldlap.js's and worldleaf.js's pictures worn
 //     look.wear(style, colour)      -> { name, at, metres }, for a piece that says its own kind: hand at and metres to cells.js layIn
 //     look.materials() look.textures()  what was asked for so far, for scene.js. Ask when all is dressed
 //     look.ini({ lamps, sky })      the text of extension/ext_config.ini; lamps: [{ at: [x, y, z], power }]
@@ -20,9 +21,10 @@
 const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js');
 const TONE = SKIN.TONE, AMBIENT = 0.4, DIFFUSE = 0.5, FLAT_N = 'look_flat_n.dds', LAYERS = [['R', 'sand'], ['G', 'gravel'], ['B', 'cliff'], ['A', 'clay']], NIGHT = 'NIGHT_SMOOTH';
 const PLACED = { rock: 'scan:cliff', tar: 'scan:asphalt', earth: 'scan:gravel' };   // a place's own rock and its bits of road are pieces like any other: the scan, in the thing's colour
-const SIZES = [[31, 115], [6.1, 90], [1.83, 50], [6.1, 0]];   // rock b: metres of a repeat, and its share of 255. The two the hub shows from a road and the scan's own; its widest, 163 m, is in the painted picture
+const SIZES = [[163, 60], [31, 90], [6.1, 65], [1.83, 40]];   // rock b: metres of a repeat, and its share of 255: the three the hub lays one over the other, and the scan's own
 // how a thing shines: strength, how sharp, and what it mirrors square on, at a glance and how fast it goes from one to the other
-const SHINE = { none: [0, 1, 0, 0, 1], steel: [0.12, 18, 0.01, 0.06, 5], painted: [0.18, 30, 0.02, 0.1, 5], metal: [0.5, 40, 0.12, 0.3, 3], glass: [1.5, 220, 0.05, 0.75, 5], mirror: [1.5, 400, 0.82, 0.95, 2], water: [2, 300, 0.03, 0.8, 5] };
+const SHINE = { none: [0, 1, 0, 0, 1], steel: [0.12, 18, 0.01, 0.06, 5], painted: [0.18, 30, 0.02, 0.1, 5], metal: [0.5, 40, 0.12, 0.3, 3], glass: [1.5, 220, 0.05, 0.75, 5], mirror: [1.5, 400, 0.82, 0.95, 2], water: [2, 300, 0.03, 0.8, 5], marble: [0.6, 90, 0.06, 0.6, 5] };
+const EASED = 1.5;   // the ring's marble is brighter than its colour by so much in the hub, most of all in its own shade (roadside/ring/marble.js eased)
 
 function openLook({ ground = 'b', rock = 'b' } = {}) {
   const cells = openCells(), mats = new Map(), pics = new Map(), files = new Map(), says = [], CELLS = 'look_cells.dds';
@@ -30,16 +32,17 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
   const make = (name, shader, gain, props, samplers, more = {}) => { if (!mats.has(name)) mats.set(name, { name, shader, alphaBlend: 0, alphaTested: false, depthMode: 0, props: Object.entries({ ksAmbient: AMBIENT * gain, ksDiffuse: DIFFUSE * gain, ksSpecular: 0, ksSpecularEXP: 1, ksEmissive: [0, 0, 0], ksAlphaRef: 0, ...props }).map(([k, v]) => ({ name: k, value: [].concat(v) })), samplers: samplers.map(([k, texture, slot], i) => ({ name: k, slot: slot === undefined ? i : slot, texture })), ...more }); return name; };
   const say = (what, text) => { if (!says.some((s) => s[0] === what)) says.push([what, text]); };
   // the one shader of all that is built: a colour, a scan over it, its relief, its shine
-  const many = (name, base, scan, shine, detail = MULT) => { const [spec, exp, c, most, e] = SHINE[shine], [d, n] = scan ? need(...PIC.scanOf(scan)) : [half(), flat()];
-    return make(name, 'ksPerPixelMultiMap_NMDetail', 1 / TONE, { ksSpecular: spec, ksSpecularEXP: exp, fresnelC: c, fresnelEXP: e, fresnelMaxLevel: most, isAdditive: 0, useDetail: 1, detailUVMultiplier: detail, shadowBiasMult: 0, detailNormalBlend: scan ? 1 : 0 }, [['txDiffuse', base], ['txNormal', flat()], ['txMaps', white()], ['txDetail', d], ['txNormalDetail', n]]); };
+  const many = (name, base, scan, shine, detail = MULT, gain = 1) => { const [spec, exp, c, most, e] = SHINE[shine], [d, n] = scan ? need(...PIC.scanOf(scan)) : [half(), flat()];
+    return make(name, 'ksPerPixelMultiMap_NMDetail', gain / TONE, { ksSpecular: spec, ksSpecularEXP: exp, fresnelC: c, fresnelEXP: e, fresnelMaxLevel: most, isAdditive: 0, useDetail: 1, detailUVMultiplier: detail, shadowBiasMult: 0, detailNormalBlend: scan ? 1 : 0 }, [['txDiffuse', base], ['txNormal', flat()], ['txMaps', white()], ['txDetail', d], ['txNormalDetail', n]]); };
 
-  const layered = (shader, four) => `SHADER = ${shader}\n${LAYERS.map(([k], n) => `RESOURCE_${n} = txNormal${k}\nRESOURCE_TEXTURE_${n} = ${need(PIC.scanOf(four[n])[1])[0]}`).join('\n')}\nFILL_MISSING_TEXTURES = 1\n${LAYERS.map(([k]) => `PROP_... = tilingFix${k}, 1\n`).join('')}`;
+  const layered = (shader, four) => `SHADER = ${shader}\n${LAYERS.map(([k], n) => `RESOURCE_${n} = txNormal${k}\nRESOURCE_TEXTURE_${n} = ${/\.dds$/.test(four[n]) ? four[n] : need(PIC.scanOf(four[n])[1])[0]}`).join('\n')}\nFILL_MISSING_TEXTURES = 1\n${LAYERS.map(([k]) => `PROP_... = tilingFix${k}, 1\n`).join('')}`;
 
   function wear(style, colour) {
     const [way, scan] = style.split(':'), at = way === 'net' || way === 'water' ? null : cells.spot(colour);
     if (way === 'scan') return { name: many(`look_${scan}`, CELLS, scan, SHINE[scan] ? scan : 'none'), at, metres: PIC.metresOf(scan) };
     if (way === 'plain') return { name: many('look_plain', CELLS, null, 'none'), at, metres: null };
     if (['metal', 'glass', 'mirror'].includes(way)) return { name: many(`look_${way}`, CELLS, null, way), at, metres: null };
+    if (way === 'marble') return { name: many('look_marble', CELLS, null, way, MULT, EASED), at, metres: null };
     if (way === 'leaf') return { name: make('look_leaf', 'ksPerPixel', 1.25, {}, [['txDiffuse', CELLS]]), at, metres: null };   // a little more than its share: light comes through a leaf
     if (way === 'glow') { const name = make('look_glow', 'ksPerPixel', 1, {}, [['txDiffuse', CELLS]]);
       say('glow', `[MATERIAL_ADJUSTMENT_...]\nMATERIALS = ${name}\nKEY_0 = ksEmissive\nVALUE_0 = 200, 200, 200\nCONDITION = ${NIGHT}\n\n[Material_DistantEmissive]\nMaterials = ${name}\n`); return { name, at, metres: null }; }
@@ -49,8 +52,8 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
     throw new Error(`look: no way to wear "${style}"`);
   }
 
-  function land({ sheet, base, mask, span, ground: g = ground, rock: r = rock }) {
-    need(base, mask); const M = SKIN.materials({ name: sheet, baseTexture: base.name, maskTexture: mask.name, span }), lay = (name, m) => { mats.set(name, { ...m, name }); return name; }, scans = () => need(...M.scans);
+  function land({ sheet, base, mask, span, gain = 1, ground: g = ground, rock: r = rock }) {
+    need(base, mask); const M = SKIN.materials({ name: sheet, baseTexture: base.name, maskTexture: mask.name, span, gain }), lay = (name, m) => { mats.set(name, { ...m, name }); return name; }, scans = () => need(...M.scans);
     const four = LAYERS.map(([k, n]) => [`txDetail${k}`, `world_${n}.dds`]), mults = Object.fromEntries(LAYERS.map(([k, n]) => [`mult${k}`, 1 / SKIN.REPEAT[n]]));
     const out = {};
     if (g === 'a') { scans(); out.floor = lay(`${sheet}_ground_a`, M.floor); }
@@ -61,9 +64,9 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
       say(out.floor, `[Material_PBR_Multilayer]\nMaterials = ${out.floor}\nTextureAlbedo = ${base.name}\nTextureMask = ${mask.name}\nTextureNormal = ${f.name}\nDXT5NMNormalMap = 0\n${own.join('\n')}\nMagicMult = ${1 / TONE}\nNormalizeMask = 1\nApplyTilingFix = 1\nPerceptualRoughness = 1\nSceneryAO = 1\n`); }
     else throw new Error(`look: no way "${g}" to lay the ground`);
     if (r === 'a') { scans(); out.wall = lay(`${sheet}_rock_a`, M.floor); }
-    else if (r === 'b') { const m = need(PIC.plainOf('look_rock_mask.dds', ...SIZES.map((s) => s[1])))[0], cliff = scans() && 'world_cliff.dds';
-      out.wall = make(`${sheet}_rock_b`, 'ksMultilayer_objsp', 1, { ...Object.fromEntries(LAYERS.map(([k], i) => [`mult${k}`, [span / SIZES[i][0], span / SIZES[i][0]]])), magicMult: 1 / TONE }, [['txDiffuse', base.name], ['txMask', m], ...LAYERS.map(([k]) => [`txDetail${k}`, cliff])]);
-      say(out.wall, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${out.wall}\n${layered('ksMultilayer_objsp_nm4', ['cliff', 'cliff', 'cliff', 'cliff'])}`); }
+    else if (r === 'b') { const m = need(PIC.plainOf('look_rock_mask.dds', ...SIZES.map((s) => s[1])))[0], [cliff, relief] = need(...PIC.rockOf());
+      out.wall = make(`${sheet}_rock_b`, 'ksMultilayer_objsp', gain, { ...Object.fromEntries(LAYERS.map(([k], i) => [`mult${k}`, [span / SIZES[i][0], span / SIZES[i][0]]])), magicMult: 1 / TONE }, [['txDiffuse', base.name], ['txMask', m], ...LAYERS.map(([k]) => [`txDetail${k}`, cliff])]);
+      say(out.wall, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${out.wall}\n${layered('ksMultilayer_objsp_nm4', [relief, relief, relief, relief])}`); }
     else if (r === 'c') { scans(); out.wall = lay(`${sheet}_rock_c`, M.wall); }
     else throw new Error(`look: no way "${r}" to lay the rock`);
     out.far = lay(`${sheet}_far`, M.far); return out;
@@ -72,6 +75,11 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
   const road = (kind, { half: h, out }) => { const [t, m] = PIC.roadOf(kind, { half: h, out }), scans = [kind === 'earth' ? 'gravel' : 'asphalt', 'sand'], four = [scans[0], scans[1], scans[1], scans[1]], name = `look_road_${kind}_${h}`; need(t, m);
     make(name, 'ksMultilayer_objsp', 1, { ...Object.fromEntries(LAYERS.map(([k], n) => [`mult${k}`, [2 * out / PIC.metresOf(four[n]), PIC.LONG / PIC.metresOf(four[n])]])), magicMult: 1 / TONE }, [['txDiffuse', t.name], ['txMask', m.name], ...LAYERS.map(([k], n) => [`txDetail${k}`, need(PIC.scanOf(four[n])[0])[0]])]);
     say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\n${layered('ksMultilayer_objsp_nm4', four)}`); return name; };
+
+  // a race track's tar (worldlap.js): its picture by the mesh's uv, the grain from above, for the tar is cut and its uvs run at no one size
+  const lap = (t, m) => { need(t, m); return make('look_lap', 'ksMultilayer', 1, { multR: 1 / PIC.metresOf('asphalt'), multG: 1 / PIC.metresOf('sand'), multB: 1 / PIC.metresOf('sand'), multA: 1 / PIC.metresOf('sand'), magicMult: 1 / TONE }, [['txDiffuse', t.name], ['txMask', m.name], ...LAYERS.map(([k], n) => [`txDetail${k}`, need(PIC.scanOf(n ? 'sand' : 'asphalt')[0])[0]])]); };
+  // cards that are cut to a leaf's outline by the picture's holes
+  const leaves = (t) => make('look_leaf_cut', 'ksPerPixelAT', 1.6, { ksAlphaRef: 0.5 }, [['txDiffuse', need(t)[0]]], { alphaTested: true });
 
   function dress(pieces, colours = {}) {
     const out = [], left = new Map(), unknown = new Set();
@@ -86,6 +94,6 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
   const lampsIni = (lamps) => (lamps.length ? `[LIGHT_SERIES_...]\nDESCRIPTION = street lamps\n${lamps.map(({ at }, i) => `POSITION_${i} = ${at.map((v) => v.toFixed(2)).join(', ')}`).join('\n')}\nDIRECTION = 0, -1, 0\nSPOT = 150\nSPOT_SHARPNESS = 0.2\nRANGE = 24\nRANGE_GRADIENT_OFFSET = 0.1\nDIFFUSE_CONCENTRATION = 0.85\nCOLOR = 1, 0.66, 0.33, 12\nFADE_AT = 700\nFADE_SMOOTH = 150\nSHADOWS = 0\nCONDITION = ${NIGHT}\n` : '');
   const ini = ({ lamps = [], bounced = false } = {}) => { for (const { at } of lamps) if (!at.every(Number.isFinite)) throw new Error('look: a lamp hangs nowhere');
     return ['; written by the track builder: how the hub\'s world looks in the game', '[INCLUDE]\nINCLUDE = common/conditions.ini, common/materials_track.ini, common/materials_pbr.ini\n', `[LIGHTING]\nBOUNCED_LIGHT_MULT = ${bounced ? '1, 1, 1, 1' : '0, 0, 0, 0'}\n`, ...says.map((s) => s[1]), lampsIni(lamps)].filter(Boolean).join('\n').replace(/\n/g, '\r\n'); };
-  return { dress, land, road, wear, ini, textures, materials: () => [...mats.values()], files: () => [...files.values()], cells };
+  return { dress, land, road, lap, leaves, wear, ini, textures, materials: () => [...mats.values()], files: () => [...files.values()], cells };
 }
 module.exports = { openLook, layIn, kindOf, KINDS, TONE, SIZES, NIGHT };

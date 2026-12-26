@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **What the whole world in Assetto Corsa still lacked beside the hub.** The great walls show their beds: the light thrown back by the sand was multiplied into the painted colour and cut at white, on more than a third of all wall dots, so the bright beds were all one orange. The picture is stored dimmer now and the materials give it back,
+  rock wears the hub's three sizes of grain with their relief, and it is darker under a ledge. The race circuit and the drift track have their white lines, kerbs and rubber; the town's parking lines stay on the street from afar; the hub's hall has its round tables with cars on them, and three hang in the ring over the drive, our own plain car
+  in each place, for a player's cars are not written into a file; leaves are cut to their outline; the ring is pale marble; the plant's yard is concrete and no longer tar. The land is cut along the edge of a mouth in the rock, where gaps showed beside it. Land painted before this has to be painted again: `--world` refuses the old folder and says so.
+  `src/export/worldskin.js`, `worldlook.js`, `worldlap.js`, `worldleaf.js`, `worldhall.js`, `worldland.js`, `worldwrite.js`.
 - **The whole world goes to Assetto Corsa in its own look, and a second time in a lighter form.** `tools/world-ac.cjs --paint` paints the land, `--world --look` writes everything in its own ground, rock, tar, brick, concrete, steel and glass where it was plain colours before, with the settings and the soft dark
   beside it; what no row of the look takes is named at the end. Rock in the places and beside the roads has the land's own beds. A road ends where its tar does: its strip is 2.2 m wider on either side, sand in the hub, and came out as tar. `--lighter` makes a twin of the same files, not a mesh less, whose settings
   have the game load what is near and skip what stands behind the rock. `src/export/worldlook.js`, `worldhide.js`, `worldroads.js`.

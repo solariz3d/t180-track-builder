@@ -5,6 +5,7 @@
 //     piece     { positions, normals, uvs, indices (Uint32Array), materialKey, what, both, clear }     the world's metres, Y up, counter-clockwise from outside.
 //               One piece is one mesh of the place with all its instances in it. both: seen from both sides. clear: its own picture has holes or a soft edge
 //               is: what it is made of, by the name src/export/look/table.js goes by, where materialKey is only a colour
+//               lap, wear: a race track's own eight numbers a point (worldlap.js); leafCut: which cell of worldleaf.js's picture its cards are cut by
 //     materials { materialKey: { colour: [r, g, b] linear or 'unknown', from } }
 //     leftOut   [{ what, why, triangles }] what shapes alone do not carry: glow, shade, steam, water, glass. openPlace(name, { panes: true }) keeps the glass, as shapes
 //   countPlaces()     -> [{ name, swap, near: { meshes, materials, triangles, points, instances, keys }, far: the same or null }]
@@ -17,7 +18,7 @@
 //
 // THE STAND-INS are the least the builders ask of a page: self, frames, fetch for their own files, a sun and a light that answer white. The kit is the real one.
 const fs = require('node:fs'), path = require('node:path'), { fileURLToPath } = require('node:url');
-const WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
+const LEAF = require('./worldleaf.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
 
 // ---- the colours that can be read. A surface of the kit has its own mean colour (kit/surface.js LOOK) times the tint the place gives it. The rest is read in the
 // place's own source, where the shader names a colour; a mix of two is given as its middle. What has none is 'unknown', never guessed ----
@@ -141,6 +142,8 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     if (many) runs.push(...trackers(W, o, g, count, key, tell));
     else if (key === 'heliostat') { const front = [], back = []; for (let t = 0; t < shape.tris; t++) (shape.nor[3 * shape.ix[3 * t] + 2] > 0.5 ? front : back).push(t); for (const [k, pick] of [['heliostat-mirror', front], ['heliostat-back', back]]) if (pick.length) runs.push({ at, pick, key: tell(k) }); }
     else if (W.told && !water && tintedBy(g, wears)) runs.push(...tinted(g, shape, at, wears, table, `${both ? '+both' : ''}${clear ? '+clear' : ''}`));
+    else if (W.told && o.isInstancedMesh && g.attributes.aLeaf && g.attributes.aLeaf.itemSize === 4) { const a = g.attributes.aLeaf, by = new Map(); for (let i = 0; i < count; i++) { const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() === 0) continue; const c = LEAF.cellOf(a.getX(i), a.getY(i), a.getZ(i)); if (!by.has(c)) by.set(c, []); by.get(c).push(q.premultiply(o.matrixWorld)); } for (const [leafCut, l] of by) runs.push({ at: l, pick: null, key: tell(key), leafCut }); }
+    else if (W.told && !water && g.attributes.aStone) runs.push(...marbles(g, shape, at, table));
     else runs.push({ at, pick: null, key: tell(key) });
     for (const q of runs) if (!q.is) q.is = q.key.startsWith('named-') ? key : q.key.replace(/\+(both|clear)/g, '');
     out.push({ shape, runs: runs.filter((q) => q.at.length), what, both, clear, leafy: g.userData.leaves > 0, sheet: !!(m.polygonOffset || (m.transparent && !m.depthWrite)), order: o.renderOrder }); };
@@ -163,6 +166,11 @@ function tinted(g, shape, at, wears, table, mark) {
   return [...by].map(([key, pick]) => ({ at, pick, key, is: is.get(key) }));
 }
 
+// the ring over the drive is cut from several marbles in one mesh, and a point says which (roadside/ring/marble.js KIND): white, cut, black, the road's, and the three cars' own. Each colour: its stone with a part of its veins
+const MARBLE = [[0.72, 0.72, 0.72], [0.68, 0.68, 0.68], [0.03, 0.03, 0.032], [0.72, 0.72, 0.72], [0.28, 0.08, 0.07], [0.57, 0.36, 0.12], [0.18, 0.4, 0.47]];
+const marbleOf = (kind) => { const k = Math.min(MARBLE.length - 1, Math.max(0, Math.round(kind))); return { key: `marble-${k}`, colour: MARBLE[k], from: 'roadside/ring/marble.js' }; };
+function marbles(g, { ix, tris }, at, table) { const a = g.attributes.aStone, by = new Map(); for (let t = 0; t < tris; t++) { const { key, colour, from } = marbleOf(a.getX(ix[3 * t])); if (!by.has(key)) { by.set(key, []); table[key] = { colour, from }; } by.get(key).push(t); } return [...by].map(([key, pick]) => ({ at, pick, key, is: key })); }
+
 // the solar farm's tables: aTab says where each stands and how it is turned, aPart what turns with it and what it is made of (solarfarm/glass.js)
 function trackers({ THREE, ROWS: { A, B, HELD, LAG, STOW, tiltOf }, GLASS: { KIND, STATE }, sun }, o, g, count, key, tell) {
   const tab = g.attributes.aTab, part = g.attributes.aPart, ix = g.index, kinds = Object.entries(KIND), metal = /metal$/.test(key), s = sun(), tilt = tiltOf(s.dir, s.el), stand = [], turned = [], by = new Map();
@@ -181,7 +189,7 @@ function shapeOf({ THIN }, g, d) {
     for (const v of ix) { const rank = at.getW(v); if (rank < 0) continue; const s = THIN.sizeAt(d, rank), pull = Math.max(0, Math.min(1, to.getW(v) * (s - 1))); for (let c = 0; c < 3; c++) { const m = at.getComponent(v, c); pos[3 * v + c] = m + (pos[3 * v + c] - m) * s + to.getComponent(v, c) * pull; } } }
   const made = !g.attributes.normal, nor = made ? facesOf(pos, ix) : read(g.attributes.normal, 3); let uv;
   if (g.attributes.uv) uv = read(g.attributes.uv, 2); else { uv = new Float32Array(nv * 2); for (let i = 0; i < nv; i++) { const [nx, ny, nz] = [nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]], [x, y, z] = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]], [ax, ay, az] = [nx, ny, nz].map(Math.abs); uv.set(ay >= ax && ay >= az ? [x, -z] : ax >= az ? [-z * Math.sign(nx), y] : [x * Math.sign(nz), y], 2 * i); } }   // in metres, laid on from six sides, as kit/place.js geo() does
-  const s = { pos, nor, uv, ix, tris: ix.length / 3, made }; kept.set(k, s); return s;
+  const s = { pos, nor, uv, ix, tris: ix.length / 3, made }; if (g.attributes.aLap && g.attributes.aWear) { s.lap = read(g.attributes.aLap, 4); s.wear = read(g.attributes.aWear, 4); } kept.set(k, s); return s;
 }
 function cross(p, a, b, c) { const x1 = p[b] - p[a], y1 = p[b + 1] - p[a + 1], z1 = p[b + 2] - p[a + 2], x2 = p[c] - p[a], y2 = p[c + 1] - p[a + 1], z2 = p[c + 2] - p[a + 2]; return [y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2]; }
 function facesOf(pos, ix) { const n = new Float32Array(pos.length); for (let t = 0; t < ix.length; t += 3) { const q = cross(pos, 3 * ix[t], 3 * ix[t + 1], 3 * ix[t + 2]); for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) n[3 * ix[t + k] + c] += q[c]; } return n; }
@@ -189,7 +197,7 @@ function facesOf(pos, ix) { const n = new Float32Array(pos.length); for (let t =
 // ---- a draw's runs as pieces, every instance stood in the world ----
 function piecesOf(draws) {
   const out = [];
-  for (const { shape: { pos, nor, uv, ix, tris, made }, runs, what, both, clear, sheet, order, leafy } of draws) for (const { at, pick, key, is } of runs) {
+  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear }, runs, what, both, clear, sheet, order, leafy } of draws) for (const { at, pick, key, is, leafCut } of runs) {
     // only the points this run uses
     const nt = pick ? pick.length : tris, id = new Map(), local = new Uint32Array(nt * 3); for (let i = 0; i < nt * 3; i++) { const v = ix[pick ? 3 * pick[(i / 3) | 0] + i % 3 : i]; let k = id.get(v); if (k === undefined) id.set(v, k = id.size); local[i] = k; }
     const vs = [...id.keys()], nv = vs.length, n = at.length, positions = new Float32Array(3 * nv * n), normals = new Float32Array(3 * nv * n), uvs = new Float32Array(2 * nv * n), indices = new Uint32Array(3 * nt * n);
@@ -200,8 +208,9 @@ function piecesOf(draws) {
         // seen from both sides, a triangle has no outside of its own: it is turned the way its normals look, and a sheet with none of its own looks up
         if (both) { const q = cross(positions, 3 * a, 3 * b, 3 * c); let s = 0; if (made) s = q[1]; else for (const v of [a, b, c]) for (let k = 0; k < 3; k++) s += q[k] * normals[3 * v + k]; turn = s < 0; }
         indices[o] = a; indices[o + 1] = turn ? c : b; indices[o + 2] = turn ? b : c; } });
+    const four = (a) => { const o = new Float32Array(4 * nv * n); for (let j = 0; j < n; j++) vs.forEach((v, i) => { for (let k = 0; k < 4; k++) o[4 * (j * nv + i) + k] = a[4 * v + k]; }); return o; };
     if (both && made) for (let i = 0; i < normals.length; i += 3) if (normals[i + 1] < 0) for (let k = 0; k < 3; k++) normals[i + k] *= -1;
-    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet, order, leafy }); }
+    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet, order, leafy, ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(leafCut === undefined ? {} : { leafCut }) }); }
   return out;
 }
 
@@ -243,4 +252,4 @@ function paletteOf(materials, keys = Object.keys(materials)) {
   return { size, pixels, at };
 }
 
-module.exports = { looksOf, countPlaces, openPlace, meshesOf, paletteOf, openWorld, drawsOf, piecesOf, LIMIT };
+module.exports = { marbleOf, marbles, looksOf, countPlaces, openPlace, meshesOf, paletteOf, openWorld, drawsOf, piecesOf, LIMIT };

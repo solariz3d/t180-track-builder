@@ -11,6 +11,7 @@
 //   sheetsOf(land)                    -> { y0, rowH, sheets: [{ name, x0, z0 }] }; refuses a land higher than a strip
 //   tileMeshes(land, tile, S, opt)    -> { near: [mesh], mid: [mesh], far: [mesh], hit: mesh }; a mesh is scene.js's, without its material: `skin` says 'floor' | 'wall' | 'far' | 'hit', `sheet` which
 //                                        opt.open(x, y, z): is a place in a mouth in the rock? A face whose middle lies in one is left out, near, far and hit
+//                                        One that lies partly in it is halved each way, FINE times over, so that the edge follows the mouth's own and no gap shows beside it
 //                                        opt.lower: lowered's answer for this tile: what is hit lies so much lower there
 //   lowered(land, points)             -> a Map, tile to m a point: how far the land that is hit has to go down so that none of it stands over [x, y, z, x, y, z, ...], the points of the roads
 //   joinFar(list, cell)               -> the farthest versions of [{ t, m }] (m: what tileMeshes gave) that lie in one square of `cell` metres and come in at one distance, joined: [{ mesh, tiles: [m] }]
@@ -39,23 +40,35 @@ function stripOf(sh, alongZ, x, z) {
   const b = inside((x - sh.x0) / BAND_X, 6); return { row: 3 + b % 3, u0: b < 3 ? 0 : 0.5, wide: 0.5 };
 }
 
+// how a triangle lies to a mouth: 0 outside it, 1 in it, else partly. Asked along its sides too: a mouth can reach in there and touch neither a corner nor the middle
+const FINE = 4, middleOf = (a, b, c) => [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3);
+function within(open, a, b, c) { let n = open(...middleOf(a, b, c)) ? 1 : 0, all = 1; for (const [p, q] of [[a, b], [b, c], [c, a]]) for (let k = 0; k < 6; k++) { all++; if (open(p[0] + (q[0] - p[0]) * k / 6, p[1] + (q[1] - p[1]) * k / 6, p[2] + (q[2] - p[2]) * k / 6)) n++; } return n === 0 ? 0 : n === all ? 1 : 0.5; }
 // every k-th point's triangles, sorted by sheet and by how they are laid. to(sheet, wall) names the mesh a triangle goes to; null leaves it out
 function cut(land, t, k, S, to, skirts = true, open = null, lower = null) {
   const m = land.meshOf(t), index = land.indexFor(k), top = (land.TILE_N + 1) ** 2, P = m.position, N = m.normal, out = new Map();
   for (let i = 0; i < index.length; i += 3) {
     const tri = [index[i], index[i + 1], index[i + 2]], skirt = tri.some((q) => q >= top); if (skirt && !skirts) continue;
     const [a, b, c] = tri.map((q) => [P[3 * q] + t.x0, P[3 * q + 1] - (lower ? lower[q] : 0), P[3 * q + 2] + t.z0]);
-    if (open && open((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3)) continue;
+    const how = open ? within(open, a, b, c) : 0; if (how === 1) continue; if (how) { cutUp(tri, [a, b, c], FINE); continue; }
+    lay(tri, [a, b, c], skirt, null);
+  }
+  // a point on a triangle that is cut up: its shares of the three corners
+  function cutUp(tri, V, deep) {
+    const go = (w, k) => { const p = w.map((s) => [0, 1, 2].map((c) => s[0] * V[0][c] + s[1] * V[1][c] + s[2] * V[2][c])), how = within(open, ...p); if (how === 1) return; if (how === 0) { lay(tri, p, false, w); return; } if (!k) { if (!open(...middleOf(...p))) lay(tri, p, false, w); return; }
+      const h = (i, j) => w[i].map((v, c) => (v + w[j][c]) / 2), x = h(0, 1), y = h(1, 2), z = h(2, 0); for (const q of [[w[0], x, z], [x, w[1], y], [z, y, w[2]], [x, y, z]]) go(q, k - 1); };
+    go([[1, 0, 0], [0, 1, 0], [0, 0, 1]], deep); }
+  function lay(tri, [a, b, c], skirt, shares) {
     // a skirt can hang exactly on the line between two sheets: it goes with its own tile, not with the next one
     const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n);
-    if (!(l > 0)) continue;
-    const in_ = skirt ? 1e-3 : 0, mx = (a[0] + b[0] + c[0]) / 3 * (1 - in_) + (t.x0 + t.size / 2) * in_, mz = (a[2] + b[2] + c[2]) / 3 * (1 - in_) + (t.z0 + t.size / 2) * in_, si = sheetAt(mx, mz), sh = S.sheets[si], wall = !skirt && n[1] / l < WALL_NY, key = to(si, wall); if (key === null) continue;
-    const alongZ = Math.abs(n[0]) > Math.abs(n[2]), back = alongZ ? n[0] > 0 : n[2] < 0, st = wall ? stripOf(sh, alongZ, mx, mz) : null, lay = wall ? `${si}/${st.row}/${st.u0}/${back}` : `${si}/floor`;
+    if (!(l > 0)) return;
+    const in_ = skirt ? 1e-3 : 0, mx = (a[0] + b[0] + c[0]) / 3 * (1 - in_) + (t.x0 + t.size / 2) * in_, mz = (a[2] + b[2] + c[2]) / 3 * (1 - in_) + (t.z0 + t.size / 2) * in_, si = sheetAt(mx, mz), sh = S.sheets[si], wall = !skirt && n[1] / l < WALL_NY, key = to(si, wall); if (key === null) return;
+    const alongZ = Math.abs(n[0]) > Math.abs(n[2]), back = alongZ ? n[0] > 0 : n[2] < 0, st = wall ? stripOf(sh, alongZ, mx, mz) : null, side = wall ? `${si}/${st.row}/${st.u0}/${back}` : `${si}/floor`;
     if (!out.has(key)) out.set(key, { sheet: si, seen: new Map(), p: [], n: [], uv: [], i: [], c: [] });
     const g = out.get(key);
-    [a, b, c].forEach((w, j) => { const q = tri[j], id = `${q}|${lay}`; let v = g.seen.get(id);
+    const of = (A, k, j) => (shares ? shares[j][0] * A[4 * tri[0] + k] + shares[j][1] * A[4 * tri[1] + k] + shares[j][2] * A[4 * tri[2] + k] : A[4 * tri[j] + k]);
+    [a, b, c].forEach((w, j) => { const q = tri[j], id = shares ? `${w.map((v) => v.toFixed(3))}|${side}` : `${q}|${side}`; let v = g.seen.get(id);
       if (v === undefined) { v = g.p.length / 3; g.seen.set(id, v); g.p.push(...w);
-        const nl = Math.hypot(N[4 * q], N[4 * q + 1], N[4 * q + 2]) || 1; g.n.push(N[4 * q] / nl, N[4 * q + 1] / nl, N[4 * q + 2] / nl); g.c.push(m.cover[4 * q] / 255, m.cover[4 * q + 1] / 255);
+        const nn = [of(N, 0, j), of(N, 1, j), of(N, 2, j)], nl = Math.hypot(...nn) || 1; g.n.push(nn[0] / nl, nn[1] / nl, nn[2] / nl); g.c.push(of(m.cover, 0, j) / 255, of(m.cover, 1, j) / 255);
         const m_ = (alongZ ? w[2] - sh.z0 : w[0] - sh.x0) / SPAN;
         if (wall) g.uv.push(st.u0 + (back ? st.wide - m_ : m_), (st.row * S.rowH + w[1] - S.y0) / SPAN); else g.uv.push((w[0] - sh.x0) / SPAN, 0.5 + (w[2] - sh.z0) / SPAN); }
       g.i.push(v); });
@@ -136,4 +149,4 @@ function drawn(N, g, q) {
   return r.map((v) => v / rl);
 }
 
-module.exports = { SPAN, WALL_NY, sheetsOf, stepsOf, tileMeshes, lowered, joinFar, sealed, painter };
+module.exports = { cut, SPAN, WALL_NY, sheetsOf, stepsOf, tileMeshes, lowered, joinFar, sealed, painter };

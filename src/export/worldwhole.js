@@ -7,6 +7,7 @@
 //     places    [{ name, place, group, swap, sides }]     every place and stop that stands. swap: how far off its full version shows, m; sides: whether it has two
 //     look      puts the eye there, and waits until every place shows what it shows an eye there
 //     read      worldplace.js drawsOf of an object as it is shown now
+//     hall      what worldhall.js hallPieces asks for
 //     close     lets go of it: without that the program does not end
 //     rest      [object]     all else that hangs in the desert or beside it, for the caller to say where each one goes
 'use strict';
@@ -43,6 +44,7 @@ const NAMED = [
   [/^cliffs\|cliffs-(lip|floor)|needle-arch|north_pool\|/, ROCK, 'the land\'s own banded rock'], [/pool-bank/, SAND, 'aqueduct/cast.js:38'], [/circuit-gravel/, [0.45, 0.27, 0.17], 'src/export/look/table.js gravel'], [/circuit-(service-road|gate-paving)|base-strip/, [0.2, 0.17, 0.14], 'hub/roads_surface.js:63'],
   [/^well\|.*land-small/, [0.5, 0.26, 0.15], 'the land\'s own mean'], [/^well\|.*small-roads/, [0.14, 0.12, 0.1], 'hub/roads_surface.js:63'], [/town-oldbrick|stops-brick/, mid([0.28, 0.105, 0.062], [0.45, 0.24, 0.15]), 'areas/town_streets/worn.js:37'], [/town-oldpaint/, [0.42, 0.33, 0.25], 'areas/town_streets/worn.js:96'], [/town-oldwalk/, [0.36, 0.33, 0.285], 'areas/town_streets/worn.js:117'],
   [/(-|:)?sand(\||$)|ruts-sand|-drift(\||$)/, SAND, 'aqueduct/cast.js:38'], [/rammed-earth/, mid([0.41, 0.2, 0.122], [0.7, 0.5, 0.36]), 'cliffs/earth.js:34'], [/(-|\|)tar(\||$)|circuit-(tar|lap)|drift-tar/, [0.09, 0.083, 0.076], 'hub/roads_surface.js:18, worn'], [/heliostat-mirror|craft-mirror|mirror_face/, [0.45, 0.52, 0.6], 'the sky it mirrors, by day'],
+  [/dam-panes/, [0.17, 0.13, 0.095], 'dam/glass.js: a third of a pane is the dust on it, the rest the dark hall behind'],
   [/leaf|leaves|weed|crop|green|palm|litter|vine/i, [0.1, 0.13, 0.05], BY_NAME], [/glass|pane|window|dome|cells|panel/i, [0.05, 0.06, 0.07], BY_NAME], [/neon|lamps|film|warm/i, [0.75, 0.6, 0.4], BY_NAME], [/canvas|sail|hem|awning|mat_/i, [0.55, 0.48, 0.38], BY_NAME], [/rubber|dark|cable|line|joint|marks|scuffs|worn|wear|tarmarks/i, [0.07, 0.065, 0.06], BY_NAME], [/brass/i, [0.5, 0.33, 0.12], BY_NAME],
   [/(cliffs|base)-far-\|/, [0.45, 0.3, 0.2], 'a guess: plaster and rock joined into one far shape'], [/^well\|\|/, [0.4, 0.29, 0.215], 'a guess: the small roads\' ground'],
   [/hull|frame|metal|ribs|core|mesh|fence|wire|steel/i, [0.32, 0.32, 0.31], BY_NAME], [/clay|jar/i, [0.45, 0.2, 0.11], BY_NAME], [/concrete|cast|soffit|tower|pit|wall|kerb/i, [0.36, 0.33, 0.29], BY_NAME], [/paint|mural|sign/i, [0.5, 0.42, 0.32], BY_NAME],
@@ -61,7 +63,7 @@ function listen(THREE) {
 
 async function openWhole({ say = () => {} } = {}) {
   page(); const W0 = await PLACE.openWorld(), { THREE } = W0, coloursOf = listen(THREE), load = (f) => import(`${WORLD}/${f}`);
-  const DESERT = await load('outside/desert.js'), MADE = await load('outside/made.js'), GROUND = await load('outside/ground.js'), LAND = await load('outside/land.js'), FILE = await load('outside/landfile.js'), ASK = await load('outside/made_ask.js'), HUB = await load('hub/stand.js'), PLAN = await load('areas/plan.js'), STOPS = await load('areas/stops/index.js');
+  const DESERT = await load('outside/desert.js'), MADE = await load('outside/made.js'), GROUND = await load('outside/ground.js'), LAND = await load('outside/land.js'), FILE = await load('outside/landfile.js'), ASK = await load('outside/made_ask.js'), HUB = await load('hub/stand.js'), PLAN = await load('areas/plan.js'), STOPS = await load('areas/stops/index.js'), SIZES = await load('hub/sizes.js'), RING = await load('ringlayout.js'), PLAIN = await load('roadside/ring/cars_plain.js'), LOOP = await load('roadside/ring/cars.js'), { CARS } = await load('roadside/ring/loop.js'), { KIND } = await load('roadside/ring/marble.js');
   const buffer = await FILE.openLand(FILE.HALVES.map((f) => fs.readFileSync(path.join(HOME, 'outside', f)))), mouths = GROUND.mouthsHere(), land = LAND.parseLand(buffer, mouths);
   const first = MADE.firstOf({ land, seed: ASK.SEED, keep: ASK.KEEP, mouths }), sides = MADE.sidesOf({ land, beds: first.beds }); say('the roads and what stands beside them are worked out');
   const made = { first: Promise.resolve({ land: { buffer }, ...first.kept }), sides: async () => sides, stop() {}, info: () => null };
@@ -93,7 +95,8 @@ async function openWhole({ say = () => {} } = {}) {
   const own = new Set(places.map((p) => p.group)), rest = [...group.children.filter((o) => !own.has(o)), ...scene.children.filter((o) => o !== group)];
   // everything the world still keeps going is let go, or node would never end
   const close = () => { desert.dispose(); hub.dispose(); for (const w of PageWorker.all) w.terminate(); PageWorker.all.clear(); };
-  return { close, W, land, mouths, scene, desert, roads: first.kept.roads, sides, places, failed, look, rest, read: (o, opt) => PLACE.drawsOf(W, o, { panes: true, wet: true, ...opt }) };
+  const N = HUB.carsLast(), hall = { sizes: SIZES.hubSizes(N), layout: RING, plainCar: PLAIN.plainCar, THREE }, loop = { spots: CARS, placeCar: LOOP.placeCar, plainCar: PLAIN.plainCar, kinds: { mach6: KIND.red, typea: KIND.blue, grx: KIND.gold } };   // kinds: roadside/ring/cars.js PLAIN
+  return { hall, loop, close, W, land, mouths, scene, desert, roads: first.kept.roads, sides, places, failed, look, rest, read: (o, opt) => PLACE.drawsOf(W, o, { panes: true, wet: true, ...opt }) };
 }
 
 // the land's own face is left open where a mouth is in it (outside/landdraw.js mouthsOf `hole`, whose ragged edge is a shader's; here the arch itself): is this place in the open?

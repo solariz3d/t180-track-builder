@@ -7,6 +7,8 @@ const OUTSIDE = path.join(__dirname, '..', 'app', 'home', 'world', 'outside'), H
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} against ${b}`);
 const toLinear = (s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
 
+const toLinearX = toLinear;   // (past white as well)
+
 // places of the real land, in three kinds: flat sand, slopes, walls
 let kinds = null;
 async function places() {
@@ -25,17 +27,22 @@ const sheet = (list, more = {}) => K.bake({ width: 50, height: 50, at: (u, v) =>
 class V { constructor(...v) { this.v = v; } }
 const val = (a) => (a instanceof V ? a.v : [a]), zip = (f) => (...a) => { const p = a.map(val), n = Math.max(...p.map((q) => q.length)); return new V(...Array.from({ length: n }, (_, i) => f(...p.map((q) => (q.length === 1 ? q[0] : q[i]))))); };
 const fn = { add: (a, b) => a + b, sub: (a, b) => a - b, mul: (a, b) => a * b, div: (a, b) => a / b, max: Math.max, min: Math.min, abs: Math.abs, negate: (a) => -a };
+for (const [k, f] of Object.entries({ lessThan: (a, b) => +(a < b), greaterThan: (a, b) => +(a > b), notEqual: (a, b) => +(a !== b), and: (a, b) => +(a && b), or: (a, b) => +(a || b), dot: null })) if (f) V.prototype[k] = function (b) { return zip(f)(this, b); };
+V.prototype.toVar = function () { return new V(...this.v); }; V.prototype.assign = function (b) { const q = val(b); this.v = this.v.map((_, i) => (q.length === 1 ? q[0] : q[i])); return this; }; V.prototype.grad = function () { return this; }; V.prototype.dot = function (b) { return dot(this, b); };
 for (const [k, f] of Object.entries(fn)) V.prototype[k] = function (...a) { return zip(f)(this, ...a); };
 for (const s of ['x', 'y', 'z', 'r', 'g', 'b', 'a', 'xz', 'rgb']) Object.defineProperty(V.prototype, s, { get() { return new V(...[...s].map((c) => this.v['xyza'.includes(c) && c !== 'a' ? 'xyz'.indexOf(c) : 'rgba'.indexOf(c)])); } });
-const vec = (...a) => new V(...a.flatMap(val)), dot = (a, b) => { const p = val(a), q = val(b); return new V(p.reduce((s, x, i) => s + x * (q.length === 1 ? q[0] : q[i]), 0)); }, length = (a) => new V(Math.hypot(...val(a)));
+const vec = (...a) => new V(...a.flatMap(val)), wide = (n) => (...a) => { const v = a.flatMap(val); return new V(...(v.length === 1 ? Array(n).fill(v[0]) : v)); }, dot = (a, b) => { const p = val(a), q = val(b); return new V(p.reduce((s, x, i) => s + x * (q.length === 1 ? q[0] : q[i]), 0)); }, length = (a) => new V(Math.hypot(...val(a)));
 const bilinear = ({ s, d }, ch, q) => { const [u, v] = q.v, x = u * s - 0.5, y = v * s - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, w = (n) => ((n % s) + s) % s, p = (m, n, c) => d[(w(n) * s + w(m)) * ch + c];
   return new V(...Array.from({ length: ch }, (_, c) => (p(i, j, c) * (1 - a) + p(i + 1, j, c) * a) * (1 - b) + (p(i, j + 1, c) * (1 - a) + p(i + 1, j + 1, c) * a) * b)); };
 function hubSkin() {
-  const tsl = { float: (a) => vec(a), vec2: vec, vec3: vec, dot, length, texture: (pic, q) => (pic ? bilinear(pic.levels[0], pic.ch, q) : new V(0.5, 0.5, 0.5, 0.5)), normalize: (a) => a.div(length(a)), abs: zip(Math.abs), sin: zip(Math.sin), mix: zip((a, b, t) => a + (b - a) * t),
+  const tsl = { float: (a) => vec(a), vec2: wide(2), vec3: wide(3), dot, length, texture: (pic, q) => (pic ? bilinear(pic.levels[0], pic.ch, q) : new V(0.5, 0.5, 0.5, 0.5)), normalize: (a) => a.div(length(a)), abs: zip(Math.abs), sin: zip(Math.sin), mix: zip((a, b, t) => a + (b - a) * t),
     smoothstep: zip((a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }), mx_noise_float: (p) => new V(K.perlin(...p.v)) };
+  // the face that is drawn is the one the point says; nothing else changes across a pixel
+  const seen = new V(0, 0, 0), face = { n: [0, 1, 0] }, sides = () => { const [x, y, z] = face.n, a = Math.abs(y) < 0.9 ? [z, 0, -x] : [0, -z, y], l = Math.hypot(...a), t = a.map((v) => v / l); return [t, [y * t[2] - z * t[1], z * t[0] - x * t[2], x * t[1] - y * t[0]]]; }, slope = (k) => (a) => (a === seen ? new V(...sides()[k]) : new V(...val(a).map(() => 0)));
+  Object.assign(tsl, { vec4: wide(4), If: (c, f) => { if (val(c)[0]) f(); }, select: (c, a, b) => (val(c)[0] ? a : b), positionView: seen, cameraWorldMatrix: { mul: (a) => new V(...a.v.slice(0, 3)) }, dFdx: slope(0), dFdy: slope(1), cross: (a, b) => { const [p, q] = [a.v, b.v]; return new V(p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]); } });
   const eye = new V(0, 0, 0), text = HUB.slice(HUB.indexOf('export function makeSkin')).replace('export function', 'return function'), P = K.pictures(), pic = (c) => ({ c, n: null, mean: [1, 1, 1] });
   const skin = new Function(...Object.keys(tsl), 'cameraPosition', text)(...Object.values(tsl), eye)({ pics: { noise: P.noise, sand: pic(P.sand), gravel: pic(P.gravel), cliff: pic(P.cliff) } });
-  return (p) => { eye.v = [p.x, p.y + K.EYE, p.z]; return skin(new V(p.x, p.y, p.z), new V(...p.n), new V(...p.cover)).alb.v; };
+  return (p) => { face.n = p.n; eye.v = [p.x, p.y + K.EYE, p.z]; return skin(new V(p.x, p.y, p.z), new V(...p.n), new V(...p.cover)).alb.v; };
 }
 
 test('the base is the hub shader\'s own colour for an eye at the distance chosen, on sand, slopes and walls', async () => {
@@ -80,6 +87,15 @@ test('a dot that shows no land takes the nearest painted one', () => {
   const { base, mask } = K.bake({ width: 8, height: 4, at: (u, v) => (v > 0.5 ? null : u < 1 / 8 ? P0 : u > 7 / 8 ? WALL : null) }), px = (img, x, y) => [...img.rgba.slice(4 * (y * 8 + x), 4 * (y * 8 + x) + 4)];
   assert.notDeepEqual(px(base, 0, 3), px(base, 7, 3));
   for (const img of [base, mask]) for (const y of [0, 1, 2, 3]) { assert.deepEqual(px(img, 2, y), px(img, 0, 3)); assert.deepEqual(px(img, 5, y), px(img, 7, 3)); }
+});
+test('light thrown back never runs into white: a bright bed stays brighter than the next, and the materials give back what the picture is dimmed by', () => {
+  const list = Array.from({ length: 64 }, (_, i) => ({ ...WALL, y: 20 + 2 * i })), tint = [2.2, 2, 1.8], pic = (lit) => K.bake({ width: 8, height: 8, at: (u, v) => list[Math.floor(v * 8) * 8 + Math.floor(u * 8)], gain: K.GAIN, lit }).base.rgba, warm = pic(() => tint), cold = pic(() => [1, 1, 1]);
+  let most = 0; const reds = new Set(); for (let i = 0; i < 64; i++) { most = Math.max(most, warm[4 * i]); reds.add(warm[4 * i]); for (let c = 0; c < 3; c++) near(toLinearX(warm[4 * i + c] / 255 * K.GAIN) / toLinearX(cold[4 * i + c] / 255 * K.GAIN), tint[c], 0.06, 'the light laid in'); }
+  assert.ok(most < 255); assert.ok(reds.size > 8, `${reds.size} reds`);
+  const [a, b] = [1, K.GAIN].map((gain) => K.materials({ name: 'x', baseTexture: 'b', maskTexture: 'm', gain })), num = (m, k) => m.props.find((p) => p.name === k).value[0]; for (const kind of ['floor', 'wall', 'far']) for (const k of ['ksAmbient', 'ksDiffuse']) near(num(b[kind], k) / num(a[kind], k), K.GAIN, 1e-12, kind);
+});
+test('under a ledge of the scan it is darker, on flat sand never', () => {
+  const shades = Array.from({ length: 200 }, (_, i) => K.skinAt({ ...WALL, y: 20 + i * 0.7, dot: 0.5 }).shade); assert.ok(Math.max(...shades) - Math.min(...shades) > 0.3); assert.ok(shades.every((v) => v > 0.2 && v < 1.8)); assert.equal(K.skinAt(P0).shade, 1);
 });
 test('v = 0 is the bottom row of the picture', () => { const { mask } = K.bake({ width: 1, height: 2, at: (u, v) => (v < 0.5 ? WALL : P0) }); assert.ok(mask.rgba[4 + 2] > 250); assert.ok(mask.rgba[2] < 5); });
 test('a picture with no land in it, and a place that is not a place, are refused', () => {
