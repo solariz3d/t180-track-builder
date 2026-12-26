@@ -817,7 +817,8 @@ class T180World extends HTMLElement {
     window.addEventListener('focus', onFront); window.addEventListener('blur', onFront); document.addEventListener('visibilitychange', onHidden); this.addEventListener('world-walk', onWalk); onFront(); whereNow();
     this._cleanup.push(() => { window.removeEventListener('focus', onFront); window.removeEventListener('blur', onFront); document.removeEventListener('visibilitychange', onHidden); this.removeEventListener('world-walk', onWalk); record.end(); });
     W.drawnWhole = new Promise((r) => { drawnDone = r; });
-    W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS; });   // shown from here on: short slices (COMPILE_SHOWN_MS)
+    W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS;   // shown from here on: short slices (COMPILE_SHOWN_MS)
+      Promise.resolve(this.invoke('hub_is_drawn')).catch((e) => console.warn(`the program was not told that the hub is drawn: ${(e && e.message) || e}`)); });   // this start's browser switches did their work (src-tauri/src/store.rs)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
       frame: (dt) => { record.beat(document.timeline.currentTime);
         if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) {

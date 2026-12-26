@@ -1,0 +1,238 @@
+// store.rs: THE LARGE SHADER STORE, and the way back from it.
+// The browser keeps built shaders from one opening to the next, 6 MB of them; the hub's own are three times that, so every opening built them all again. The size
+// can be raised only by two of the browser's own switches together: the size itself (it reaches the store on the disk), and the drawing done inside the browser's
+// process (else the drawing process keeps its 6 MB and throws out the rest). Neither is promised to stay, and with the drawing inside, a fault of the graphics
+// takes the whole page with it. So a start with them is on trial each time:
+//   - it is written down before the window is made (State.waiting) and struck out when the hub is drawn (hub_drawn, called by the page);
+//   - a start that finds the last one never struck out goes without the switches, by itself, and says so in the log (shader-store.log beside the state);
+//   - MISSES such starts, or FAULTS faults of the graphics, and it stays without them until the browser is another version;
+//   - a page that dies in use is seen by a watch (watch), which starts the program again without them.
+// A state that cannot be read or written means: without. A browser that no longer knows the switches ignores them, and is only as slow as before.
+use std::fs;
+use std::path::{Path, PathBuf};
+use tauri::Manager;
+
+pub const STATE_FILE: &str = "shader-store.json";
+pub const LOG_FILE: &str = "shader-store.log";
+const LOG_CAP: u64 = 64 * 1024;
+const MISSES: u32 = 2;
+const FAULTS: u32 = 2;
+/// Set by the program for itself alone, when it starts again because the browser would not open: "large" or "small" (open_window).
+const TOLD: &str = "T180_SHADER_STORE";
+/// What the window library passes when nothing is asked for (wry, webview2/mod.rs create_environment): asking for anything drops them, so they are said again.
+pub const USUAL: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+/// 128 MB: the hub and every place outside come to about 105. It is the ceiling on the disk and in memory alike.
+pub const LARGE: &str = "--gpu-disk-cache-size-kb=131072 --in-process-gpu";
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct State {
+    /// the browser's version this was learnt with
+    pub browser: String,
+    /// the last start had the switches
+    pub large: bool,
+    /// … and has not drawn the hub yet
+    pub waiting: bool,
+    /// starts in a row that never drew it
+    pub misses: u32,
+    /// faults of the graphics in use, with the switches
+    pub faults: u32,
+}
+
+/// What this start does, from what the last one left. Pure.
+pub fn next(was: &State, browser: &str) -> State {
+    let same = was.browser == browser;
+    let misses = if same { was.misses } else { 0 } + u32::from(was.waiting);
+    let faults = if same { was.faults } else { 0 };
+    let large = !browser.is_empty() && !was.waiting && misses < MISSES && faults < FAULTS;
+    State { browser: browser.to_string(), large, waiting: large, misses, faults }
+}
+
+/// The hub is drawn: the start was a good one.
+pub fn drawn(s: &State) -> State { State { waiting: false, misses: if s.large { 0 } else { s.misses }, ..s.clone() } }
+
+/// The page died in use: the next start goes without, as after a miss.
+pub fn died(s: &State) -> State { State { waiting: true, faults: s.faults + 1, ..s.clone() } }
+
+/// The switches for a state, whole.
+pub fn switches(s: &State) -> String { if s.large { format!("{USUAL} {LARGE}") } else { USUAL.to_string() } }
+
+pub fn read(dir: &Path) -> State {
+    match fs::read_to_string(dir.join(STATE_FILE)) {
+        Ok(t) => serde_json::from_str(&t).unwrap_or(State { waiting: true, ..State::default() }),   // a state that cannot be read counts as a start that never drew the hub
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => State::default(),
+        Err(_) => State { waiting: true, ..State::default() },
+    }
+}
+
+fn write(dir: &Path, s: &State) -> Result<(), String> {
+    crate::write_atomic(&dir.join(STATE_FILE), &serde_json::to_string(s).map_err(|e| e.to_string())?)
+}
+
+/// One line in the log, with the time. A log that cannot be written never stops a start.
+fn say(dir: &Path, what: &str) {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    if let Err(e) = crate::append_capped(&dir.join(LOG_FILE), &format!("{} {what}\n", crate::utc_stamp(secs)), LOG_CAP) { eprintln!("the shader store's log was not written: {e}"); }
+}
+
+/// Decide for this start, and write it down before anything is opened. Ends without the switches whenever that cannot be written.
+pub fn begin(dir: &Path, browser: &str) -> State {
+    let was = read(dir);
+    let mut s = next(&was, browser);
+    if let Err(e) = fs::create_dir_all(dir).map_err(|e| e.to_string()).and_then(|()| write(dir, &s)) {
+        s = State { large: false, waiting: false, ..s };
+        say(dir, &format!("the state was not written, so this start goes with the browser's own small store: {e}"));
+        return s;
+    }
+    if was.waiting { say(dir, &format!("the last start with the large store did not reach the hub; this one goes without it (misses {}, faults {})", s.misses, s.faults)); }
+    else if was.large != s.large { say(dir, if s.large { "the large store is on" } else { "the large store is off" }); }
+    s
+}
+
+pub fn hub_drawn(dir: &Path) -> Result<(), String> { let s = read(dir); let d = drawn(&s); if d == s { Ok(()) } else { write(dir, &d) } }
+
+pub fn page_died(dir: &Path) {
+    let s = died(&read(dir));
+    say(dir, "the page died in use; the program starts again without the large store");
+    if let Err(e) = write(dir, &s) { say(dir, &format!("and that could not be written down: {e}")); }
+}
+
+/// The program's one window, with this start's switches. The browser takes one set of switches at a time for its folder: beside another window of the program that
+/// has the other set it refuses to open at all, so then the other set is the right one, and is taken.
+pub fn open_window(app: &tauri::AppHandle, dir: &Path) -> Result<tauri::WebviewWindow, Box<dyn std::error::Error>> {
+    let conf = app.config().app.windows.iter().find(|w| w.label == "main").ok_or("tauri.conf.json names no window \"main\"")?.clone();
+    // a program that could not open starts itself once more, told which set to take: within one program the window's name is taken by the first try
+    let told = std::env::var(TOLD).ok(); std::env::remove_var(TOLD);
+    let mine = match told.as_deref() {
+        Some(t) => State { large: t == "large", waiting: false, ..read(dir) },
+        None => begin(dir, &tauri::webview_version().unwrap_or_default()),
+    };
+    let window = match tauri::WebviewWindowBuilder::from_config(app, &conf)?.additional_browser_args(&switches(&mine)).build() {
+        Ok(w) => w,
+        Err(e) if told.is_none() => {
+            say(dir, &format!("the browser would not open {} the large store, as beside another window that has it otherwise; started again the other way: {e}", if mine.large { "with" } else { "without" }));
+            if mine.waiting { if let Err(e) = write(dir, &State { waiting: false, ..mine.clone() }) { say(dir, &format!("that could not be written down: {e}")); } }   // it never came to a trial
+            std::process::Command::new(std::env::current_exe()?).env(TOLD, if mine.large { "small" } else { "large" }).spawn()?;
+            std::process::exit(0);
+        }
+        Err(e) => return Err(e.into()),
+    };
+    if mine.large { watch(app, &window, dir.to_path_buf()); }
+    Ok(window)
+}
+
+/// With the drawing inside the browser's process, a fault of the graphics ends the page and leaves a black window without a way to close it, and the window library
+/// says nothing of it. So the browser's own process is waited on: when it ends and the window still stands, the program starts again. A page that is only busy is
+/// never taken for a dead one.
+#[cfg(windows)]
+fn watch(app: &tauri::AppHandle, window: &tauri::WebviewWindow, dir: PathBuf) {
+    let (app, label, log) = (app.clone(), window.label().to_string(), dir.clone());
+    let asked = window.with_webview(move |page| {
+        let mut id = 0u32;
+        if let Err(e) = unsafe { page.controller().CoreWebView2().and_then(|c| c.BrowserProcessId(&mut id)) } { say(&dir, &format!("the browser's process is not known, so it is not watched: {e}")); return; }
+        std::thread::spawn(move || {
+            if let Err(e) = ended(id) { say(&dir, &format!("the browser's process is not watched: {e}")); return; }
+            std::thread::sleep(std::time::Duration::from_millis(500));   // a window that is being closed is gone by then
+            if app.get_webview_window(&label).is_none() { return; }
+            page_died(&dir);
+            app.restart();
+        });
+    });
+    if let Err(e) = asked { say(&log, &format!("the browser's process is not watched: {e}")); }
+}
+#[cfg(not(windows))]
+fn watch(_: &tauri::AppHandle, _: &tauri::WebviewWindow, _: PathBuf) {}
+
+/// Waits until a process has ended.
+#[cfg(windows)]
+fn ended(id: u32) -> std::io::Result<()> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, id: u32) -> isize;
+        fn WaitForSingleObject(h: isize, ms: u32) -> u32;
+        fn CloseHandle(h: isize) -> i32;
+    }
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    let h = unsafe { OpenProcess(SYNCHRONIZE, 0, id) };
+    if h == 0 { return Err(std::io::Error::last_os_error()); }
+    let r = unsafe { WaitForSingleObject(h, u32::MAX) };
+    let e = std::io::Error::last_os_error();
+    unsafe { CloseHandle(h) };
+    if r == 0 { Ok(()) } else { Err(e) }
+}
+
+#[tauri::command(async)]
+pub fn hub_is_drawn(app: tauri::AppHandle) -> Result<(), String> { hub_drawn(&crate::data_dir(&app)?) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const B: &str = "159.0";
+    fn scratch(tag: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("t180-store-{tag}-{}", std::process::id())); let _ = fs::remove_dir_all(&d); fs::create_dir_all(&d).unwrap(); d }
+
+    #[test]
+    fn a_first_start_has_the_large_store_and_is_on_trial() {
+        let s = next(&State::default(), B);
+        assert!(s.large && s.waiting);
+        assert_eq!(switches(&s), format!("{USUAL} {LARGE}"));
+    }
+    #[test]
+    fn a_start_after_one_that_never_drew_the_hub_goes_without() {
+        let s = next(&next(&State::default(), B), B);
+        assert!(!s.large && !s.waiting);
+        assert_eq!(switches(&s), USUAL);
+    }
+    #[test]
+    fn it_is_tried_once_more_and_then_left_alone_with_this_browser() {
+        let mut s = State::default(); let mut large = Vec::new();
+        for _ in 0..8 { s = next(&s, B); large.push(s.large); }   // the hub is never drawn
+        assert_eq!(large, [true, false, true, false, false, false, false, false]);
+        assert!(next(&s, "160.0").large, "another browser is another trial");
+    }
+    #[test]
+    fn a_drawn_hub_wipes_the_misses_only_when_the_large_store_drew_it() {
+        let missed = next(&next(&State::default(), B), B);
+        assert_eq!(drawn(&missed).misses, 1, "drawn without it says nothing for it");
+        assert_eq!(drawn(&next(&missed, B)).misses, 0);
+    }
+    #[test]
+    fn a_page_that_dies_in_use_sends_the_next_start_without_and_the_second_time_for_good() {
+        let mut s = drawn(&next(&State::default(), B));
+        s = next(&died(&s), B); assert!(!s.large);
+        s = drawn(&next(&drawn(&s), B)); assert!(s.large, "one fault is not for good");
+        s = next(&died(&s), B); assert!(!s.large);
+        for _ in 0..3 { s = next(&drawn(&s), B); assert!(!s.large); }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn the_watch_waits_for_a_process_to_end_and_not_before() {
+        let mut p = std::process::Command::new("cmd").args(["/C", "ping -n 3 127.0.0.1 >NUL"]).spawn().unwrap();
+        let t = std::time::Instant::now(); ended(p.id()).unwrap();
+        assert!(t.elapsed().as_millis() > 1000 && p.try_wait().unwrap().is_some());
+        assert!(ended(0).is_err(), "no such process is an error and not an end");
+    }
+    #[test]
+    fn no_browser_version_means_without() { assert!(!next(&State::default(), "").large); }
+    #[test]
+    fn a_spoilt_state_means_without_and_the_log_says_why() {
+        for bad in ["", "{", "[1]", "null", "{\"misses\":-1}"] {
+            let d = scratch("spoilt"); fs::write(d.join(STATE_FILE), bad).unwrap();
+            assert!(!begin(&d, B).large, "{bad:?}");
+            assert!(fs::read_to_string(d.join(LOG_FILE)).unwrap().contains("goes without it"), "{bad:?}");
+            fs::remove_dir_all(&d).unwrap();
+        }
+    }
+    #[test]
+    fn a_state_that_cannot_be_written_means_without() {
+        let d = scratch("locked"); fs::create_dir(d.join(STATE_FILE)).unwrap();   // a folder stands where the file goes
+        assert!(!begin(&d, B).large); fs::remove_dir_all(&d).unwrap();
+    }
+    #[test]
+    fn begin_and_hub_drawn_keep_it_from_one_start_to_the_next() {
+        let d = scratch("starts");
+        assert!(begin(&d, B).large); hub_drawn(&d).unwrap(); assert!(begin(&d, B).large);
+        assert!(!begin(&d, B).large, "the second never drew its hub");
+        hub_drawn(&d).unwrap(); page_died(&d); assert!(!begin(&d, B).large);
+        fs::remove_dir_all(&d).unwrap();
+    }
+}
