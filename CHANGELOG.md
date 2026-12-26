@@ -303,6 +303,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub is there at once when you close Assetto Corsa.** It was thrown away for every race and built again after it, behind a loading screen. Now it stays, paused, as you left it: the same view, hour and car. It draws nothing during the race and makes nothing. It is kept only while the graphics card has room for
+  both, 8 GB free as the race starts and at least 1.5 GB left while it runs; short of that, or where Windows does not say, it is let go as before and the game has the card to itself. A hub whose graphics device was lost starts anew by itself, and the loading screen stays until a hub that is built again is there.
+  `app/home/loading/loading.js` (`KEEP`), `app/home/page.js`, `app/home/world/world.js`, `src-tauri/src/card.rs`.
 - **An idle shot draws only what it can see.** Its way is known before it begins, so what never puts a point on the screen along it, behind rock, behind the building or behind a place, was looked up once and is
   not drawn while the shot runs: over a quarter of all that was. All of it is there again the moment the camera leaves the shot's way. After a change to the land the lists are made anew: `tools/shot-sees.cjs`.
 - **The top of the hub's two outer walls no longer flashes from far off.** Seen edge on it is less than a point high, sunlit over a shaded wall, and stood for one picture and was gone in the next.

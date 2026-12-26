@@ -217,6 +217,7 @@ function bindWorld(w) {
     wEl.addEventListener('world-progress', (e) => { if (w !== world) return; const d = e.detail || {}; worldLoad.loaded = d.loaded; worldLoad.total = d.total; syncTach(); });
     w.ready.then(() => Promise.resolve(wEl.W && wEl.W.restDone).catch(() => null).then(() => loadSettled(w)), () => loadSettled(w));
   }
+  if (wEl) wEl.addEventListener('world-lost', () => { if (w === world) worldLost(); });
   return w.ready.then(() => { if (w === world && !w.stub) worldSlot.dataset.placeholder = 'false'; }, (e) => {
     console.error(`the world did not load, so the Drive page keeps its placeholder: ${e && e.message ? e.message : e}`);
     try { if (typeof w.dispose === 'function') w.dispose(); } catch (d) { console.error(`the world did not close: ${d && d.message ? d.message : d}`); }
@@ -231,7 +232,17 @@ const worldReady = bindWorld(world);
 // (hand-back p-l329-loading-O_2026-12-12.md): held by the L322 pause it drew nothing but kept about 1.85 GB of GPU memory; released, about 1.7 GB of it went
 // back, for about 1.4 s to the new world's first frame. WHEN (addendum 2, B's L333 BLOCKING): with the FX, only once DRIVE's wipe is done and the loading
 // screen covers the stage (launchOut, above), never under the start lights or the wipe; without them, as the launch starts waiting (loading.js createRaceMode)
+//
+// KEPT, WHERE THE CARD HAS ROOM: thrown away, the whole world was built anew after every race. Where the card has room for both (loading.js KEEP, card.rs) it stays now, paused, drawing nothing and making nothing, and is there as
+// he left it when the race ends. Where room is short, or gets short while the race runs, or nobody can say, it is released as above.
+const keep = window.T180HubLoading ? T180HubLoading.createKeep({ ask: () => invoke('card_memory'), letGo: (why) => { console.info(`the hub's world is let go for the race: ${why}`); letGoWorld(); } }) : null;
 function releaseWorld() {
+  if (!world || world.stub) return false;
+  if (!keep || typeof world.away !== 'function' || worldSlot.dataset.placeholder !== 'false') return letGoWorld();   // (still opening: nothing to come back to yet)
+  world.away(true); keep.begin();
+  return true;
+}
+function letGoWorld() {
   if (!world || world.stub) return false;
   const w = world; world = { ready: Promise.resolve(), stub: true };
   try { if (typeof w.dispose === 'function') w.dispose(); } catch (e) { console.error(`the world did not close for the race: ${e && e.message ? e.message : e}`); }
@@ -241,6 +252,10 @@ function releaseWorld() {
   return true;
 }
 function restoreWorld() {
+  if (keep && keep.end() && world && !world.stub) {
+    if (home.state.world === worldId) { world.away(false); showWorld(); return; }   // as he left it
+    letGoWorld();   // another world was picked meanwhile
+  }
   world = startWorld();
   bindWorld(world).catch(() => null);   // a failure is said and the placeholder kept, as at the open
   showWorld();
@@ -252,6 +267,15 @@ function restoreWorld() {
 // the intro, from when the world would show (the Drive tab, no mode) until it is done. The pick is made on the Settings tab, which already covers the
 // stage, so most of the load runs unseen there and the intro comes up only if Drive is opened before it is done (none within its QUICK_MS). While a
 // race has the world released nothing is started: the race's end brings back the chosen world (restoreWorld -> startWorld reads home.state.world).
+// A LOST GRAPHICS DEVICE (the driver started again, the card taken away): what it held can never be drawn again. During a race the world goes and its end starts a new one; otherwise a new one is started at once, under the
+// intro, but not a second time within a minute: a card that keeps failing would keep the hub loading
+let lostAt = -Infinity;
+function worldLost() {
+  if (keep && keep.held) { keep.lost(); return; }
+  if (race && race.released) return;
+  const t = performance.now(); if (t - lostAt < 60000) { console.error('the graphics device was lost again within a minute: the world stays away'); letGoWorld(); return; }
+  lostAt = t; switchWorld();
+}
 let switching = null, cover = null;
 function switchWorld() {
   if (race && race.released) return;

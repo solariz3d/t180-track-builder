@@ -32,6 +32,7 @@
 //   events     'world-progress' { loaded, total }, 'world-ready' { ms, cars }, 'world-failed' { message } (no WebGPU or WebGL 2, or the world could not
 //              start: the page keeps its placeholder), 'world-car-failed' { car, message } (that slot stays empty; the rest are drawn)
 //   world.ready  a Promise: resolves at the first frame, every car in its bay, rejects as world-failed
+//   world.away(on)  a race has the card and the world is kept through it: paused, and nothing more of it is made; the event 'world-lost' says that its graphics device is gone
 //   world.show(on)  the page's word on whether the world shows: false while a mode covers it (L322: the loop asks for no frame until true; loop.js)
 //   world.W      the measuring surface (the timing table's harness reads it)
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
@@ -162,6 +163,13 @@ class T180World extends HTMLElement {
   dispose() {   // the page's dispose (entry.js): the loop, the listeners, the GPU's resources; the element is removed by the caller
     this._disposed = true; this._stopLoop();
     for (const f of this._cleanup.splice(0)) { try { f(); } catch (e) { console.error(`the world did not close cleanly: ${e && e.message}`); } }
+    if (this._back) this._back();   // whoever waits for the end of a race learns that the world is closed
+  }
+
+  // KEPT THROUGH A RACE: paused, and what is still being made of it out in the desert stands too (W.away: a promise that the race is over; outside/desert.js waits for it)
+  away(on) {
+    if (on && !this._back) { let over; this.W.away = new Promise((r) => { over = r; }); this._back = () => { this._back = null; this.W.away = null; over(); }; this.show(false); }
+    else if (!on && this._back) this._back();
   }
 
   // THE PAUSE (L322, loop.js): the page says whether the world shows (false while a mode covers it: Textures, Settings, Media). Hidden, the loop asks for
@@ -224,6 +232,7 @@ class T180World extends HTMLElement {
     const canvas = document.createElement('canvas'); canvas.style.cssText = 'display:block;width:100%;height:100%'; this.append(canvas);
     const renderer = this._renderer = new THREE.WebGPURenderer({ ...DEPTH, canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+    const saysLost = renderer.onDeviceLost; renderer.onDeviceLost = (info) => { saysLost.call(renderer, info); if (!this._disposed) this.dispatchEvent(new CustomEvent('world-lost')); };   // nothing can be drawn with it any more
     await this._step('renderer.init', () => renderer.init()); offsetsFor(renderer); renderer.compileYieldInterval = COMPILE_OPENING_MS;
     const pool = renderer.backend && renderer.backend.isWebGPUBackend ? poolSmall(renderer.backend.device) : null;   // before the first buffer is made (cardpool.js)
     const bc = (() => { try { return renderer.hasFeature('texture-compression-bc'); } catch (e) { return false; } })();
