@@ -165,8 +165,8 @@ export function makeSurfaces({ base, table, light }) {
     if (o.thin) m.positionNode = thinLeaves(o.thin === true ? FULL : o.thin);   // a plant's leaves, thinned with the distance: for a geometry from green.js's leafed() only
     if (o.copies === 'joined') { if (o.thin) throw new Error(`kit: ${name}: leaves that thin are drawn as a list, not joined`); m.positionNode = handedOver(); }
     if (o.edge) { // a patch of ground that runs out into the land: { x, z, r } solid to about 0.7 r, its rim broken up
-      const { x, z, r } = o.edge; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
-      m.opacityNode = Fn(() => { const q = positionWorld.xz.sub(vec2(x, z)), n = nz(q.div(37)).r.mul(0.6).add(nz(q.div(9)).g.mul(0.4)); return smoothstep(1, 0.62, length(q).div(r).add(n.sub(0.5).mul(0.7))); })(); }
+      m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
+      const at = TSL.uniform(new THREE.Vector3(o.edge.x, o.edge.z, o.edge.r)); m.opacityNode = Fn(() => { const q = positionWorld.xz.sub(at.xy), n = nz(q.div(37)).r.mul(0.6).add(nz(q.div(9)).g.mul(0.4)); return smoothstep(1, 0.62, length(q).div(at.z).add(n.sub(0.5).mul(0.7))); })(); }
     have.set(key, m); return m; };
 
   const ready = async () => { while (waits.length) await Promise.all(waits.splice(0)); };

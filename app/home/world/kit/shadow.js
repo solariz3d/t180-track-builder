@@ -131,27 +131,31 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
     return sum; })(); };
   const owned = [];
   // 1 on the land, 0 on a floor laid over it: skip [{ x, z, w, d, yaw }] in the world, a floor's own x turned from the world's by yaw as a foot's is (ground, below)
-  const clearOf = (P, skip) => { let k = float(1); for (const f of skip) { const q = P.xz.sub(vec2(f.x, f.z)), sa = Math.sin(f.yaw || 0), ka = Math.cos(f.yaw || 0); k = k.mul(smoothstep(-0.02, 0, q.x.mul(ka).sub(q.y.mul(sa)).abs().sub(f.w / 2).max(q.x.mul(sa).add(q.y.mul(ka)).abs().sub(f.d / 2)))); } return k; };
+  // things that lie on the land, two rows each: x, z, half their width, half their depth; the sine and cosine of their yaw, and what else is said of one. Read in a loop, as the lamps are
+  const listOf = (things, more) => { const a = new THREE.StorageBufferAttribute(new Float32Array(Math.max(1, things.length) * 8), 4), n = TSL.uniform(things.length, 'uint'), of = TSL.storage(a, 'vec4', Math.max(1, things.length) * 2).toReadOnly(); owned.push(a);
+    things.forEach((f, i) => a.array.set([f.x, f.z, (f.w || 0) / 2, (f.d || 0) / 2, Math.sin(f.yaw || 0), Math.cos(f.yaw || 0), ...more(f)], i * 8));
+    return (P, one) => Loop({ start: uint(0), end: n, type: 'uint', condition: '<' }, ({ i }) => { const r = of.element(i.mul(2)).toVar(), s = of.element(i.mul(2).add(1)).toVar(), q = P.xz.sub(r.xy).toVar(); one(q, vec2(q.x.mul(s.y).sub(q.y.mul(s.x)).abs().sub(r.z), q.x.mul(s.x).add(q.y.mul(s.y)).abs().sub(r.w)).toVar(), s); }); };
+  const clearing = (skip) => { const each = listOf(skip, () => [0, 0]); return (P) => { const k = float(1).toVar(); each(P, (q, e) => { k.mulAssign(smoothstep(-0.02, 0, e.x.max(e.y))); }); return k; }; };
   const pools = (heightAt, light, { step: cell = Math.max(0.5, radius / 48), skip = [] } = {}) => {
     const g = landPatch(heightAt, c.x, c.z, radius, cell, 0.05), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, blending: THREE.AdditiveBlending });
-    m.setupEnvironment = () => null; m.colorNode = Fn(() => { const on = lampsOn(positionWorld, normalize(normalWorld), light.U, true).mul(smoothstep(0.6, 0.85, normalize(normalWorld).y)).mul(vec3(0.6, 0.33, 0.19)).mul(float(1).sub(light.haze(positionWorld))); return skip.length ? on.mul(clearOf(positionWorld, skip)) : on; })();
+    const clearOf = clearing(skip); m.setupEnvironment = () => null; m.colorNode = Fn(() => { const on = lampsOn(positionWorld, normalize(normalWorld), light.U, true).mul(smoothstep(0.6, 0.85, normalize(normalWorld).y)).mul(vec3(0.6, 0.33, 0.19)).mul(float(1).sub(light.haze(positionWorld))); return on.mul(clearOf(positionWorld)); })();
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-lamps-on-land'; mesh.renderOrder = 2; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
   const ground = (heightAt, light, { step: cell = Math.max(0.5, radius / 48), lift = 0.04, fade = 0.8, feet = [], afar = false, skip = [] } = {}) => {
     const g = landPatch(heightAt, c.x, c.z, radius, cell, lift);
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, blending: THREE.MultiplyBlending, premultipliedAlpha: true });
+    // feet: a round one by its radius, a box by its half sides (radius 0)
+    const clearOf = clearing(skip), standing = listOf(feet, (f) => [f.r || 0, 1 / (f.reach || 0.7)]), own = TSL.uniform(new THREE.Vector4(c.x, c.z, radius, radius * fade));
     m.setupEnvironment = () => null;
     m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), U = light.U, land = light.shadeOf ? light.shadeOf(P) : vec2(1, 1);
       // what the ground keeps when its sun is taken: its sky light over all its light
       const amb = vec3(U.oAmb).mul(land.y), sunE = vec3(U.sunCol).mul(U.oSun).mul(dot(N, vec3(U.toSun)).max(0)).mul(land.x), keep = amb.div(amb.add(sunE).max(0.0001));
-      const cast = float(1).sub(at(P, N)).mul(smoothstep(radius, radius * fade, length(P.xz.sub(vec2(c.x, c.z)))));
-      if (afar) { const clear = vec3(0.44, 0.31, 0.24).mul(float(1).sub(light.haze(P))), air = light.fog(vec3(0), P); return mix(vec3(1), amb.mul(clear).add(air).div(amb.add(sunE).mul(clear).add(air).max(0.0001)), skip.length ? cast.mul(clearOf(P, skip)) : cast); }   // (the sunlit rock's own colour, about)
+      const cast = float(1).sub(at(P, N)).mul(smoothstep(own.z, own.w, length(P.xz.sub(own.xy))));
+      if (afar) { const clear = vec3(0.44, 0.31, 0.24).mul(float(1).sub(light.haze(P))), air = light.fog(vec3(0), P); return mix(vec3(1), amb.mul(clear).add(air).div(amb.add(sunE).mul(clear).add(air).max(0.0001)), cast.mul(clearOf(P))); }   // (the sunlit rock's own colour, about)
       const off = cast.mul(float(1).sub(light.haze(P)));
       // where a piece meets the ground the sky is half hidden: feet [{ x, z, r }] round, or [{ x, z, w, d, yaw }] a box
-      let open = float(1); for (const f of feet) { const q = P.xz.sub(vec2(f.x, f.z)); let d;
-        if (f.r) d = length(q).sub(f.r); else { const s = Math.sin(f.yaw || 0), k = Math.cos(f.yaw || 0), e = vec2(q.x.mul(k).sub(q.y.mul(s)).abs().sub(f.w / 2), q.x.mul(s).add(q.y.mul(k)).abs().sub(f.d / 2)); d = length(e.max(0)); }
-        open = open.mul(float(1).sub(TSL.exp(d.max(0).mul(-1 / (f.reach || 0.7))).mul(0.5))); }
-      const dark = mix(vec3(1), keep, off).mul(mix(float(1), open, float(1).sub(light.haze(P)))); return skip.length ? mix(vec3(1), dark, clearOf(P, skip)) : dark; })();
+      const open = float(1).toVar(); standing(P, (q, e, s) => { const d = TSL.select(s.z.greaterThan(0), length(q).sub(s.z), length(e.max(0))); open.mulAssign(float(1).sub(TSL.exp(d.max(0).mul(s.w.negate())).mul(0.5))); });
+      const dark = mix(vec3(1), keep, off).mul(mix(float(1), open, float(1).sub(light.haze(P)))); return mix(vec3(1), dark, clearOf(P)); })();
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-shadow-on-land'; mesh.renderOrder = 1; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
   const dispose = () => { gone = true; lists.forEach((l) => l.a.dispose()); rt.dispose(); depth.dispose(); mat.dispose(); bare.forEach((b) => b.dispose()); owned.forEach((o) => o.dispose()); };
