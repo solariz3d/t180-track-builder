@@ -123,7 +123,7 @@ function dressFx(found) {
   laid('thrown', (l) => fx.jets('THROWN', l, { along })); laid('jets', (l) => fx.jets('JETS', l, { along }));
   laid('loop', (l) => l.flatMap((s, i) => loopOf(s).flatMap(([what, geo]) => fx.run(`LOOP_${i}`, geo, what))));
   laid('steam', (l) => l.flatMap((s, i) => fx.steamCards(`STEAM_${i}`, { at: s.at, r: 40 * s.k, tall: 84 * s.k, pace: 84 * 0.021 * s.k })));
-  laid('spray', (l) => l.flatMap((s, i) => fx.steamCards(`SPRAY_${i}`, { at: [s.at[0], s.at[1] - 0.4 * s.size, s.at[2]], r: 0.4 * s.size, tall: s.size, pace: 2.2 })));
+  laid('spray', (l) => l.flatMap((s, i) => fx.steamCards(`SPRAY_${i}`, { at: [s.at[0], s.at[1] - 0.4 * s.size, s.at[2]], r: 0.4 * s.size, tall: s.size, pace: 2.2, lean: 0.1 })));
   laid('shafts', (l) => l.flatMap((s, i) => fx.shaft(`SHAFT_${i}`, { ...s, colour: [1, 0.8, 0.61], power: SHAFT })));
   laid('airs', (l) => l.flatMap((a, i) => fx.air(`AIR_${i}`, { ...a, power: GLOW }))); laid('beacons', (l) => l.flatMap((a, i) => fx.air(`BEACON_${i}`, { ...a, power: RED, night: true })));
   laid('wires', (l) => fx.wires('WIRES', l.map((s) => ({ ...s, sag: s.pts })), (a, b, pts) => pts));   // (each hangs as it hangs there)
