@@ -241,6 +241,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **From inside the hub, what stands behind the rock is no longer drawn.** The hub lies in a bowl of buttes, and most of the places outside, their roads and the land itself lie behind them: out of sight of every camera in there, and drawn all the same. Once
+  every place stands, the land's skyline is worked out for each part of the hub, and what lies wholly under it is left out while the eye is inside. Nothing comes in late as the eye leaves, since the rock still hides it from the hub's own edge; mirrors and
+  shadows see all of it as before. `app/home/world/outside/behind.js`, `app/home/world/outside/desert.js`.
 - **The idle cameras outside the hub have less to draw.** Out there the time a frame takes goes by how many pieces are drawn, and two things drew far too many. The power plant's distant buildings were drawn a square at a time, and are one piece a surface now;
   cars that are small on the screen wear their light copy for as long as one block of it is a point or two, where they took their full form at 40 points. The dearest of those views draws 724 pieces where it drew 1,313. `app/home/world/areas/nuclear/index.js`, `app/home/world/farcars.js`.
 - **The hub opens two to three seconds sooner, and the places outside in half the time.** The browser under the program keeps built shaders from one opening to the next, but only 6 MB of them, and the hub needs three times that: each opening built them all again.
