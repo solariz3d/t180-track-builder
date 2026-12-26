@@ -26,6 +26,7 @@ test('the six faces are drawn into targets of the scene pass\'s own make, as dee
   for (const f of faces) {
     assert.deepEqual(like(f.target), like(frame.renderTarget));
     assert.deepEqual(Object.keys(f.mrt.outputNodes), Object.keys(frame.getMRT().outputNodes));
+    assert.equal(f.mrt, frame.getMRT(), 'the very same list, or three makes every thing ready once more for each');
     assert.equal(f.depth, 1); assert.equal(f.clear, true);
     assert.deepEqual(f.camera.getWorldPosition(new THREE.Vector3()).toArray(), [1, 2, 3]);
   }

@@ -27,7 +27,7 @@ import { FloatType, UnsignedIntType } from '../../vendor/three/build/three.core.
 
 // the ground and what stands on it: these read the clock for the clouds' shadows alone, which are kilometres wide and go at a walk
 export const CREEPS = /^(desert-land|desert-posts|desert-fence|desert-heliostats|desert-roads|desert-roadside|ring-green|wild-)/;
-export const STILL = 0.15, EVERY = 0.5, SLICES = 16, SWEEP = 8, READ = 40, SLOW = 0.2, WINDOW = 0.1, LEAST = 0.01;   // s; s; slices of the picture; frames for one look at every place in the scene; shaders read in a frame; how far a shader's number may go in a second and still be one that creeps (the land's shadow goes over in 7 s, outside/landdraw.js RAMP)
+export const STILL = 0.15, EVERY = 0.5, SLICES = 16, SWEEP = 8, READ = 40, SORT = 1, SLOW = 0.2, WINDOW = 0.1, LEAST = 0.01;   // s; s; slices of the picture; frames for one look at every place in the scene; shaders read in a frame; ms of sorting in a frame; how far a shader's number may go in a second and still be one that creeps (the land's shadow goes over in 7 s, outside/landdraw.js RAMP)
 export const LET_GO = 3, AGAIN = 60, PACE = 40, SLOWER = 1.25;   // s; s; frames whose middle one is compared; so many times as long, held, is slower
 export const ROUNDS = 3, TURN = 12, SETTLE = 6;   // held turns of a trial that must all be slower; frames of a turn that are compared, by their middle one; frames before them that are not, while the card finds its room again
 const RESTLESS = 4, REST = 2, NONE = [], nothing = () => {};   // so many fresh starts within a second and it is let be for REST s
@@ -108,12 +108,16 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
   const list = () => { const own = new Set(lives()); all = []; at = 0; lamps = []; const down = (o) => { if (own.has(o)) return; if (o.isLight) lamps.push(o); all.push([o, o.visible, o.children.length, drawable(o) ? placeOf(o) : 0]); for (const c of o.children) down(c); }; down(scene);
     for (const g of own) g.traverse((o) => { if (o.isLight) lamps.push(o); }); };
   const came = () => { for (const a of all) if (a[0].visible !== a[1] || a[0].children.length !== a[2]) return true; return false; };   // something shows, comes in or goes
-  const sort = () => {
+  // in steps, SORT ms of them a frame: thousands of things and the numbers they read, all in one frame, was a stop of its own once everything stood
+  let sorting = null; const sortSome = () => { const t0 = performance.now(); sorting = sorting || sort(); for (;;) { if (sorting.next().done) { sorting = null; return; } if (performance.now() - t0 >= SORT) return; } };
+  function* sort() {
     const own = new Set(lives()), mine = (o) => { for (let p = o; p; p = p.parent) if (own.has(p)) return true; return false; };
-    live = [...own]; for (const [o] of all) if (drawable(o) && isLive(o)) live.push(o);
-    things = [...new Set(drawn.map((ro) => ro.object))].filter((o) => !mine(o) && !isLive(o)).map((o) => ({ o, material: o.material, n: numbers(o), at: Float64Array.from(o.matrixWorld.elements) }));
+    const alive = [...own]; let k = 0; for (const [o] of all) { if (drawable(o) && isLive(o)) alive.push(o); if (++k % 256 === 0) yield; }
+    const still = []; for (const o of new Set(drawn.map((ro) => ro.object))) { if (!mine(o) && !isLive(o)) still.push({ o, material: o.material, n: numbers(o), at: Float64Array.from(o.matrixWorld.elements) }); if (++k % 32 === 0) yield; }
+    live = alive; things = still;
     if (drawn.some(({ object: o }) => !mine(o) && isLive(o) && !o.material.transparent && !o.isSprite && !o.material.depthTest)) { drawn = []; stage = 'let be'; return; }
-    drawn = []; set = [...new Set(things.flatMap((h) => known(h.o).set))]; setWas = set.map((n) => sumOf(n.value)); setAt = now(); lampWas = lampNow(); filled = 0; stage = 'fill';
+    const read = new Set(); for (const h of things) { for (const n of (known(h.o) || { set: [] }).set) read.add(n); if (++k % 64 === 0) yield; }
+    drawn = []; set = [...read]; setWas = []; for (const n of set) { setWas.push(sumOf(n.value)); if (++k % 64 === 0) yield; } setAt = now(); lampWas = lampNow(); filled = 0; stage = 'fill';
   };
   // the scene drawn with these at its top in place of its own children. Flat: each keeps its own parent and place, and what stands under one of them is drawn only where the list says so
   const only = (list, render, { bare = false, clear = false } = {}) => {
@@ -150,11 +154,11 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
     if (!on || !card.can() || !eye || differ(eye, e)) { eye = e; since = t; stage = 'look'; things = null; return whole(); }
     if (t - since < STILL || t < restUntil) return whole();
     if (stage === 'let be') return whole();
-    if (stage === 'look') { list(); drawn = watched(whole); unread = drawn.filter((ro) => !known(ro.object)); stage = 'read'; return undefined; }
+    if (stage === 'look') { sorting = null; list(); drawn = watched(whole); unread = drawn.filter((ro) => !known(ro.object)); stage = 'read'; return undefined; }
     if ((stage === 'read' || stage === 'sort') && came()) { stage = 'look'; return whole(); }
     if (stage === 'read') { const own = new Set(lives()); for (const ro of unread.splice(0, READ)) { const o = ro.object, r = reads(ro); kind.set(o, { material: o.material, set: r.set, live: liveOf(o, { clock: r.clock, thin: o.material.transparent, lives: own }) }); }
       if (!unread.length) stage = 'sort'; return whole(); }
-    if (stage === 'sort') { sort(); return whole(); }
+    if (stage === 'sort') { sortSome(); return whole(); }
     scene.updateMatrixWorld();
     if (changed()) { afresh(t); return whole(); }
     const lamp = lampNow(), fast = goes(t); if (fast || differ(lampWas, lamp)) { if (!fast) why = 'a light'; lampWas = lamp; since = t; stage = 'fill'; filled = 0; return whole(); }   // a light goes: the whole world until it has stood as long as the eye must
