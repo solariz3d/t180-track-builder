@@ -520,6 +520,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The places outside stand sooner.** After the hub was shown its card went on building shaders for the best part of a minute, 864 of them, and most differed from another only in a number: a colour, how high the dirt lies, where a lamp hangs,
+  how large a place is. Those numbers are handed to the shader now and not written into it, so 296 are built, and the last place stands 40 s after the picture and not 55. Nothing looks another way, and a frame costs what it did.
+  `app/home/world/kit/surface.js`, `shadow.js`, `areas/stops/parts.js`, `areas/circuit/lights.js`.
 - **What stands before the hub is ready first.** Since the places outside come in side by side, the far cars' light copies and the fountain ring waited behind them for most of a minute, and the hub's first minute drew more than it had to. The copies' shaders
   are asked for once and not for every car, and the ring's loop is made beside the roads instead of after them, ahead of the places. The last place stands no later. `app/home/world/farcars.js`, `app/home/world/outside/desert.js`.
 - **The shadows of lamps and rails no longer lie on top of the river.** A thin shadow falls through water to the bed; ours were drawn over the surface as dark streaks. They now lie on
