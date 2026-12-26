@@ -220,7 +220,7 @@ export const ROADS = [
   ...ways, ...streets, ...topTown, ...gooseneckRoads(),
   ...gateRoads(),   // the three ways into the race circuit, off the south loop (gates_line.js)
   DRIFT_GATE,   // off the road to the east climb to the drift track (drift_line.js)
-  { name: 'the tower way', kind: 'paved', w: 11, crosses: true, square: [true, false], ...((p) => ({ p, y: p.map((q) => { const e = p[p.length - 1]; return mix(0.6, A.solartower.y + 0.15, ss(5, 50, Math.hypot(q[0] - e[0], q[1] - e[1]))); }) }))([...own('solartower', [[0, 133]]), ...even([...own('solartower', [[0, 134]]), rimAt(-116)], 10)]) },   // from the solar tower's yard out through its gate, level with the plain, then up to the ring's edge, 0.6 there
+  { name: 'the tower way', kind: 'paved', w: 11, crosses: true, square: [true, false], swept: [16, 0], ...((p) => ({ p, y: p.map((q) => { const e = p[p.length - 1]; return mix(0.6, A.solartower.y + 0.15, ss(5, 50, Math.hypot(q[0] - e[0], q[1] - e[1]))); }) }))(even([...own('solartower', [[0, 134]]), rimAt(-116)], 10)) },   // from the solar tower's yard out through its gate, level with the plain, then up to the ring's edge, 0.6 there
 ];
 // the canyons' floors behind the power plant and the solar farm and in the south gap, and the climb from one of them to the east rim: each file is handed the rows before its own (floor_line.js)
 for (const roads of [plantRoads, solarRoads, shelfRoads, southRoads, rimNorthRoads, rimSouthRoads]) ROADS.push(...roads({ curve, even, runs, highLine, part, uTurn, layRoad, MEETS, ROADS }));

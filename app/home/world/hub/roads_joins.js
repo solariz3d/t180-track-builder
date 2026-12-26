@@ -28,7 +28,7 @@ export const JOINS = [
   // the ground before the solar tower's gate is worn where trucks wait, on both sides of its way out and never over the tar
   { name: 'before the tower gate', w: 11, kind: 'dirt', p: curve(own('solartower', [[60, 1476], [30, 1481], [13, 1482]]), 4) },
   // the two ways in to the filling station on the narrow way, from that road's middle to the kerb of its court
-  ...[-31, 31].map((x, k) => ({ name: `visitors, ${k ? 'second' : 'first'} way in`, w: 9, kind: 'paved', dark: true, runsOn: true, p: [45.7, 42, 39, 36, 33, 29.6].map((z) => toWorld(VISITORS, x, z)) })),
+  ...[-31, 31].map((x, k) => ({ name: `visitors, ${k ? 'second' : 'first'} way in`, w: 9, kind: 'paved', dark: true, runsOn: true, p: [45.7, 42, 39, 36, 33, 28.8].map((z) => toWorld(VISITORS, x, z)) })),
   { name: 'before the tower gate, past it', w: 11, kind: 'dirt', p: curve(own('solartower', [[-13, 1481], [-22, 1478], [-34, 1464], [-30, 1448]]), 4) },
 ];
 
