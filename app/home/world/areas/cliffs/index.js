@@ -4,6 +4,7 @@
 // and 9 m high under the rock: room for a road, which is somebody else's to draw. No way leads into the old village.
 // What build() is given and what it returns: ../index.js. Where it stands and why: ../plan.js. Rock and light: ../cave/rock.js. Dress: ../cave/wear.js.
 import { makeShellInSteps, makeBack, makeFloor, makeBench, roomLight, noise3, inRoom } from '../cave/rock.js';
+import { askFor } from '../../again.js';
 import { pace } from '../aqueduct/mesh.js';
 import { openStone } from '../cave/stone.js';
 import { makeLipInSteps } from '../cave/lip.js';
@@ -52,7 +53,7 @@ export async function build(ctx, place, kit) {
   const fill = (P, N, ao) => { const q = mouth.local(P), far = ctx.light.sunAt(P.add(v3(out3.clone().multiplyScalar(45)))); return vec3(U.sunCol).mul(vec3(0.62, 0.36, 0.22)).mul(U.oSun).mul(U.toSun.y.max(0).add(0.12)).mul(far).mul(float(0.62).sub(N.y.mul(0.38))).mul(float(1).div(q.z.negate().max(0).div(26).pow(2).add(1))).mul(smoothstep(3, -4, q.z)).mul(0.62).mul(ao); };
   const L = roomLight({ TSL, THREE, ctx, mouth, S, dim: DIM, sun, sky, lamps, extra: fill }), dimmed = (g) => { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setX(i, c.getX(i) * DIM); own.push(g); return g; };
   // the rock in front lights the ledge back: warm, from below, when the sun is on it
-  const M = makers({ ctx, kit, L }), sheets = makeSurfaces({ base: ASSETS, table: { adobe: (await (await fetch(new URL('surfaces.json', ASSETS))).json()).adobe }, light: kit.light });
+  const M = makers({ ctx, kit, L }), sheets = makeSurfaces({ base: ASSETS, table: { adobe: (await (await askFor(new URL('surfaces.json', ASSETS))).json()).adobe }, light: kit.light });
 
   // ---- the rock ----
   const soot = (x, y, z) => (x > 6 && z < -22 && y > 5 && y < 26 ? Math.max(0, 0.75 - y / 34 - Math.abs(noise3(x * 0.11, 2, 7)) * 0.7) : 0);

@@ -8,12 +8,13 @@
 //               floor: ground and not rock, so what lies flat is the land's own sand, inside as outside.
 //               masks (vertex colour): r open sky, g freshly broken, b stained dark. sand: what lies on it and against its foot
 import { fetchDds } from '../../kit/surface.js';
+import { askFor } from '../../again.js';
 const BASE = new URL('../../assets/rock/', import.meta.url);
 
 export async function openStone({ ctx, kit, mouth, lean = 0.07 }) {
   const { THREE, TSL } = ctx, { Fn, vec2, vec3, float, positionWorld, normalWorld, normalize, attribute, texture, mix, smoothstep, abs, dot, mx_noise_float } = TSL, own = [];
   const wall = (P, N) => ctx.light.skin(P, N, vec2(0, 0));   // the skin the land draws itself with
-  const [info, c0, n0] = await Promise.all([fetch(new URL('surfaces.json', BASE)).then((r) => { if (!r.ok) throw new Error(`the rock: surfaces.json answered ${r.status}`); return r.json(); }), fetchDds(new URL('blocks_c.dds', BASE), true), fetchDds(new URL('blocks_n.dds', BASE), false)]);
+  const [info, c0, n0] = await Promise.all([askFor(new URL('surfaces.json', BASE)).then((r) => { if (!r.ok) throw new Error(`the rock: surfaces.json answered ${r.status}`); return r.json(); }), fetchDds(new URL('blocks_c.dds', BASE), true), fetchDds(new URL('blocks_n.dds', BASE), false)]);
   const picture = (d) => { const t = new THREE.CompressedTexture(d.mips, d.w, d.h, d.format); t.colorSpace = d.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.generateMipmaps = false; t.needsUpdate = true; own.push(t); return t; };
   const blocks = { ...info.blocks, c: picture(c0), n: picture(n0) };
   const a = (90 - mouth.place.heading) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), out = (d) => vec3(d.x.mul(ca).add(d.z.mul(sa)), d.y, d.z.mul(ca).sub(d.x.mul(sa)));

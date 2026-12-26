@@ -14,6 +14,10 @@ All notable changes to this project are recorded here. The format follows
   had a corner in its lines; sand keeps off it there, and less of it lies over the white lines all along. The road meets the others, and its loop meets it, in one piece with round corners and a line to stop at. Rock that stood as a row of teeth beside the tar is worn round. By night a bore's walls are lit
   by the moon's colour and are no longer red. On every road that climbs, the shadow of a rail or a sign lies on the ground; along one side it was laid to the wrong slope and stood in the air as a dark sheet.
   `outside/rimsouth_line.js`, `areas/rim_bridges/deck.js`, `hub/roads_meets.js`, `roadside/castshade.js`, `tools/land/teeth.cjs`.
+- **The places come in with less work.** At every opening the page built each place anew and wrote more than a thousand shaders for some three hundred that differ. What the filling stations, the motel, the dam's painted wall, the aqueducts
+  and the cliff dwellings work out is now kept on the PC, as the desert is, and is made anew the moment anything it is made from changes; and every surface that says the same is written once, whichever place wears it.
+  `app/home/world/kept/tape.js`, `kit/worn.js`, `outside/clearing.js`.
+- **A place is no longer missing because one file did not answer.** It is asked for again. `app/home/world/again.js`.
 - **Both bridges of the rim road stand in rock.** Where they were to stand the land had a ledge too low, a wall too far back, or nothing. The rock is built out under them now and cut level where a foot rests, the walls behind broken
   as the land's own are. At both ends of the bridge over the notch the way goes through the rock in a bore. An open cut there instead is one word, `TUNNEL` in
   `areas/rim_bridges/bore.js`, and a bake of the land. `tools/land/crossing.cjs`, `tools/land/bridges.cjs`.
