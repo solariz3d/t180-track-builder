@@ -491,7 +491,8 @@ class T180World extends HTMLElement {
     let shotName = '';   // the idle shot shown last (the frame record)
     const idleStage = {
       has: (name) => nearArea(name, false) !== null, landIn: () => !theme.landIn || theme.landIn(),
-      make: (p) => { for (const n of p.needs) nearArea(n, true); if (p.mid && p.shot.out && theme.nearAt) theme.nearAt(p.mid.pos, true); if (p.car !== null && p.car !== chosen) holdCar(p.car); },
+      ...(theme.stands ? { stands: (name) => theme.stands(name) } : {}),   // who loads the places by what the coming shots show (areas/need.js) says which of them stand
+      make: (p) => { if (theme.cue) theme.cue(p.shot.name); for (const n of p.needs) nearArea(n, true); if (p.mid && p.shot.out && theme.nearAt) theme.nearAt(p.mid.pos, true); if (p.car !== null && p.car !== chosen) holdCar(p.car); },
       ready: (p) => p.needs.every((n) => nearArea(n, false) === true) && (!p.mid || !p.shot.out || !theme.nearAt || theme.nearAt(p.mid.pos, false)) && (p.car === null || p.car === chosen || carReady(p.car)),
       show: (p) => { if (p) shotName = p.shot.name; const i = p && p.car !== null && p.car !== chosen ? p.car : null;
         // near and far versions are chosen from the middle of the shot's way for as long as it runs (choosing.js): none changes in the picture

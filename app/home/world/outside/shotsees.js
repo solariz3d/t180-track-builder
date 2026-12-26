@@ -6,6 +6,7 @@
 //     room()          roomOf(the hub's measures): how large the hub is, which goes by the number of cars. In a hub of another size only what the land and the places hide is left out
 //     first()         called before anything is put away: whoever else puts pieces away (behind.js) brings its own back, so that a piece is in one hand at a time
 //     find(breathe)   once every place stands: finds the table's pieces in this world, awaiting breathe() after every WORK ms
+//     more(breathe, group)   the same for a place that came in since: its pieces join the shots' lists
 //     before()        as the hub's camera is about to draw -> true while a shot's list is in use (behind.js lets its own be meanwhile); after() as any other camera is: all is back
 //   packed({ mark, room, wide, shots }), opened(table, mark), onWay(shot, eye)      the table's form, for the tool and the tests
 //
@@ -36,13 +37,17 @@ export function onWay({ way }, x, y, z, dx, dy, dz) {
 
 const wears = (o) => (o.userData.lies ? {} : { shape: o.geometry, copies: o.instanceMatrix ? o.instanceMatrix.version : 0, many: o.isInstancedMesh ? o.count : 0 });
 export function createShotSees({ at, camera, root, table, room, first = () => {}, eye = heldEye, say = (t) => console.error(t) }) {
-  let shots = null, live = true, gone = false, cur = null, held = null, away = null, next = 0; const last = [NaN, NaN, NaN];
+  let shots = null, live = true, gone = false, cur = null, held = null, away = null, next = 0, of = null; const known = new WeakSet(), last = [NaN, NaN, NaN];
   const find = async (breathe) => { let t0 = performance.now(); const rest = async () => { if (performance.now() - t0 < WORK) return; await breathe(); t0 = performance.now(); };
     try { const told = await table(); if (gone || !told) return; const it = markOf(at); let s; while (!(s = it.next()).done) { await rest(); if (gone) return; } const T = opened(told, s.value); if (!T) return;
-      const of = new Map(T.words.map((w) => [w, []])), all = []; root.updateWorldMatrix(true, true); root.traverse((o) => { if (o.isMesh || o.isLine) all.push(o); });
-      for (const o of all) { const l = of.get(wordOf(o)); if (l) l.push({ o, off: false, was: { at: Float32Array.from(o.matrixWorld.elements), ...wears(o) } }); await rest(); if (gone) return; }
-      const pieces = T.words.map((w) => of.get(w)), same = room() === T.room; shots = Object.entries(T.shots).map(([name, s]) => ({ name, mid: s.mid, way: s.way, tall: Math.tan(s.fov * Math.PI / 360) * 1.0001, wide: Math.tan(s.fov * Math.PI / 360) * T.wide * 1.0001, list: (same ? s.never : s.less).flatMap((i) => pieces[i]) }));
+      const words = new Map(T.words.map((w) => [w, []])), all = []; root.updateWorldMatrix(true, true); root.traverse((o) => { if (o.isMesh || o.isLine) { all.push(o); known.add(o); } });
+      for (const o of all) { const l = words.get(wordOf(o)); if (l) l.push(piece(o)); await rest(); if (gone) return; }
+      const pieces = T.words.map((w) => words.get(w)), same = room() === T.room; shots = Object.entries(T.shots).map(([name, s]) => ({ name, mid: s.mid, way: s.way, tall: Math.tan(s.fov * Math.PI / 360) * 1.0001, wide: Math.tan(s.fov * Math.PI / 360) * T.wide * 1.0001, list: (same ? s.never : s.less).flatMap((i) => pieces[i]) }));
+      of = new Map(T.words.map((w, i) => [w, shots.filter((s) => (same ? T.shots[s.name].never : T.shots[s.name].less).includes(i))]));
     } catch (e) { say(`the idle shots draw all there is: ${e.message}`); } };
+  const piece = (o) => ({ o, off: false, was: { at: Float32Array.from(o.matrixWorld.elements), ...wears(o) } });
+  const more = async (breathe, group) => { if (!of) return; const all = []; group.traverse((o) => { if ((o.isMesh || o.isLine) && !known.has(o)) { all.push(o); known.add(o); } }); let t0 = performance.now();
+    for (const o of all) { const l = of.get(wordOf(o)); if (l) for (const s of l) s.list.push(piece(o)); if (performance.now() - t0 >= WORK) { await breathe(); t0 = performance.now(); if (gone) return; } } };
   const stands = ({ o, was }) => { const e = o.matrixWorld.elements, now = wears(o); for (let i = 0; i < 16; i++) if (Math.abs(e[i] - was.at[i]) > 1e-3 * Math.max(1, Math.abs(was.at[i]))) return false; return now.shape === was.shape && now.copies === was.copies && now.many === was.many; };
   // (what was in no such layer to begin with is not put in one)
   const put = (l, off) => { if (l.off === off || (off && !(l.o.layers.mask & LAYER))) return; l.off = off; if (off) l.o.layers.mask &= ~LAYER; else l.o.layers.mask |= LAYER; };
@@ -53,5 +58,5 @@ export function createShotSees({ at, camera, root, table, room, first = () => {}
     const e = camera.matrixWorld.elements, tall = Math.tan(camera.fov * Math.PI / 360); if (tall > s.tall || tall * camera.aspect > s.wide || !onWay(s, e[12], e[13], e[14], -e[8], -e[9], -e[10])) { after(); return false; }
     for (let k = Math.min(LOOKS, s.list.length); k > 0; k--) { next = (next + 1) % s.list.length; const l = s.list[next]; if (stands(l)) continue; put(l, false); s.list.splice(next, 1); if (!s.list.length) break; }
     if (!away) { first(); away = s.list; for (const l of away) put(l, true); } return true; };
-  return { find, before, after, on: (yes) => { live = !!yes; if (!live) after(); }, state: () => ({ ready: !!shots, shots: shots ? Object.fromEntries(shots.map((s) => [s.name, s.list.length])) : {}, now: away ? cur.name : null, away: away ? away.length : 0 }), dispose: () => { gone = true; after(); shots = null; } };
+  return { find, more, before, after, on: (yes) => { live = !!yes; if (!live) after(); }, state: () => ({ ready: !!shots, shots: shots ? Object.fromEntries(shots.map((s) => [s.name, s.list.length])) : {}, now: away ? cur.name : null, away: away ? away.length : 0 }), dispose: () => { gone = true; after(); shots = null; } };
 }
