@@ -72,7 +72,7 @@ const TURN_DEG = 30, LENS_STEPS = 2;            // a cut turns the view more tha
 const OWN_EVERY = 6, OWN_SHARE = 0.1;           // the chosen car: at least one car shot in this many; else by this chance
 const LEADS = 3;                                // a pick leaves this many good cuts after it, where one does
 const SUBJECTS = 3;                             // a subject rests for this many shots
-const AHEAD = 8, FIRST = 3;                     // shots written ahead; of a run's first shots, how many are such as stand when they are written
+const AHEAD = 60, FIRST = 3;                    // shots written ahead: a quarter of an hour, which is a whole run and nearly every shot there is; of a run's first shots, how many are such as stand when they are written
 const HOLD_S = 3;                               // s a shot may hold its last frame with nothing ready before the camera goes back
 const SETTLE_S = 1;                             // s: the longest a shot stays dark for what has not come yet
 const NEAR = 0.7;                               // of a shot's clear air, how near the camera begins to draw: the picture's corners are 1.32 times as far off as its middle at 24 mm

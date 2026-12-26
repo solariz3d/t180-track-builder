@@ -275,9 +275,9 @@ test('with nothing ready the shot holds its last frame, then the camera goes bac
 
 test('a car\'s nose is asked for when its shot is picked, for the moment of its cut, and not again while the shot plays', () => {
   const asks = [], cars = { ...CARS_API, at: (i, ahead) => { asks.push(ahead); return CARS[i]; } }, idle = director({ cars }); idle.start(); idle.frame(FRAME, HUB, 1);
-  const s = MADE.SHOTS[idle.state().index]; run(idle, 0.5); const n = asks.length;
+  const s = MADE.SHOTS[idle.state().index]; run(idle, 1.5); const n = asks.length;   // (by then the list is written, a shot a frame)
   assert.ok(asks.some((a) => Math.abs(a - s.dur) < 0.05), `asked for ${[...new Set(asks.map((a) => +a.toFixed(2)))]} s ahead, the shot runs ${s.dur} s`);
-  run(idle, s.dur - 1.5); assert.equal(asks.length, n);
+  run(idle, s.dur - 2.5); assert.equal(asks.length, n);
 });
 
 // ---- the run written ahead ----
@@ -299,7 +299,7 @@ test('no shot is cut to before what it shows stands; the run begins with such as
   const early = shownBy(idle, 120); assert.ok(early.length > 10); assert.deepEqual(early.filter((n) => outer.has(n)), []); assert.deepEqual([idle.state().early, idle.state().broken], [0, 0]); up = true; assert.ok(shownBy(idle, 90).some((n) => outer.has(n)), 'and never one after it');
 });
 test('a run that was ended goes on with what it had not shown', () => { const idle = director({ table: T, cars: CARS_API }); idle.start(); run(idle, 20); const left = idle.coming(8); idle.input(); run(idle, T.RETURN_S + 1); const now = idle.coming(8); assert.ok(now.filter((n) => left.includes(n)).length >= 4, `kept ${now.filter((n) => left.includes(n)).length} of 8`); });
-test('the list is written a shot a frame, never all at once', () => { const idle = director({ table: T, cars: CARS_API }), n = []; for (let k = 0; k < 12; k++) { idle.frame(FRAME, HUB, 1); n.push(idle.coming(9).length); } for (let k = 1; k < n.length; k++) assert.ok(n[k] - n[k - 1] <= 1, n.join(' ')); assert.equal(n[n.length - 1], 8); });
+test('the list is written a shot a frame, never all at once', () => { const idle = director({ table: T, cars: CARS_API }), n = []; for (let k = 0; k < 90; k++) { idle.frame(FRAME, HUB, 1); n.push(idle.coming(99).length); } for (let k = 1; k < n.length; k++) assert.ok(n[k] - n[k - 1] <= 1, n.join(' ')); assert.equal(n[n.length - 1], 60, 'a whole run'); });
 
 // ---- every car turns ----
 test('every car turns on evenly through every cut of an idle run, into and out of its own shots, and a car shot is placed by where its nose is at the cut', () => {
