@@ -33,6 +33,14 @@ test('behind.js puts a piece away in the cells the table names, draws it in the 
   assert.deepEqual(await shown(ends(S.markOf(flat))), [false, true, false, true]); assert.deepEqual(await shown('another'), [true, true, true, true]);
 });
 
+test('with a table of this land no sum is done, and what they had found is away from everywhere in the room', async () => {
+  const root = new THREE.Group(), camera = new THREE.PerspectiveCamera(), box = (x, name, lies) => { const o = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), new THREE.MeshBasicMaterial()); o.name = name; o.position.set(x, 3, 0); if (lies) o.userData.lies = lies; root.add(o); return o; }; root.name = 'desert';
+  const shed = box(900, 'shed'), tile = box(1500, 'desert-land-1-0', [1, 2, 3, 4]), other = box(-900, 'other'); root.updateMatrixWorld(true); const always = [S.wordOf(shed), S.wordOf(tile)]; tile.name = 'desert-land-1-2'; tile.geometry = new THREE.BoxGeometry(1, 1, 1); let asked = 0; const at = () => { asked++; return 0; };
+  ends(S.markOf(at)); const once = asked, b = B.createBehind({ at, camera, root, table: async () => S.packed({ mark: ends(S.markOf(flat)), places: S.places(), hidden: {}, always }) }); asked = 0; await b.find(async () => {}); assert.equal(asked, once, 'the land is read for its word and for nothing else');
+  for (const x of [-50, 0, 50]) { camera.position.set(x, 1.7, 0); camera.updateMatrixWorld(true); b.before(); assert.deepEqual([shed, tile, other].map((o) => o.layers.isEnabled(0)), [false, false, true]); } b.dispose();
+  shed.geometry = new THREE.BoxGeometry(5, 9, 5); assert.notEqual(S.wordOf(shed), always[0]); shed.geometry.attributes.position.array = new Float32Array(0); assert.equal(S.wordOf(shed), '', 'a shape whose numbers are gone');
+});
+
 test('the table that ships is of the land that ships', { skip: !fs.existsSync(path.join(__dirname, '../home/world/outside/seen_from.json')) && 'not measured' }, () => {
   const t = JSON.parse(fs.readFileSync(path.join(__dirname, '../home/world/outside/seen_from.json'), 'utf8')); assert.ok(S.opened(t, ends(S.markOf(require('./landfile.js').openedLand().at))), 'after a bake it is measured again: tools/hub-seen.cjs'); assert.ok(Object.keys(t.keys).length > 100);
 });

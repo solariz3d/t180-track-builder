@@ -6,7 +6,7 @@
 //   skyline({ at, cell })        steps; the last holds the table for the eyes of one cell of the room (cellsOf(ROOM)). at(x, z): the land's height
 //   footOf(parts)                a thing's footprint: { squares, add }, squares of CELL m with the highest point in each. A part: [x0, z0, x1, z1, top]
 //   isBehind(table, foot)        true only when no point of it can be seen from anywhere in that cell
-//   createBehind({ at, camera, root, table }) -> { find(breathe), before(), after(), on(yes), state() }       table: async () -> seen.js's, or null: what else is hidden from one cell of the room
+//   createBehind({ at, camera, root, table }) -> { find(breathe), before(), after(), on(yes), pieces(), state() }       table: async () -> seen.js's, or null. Where it is of this land it says all there is to say, and no sum is done
 //     find(breathe)   awaits breathe() after every WORK ms: looks at everything under root. For when all places stand; what comes in later is drawn as ever
 //     before()     as the hub's camera is about to draw: what is behind the rock is in no layer from then on, while that eye is in the room (and by the table, while it is in that cell)
 //     after()      as any other camera is about to draw the same scene (a reflection): all of it is back
@@ -16,7 +16,7 @@
 // behind it when every one of its squares lies under it, all the way across. In doubt it is seen: SLACK is taken off the rock, and PAD put on the thing.
 // LEFT ALONE: what the shader moves and lets shine through (steam, glows), lists that follow the eye (the wild plants), what is never cut from a picture, and whatever has moved since it was looked at.
 import { rowsOf } from '../kit/reads.js';
-import { cellAt, hides, keyOf, markOf, opened } from './seen.js';
+import { cellAt, hides, keyOf, markOf, opened, wordOf } from './seen.js';
 
 export const ROOM = { r: 62, y: 12 };   // m: the round slab and a camera over its roof
 const RAYS = 1440, FROM = 140, STEP = 20, MANY = 400, CELL = 40, CUT = 21, SLACK = 4, PAD = 8;   // from FROM m out, every STEP m; PAD: a road is lifted toward the eye by 4 m at 6 km (landdraw.js roadLift), a panel turns about its foot
@@ -73,16 +73,16 @@ export function createBehind({ at, camera, root, table = null, say = (t) => cons
   let list = [], live = true, now = null, next = 0, gone = false;   // now: the cell the layers are set for, null while everything is there
   const use = (l) => { after(); list = l; next = 0; };
   // the table is of this very land or it is let be; a piece it does not know as it stands now is drawn
-  const fromTable = async (rest) => { try { const told = table && await table(); if (!told) return []; const it = markOf(at); let s; while (!(s = it.next()).done) { await rest(); if (gone) return []; } const T = opened(told, s.value); if (!T) return [];
-      const all = [], out = []; root.updateWorldMatrix(true, true); root.traverse((o) => { if (o.isMesh || o.isLine) all.push(o); }); for (const o of all) { const bits = o.layers.isEnabled(0) ? T.of(keyOf(o)) : null; if (bits) out.push({ o, bits, off: false, was: { at: Float32Array.from(o.matrixWorld.elements), ...wears(o) } }); await rest(); if (gone) return []; } return out;
-    } catch (e) { say(`the table of what the land hides is let be: ${e.message}`); return []; } };
+  const fromTable = async (rest) => { try { const told = table && await table(); if (!told) return null; const it = markOf(at); let s; while (!(s = it.next()).done) { await rest(); if (gone) return null; } const T = opened(told, s.value); if (!T) return null;
+      const all = [], out = []; root.updateWorldMatrix(true, true); root.traverse((o) => { if (o.isMesh || o.isLine) all.push(o); }); for (const o of all) { const on = o.layers.isEnabled(0), always = on && T.always(wordOf(o)), bits = on && !always ? T.of(keyOf(o)) : null; if (always || bits) out.push({ o, bits, off: false, was: { at: Float32Array.from(o.matrixWorld.elements), ...wears(o) } }); await rest(); if (gone) return null; } return out;
+    } catch (e) { say(`the table of what the land hides is let be: ${e.message}`); return null; } };
   const find = async (breathe) => { let t0 = performance.now(); const rest = async () => { if (performance.now() - t0 < WORK) return; await breathe(); t0 = performance.now(); }; let left = [];
-    const byTable = await fromTable(rest); if (gone) return; use(byTable);
+    const byTable = await fromTable(rest); if (gone) return; if (byTable) { use(byTable); return; }
     const all = [], go = (o) => { if (/^wild-/.test(o.name)) return; if (!leftAlone(o)) all.push(o); o.children.forEach(go); }; root.updateWorldMatrix(true, true); go(root);
     for (const o of all) { const foot = footOf(); try { for (const _ of standing(o, at, foot.add)) { await rest(); if (gone) return; } } catch (e) { say(`${o.name || o.type} is drawn whether it shows or not: ${e.message}`); continue; } if (foot.squares.size) left.push({ o, foot, was: { at: Float32Array.from(o.matrixWorld.elements), ...wears(o) } }); await rest(); if (gone) return; }
     // one cell of the room after another, and each asked only of what every one before it does not see: a table is 2.3 MB and is let go at once
     for (const cell of cellsOf(ROOM)) { const it = skyline({ at, cell }); let t; while (!(t = it.next()).done) { await rest(); if (gone) return; } const still = []; for (const l of left) { if (isBehind(t.value, l.foot)) still.push(l); await rest(); if (gone) return; } left = still; }
-    const never = new Set(left.map((l) => l.o)); use([...left.map(({ o, was }) => ({ o, was, bits: null, off: false })), ...list.filter((l) => !never.has(l.o))]); };
+    use(left.map(({ o, was }) => ({ o, was, bits: null, off: false }))); };
   const inRoom = () => { const e = camera.matrixWorld.elements; return Math.hypot(e[12], e[14]) < ROOM.r && e[13] < ROOM.y; };
   // what has moved since it was looked at, or has another shape or other copies, is let go for good: a train, a door. (The land's pieces change their shapes and stay where they lie)
   const stands = ({ o, was }) => { const e = o.matrixWorld.elements, now = wears(o); for (let i = 0; i < 16; i++) if (Math.abs(e[i] - was.at[i]) > 1e-3 * Math.max(1, Math.abs(was.at[i]))) return false; return now.shape === was.shape && now.copies === was.copies && !(now.many > was.many); };
@@ -91,5 +91,5 @@ export function createBehind({ at, camera, root, table = null, say = (t) => cons
   const before = () => { if (!live || !list.length || !inRoom()) { after(); return; }
     for (let k = Math.min(LOOKS, list.length); k > 0; k--) { next = (next + 1) % list.length; const l = list[next]; if (stands(l)) continue; put(l, false); list.splice(next, 1); if (!list.length) return; next %= list.length; }
     const e = camera.matrixWorld.elements, cell = cellAt(e[12], e[13], e[14]); if (cell === now) return; now = cell; for (const l of list) put(l, !l.bits || hides(l.bits, cell)); };
-  return { find, before, after, on: (yes) => { live = !!yes; }, state: () => ({ behind: list.length, byTable: list.filter((l) => l.bits).length, away: now !== null, off: list.filter((l) => l.off).length, names: list.map(({ o }) => o.name) }), dispose: () => { gone = true; after(); list = []; } };
+  return { find, before, after, on: (yes) => { live = !!yes; }, pieces: () => list.map(({ o }) => o), state: () => ({ behind: list.length, byTable: list.filter((l) => l.bits).length, away: now !== null, off: list.filter((l) => l.off).length, names: list.map(({ o }) => o.name) }), dispose: () => { gone = true; after(); list = []; } };
 }
