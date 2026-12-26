@@ -9,6 +9,7 @@
 //
 // A geometry must carry uv in METRES (v up a wall), normals, and color (r open sky 0..1, g worn edge, b stain, a 1): index.js geo() adds what is missing.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
+import { askFor } from '../again.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../ddstex.js';
 import { thinLeaves, FULL } from './green.js';
@@ -56,7 +57,7 @@ function* noiseRows() {
 
 const BC = { bc1: THREE.RGBA_S3TC_DXT1_Format, bc3: THREE.RGBA_S3TC_DXT5_Format, bc7: THREE.RGBA_BPTC_Format };
 export async function fetchDds(url, srgb) {
-  const r = await fetch(url); if (!r.ok) throw new Error(`kit: ${url} answered ${r.status}`);
+  const r = await askFor(url); if (!r.ok) throw new Error(`kit: ${url} answered ${r.status}`);
   const d = self.T180WorldDds.readDds(new Uint8Array(await r.arrayBuffer())); if (!BC[d.format]) throw new Error(`kit: ${url} is ${d.format}, not a block-compressed picture`);
   return { mips: d.mips.map((m) => ({ data: m.data, width: m.width, height: m.height })), format: BC[d.format], w: d.width, h: d.height, srgb };
 }

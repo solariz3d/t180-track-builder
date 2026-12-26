@@ -11,6 +11,7 @@
 //   rows(ctx, { shadow, eye })       a row of crop as a strip, for far off: broken into plants and leaves by noise, thin and yellow where color.a, the vigour, is low.
 //                    Nearer than `eye.reach` (straw: `eye.straw`) it gives way to the plants themselves
 import { partOf } from '../../kit/index.js';
+import { askFor } from '../../again.js';
 import { rng } from '../aqueduct/mesh.js';
 
 export const OLIVE = 0, VINE = 1, CLOVER = 2, STRAW = 3;
@@ -21,7 +22,7 @@ export const pace = (breathe, ms = 4) => { let t = performance.now(); return asy
 
 let sheet = null, painted = null, coming = null;
 export const paintSheet = () => (coming = coming || bring().then((m) => { painted = m; }, (e) => { coming = null; throw e; }));
-async function bring() { const r = await fetch(new URL('./leaves.bin', import.meta.url)); if (!r.ok) throw new Error(`farms: leaves.bin answered ${r.status}`); return mipsOf(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())); }
+async function bring() { const r = await askFor(new URL('./leaves.bin', import.meta.url)); if (!r.ok) throw new Error(`farms: leaves.bin answered ${r.status}`); return mipsOf(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())); }
 export function mipsOf(all) { const mips = []; let o = 0; for (let n = S; n; n >>= 1) { mips.push({ data: all.slice(o, o + n * n * 4), width: n, height: n }); o += n * n * 4; } if (o !== all.length) throw new Error(`farms: leaves.bin holds ${all.length} bytes and not ${o}`); return mips; }
 export function sheetOf(THREE) {
   if (sheet) return sheet; if (!painted) throw new Error('farms: await paintSheet() before the first leafy()');

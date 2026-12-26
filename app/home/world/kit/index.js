@@ -10,6 +10,7 @@
 //   await kit.ready()                                       every picture in, every shadow drawn
 //   kit.setSun(v)                                           the clock moved
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
+import { askFor } from '../again.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { makeLight } from './light.js';
 import { makeShadow, landPatch, due, readAt, readLamps } from './shadow.js';
@@ -30,7 +31,7 @@ const STEP_MS = 1;   // ms of a frame the kit's own long work takes: the noise p
 
 export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null, haze = null, fog = null, breathe = null } = {}) {
   if (!renderer) throw new Error('kit: needs the renderer');
-  const get = async (rel, how) => { if (/^[a-z]+:|\.\.|^\//i.test(rel)) throw new Error(`kit: "${rel}" is not a file under assets/`); const r = await fetch(new URL(rel, ASSETS)); if (!r.ok) throw new Error(`kit: ${rel} answered ${r.status}`); return r[how](); };
+  const get = async (rel, how) => { if (/^[a-z]+:|\.\.|^\//i.test(rel)) throw new Error(`kit: "${rel}" is not a file under assets/`); const r = await askFor(new URL(rel, ASSETS)); if (!r.ok) throw new Error(`kit: ${rel} answered ${r.status}`); return r[how](); };
   // the kit opens and works once the hub is shown, beside its frames: whatever is long in it is done STEP_MS at a time. (No frames to wait for, as in a test: no waiting)
   // breathe: the caller's own way to hand the frame back, where it has one (outside/desert.js: it runs on while nobody needs the frames)
   const nextFrame = breathe || (() => new Promise((r) => (typeof requestAnimationFrame === 'undefined' ? r() : typeof document === 'undefined' || document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30))));

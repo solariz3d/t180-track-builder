@@ -11,6 +11,7 @@
 //   standWear(ctx, place, kit, G)   the stand's own surfaces, which know where along it they are, so no bay is another's twin: .on(object, S) puts them on what is
 //                           made of them (rows of rock, planks, the undersides cast in boards), .from(surface, bayed, base) the same for a far piece, .face(S) the quarried face; rockFace(ctx, material) is its shape
 import { toWorld, yawOf } from '../plan.js';
+import { askFor } from '../../again.js';
 import { grainOf } from '../../kit/surface.js';
 import { plain } from './rock.js';
 import { XS, DOORS, ROWS } from './layout.js';
@@ -57,7 +58,7 @@ export function placer(ctx, place, kit, group) {
 
 const SCANS = new URL('../../assets/kit/', import.meta.url);
 export async function grains(names) {
-  const r = await fetch(new URL('surfaces.json', SCANS)); if (!r.ok) throw new Error(`the scans' table answered ${r.status}`); const table = await r.json(), out = {};
+  const r = await askFor(new URL('surfaces.json', SCANS)); if (!r.ok) throw new Error(`the scans' table answered ${r.status}`); const table = await r.json(), out = {};
   for (const name of names) out[name] = grainOf({ base: SCANS, table, name }); await Promise.all(Object.values(out).map((g) => g.ready)); return out;
 }
 

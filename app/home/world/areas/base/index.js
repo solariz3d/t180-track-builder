@@ -2,6 +2,7 @@
 // bunkers, two fences and a guard post. Invented, and nobody's. The shapes are tools/blender/base/*.py's, the places layout.js's; this file sets them down.
 // The contract: ../index.js.
 import { placer, WEAR } from '../grandstand/dress.js';
+import { askFor } from '../../again.js';
 import { pace } from '../aqueduct/mesh.js';
 import { makeFar, setBack } from './far.js';
 import { buildFace, FACE_Z } from './face.js';
@@ -20,7 +21,7 @@ const DOOR = /^(hangar_doors|leaf_back|leaf_front)$/;
 // the kit's scans the ground is painted with, colour only; asked for at once, and there before the ground is shown
 const SCANS = ['clay', 'concrete', 'asphalt'], KIT = new URL('../../assets/kit/', import.meta.url);
 async function scansOf(kit) {
-  const r = await fetch(new URL('surfaces.json', KIT)); if (!r.ok) throw new Error(`base: surfaces.json answered ${r.status}`);
+  const r = await askFor(new URL('surfaces.json', KIT)); if (!r.ok) throw new Error(`base: surfaces.json answered ${r.status}`);
   const table = await r.json(), out = Object.fromEntries(SCANS.map((name) => [name, grainOf({ base: KIT, table, name })])); await Promise.all(SCANS.map((name) => out[name].ready)); await kit.send(SCANS.map((name) => out[name].pic)); return out;
 }
 

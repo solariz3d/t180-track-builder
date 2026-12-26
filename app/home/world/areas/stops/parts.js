@@ -12,6 +12,7 @@
 // nothing that shows too little for its triangles (worth(), below). Two ways to say it for a piece yourself, in the frame one is in:
 //   w.fine(() => ...)   there only near by                w.afar(() => ...)   there only from far, whatever its size
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
+import { ofWorn, wornBy } from '../../kit/worn.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { geo, partOf, listOf } from '../../kit/index.js';
@@ -107,15 +108,17 @@ function brick(light, S) { const m = basic('stops-brick'); m.colorNode = Fn(() =
     const joint = smoothstep(0.0, 0.05, f.x).mul(smoothstep(1, 0.95, f.x)).mul(smoothstep(0.0, 0.13, f.y)).mul(smoothstep(1, 0.87, f.y)), h = hash(id.x.add(id.y.mul(131)).add(4000)), tone = mix(vec3(0.20, 0.062, 0.036), vec3(0.37, 0.145, 0.078), h);
     const alb = mix(vec3(0.27, 0.10, 0.06), mix(vec3(0.42, 0.35, 0.27), tone, joint), near).mul(mx_noise_float(vec3(q.mul(0.7), 2)).mul(0.12).add(1)); return light.fog(light.lit({ P, N, alb, rough: float(0.92), shadow: S.at(P, N) }).add(S.lampsOn(P, N, light.U).mul(alb)), P); })(); return m; }
 // a tube lying on its painted letter: the letter's colour by day, its own light after dusk
-function neonOn(light, S, [colour, power], paint) { const m = basic('stops-neon'), own = (v) => vec3(TSL.uniform(new THREE.Vector3(...v)));   // (its colours are handed over and not written into the shader: one shader for every tube)
-  m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), k = smoothstep(0.35, 0.8, light.U.night);
-    return light.fog(light.lit({ P, N, alb: own(paint), rough: float(0.6), shadow: S.at(P, N) }).add(own(colour.map((v) => v * power)).mul(k)), P); })(); return m; }
+// (its colours stand with the material and not in the graph, so the tubes of a place share one: ../../kit/worn.js)
+const graphs = new WeakMap(), graphOf = (by, name, make) => { if (!graphs.has(by)) graphs.set(by, new Map()); const have = graphs.get(by); if (!have.has(name)) have.set(name, make()); return have.get(name); };
+function neonOn(light, S, [colour, power], paint) { const m = wornBy(basic('stops-neon'), { paint: new THREE.Vector3(...paint), tube: new THREE.Vector3(...colour.map((v) => v * power)) }), own = (k) => vec3(ofWorn(new THREE.Vector3(), 'vec3', (w) => w[k]));
+  m.colorNode = graphOf(S, 'neon', () => Fn(() => { const P = positionWorld, N = normalize(normalWorld), k = smoothstep(0.35, 0.8, light.U.night);
+    return light.fog(light.lit({ P, N, alb: own('paint'), rough: float(0.6), shadow: S.at(P, N) }).add(own('tube').mul(k)), P); })()); return m; }
 // the white underside of a roof: what comes up to it is from the court below, which is grey, not from the red land, so most of the ground's colour is taken out of its light
 function soffit(light, S) { const m = basic('stops-soffit'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), c = light.lit({ P, N, alb: vec3(0.8), rough: float(0.95), shadow: S.at(P, N) }), grey = dot(c, vec3(0.3, 0.5, 0.2));
     return light.fog(mix(vec3(1, 0.985, 0.95).mul(grey), c, 0.12).mul(2.1).add(S.lampsOn(P, N, light.U).mul(0.3)), P); })(); return m; }
 // a window: the sky in dark glass by day; by night a lit room behind it ('shopglass': a shop's, lit low and warm). share: how many of the rooms are lit (a room is 4.2 m wide)
-function glass(light, share, colour = [1, 0.7, 0.38], power = 0.6) { const m = basic('stops-glass'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), v = normalize(P.sub(cameraPosition)), r = reflect(v, N), f = float(0.06).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.9)), room = hash(floor(uv().x.div(4.2)).add(700));
-    const inside = vec3(TSL.uniform(new THREE.Vector3(...colour))).mul(smoothstep(0.35, 0.8, light.U.night)).mul(TSL.uniform(power)).mul(TSL.step(room, TSL.uniform(share))).mul(mix(float(0.55), float(1), fract(uv().y.div(3)))); return light.fog(mix(vec3(0.02, 0.026, 0.028), light.skyOf(vec3(r.x, r.y.abs(), r.z)), f).add(inside), P); })(); return m; }
+function glass(light, share, colour = [1, 0.7, 0.38], power = 0.6) { const m = wornBy(basic('stops-glass'), { colour: new THREE.Vector3(...colour), power, share }), own = (type, first, k) => ofWorn(first, type, (w) => w[k]); m.colorNode = graphOf(light, 'glass', () => Fn(() => { const P = positionWorld, N = normalize(normalWorld), v = normalize(P.sub(cameraPosition)), r = reflect(v, N), f = float(0.06).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.9)), room = hash(floor(uv().x.div(4.2)).add(700));
+    const inside = vec3(own('vec3', new THREE.Vector3(), 'colour')).mul(smoothstep(0.35, 0.8, light.U.night)).mul(own('float', 0, 'power')).mul(TSL.step(room, own('float', 0, 'share'))).mul(mix(float(0.55), float(1), fract(uv().y.div(3)))); return light.fog(mix(vec3(0.02, 0.026, 0.028), light.skyOf(vec3(r.x, r.y.abs(), r.z)), f).add(inside), P); })()); return m; }
 // a swimming pool: pale blue floor through clear water, a net of light on it, the sky in it at a slant, and its own lamps by night
 function pool(light, S) { const m = basic('stops-pool'); m.colorNode = Fn(() => { const P = positionWorld, t = TSL.time.mul(0.35), v = normalize(P.sub(cameraPosition)), q = P.xz, nx = mx_noise_float(vec3(q.mul(0.9), t)), nz = mx_noise_float(vec3(q.mul(0.9).add(23), t)), N = normalize(vec3(nx.mul(0.05), 1, nz.mul(0.05)));
     const net = pow(float(1).sub(mx_noise_float(vec3(q.mul(1.15).add(vec2(nx, nz).mul(0.5)), t.mul(1.3))).abs()), float(9)), alb = mix(vec3(0.05, 0.36, 0.42), vec3(0.32, 0.75, 0.74), net.mul(0.55)), f = float(0.03).add(pow(float(1).sub(dot(v.negate(), N).max(0)), float(5)).mul(0.95)), r = reflect(v, N);
