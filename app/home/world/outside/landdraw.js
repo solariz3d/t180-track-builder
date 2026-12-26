@@ -343,7 +343,7 @@ export function mouthsOf(areas = AREAS) {
     const turn = (d) => vec3(d.x.mul(s).sub(d.z.mul(c)), d.y, d.x.mul(c).add(d.z.mul(s)));
     const arch = (x) => { const t = abs(x).div(o.w / 2), k = max(t.sub(1 - o.arch), 0).div(o.arch); return sqrt(max(float(1).sub(k.mul(k)), 0)).mul(o.h); };
     const ragged = (P) => TSL.mx_noise_float(P.mul(0.075)).mul(0.13).add(TSL.mx_noise_float(P.mul(0.31)).mul(0.035)).add(0.89).min(0.995);   // the arch's own edge, broken, always inside the room behind it
-    const hole = (P) => { const q = local(P); let on = q.y.greaterThan(0.25).and(q.z.lessThan(o.through ? -0.8 : 4)).and(q.z.greaterThan(-14)).and(q.y.lessThan(arch(q.x.div(ragged(P.zxy).mul(0.5).add(0.5))).mul(ragged(P))));
+    const hole = (P) => { const q = local(P); let on = q.y.greaterThan(o.through ? select(q.z.lessThan(-0.8), float(0.25), float(0.62)) : 0.25).and(q.z.lessThan(4)).and(q.z.greaterThan(-14)).and(q.y.lessThan(arch(q.x.div(ragged(P.zxy).mul(0.5).add(0.5))).mul(ragged(P))));
       if (sh) on = on.or(length(vec2(q.x.sub(sh.x), q.z.sub(sh.z))).lessThan(sh.r).and(q.y.greaterThan(8))); return on; };
     // the room's size at a depth t (0 the mouth, 1 the back): a cave opens out behind its mouth, an alcove closes down to its back
     const size = (t) => { const end = t > 0.8 ? Math.sqrt(Math.max(0, 1 - ((t - 0.8) / 0.2) ** 2)) : 1; return o.bored ? [o.w, o.h] : big ? [o.w * (1 + 0.42 * Math.sin(Math.PI * Math.min(1, t * 1.05))) * end, o.h * (1 + 0.36 * Math.sin(Math.PI * Math.min(1, t * 1.1))) * (0.25 + 0.75 * end)] : [o.w * (1 - 0.12 * t * t) * (0.55 + 0.45 * end), o.h * (1 - 0.62 * t * t) * (0.3 + 0.7 * end)]; };
@@ -367,8 +367,8 @@ export function drawRoom({ mouth, mat }) {
       const k = Math.min(1, j / 5, o.through ? (ND - j) / 5 : 1) * (i > NR || i === 0 || i === NR ? 0 : 1), v = wob(x, y, z) * k; pos.set([x * (1 + 0.012 * v), y > 0 ? y + 0.9 * v : 0, z + 0.8 * v], 3 * (j * (n + 1) + i)); }
     // the room's front edge lies just behind the land's own leaning face (tools/hub-land.cjs: z 0 at the sill, -7 at the shelf's top)
     if (!o.through && j < 7) for (let i = 0; i <= n; i++) { const o = 3 * (j * (n + 1) + i) + 2, f = Math.min(1, pos[o - 1] / (p.shelf.top - p.y)); let a = 0, b = 1; for (let k = 0; k < 14; k++) { const m = (a + b) / 2; if (m * m * (3 - 2 * m) < f) a = m; else b = m; } pos[o] -= (7 * a + (pos[o - 1] > 0 ? 0.7 : 0)) * (1 - j / 7); }
-    // a bore that goes through is short: it runs evenly from the rock's own face, as tools/land/bridges.cjs cuts it, to its middle, where the other half meets it
-    else if (o.through) for (let i = 0; i <= n; i++) { const q = 3 * (j * (n + 1) + i), y = pos[q + 1], lip = 0.9 + (y < 3.5 ? y / 3.5 : 1 + (y - 3.5) / 7.5); pos[q + 2] = -lip - (o.depth - lip) * j / ND; }
+    // a bore that goes through is short: it runs evenly from just inside the rock's own face, as tools/land/bridges.cjs cuts it, to its middle, where the other half meets it
+    else if (o.through) for (let i = 0; i <= n; i++) { const q = 3 * (j * (n + 1) + i), y = pos[q + 1], lip = 1.1 + (y < 3.5 ? y / 3.5 : 1 + (y - 3.5) / 7.5); pos[q + 2] = -lip - (o.depth - lip) * j / ND; }
     if (j) for (let i = 0; i < n; i++) { const a = (j - 1) * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; ix.push(a, b, c, b, d, c); } }
   if (!o.through) { const last = ND * (n + 1), mid = last + n + 1; pos.set([0, mouth.size(1)[1] * 0.4, -o.depth], 3 * mid); for (let i = 0; i < n; i++) ix.push(last + i, last + i + 1, mid); }   // its back wall, or the day comes in behind; a bore that goes through has none
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals();
