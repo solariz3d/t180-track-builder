@@ -14,7 +14,10 @@
 //   for what moves outside the picture. A thing that moved is live from then on and told of on the console; any other change has the whole world painted in that same frame.
 //   THE CARD'S MEMORY: the two pictures take some 0.35 GB each at 2560x1440. A page is not told how much a card has, so: nothing is painted into them before the card has said that it made them
 //   (one that refuses gets the whole world as ever, and is not asked again until the window has another size); look(), called now and then, gives them back when no frame has used them for LET_GO s
-//   (the eye goes, a mode or a game covers the hub); and where memory is short Windows does not refuse, it moves pictures out and in, so if the frames come slower held than whole they are given back for AGAIN s
+//   (the eye goes, a mode or a game covers the hub); and where memory is short Windows does not refuse, it moves pictures out and in, so if holding makes the frames slower they are given back for AGAIN s
+//   IS IT THE HOLDING? A busy PC makes every frame slow, held or whole, and comes and goes as it likes. So frames that come slower held than the whole ones once did only raise the question; the
+//   answer is a trial (createTrial): short turns of whole and of held frames, one after the other, with the pictures kept. Holding is at fault only if every held turn is slower than the whole
+//   turn before it AND the one after it, ROUNDS times on end. One turn that is not ends the trial, the hub stays held, and it is not asked again for AGAIN s
 //   createHeld({ renderer, scene, camera, pass, lives, time, card, say, now }) -> { on(yes), look(), state(), dispose() }
 //     lives() -> the groups that are always live; time: the shaders' clock (TSL.time); card: the held pictures themselves (picturesOf below; a test gives its own)
 // It leans on three's private parts: Renderer.backend.draw and .get, RenderObject.getBindings, .getNodeBuilderState and .context, the 4-sample textures, and that two targets of one format share their
@@ -26,7 +29,21 @@ import { FloatType, UnsignedIntType } from '../../vendor/three/build/three.core.
 export const CREEPS = /^(desert-land|desert-posts|desert-fence|desert-heliostats|desert-roads|desert-roadside|ring-green|wild-)/;
 export const STILL = 0.15, EVERY = 0.5, SLICES = 16, SWEEP = 8, READ = 40, SLOW = 0.2, WINDOW = 0.1, LEAST = 0.01;   // s; s; slices of the picture; frames for one look at every place in the scene; shaders read in a frame; how far a shader's number may go in a second and still be one that creeps (the land's shadow goes over in 7 s, outside/landdraw.js RAMP)
 export const LET_GO = 3, AGAIN = 60, PACE = 40, SLOWER = 1.25;   // s; s; frames whose middle one is compared; so many times as long, held, is slower
+export const ROUNDS = 3, TURN = 12, SETTLE = 6;   // held turns of a trial that must all be slower; frames of a turn that are compared, by their middle one; frames before them that are not, while the card finds its room again
 const RESTLESS = 4, REST = 2, NONE = [], nothing = () => {};   // so many fresh starts within a second and it is let be for REST s
+
+/** a trial of holding: does it make the frames slower, or is the machine busy? whole(): is the coming frame to be painted whole? took(d, held): the last frame took d s and was a held one or not;
+ * says 'slower' or 'not' once it knows, 'broken off' if a frame was not of the kind asked for (the eye went, a light changed), and null until then */
+export function createTrial() {
+  let held = false, l = [], before = 0, mine = 0, n = 0;   // the turn under way and its frames; the middle of the last whole turn and of the last held one; held turns done
+  return { whole: () => !held, took(d, was) {
+    if (was !== held) return 'broken off';
+    l.push(d); if (l.length < SETTLE + TURN) return null;
+    const m = middle(l.slice(SETTLE)); l = [];
+    if (held) { if (m <= before * SLOWER) return 'not'; mine = m; n++; } else { if (n && mine <= m * SLOWER) return 'not'; if (n === ROUNDS) return 'slower'; before = m; }
+    held = !held; return null; } };
+}
+const middle = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
 
 /** is this drawing live? clock: its shader reads the clock; thin: it is seen through; o: the object */
 export function liveOf(o, { clock, thin, lives }) {
@@ -67,7 +84,7 @@ export function picturesOf(renderer, pass, say = (t) => console.warn(t)) {
 export function createHeld({ renderer, scene, camera, pass, lives, time, say = (t) => console.warn(t), card = picturesOf(renderer, pass, say), now = () => performance.now() / 1000 }) {
   let on = true, eye = null, since = 0, starts = [], restUntil = 0;
   let stage = 'look', unread = [], drawn = [], things = null, live = null, lamps = null, set = [], setWas = [], setAt = 0, why = '', lampWas = null, all = null, at = 0, filled = 0, next = 0, sliceAt = 0, used = 0, was = null, pace = [], paceWhole = 0;   // 'look' -> 'read' -> 'sort' -> 'fill' -> 'held', or 'let be'
-  const kind = new WeakMap(), moved = new Set(), told = new Set(), count = { whole: 0, held: 0, slices: 0 };   // object -> { material, live }; what was held and moved; their names
+  const kind = new WeakMap(), moved = new Set(), told = new Set(), count = { whole: 0, held: 0, slices: 0, busy: 0 };   // object -> { material, live }; what was held and moved; their names
   const eyeNow = () => [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, pass.renderTarget.width, pass.renderTarget.height];
   const lampNow = () => { const l = []; for (const o of lamps) l.push(shows(o) ? 1 : 0, o.intensity, sumOf(o.color), sumOf(o.matrixWorld)); return l; };
   // the numbers the page sets in the held things' shaders: does one go faster than a creep, or jump?
@@ -118,11 +135,13 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
       if (drawable(o) && !yes && placeOf(o) !== a[3]) { a[3] = placeOf(o); if (!moved.has(o)) { moved.add(o); if (!live.includes(o)) live.push(o); } } }   // out of the picture so far: live before it comes in
     return yes; };
 
-  const middle = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
-  const letGo = () => { card.drop(); stage = 'look'; things = null; pace = []; };
-  // the frames' own beat, whole and then held: is it slower held? t: this frame's moment; h: the frame before it was a held one
-  const slower = (t, h) => { const d = was === null ? 0 : t - was; was = t; if (!d) return false; if (h !== pace.held) { pace = []; pace.held = h; } pace.push(d); if (pace.length < (h ? PACE : 8)) return false;
-    const m = middle(pace); if (!h) { paceWhole = m; if (pace.length > PACE) pace.shift(); return false; } pace = []; pace.held = h; return paceWhole > 0 && m > paceWhole * SLOWER; };
+  let trial = null, askAfter = -Infinity;
+  const letGo = () => { card.drop(); stage = 'look'; things = null; pace = []; trial = null; };
+  // the frames' own beat, whole and then held: is holding what makes it slower? t: this frame's moment; h: the frame before it was a held one
+  const slower = (t, h) => { const d = was === null ? 0 : t - was; was = t; if (!d) return false;
+    if (trial) { const says = trial.took(d, h); if (says) { trial = null; pace = []; if (says === 'not') { askAfter = t + AGAIN; count.busy++; } } return says === 'slower'; }
+    if (h !== pace.held) { pace = []; pace.held = h; } pace.push(d); if (pace.length < (h ? PACE : 8)) return false;
+    const m = middle(pace); if (!h) { paceWhole = m; if (pace.length > PACE) pace.shift(); return false; } pace = []; pace.held = h; if (t >= askAfter && paceWhole > 0 && m > paceWhole * SLOWER) trial = createTrial(); return false; };
 
   let heldLast = false;
   const paint = (render) => { const t = now(), slow = slower(t, heldLast), n = count.held; if (slow) { letGo(); restUntil = t + AGAIN; why = 'slower held than whole'; } try { return frame(render, t); } finally { heldLast = count.held !== n; } };
@@ -140,6 +159,7 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
     if (changed()) { afresh(t); return whole(); }
     const lamp = lampNow(), fast = goes(t); if (fast || differ(lampWas, lamp)) { if (!fast) why = 'a light'; lampWas = lamp; since = t; stage = 'fill'; filled = 0; return whole(); }   // a light goes: the whole world until it has stood as long as the eye must
     if (stage === 'fill') { used = t; if (!card.ready()) { filled = 0; return whole(); } slice(render, filled); if (++filled === SLICES) { card.turn(); stage = 'held'; next = 0; sliceAt = t; } return whole(); }
+    if (trial && trial.whole()) { used = t; return whole(); }   // a whole turn of a trial: the pictures wait
     if (t - sliceAt >= EVERY / SLICES) { slice(render, next); next = (next + 1) % SLICES; sliceAt = t; if (!next) card.turn(); }
     if (!card.put()) { on = false; say('the standing world could not be held: its picture does not fit the one on the screen'); return whole(); }
     count.held++; used = t; return over(render);

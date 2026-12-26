@@ -314,8 +314,8 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // and after any one step longer than LONG, or two of them on end would be one stop
   const SEEN = 120, LONG = 50; let seenAt = 0; const aPicture = () => nextFrame().then(() => { seenAt = ranFrom = performance.now(); });
   // ONE LINE FOR ALL THAT IS MADE OUT HERE (turns.js): its pieces go one at a time, after the drawing, until ROOM ms of the frame are used
-  const ROOM = 5, PIECE = 2;   // ms of a frame, from its beginning, in which the next piece may still begin; and how long one piece may take while the eye rests
-  const turns = createTurns({ now: () => performance.now(), room: () => ROOM, after: (f) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); f(); }; c.port2.postMessage(0); },
+  const ROOM = 5, PIECE = 2, LEAST = 1.5;   // ms of a frame, from its beginning, in which the next piece may still begin; how long one piece may take while the eye rests; and the work a frame does then even where the drawing has used up ROOM
+  const turns = createTurns({ now: () => performance.now(), room: () => ROOM, least: () => (resting() ? LEAST : 0), after: (f) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); f(); }; c.port2.postMessage(0); },
     frame: (f) => (document.visibilityState === 'visible' ? requestAnimationFrame(f) : setTimeout(() => f(performance.now()), 30)) });
   const frame = () => (!rushing() ? turns.next() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; PIECE once it has RESTED

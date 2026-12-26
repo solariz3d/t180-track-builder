@@ -549,6 +549,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The hub at rest stays light on a busy PC.** Once at rest it is held as a picture, and it gave that up for a minute whenever its frames came slower than before, though it was often another program that slowed them. It now tries
+  short turns of both and gives up only when holding is itself the cause, as on a card short of memory. `app/home/world/held.js`.
+- **The places outside come in a little sooner.** Where drawing alone filled a frame, only one piece of their work was done in it, however short, and thousands of frames did next to nothing. A frame now does 1.5 ms of that work at the least while
+  the eye rests. `app/home/world/outside/turns.js`.
 - **The first half minute runs more evenly.** While the places outside came in, the roads, the Ring and up to six places each did a piece of their work in the same frame, on top of the drawing, so many frames took two or three times as long as they should. They now wait in one line and
   take turns: a frame lets the next begin only while there is room left in it. `app/home/world/outside/turns.js`, `app/home/world/outside/desert.js`.
 - **Three roads are mended before the land is cut to them again.** The road up to the corner ran along the lip of the cliff on its drop side, whose broken edge stood beside it in teeth; it lies some 5 m further into the rock there, and the three highest teeth are smaller, not gone: 4.8, 5.3 and 6.3 m where they stood 5.6, 6.5 and 8.2. The north rim road climbed at up to 9.3 %; it stays
