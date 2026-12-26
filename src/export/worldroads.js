@@ -24,12 +24,13 @@ function roadPicture() {
   return { width, height, rgba };
 }
 
+const KEPT = new Set(['the drive']);   // what somebody looks after has its lines from another shader (roadside/ring/kept.js paintOn): the same ones
 const GIVEN = -0.5, CLEAR = 0.9;   // m from the edge of the road it gives way to: under GIVEN it is gone, under CLEAR it has no lines (ranks.js gives, linesOn)
 function roadPieces({ lengths }, { paved, lift = 0 }) {
   const P = [], N = [], U = [], I = [];
-  for (const { attributes: A, index } of lengths) { const pos = A.position[0], nor = A.normal[0], road = A.aRoad[0], rank = A.aRank && A.aRank[0], dress = A.aDress && A.aDress[0], put = new Map();
+  for (const { attributes: A, index, data = {} } of lengths) { const pos = A.position[0], nor = A.normal[0], road = A.aRoad[0], rank = A.aRank && A.aRank[0], dress = A.aDress && A.aDress[0], put = new Map();
     for (let t = 0; t < index.length; t += 3) { const v = [index[t], index[t + 1], index[t + 2]], mean = (a, k) => (a[4 * v[0] + k] + a[4 * v[1] + k] + a[4 * v[2] + k]) / 3; let col = 0;
-      if (paved) { if (rank && v.every((q) => rank[4 * q + 2] < GIVEN)) continue; const mid = dress ? mean(dress, 0) : 0; col = !rank || mean(rank, 3) < 0.5 || v.some((q) => rank[4 * q + 2] < CLEAR) ? 1 : mid < 0.5 ? 2 : mid < 1.5 ? 3 : 4; }
+      if (paved) { if (rank && v.every((q) => rank[4 * q + 2] < GIVEN)) continue; const mid = dress ? mean(dress, 0) : 0; col = !rank || (mean(rank, 3) < 0.5 && !KEPT.has(data.road)) || v.some((q) => rank[4 * q + 2] < CLEAR) ? 1 : mid < 0.5 ? 2 : mid < 1.5 ? 3 : 4; }
       for (const q of v) { const id = q * ACROSS + col; let k = put.get(id); if (k === undefined) { put.set(id, k = P.length / 3); const half = road[4 * q + 2] || 1, x = Math.max(-0.5, Math.min(0.5, road[4 * q] / (2 * half)));
         P.push(pos[3 * q], pos[3 * q + 1] + lift, pos[3 * q + 2]); N.push(nor[3 * q], nor[3 * q + 1], nor[3 * q + 2]); U.push((col + 0.5 + x * (1 - 2 * RIM)) / ACROSS, road[4 * q + 1] / REPEAT); } I.push(k); } } }
   return I.length ? [{ positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(U), indices: new Uint32Array(I), materialKey: 'road', what: paved ? 'tar' : 'earth', both: false, clear: false }] : [];

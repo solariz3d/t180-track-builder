@@ -136,7 +136,7 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     const own = lit && !wears ? { colour: WARM, from: 'the lamps\' warm white', is: 'lampglass' } : !wears && !water && W.named ? W.named(place, o, m) : null; if (own && own.water) water = true;
     if (!panes && (names.some((n) => PANE.test(n) && !NOT_PANE.test(n)) || (wears && wears.name === 'glass'))) return drop(what, 'glass', tris);
     if (many && !g.attributes.aTab) return drop(what, 'stood round the eye by its own shader', tris); if (o.name === 'tracker-sheet') return drop(what, 'a picture of rows seen from high up', tris);
-    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : own && !g.attributes.aLeaf ? nameOf(own, both, clear, o, m) : keyOf(o, m, both, clear), shape = shapeOf(W, g, far ? d : 0), runs = [];
+    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : own && !leafHue(g) ? nameOf(own, both, clear, o, m) : keyOf(o, m, both, clear), shape = shapeOf(W, g, far ? d : 0), runs = [];
     const at = []; if (o.isInstancedMesh) for (let i = 0; i < count; i++) { if (nearMirrors.size && /^heliostats-(slabs|posts)$/.test(o.name) && nearMirrors.has(i)) continue; const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() !== 0) at.push(q.premultiply(o.matrixWorld)); } else if (!many) at.push(o.matrixWorld.clone());
     if (many) runs.push(...trackers(W, o, g, count, key, tell));
     else if (key === 'heliostat') { const front = [], back = []; for (let t = 0; t < shape.tris; t++) (shape.nor[3 * shape.ix[3 * t] + 2] > 0.5 ? front : back).push(t); for (const [k, pick] of [['heliostat-mirror', front], ['heliostat-back', back]]) if (pick.length) runs.push({ at, pick, key: tell(k) }); }
@@ -155,9 +155,10 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
 // a shape that carries its colour from point to point: which of its material's skins a face wears and what that skin's colour is times (kit/surface.js surfaces, aSkin), or a leaf's own (aLeaf).
 // Told apart in steps of STEPS of a colour's size, a run of triangles for each
 const STEPS = 12, WATER = [0.05, 0.1, 0.1];
-const tintedBy = (g, wears) => (wears && wears.skins && g.attributes.aSkin) || g.attributes.aLeaf;
+const tintedBy = (g, wears) => (wears && wears.skins && g.attributes.aSkin) || leafHue(g);
+const leafHue = (g) => (g.attributes.aLeaf && g.attributes.aLeaf.itemSize === 3 ? g.attributes.aLeaf : null);   // (the hub's garden has four numbers by that name, and no colour in them)
 function tinted(g, shape, at, wears, table, mark) {
-  const skin = wears && wears.skins && g.attributes.aSkin, a = skin || g.attributes.aLeaf, by = new Map(), is = new Map(), near = (v) => Math.round(srgb(v) / STEPS) * STEPS / 255, back = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const skin = wears && wears.skins && g.attributes.aSkin, a = skin || leafHue(g), by = new Map(), is = new Map(), near = (v) => Math.round(srgb(v) / STEPS) * STEPS / 255, back = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   for (let t = 0; t < shape.tris; t++) { const v = shape.ix[3 * t], own = skin ? wears.skins[Math.min(wears.skins.length - 1, Math.max(0, Math.round(a.getW(v))))] : [1, 1, 1], c = [0, 1, 2].map((k) => +back(near(own[k] * a.getComponent(v, k))).toFixed(4)), key = `tinted-${hex(c)}${mark}`; if (!by.has(key)) { by.set(key, []); table[key] = table[key] || { colour: c, from: 'the shape itself' }; } by.get(key).push(t); if (!is.has(key)) is.set(key, skin ? wears.surfaces[Math.min(wears.surfaces.length - 1, Math.max(0, Math.round(a.getW(v))))] : 'plant'); }
   return [...by].map(([key, pick]) => ({ at, pick, key, is: is.get(key) }));
 }

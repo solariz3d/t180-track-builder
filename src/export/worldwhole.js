@@ -38,11 +38,11 @@ const mid = (a, b) => a.map((v, i) => +((v + b[i]) / 2).toFixed(4)), SAND = mid(
 const NAMED = [
   [/desert-(lake|river)|hub-pool|stops-pool|^north_pool\|\||ring-(water|flow|drops)|pool-spring/, WATER, 'the deep colour of water, with some sky in it'],
   [/^hub\|.*(drifted sand)/, SAND, 'hub/shell.js:30'], [/^hub\|.*soil/, [0.05, 0.036, 0.024], 'hub/materials.js:49'], [/^hub\|.*wood/, [0.07, 0.058, 0.045], 'hub/materials.js:50'], [/^hub\|.*(steel|rail)/, [0.18, 0.185, 0.19], 'hub/materials.js:51, hub/roads.js:62'], [/^hub\|.*speakers, dark/, [0.062, 0.06, 0.057], 'hub/speakers.js:37'],
-  [/^hub\|.*light/, [0.9, 0.8, 0.62], 'the lamps\' own warm white, unlit'], [/^hub\|.*roads-drive/, [0.175, 0.176, 0.18], 'hub/roads.js:44'], [/^hub\|.*(floor)/, [0.385, 0.375, 0.355], 'hub/floor.js:39'], [/^hub\|.*(leaf|leaves|vine|green|fern|grass|plant|canopy|palm)/i, [0.03, 0.05, 0.018], 'hub/garden_leaf.js:111'], [/^hub\|/, CAST, 'hub/materials.js:41, hub/roof.js:39'],
+  [/^hub\|.*light/, [0.9, 0.8, 0.62], 'the lamps\' own warm white, unlit'], [/^hub\|.*roads-drive/, [0.175, 0.176, 0.18], 'hub/roads.js:44'], [/^hub\|.*(floor)/, [0.385, 0.375, 0.355], 'hub/floor.js:39'], [/^hub\|hub-green|^hub\|.*(leaf|leaves|vine|green|fern|grass|plant|canopy|palm)/i, [0.03, 0.05, 0.018], 'hub/garden_leaf.js:111'], [/^hub\|/, CAST, 'hub/materials.js:41, hub/roof.js:39'],
   [/^ring\|ring-stone/, [0.62, 0.6, 0.56], 'roadside/ring/marble.js, pale marble'], [/desert-beyond/, [0.5, 0.26, 0.15], 'the land\'s own mean'], [/desert-(room|fallen)|wild-(stone|pebble)|far-city-rock|cliffs-(rock|back)|cave-floor|base-face|stand-face|north-arch|north_arch|dam-beard/, ROCK, 'the land\'s own banded rock'],
   [/^cliffs\|cliffs-(lip|floor)|needle-arch|north_pool\|/, ROCK, 'the land\'s own banded rock'], [/pool-bank/, SAND, 'aqueduct/cast.js:38'], [/circuit-gravel/, [0.45, 0.27, 0.17], 'src/export/look/table.js gravel'], [/circuit-(service-road|gate-paving)|base-strip/, [0.2, 0.17, 0.14], 'hub/roads_surface.js:63'],
   [/^well\|.*land-small/, [0.5, 0.26, 0.15], 'the land\'s own mean'], [/^well\|.*small-roads/, [0.14, 0.12, 0.1], 'hub/roads_surface.js:63'], [/town-oldbrick|stops-brick/, mid([0.28, 0.105, 0.062], [0.45, 0.24, 0.15]), 'areas/town_streets/worn.js:37'], [/town-oldpaint/, [0.42, 0.33, 0.25], 'areas/town_streets/worn.js:96'], [/town-oldwalk/, [0.36, 0.33, 0.285], 'areas/town_streets/worn.js:117'],
-  [/(-|:)?sand(\||$)|ruts-sand|drift/, SAND, 'aqueduct/cast.js:38'], [/rammed-earth/, mid([0.41, 0.2, 0.122], [0.7, 0.5, 0.36]), 'cliffs/earth.js:34'], [/(-|\|)tar(\||$)|circuit-(tar|lap)|drift-tar/, [0.09, 0.083, 0.076], 'hub/roads_surface.js:18, worn'], [/heliostat-mirror|craft-mirror|mirror_face/, [0.45, 0.52, 0.6], 'the sky it mirrors, by day'],
+  [/(-|:)?sand(\||$)|ruts-sand|-drift(\||$)/, SAND, 'aqueduct/cast.js:38'], [/rammed-earth/, mid([0.41, 0.2, 0.122], [0.7, 0.5, 0.36]), 'cliffs/earth.js:34'], [/(-|\|)tar(\||$)|circuit-(tar|lap)|drift-tar/, [0.09, 0.083, 0.076], 'hub/roads_surface.js:18, worn'], [/heliostat-mirror|craft-mirror|mirror_face/, [0.45, 0.52, 0.6], 'the sky it mirrors, by day'],
   [/leaf|leaves|weed|crop|green|palm|litter|vine/i, [0.1, 0.13, 0.05], BY_NAME], [/glass|pane|window|dome|cells|panel/i, [0.05, 0.06, 0.07], BY_NAME], [/neon|lamps|film|warm/i, [0.75, 0.6, 0.4], BY_NAME], [/canvas|sail|hem|awning|mat_/i, [0.55, 0.48, 0.38], BY_NAME], [/rubber|dark|cable|line|joint|marks|scuffs|worn|wear|tarmarks/i, [0.07, 0.065, 0.06], BY_NAME], [/brass/i, [0.5, 0.33, 0.12], BY_NAME],
   [/(cliffs|base)-far-\|/, [0.45, 0.3, 0.2], 'a guess: plaster and rock joined into one far shape'], [/^well\|\|/, [0.4, 0.29, 0.215], 'a guess: the small roads\' ground'],
   [/hull|frame|metal|ribs|core|mesh|fence|wire|steel/i, [0.32, 0.32, 0.31], BY_NAME], [/clay|jar/i, [0.45, 0.2, 0.11], BY_NAME], [/concrete|cast|soffit|tower|pit|wall|kerb/i, [0.36, 0.33, 0.29], BY_NAME], [/paint|mural|sign/i, [0.5, 0.42, 0.32], BY_NAME],
@@ -50,13 +50,13 @@ const NAMED = [
 const named = (place, o, m) => { const s = `${place}|${o.name}|${m.name || ''}`, row = NAMED.find(([re]) => re.test(s)); return row ? { colour: row[1], from: row[2], water: row[1] === WATER } : null; };
 
 // THE KIT'S COLOURS. A material of the kit's has its numbers in a row of a list on the card and knows only the row (kit/surface.js numbers). Each row is seen here as it is written, with the number
-// the next material will have, and that tells whose it is. A row: what the scan's colour is times, its size; the scan's mean colour
+// a material made just then has. A material's own rows are the ones written nearest to it: before it where it has one skin, right after it where it has several. A row: what the scan's colour is times, its size; the scan's mean colour
 const ROW = 7 * 4, LIST = 1024 * ROW;
 function listen(THREE) {
   const seen = [], proto = THREE.BufferAttribute.prototype, was = proto.addUpdateRange;
   proto.addUpdateRange = function (start, count) { if (count === ROW && this.array.length === LIST) { const a = this.array, colour = [0, 1, 2].map((k) => +(a[start + k] * a[start + 4 + k]).toFixed(4)); seen.push({ at: start / 4, before: new THREE.Material().id, colour }); } return was.call(this, start, count); };
   // [colour of each of its skins], or null where it wears nothing of the kit's
-  return (m) => { const rows = m && m.worn && m.worn.rows; if (!rows) return null; const out = rows.map((at) => { let best = null; for (const r of seen) if (r.at === at && r.before < m.id) best = r; return best && best.colour; }); return out.every(Boolean) ? out : null; };
+  return (m) => { const rows = m && m.worn && m.worn.rows; if (!rows) return null; const out = rows.map((at) => { let best = null; for (const r of seen) if (r.at === at && (!best || Math.abs(r.before - m.id) < Math.abs(best.before - m.id))) best = r; return best && best.colour; }); return out.every(Boolean) ? out : null; };
 }
 
 async function openWhole({ say = () => {} } = {}) {
@@ -104,4 +104,4 @@ function openIn(mouths, { toLocal }) {
     return Math.abs(lx) < o.w / 2 && lz > -14 && lz < 4 && ly > (o.through ? (lz < -0.8 ? 0.25 : 0.62) : 0.25) && ly < m.arch(lx); });
 }
 
-module.exports = { openWhole, openIn, named, PageWorker };
+module.exports = { openWhole, openIn, named, listen, PageWorker };

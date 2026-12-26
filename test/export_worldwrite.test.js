@@ -1,7 +1,7 @@
 // export_worldwrite.test.js: node --test test/export_worldwrite.test.js. The world's roads, what stands by them and all its other things as pieces for the game (src/export/worldroads.js, worldwrite.js,
 // worldwhole.js openIn): lines where the hub draws them, one road over another only once, nothing gone before what follows it is there, and nothing left out without a word.
 const test = require('node:test'), assert = require('node:assert/strict');
-const { roadPieces, roadPicture, sidePieces, COLUMNS, REPEAT } = require('../src/export/worldroads.js'), { stepped, hitMeshes, goesTo } = require('../src/export/worldwrite.js'), { openIn, named, PageWorker } = require('../src/export/worldwhole.js');
+const { roadPieces, roadPicture, sidePieces, COLUMNS, REPEAT } = require('../src/export/worldroads.js'), { stepped, hitMeshes, goesTo } = require('../src/export/worldwrite.js'), { openIn, named, listen, PageWorker } = require('../src/export/worldwhole.js');
 
 // a straight road along z, 8 m wide, rows 3 m apart; middle: which line; give: m to the edge of another road
 const strip = ({ rows = 5, middle = 1, give = 6, lines = 1, y = 2 } = {}) => { const across = [-4, 0, 4], position = [], normal = [], aRoad = [], aRank = [], aDress = [], index = [];
@@ -45,6 +45,11 @@ test('the rock is open inside a mouth\'s arch and shut over it, beside it and be
 test('a place that works its shape out beside the page gets the answer in node: asked before it listens, or by itself', async () => {
   const run = (code, ask) => new Promise((yes, no) => { const w = new PageWorker('data:text/javascript,' + encodeURIComponent(code)); const late = setTimeout(() => { w.terminate(); no(new Error('no answer in 5 s')); }, 5000), end = (f, v) => { clearTimeout(late); w.terminate(); f(v); }; w.onmessage = (e) => end(yes, e.data); w.onerror = (e) => end(no, e); if (ask !== undefined) w.postMessage(ask); });
   assert.equal(await run('await new Promise((r) => setTimeout(r, 150)); self.onmessage = (e) => self.postMessage(e.data * 2);', 21), 42); assert.equal(await run('self.postMessage("done");'), 'done'); await assert.rejects(run('throw new Error("broke");'), /broke/); });
+
+test('a kit material\'s own colour is found, with one skin or several, and not another material\'s that has the same row in another list', async () => {
+  const W = await require('../src/export/worldplace.js').openWorld(), { THREE } = W, colours = listen(THREE), S = await import('../app/home/world/kit/surface.js'), table = require('../app/home/world/assets/kit/surfaces.json'), one = () => S.makeSurfaces({ base: require('node:url').pathToFileURL(require('node:path').join(__dirname, '../app/home/world/assets/kit/')), table, light: W.light }), a = one(), b = one(), own = (m, i = 0) => colours(m)[i].map((v) => +v.toFixed(3));
+  const red = a.surface('painted', { colour: [0.5, 0.04, 0.02] }), two = a.surfaces([{ name: 'painted', opts: { colour: [0.3, 0.2, 0.1] } }, { name: 'timber', opts: { colour: [0.1, 0.2, 0.3] } }]), other = b.surface('painted', { colour: [0, 0.9, 0] }), late = b.surfaces([{ name: 'painted', opts: { colour: [0.7, 0.7, 0] } }]);
+  assert.deepEqual([own(red), own(two), own(two, 1), own(other), own(late)], [[0.5, 0.04, 0.02], [0.3, 0.2, 0.1], [0.1, 0.2, 0.3], [0, 0.9, 0], [0.7, 0.7, 0]]); assert.equal(colours(new THREE.MeshBasicNodeMaterial()), null); });
 
 test('water is told by its name, a shader\'s own colour before a guess, and what nobody named stays unknown', () => { const of = (place, o, m = '') => named(place, { name: o }, { name: m });
   assert.ok(of('', 'desert-river-3').water); assert.ok(!of('hub', 'soil').water); assert.match(of('hub', '', 'soil').from, /materials\.js/); assert.match(of('hub', 'steel frame of a wall').from, /materials\.js/, 'both a colour and a guess fit it'); assert.match(of('cinema', 'cinema-canvas').from, /guess/); assert.equal(of('x', 'zzz'), null); });
