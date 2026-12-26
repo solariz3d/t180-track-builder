@@ -5,12 +5,13 @@ import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { openRoads } from '../../hub/roads_surface.js';
 import { NOTCH, SEATS, GAP, GAP_SEATS, straight } from './way.js';
 import { layTar } from './deck.js';
+import { RUNS } from './bore.js';
 const { Fn, vec2, uv, abs, length, fwidth, round, smoothstep, mix, max } = TSL;
 
 const CONCRETE = { tint: [1.45, 1.50, 1.55], streak: 0.6, dust: 0.14, stain: 'water', wear: 0.2 }, STEEL = { as: 'painted', colour: [0.125, 0.135, 0.145], rust: 0, wear: 0.05, dust: 0.08, streak: 0.4, low: [0, 0], metal: 0, stain: 'rust' };
 // file, part: the model's; low: m from the tar down to its middle, and reach: m round that, for its shadow
 const BRIDGES = {
-  rim_notch: { N: NOTCH, seats: SEATS, file: 'notch', low: 38, reach: 230, wear: { concrete: CONCRETE, rail: { as: 'painted', colour: [0.115, 0.105, 0.095], rust: 0.08, wear: 0.1, dust: 0.1, metal: 0.2 },
+  rim_notch: { N: NOTCH, seats: SEATS, runs: RUNS, file: 'notch', low: 38, reach: 230, wear: { concrete: CONCRETE, rail: { as: 'painted', colour: [0.115, 0.105, 0.095], rust: 0.08, wear: 0.1, dust: 0.1, metal: 0.2 },
     steel: { as: 'painted', colour: [0.105, 0.075, 0.060], rust: 0.03, wear: 0.05, dust: 0.12, streak: 0.5, low: [0, 0], rough: 0.25, metal: 0.05, stain: 'rust' },   // the box: steel left to rust shut, long ago
     leg: { as: 'concrete', tint: [1.95, 2.02, 2.05], streak: 0.75, dust: 0.08, stain: 'rust', wear: 0.05 } } },   // the legs: an old pale coat with rust running down it
   rim_gap: { N: GAP, seats: GAP_SEATS, file: 'gap', low: 24, reach: 140, wear: { concrete: CONCRETE, truss: STEEL, web: { ...STEEL, vary: 0.05 }, rail: { as: 'painted', colour: [0.18, 0.19, 0.20], rust: 0, wear: 0.1, dust: 0.1, metal: 0.2 } } } };   // grey paint, kept up. (web: its own vary, so that its material is nobody else's: pierce)
@@ -29,7 +30,7 @@ export function pierce(material) {
 export async function build(ctx, place, kit) {
   if (!kit) throw new Error('the rim\'s bridges need the kit');
   const B = BRIDGES[place.name]; if (!B) throw new Error(`rim_bridges has no bridge for the place "${place.name}"`);
-  const { THREE } = ctx, group = new THREE.Group(), owned = [], roads = openRoads(), { N, file } = B, way = straight(N.A, N.B, N.y, N.w, N.y1), made = { way, from: N.from, to: N.to }, m = way.at(N.mid), stats = { tris: 0 }; owned.push(roads);
+  const { THREE } = ctx, group = new THREE.Group(), owned = [], roads = openRoads(), { N, file } = B, way = straight(N.A, N.B, N.y, N.w, N.y1), made = { way, from: N.from, to: N.to, runs: B.runs || [] }, m = way.at(N.mid), stats = { tris: 0 }; owned.push(roads);
   const [shapes] = await Promise.all([kit.load(`rim_bridges/${file}.glb`), roads.ready()]), shape = shapes[file], shapeFar = shapes[`${file}_far`], at = [m.x - place.x, m.y - place.y, m.z - place.z], yaw = Math.atan2(-m.t[1], m.t[0]), far = Object.fromEntries(Object.entries(B.wear).map(([k, w]) => [k, { ...w, far: true }]));
   const whole = (name, part, S, wear, step) => { const g = new THREE.Group(), tar = layTar({ THREE, light: kit.light, look: roads.look, S, made, step }), o = kit.one(part, { at, yaw, shadow: S, wear }); owned.push(...tar.userData.owned); tar.position.set(-place.x, -place.y, -place.z); g.name = name;
     o.traverse((q) => { if (q.name === `${part.name}-web`) pierce(q.material); }); g.add(o, tar); return g; };
