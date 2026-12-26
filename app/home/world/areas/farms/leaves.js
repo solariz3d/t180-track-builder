@@ -68,17 +68,17 @@ export class Leaves {
 
 // a plant's own tone and dryness: of its place in the row when near.js placed it (`own`, a varying), of its number when kit.many did
 export function leafy(kit, TSL, { shadow = null, own = null, crown = false, rough = 0.62, lamp = null } = {}) {
-  const { THREE, light } = kit, { Fn, float, vec2, vec3, texture, attribute, uv, positionWorld, normalWorld, cameraPosition, normalize, dot, mix, step, smoothstep, hash, instanceIndex, mx_noise_float, pow, max, length, dFdx, dFdy } = TSL, m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.name = 'farm-leaf'; m.setupEnvironment = () => null; const pic = sheetOf(THREE);
+  const { THREE, light } = kit, { Fn, float, vec2, vec3, texture, attribute, uv, positionWorld, normalWorld, cameraPosition, normalize, dot, mix, step, smoothstep, hash, instanceIndex, mx_noise_float, pow, max, length, dFdx, dFdy } = TSL, m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.name = 'farm-leaf'; m.alphaToCoverage = true; m.setupEnvironment = () => null; const pic = sheetOf(THREE);
   // dull: where one point of the picture holds many leaves, each leaning its own way, their shine is spread as wide as they lean. Kept as sharp as one leaf's, a crown far off threw the whole
   // sun back from a point or two, others in every picture. (Widening the shine by what a pixel holds: Kaplanyan and others, 2016; Tokuyoshi and Kaplanyan, 2019)
   m.colorNode = Fn(() => { const P = positionWorld, dull = mix(float(rough), float(1), smoothstep(0.03, 0.15, max(length(dFdx(P)), length(dFdy(P))))).toVar(), U = uv(), c = attribute('color', 'vec4'), t = texture(pic, U), solid = step(U.x, -0.5), v = own || vec2(hash(instanceIndex.add(5)), hash(instanceIndex.add(41)));
-    TSL.Discard(t.a.lessThan(0.5).and(solid.lessThan(0.5)));
+    const share = mix(t.a.sub(0.5).div(TSL.fwidth(t.a).max(1e-4)).add(0.5).clamp(0, 1), float(1), solid).toVar(); TSL.Discard(share.lessThanEqual(0));   // how much of the point is leaf: as many of its samples are kept
     if (crown) TSL.Discard(U.y.greaterThan(TSL.select(U.y.lessThan(1), v.x.mul(0.45).add(0.55), v.y.mul(0.95).add(1.05))));   // a palm's fronds in the order they are lost: below 1 the green ones, above it the dead
     const bark = mx_noise_float(vec3(U.x.mul(60), U.y.mul(7), 3)).mul(0.3).add(1), tone = mix(t.r.mul(2), bark, solid), dry = mix(smoothstep(0.55, 1, v.y).mul(0.5).add(smoothstep(0.94, 1, v.y).mul(0.45)).add(smoothstep(0.58, 0.7, t.r).mul(0.22)), float(0), solid), lum = dot(c.xyz, vec3(0.3, 0.6, 0.1));
     const alb = mix(c.xyz, vec3(1.45, 1.08, 0.52).mul(lum), dry).mul(tone).mul(v.x.mul(0.5).add(0.75)), lean = vec3(t.g.sub(0.5), t.b.sub(0.5).mul(0.7), t.b.sub(t.g)).mul(mix(float(1.5), float(0), solid)), N = normalize(normalize(normalWorld).add(lean).add(vec3(0, 0.12, 0)));
     const lit = shadow ? shadow.at(P, vec3(0, 1, 0)) : float(1), V = normalize(P.sub(cameraPosition)), sun = vec3(light.U.toSun), land = light.shadeOf ? light.shadeOf(P).x : float(1);
     const through = vec3(light.U.sunCol).mul(light.U.oSun).mul(land).mul(lit).mul(pow(dot(V, sun).max(0), float(3)).mul(0.5).add(0.10)).mul(mix(vec3(1.1, 1.0, 0.6), vec3(1.1, 1.25, 0.4), step(c.x, c.y))).mul(float(1).sub(step(U.x, -0.95))).mul(c.w);   // the sun through a leaf, yellower
-    const k = light.lit({ P, N, alb, rough: dull, ao: c.w, shadow: lit.mul(mix(float(0.35), float(1), smoothstep(0.25, 0.75, c.w))) }).add(alb.mul(lamp ? through.add(lamp({ P, N })) : through)); return light.fog(shadow ? k.add(shadow.lampsOn(P, N, light.U).mul(alb).mul(1.8)) : k, P); })();
+    const k = light.lit({ P, N, alb, rough: dull, ao: c.w, shadow: lit.mul(mix(float(0.35), float(1), smoothstep(0.25, 0.75, c.w))) }).add(alb.mul(lamp ? through.add(lamp({ P, N })) : through)); return TSL.vec4(light.fog(shadow ? k.add(shadow.lampsOn(P, N, light.U).mul(alb).mul(1.8)) : k, P), share); })();
   return m; }
 
 export function rows({ THREE, TSL, light }, { shadow = null, eye, far = 260 } = {}) {

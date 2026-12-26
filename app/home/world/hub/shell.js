@@ -16,7 +16,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { TAU } from './sizes.js';
 import { frameGeo, soffitGeo, ringGeo, soilGeo, gateGeo, glowGeo, driftGeo, pillarGeo, pillarOutline, troughs, RIB } from './shell_geo.js';
-import { cast } from './cast.js';
+import { cast, groove, round } from './cast.js';
 import { whole } from '../roadside/lay.js';
 export { pillarOutline };
 const { Fn, If, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, attribute, normalize, dot, abs, fract, length, smoothstep, mix, max, min, step, select, pow, atan, hash, floor, fwidth } = TSL;
@@ -75,7 +75,7 @@ export function* steps(ctx, S, mats) {
     if (edges.length) { const d = edges.map((y) => abs(P.y.sub(y))).reduce((a, b) => min(a, b));   // an edge is pale for 0.14 m, wandering 0.025
       If(d.lessThan(0.166), () => { const n = at(5, 5, 2).mul(0.025).toVar(); let p = float(0); for (const y of edges) p = p.max(fallTo(0.03, 0.14, abs(P.y.sub(y)).add(n))); pale.assign(p); }); }
     return mix(c.mul(vec3(...CAST)).mul(mix(vec3(1), vec3(0.42, 0.4, 0.4), run)).mul(pale.mul(0.5).add(1)), vec3(...SAND).mul(0.85), max(up.mul(fallTo(0, 0.4, P.y).mul(0.35).add(0.35)), foot)).mul(float(1).sub(damp)); };
-  const joint = (P) => { const r = length(P.xz), j = abs(fract(atan(P.z, P.x).sub(G.a).div(R.step)).sub(0.5)).sub(0.5).abs().mul(R.step).mul(r); return smoothstep(0.012, 0.028, j).mul(0.5).add(0.5); };   // a joint in the ring over every bay between pillars
+  const joint = (P) => { const r = length(P.xz), j = abs(fract(atan(P.z, P.x).sub(G.a).div(R.step)).sub(0.5)).sub(0.5).abs().mul(R.step).mul(r); return groove(0.012, 0.028, j, round(P)).mul(0.5).add(0.5); };   // a joint in the ring over every bay between pillars
   const lip = R.y0 + R.h, ringM = outside((P, N) => { const paved = step(0.9, N.y).mul(step(P.y, 0.2)).toVar(), paving = vec3(0).toVar();
     If(paved.greaterThan(0.5), () => { paving.assign(vec3(0.39, 0.38, 0.36).mul(mx_noise_float(P.mul(2.3)).mul(0.12).add(1))); });
     return weather(mix(cast(board.x, board.y, P, N, { lift: 0 }), paving, paved).mul(joint(P)).mul(hash(floor(atan(P.z, P.x).sub(G.a).div(R.step).add(100.5))).sub(0.5).mul(0.16).add(1)), P, N, { top: lip, edges: [lip, R.y0 + 0.4] }); });   // each bay a pour of its own; the paving at its foot was floated, not cast on boards
