@@ -120,6 +120,8 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     const mark = `${both ? '+both' : ''}${clear ? '+clear' : ''}`;
     const tell = (k) => { const full = k + mark; if (!table[full]) { const q = known(k); table[full] = colour ? { colour, from } : q ? { colour: q[1], from: q[2] } : { colour: 'unknown', from: `${o.name || m.name || 'a mesh with no name'}: its shader says no one colour` }; } return full; };
     return { key, tell }; };
+  // a colour somebody named for it (worldwhole.js named), unless the list here knows better
+  const nameOf = (own, both, clear, o, m) => { const k = keyOf(o, m, both, clear); if (k.key === 'heliostat' || READ.some(([re, c]) => Array.isArray(c) && re.test(k.key))) return k; const full = `named-${hex(own.colour)}${both ? '+both' : ''}${clear ? '+clear' : ''}`; return { key: k.key, tell: (n) => { if (n !== k.key && READ.some(([re, c]) => Array.isArray(c) && re.test(n))) return k.tell(n); table[full] = table[full] || { colour: own.colour, from: own.from }; return full; } }; };
   const nearMirrors = new Set(); if (!far) group.traverse((o) => { const a = o.isInstancedMesh && o.geometry.attributes.aMir; if (a && /^heliostat(-plain)?-(?!grass|stones)/.test(o.name)) for (let i = 0; i < o.count; i++) nearMirrors.add(a.getZ(i)); });
   const take = (o) => {
     const g = o.geometry, m = Array.isArray(o.material) ? o.material[0] : o.material, many = g.isInstancedBufferGeometry, count = o.isInstancedMesh ? o.count : many ? g.instanceCount : 1, what = `${place ? `${place}: ` : ''}${o.name || m.name || 'a piece'}`;
@@ -128,9 +130,10 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     if (m.blending !== THREE.NormalBlending && !softly) return drop(what, m.blending === THREE.AdditiveBlending ? 'light laid over what is there' : 'shade laid over what is there', tris);
     if (names.some((n) => GLOW.test(n))) return drop(what, 'glow or vapour', tris);
     if (names.some((n) => WET.test(n)) || (/^(dam|farms)$/.test(place) && !wears && !o.name && !m.name)) { if (!wet) return drop(what, 'water', tris); water = true; }
+    const own = !wears && !water && W.named ? W.named(place, o, m) : null; if (own && own.water) water = true;
     if (!panes && (names.some((n) => PANE.test(n) && !NOT_PANE.test(n)) || (wears && wears.name === 'glass'))) return drop(what, 'glass', tris);
     if (many && !g.attributes.aTab) return drop(what, 'stood round the eye by its own shader', tris); if (o.name === 'tracker-sheet') return drop(what, 'a picture of rows seen from high up', tris);
-    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : keyOf(o, m, both, clear), shape = shapeOf(W, g, far ? d : 0), runs = [];
+    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : own && !g.attributes.aLeaf ? nameOf(own, both, clear, o, m) : keyOf(o, m, both, clear), shape = shapeOf(W, g, far ? d : 0), runs = [];
     const at = []; if (o.isInstancedMesh) for (let i = 0; i < count; i++) { if (nearMirrors.size && /^heliostats-(slabs|posts)$/.test(o.name) && nearMirrors.has(i)) continue; const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() !== 0) at.push(q.premultiply(o.matrixWorld)); } else if (!many) at.push(o.matrixWorld.clone());
     if (many) runs.push(...trackers(W, o, g, count, key, tell));
     else if (key === 'heliostat') { const front = [], back = []; for (let t = 0; t < shape.tris; t++) (shape.nor[3 * shape.ix[3 * t] + 2] > 0.5 ? front : back).push(t); for (const [k, pick] of [['heliostat-mirror', front], ['heliostat-back', back]]) if (pick.length) runs.push({ at, pick, key: tell(k) }); }
@@ -235,4 +238,4 @@ function paletteOf(materials, keys = Object.keys(materials)) {
   return { size, pixels, at };
 }
 
-module.exports = { countPlaces, openPlace, meshesOf, paletteOf, openWorld, drawsOf, piecesOf, LIMIT };
+module.exports = { looksOf, countPlaces, openPlace, meshesOf, paletteOf, openWorld, drawsOf, piecesOf, LIMIT };

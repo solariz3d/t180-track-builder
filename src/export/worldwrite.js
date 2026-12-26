@@ -48,19 +48,19 @@ const WHERE = [
 ];
 const goesTo = (o) => { const row = WHERE.find(([re]) => re.test(o.name || '')); return row ? { to: row[1], why: row[2] } : { to: 'other' }; };
 
-const SIDE = { near: { steel: 200, lens: 200, sheet: 200, net: 150, stone: 400, concrete: 400, land: 400 }, close: 60, gone: { steel: 2000, lens: 2000, sheet: 2000, land: 2000, net: 3500, stone: 5000, concrete: 5000 } };   // m: roadside/index.js NEAR, CLOSE and GONE
+const SIDE = { near: { steel: 200, lens: 200, sheet: 200, net: 150, stone: 400, concrete: 400, land: 400 }, close: 60, strewn: 200, gone: { steel: 2000, lens: 2000, sheet: 2000, land: 2000, net: 3500, stone: 5000, concrete: 5000 } };   // m: roadside/index.js NEAR, CLOSE, STREWN and GONE
 const ROAD = [{ lift: 0.05, from: 0, to: 200 }, { lift: 0.3, from: 200, to: 900 }, { lift: 1.2, from: 900, to: FAR_END }];   // the hub lifts a road by 4 cm and 0.6 mm more for each metre off
 const PLANT = [{ d: 160, from: 0, to: 260 }, { d: 500, from: 260, to: 1200 }, { d: 700, from: 1200, to: 5000 }];   // d: as many leaves as the hub's one rule leaves at that distance (kit/thin.js)
 
 async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new Map(), only = null }) {
-  const table = {}, tools = { sceneOf, bothSides }, wants = (f) => !only || only.some((o) => f.startsWith(o)), pieces = (o, opt) => PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }));
+  const table = { 'heliostat-mirror': { colour: [0.45, 0.52, 0.6], from: 'the sky it mirrors, by day' } }, tools = { sceneOf, bothSides }, wants = (f) => !only || only.some((o) => f.startsWith(o)), pieces = (o, opt) => PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }));
   const done = (file, groups, own = table) => { for (const g of groups) for (const s of g.steps) for (const p of s.pieces) { const k = p.materialKey, t = own[k]; if (k !== 'road' && !(t && Array.isArray(t.colour))) unknown.set(k, t ? t.from : 'no table'); } return fileOf(file, groups.filter((g) => g.steps.some((s) => s.pieces.length)), own, tools); };
   const drop = (what, why, triangles = 0) => { if (!leftOut.some((q) => q.what === what && q.why === why)) leftOut.push({ what, why, triangles }); };
 
   if (wants('roads')) { const at = (lift) => w.roads.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1, lift })); yield done('roads', [{ name: 'ROADS', steps: ROAD.map((r, i) => ({ pieces: at(r.lift), cell: [SMALL, SQUARE, BIG][i], from: r.from, to: r.to })) }]); }
   if (wants('roadside')) { const { bags } = w.sides, kinds = [...new Set(bags.map((b) => b.mat))]; for (const k of kinds) if (ROADS.SIDE_LEFT[k]) drop(`roadside: ${k}`, ROADS.SIDE_LEFT[k]); if (w.sides.halos.length) drop('roadside: the lamps\' glows', 'glow or vapour'); if (w.sides.casts.length) drop('roadside: the posts\' shadows', 'shade laid over what is there'); drop('roadside: the words on the signs', 'drawn on a canvas by the page');
-    for (const mat of kinds.filter((k) => !ROADS.SIDE_LEFT[k])) { const own = {}, of = (level) => { const r = ROADS.sidePieces(bags.filter((b) => b.mat === mat), level); Object.assign(own, r.materials); return r.pieces; }, close = of('close'), near = of('near'), far = of('far'), to = SIDE.near[mat];
-      yield done(`roadside_${mat}`, [{ name: `SIDE_${mat}_close`, steps: [{ pieces: close, cell: SMALL, from: 0, to: SIDE.close + SMALL / 2, shadows: false }] }, { name: `SIDE_${mat}`, steps: [{ pieces: near, cell: SMALL, from: 0, to, shadows: true }, { pieces: far, cell: BIG, from: to, to: SIDE.gone[mat] }] }], own); } }
+    for (const mat of kinds.filter((k) => !ROADS.SIDE_LEFT[k])) { const own = {}, closeTo = mat === 'land' ? SIDE.strewn : SIDE.close, of = (level) => { const r = ROADS.sidePieces(bags.filter((b) => b.mat === mat), level); Object.assign(own, r.materials); return r.pieces; }, close = of('close'), near = of('near'), far = of('far'), to = SIDE.near[mat];
+      yield done(`roadside_${mat}`, [{ name: `SIDE_${mat}_close`, steps: [{ pieces: close, cell: SMALL, from: 0, to: closeTo + SMALL / 2, shadows: false }] }, { name: `SIDE_${mat}`, steps: [{ pieces: near, cell: SMALL, from: 0, to, shadows: true }, { pieces: far, cell: BIG, from: to, to: SIDE.gone[mat] }] }], own); } }
 
   const rest = new Map(); for (const o of w.rest) { const { to, why } = goesTo(o); if (!to) { drop(o.name, why); continue; } if (!rest.has(to)) rest.set(to, []); rest.get(to).push(o); }
   if (wants('hub') && rest.has('hub')) { await w.look(0, 2, 0); const near = flat(rest.get('hub').map((o) => pieces(o, { name: 'hub' }))), far = flat(rest.get('hub').map((o) => pieces(o, { name: 'hub', far: true, d: 700 }))); yield done('hub', [{ name: 'HUB', steps: [{ pieces: near, from: 0, to: 600, shadows: true }, { pieces: far, from: 600, to: FAR_END }] }]); }
@@ -77,6 +77,7 @@ async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new 
 // a place as it shows itself to an eye in its middle, and to one beyond its swap, toward the hub. far null: it looks the same from both
 async function shapesOf(w, p, pieces) {
   const [x, y, z] = p.middle, home = Math.hypot(x, z) || 1, d = 1.2 * (p.swap || 400); await w.look(x, y + 2, z); const near = pieces(p.group, { name: p.name }); await w.look(x - x / home * d, y + 30, z - z / home * d); const far = pieces(p.group, { name: p.name, far: true, d }); await w.look(x, y + 2, z);
+  if (p.sides && !far.length) return { near, far };   // beyond its swap there is nothing of it
   if (!p.swap || !far.length || count(far) > 0.9 * count(near)) return { near, far: null }; return { near, far }; }
 const driveOf = (w) => { for (const r of w.roads) if (r.beds.has('the drive')) return r.beds.get('the drive'); throw new Error('worldwrite: the drive is not among the roads'); };
 // m from the hub's middle along the drive -> where that is, and which way it goes on outward

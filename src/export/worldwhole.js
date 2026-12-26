@@ -17,8 +17,33 @@ function page() {
   const pen = () => new Proxy({ measureText: () => ({ width: 10 }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(4 * w * h), width: w, height: h }) }, { get: (o, k) => (k in o ? o[k] : () => pen()), set: () => true });
   const canvas = (width = 1, height = 1) => ({ width, height, style: {}, getContext: pen });
   if (!globalThis.document) globalThis.document = { visibilityState: 'visible', querySelector: () => null, createElement: () => canvas() };
+  if (!globalThis.Worker) globalThis.Worker = PageWorker;
   if (!globalThis.OffscreenCanvas) globalThis.OffscreenCanvas = class { constructor(w, h) { Object.assign(this, canvas(w, h)); } };
 }
+
+// some places have their shapes worked out beside the page: the same, on a thread of node's. What it is asked before its module has loaded is kept for it
+const BESIDE = `const { parentPort, workerData } = require('node:worker_threads'), fs = require('node:fs'), { fileURLToPath } = require('node:url'), early = []; let hear = null; globalThis.self = globalThis;
+Object.defineProperty(globalThis, 'onmessage', { get: () => hear, set: (f) => { hear = f; for (const e of early.splice(0)) f(e); } }); globalThis.postMessage = (d, t) => parentPort.postMessage(d, Array.isArray(t) ? t : undefined); parentPort.on('message', (data) => (hear ? hear({ data }) : early.push({ data })));
+const real = globalThis.fetch; globalThis.fetch = async (u, o) => (String(u).startsWith('file:') ? new Response(fs.readFileSync(fileURLToPath(String(u)))) : real(u, o)); import(workerData);`;
+class PageWorker {
+  constructor(url) { const { Worker } = require('node:worker_threads'), w = this.own = new Worker(BESIDE, { eval: true, workerData: String(url), execArgv: ['--no-warnings'] }); w.on('message', (data) => { if (this.onmessage) this.onmessage({ data }); }); w.on('error', (e) => { if (this.onerror) this.onerror(e); else throw e; }); }
+  postMessage(data, send) { this.own.postMessage(data, Array.isArray(send) ? send : undefined); }
+  terminate() { this.own.terminate(); }
+}
+
+// THE COLOURS THAT ARE NAMED IN A SHADER, by `place|mesh|material`: linear, as the file named has them, the middle of two where it mixes two. WATER is worldplace.js's. The last rows go by a thing's name alone, and say so
+const mid = (a, b) => a.map((v, i) => +((v + b[i]) / 2).toFixed(4)), SAND = mid([0.55, 0.255, 0.135], [0.7, 0.405, 0.24]), ROCK = [0.42, 0.18, 0.1], CAST = [0.37, 0.352, 0.325], WATER = [0.05, 0.1, 0.1], BY_NAME = 'a guess, by its name';
+const NAMED = [
+  [/desert-(lake|river)|hub-pool|stops-pool|^north_pool\|\||ring-(water|flow|drops)|pool-spring/, WATER, 'the deep colour of water, with some sky in it'],
+  [/^hub\|.*(drifted sand)/, SAND, 'hub/shell.js:30'], [/^hub\|.*soil/, [0.05, 0.036, 0.024], 'hub/materials.js:49'], [/^hub\|.*wood/, [0.07, 0.058, 0.045], 'hub/materials.js:50'], [/^hub\|.*(steel|rail)/, [0.18, 0.185, 0.19], 'hub/materials.js:51, hub/roads.js:62'], [/^hub\|.*speakers, dark/, [0.062, 0.06, 0.057], 'hub/speakers.js:37'],
+  [/^hub\|.*light/, [0.9, 0.8, 0.62], 'the lamps\' own warm white, unlit'], [/^hub\|.*roads-drive/, [0.175, 0.176, 0.18], 'hub/roads.js:44'], [/^hub\|.*(floor)/, [0.385, 0.375, 0.355], 'hub/floor.js:39'], [/^hub\|.*(leaf|leaves|vine|green|fern|grass|plant|canopy|palm)/i, [0.03, 0.05, 0.018], 'hub/garden_leaf.js:111'], [/^hub\|/, CAST, 'hub/materials.js:41, hub/roof.js:39'],
+  [/^ring\|ring-stone/, [0.62, 0.6, 0.56], 'roadside/ring/marble.js, pale marble'], [/desert-beyond/, [0.5, 0.26, 0.15], 'the land\'s own mean'], [/desert-(room|fallen)|wild-(stone|pebble)|far-city-rock|cliffs-(rock|back)|cave-floor|base-face|stand-face|north-arch|north_arch|dam-beard/, ROCK, 'the land\'s own banded rock'],
+  [/^well\|.*land-small/, [0.5, 0.26, 0.15], 'the land\'s own mean'], [/^well\|.*small-roads/, [0.14, 0.12, 0.1], 'hub/roads_surface.js:63'], [/town-oldbrick|stops-brick/, mid([0.28, 0.105, 0.062], [0.45, 0.24, 0.15]), 'areas/town_streets/worn.js:37'], [/town-oldpaint/, [0.42, 0.33, 0.25], 'areas/town_streets/worn.js:96'], [/town-oldwalk/, [0.36, 0.33, 0.285], 'areas/town_streets/worn.js:117'],
+  [/(-|:)?sand(\||$)|ruts-sand|drift/, SAND, 'aqueduct/cast.js:38'], [/rammed-earth/, mid([0.41, 0.2, 0.122], [0.7, 0.5, 0.36]), 'cliffs/earth.js:34'], [/(-|\|)tar(\||$)|circuit-(tar|lap)|drift-tar/, [0.09, 0.083, 0.076], 'hub/roads_surface.js:18, worn'], [/heliostat-mirror|craft-mirror|mirror_face/, [0.45, 0.52, 0.6], 'the sky it mirrors, by day'],
+  [/leaf|leaves|weed|crop|green|palm|litter|vine/i, [0.1, 0.13, 0.05], BY_NAME], [/glass|pane|window|dome|cells|panel/i, [0.05, 0.06, 0.07], BY_NAME], [/neon|lamps|film|warm/i, [0.75, 0.6, 0.4], BY_NAME], [/canvas|sail|hem|awning|mat_/i, [0.55, 0.48, 0.38], BY_NAME], [/rubber|dark|cable|line|joint|marks|scuffs|worn|wear|tarmarks/i, [0.07, 0.065, 0.06], BY_NAME], [/brass/i, [0.5, 0.33, 0.12], BY_NAME],
+  [/hull|frame|metal|ribs|core|mesh|fence|wire|steel/i, [0.32, 0.32, 0.31], BY_NAME], [/clay|jar/i, [0.45, 0.2, 0.11], BY_NAME], [/concrete|cast|soffit|tower|pit|wall|kerb/i, [0.36, 0.33, 0.29], BY_NAME], [/paint|mural|sign/i, [0.5, 0.42, 0.32], BY_NAME],
+];
+const named = (place, o, m) => { const s = `${place}|${o.name}|${m.name || ''}`, row = NAMED.find(([re]) => re.test(s)); return row ? { colour: row[1], from: row[2], water: row[1] === WATER } : null; };
 
 // THE KIT'S COLOURS. A material of the kit's has its numbers in a row of a list on the card and knows only the row (kit/surface.js numbers). Each row is seen here as it is written, with the number
 // the next material will have, and that tells whose it is. A row: what the scan's colour is times, its size; the scan's mean colour
@@ -58,8 +83,9 @@ async function openWhole({ say = () => {} } = {}) {
     if (!p.sides) p.swap = p.place.swap || 0; }
   say('every place has been seen near and far');
 
-  const told = (m) => { const c = coloursOf(m); if (!c) return null; const names = m.name.startsWith('kit-') ? m.name.slice(4).replace(/-far$/, '').split('-') : [m.name || 'kit']; return { name: names[0], as: names[0], o: { colour: c[0] }, skins: c }; };
-  const W = { ...W0, told, sun: () => ({ dir: toSun.clone(), el: DESERT.TODS.noon.el, night: 0 }) };
+  const kits = PLACE.looksOf(), told = (m) => { const names = (m.name || '').startsWith('kit-') ? m.name.slice(4).replace(/-far$/, '').split('-') : [m.name || 'kit'], c = coloursOf(m) || (names.every((n) => kits[n]) ? names.map((n) => kits[n]) : null); if (!c) return null;   // (a copy of a kit's material has no row of its own: then the surface's own colour)
+    return { name: names[0], as: names[0], o: { colour: c[0] }, skins: c }; };
+  const W = { ...W0, told, named, sun: () => ({ dir: toSun.clone(), el: DESERT.TODS.noon.el, night: 0 }) };
   const own = new Set(places.map((p) => p.group)), rest = [...group.children.filter((o) => !own.has(o)), ...scene.children.filter((o) => o !== group)];
   return { W, land, mouths, scene, desert, roads: first.kept.roads, sides, places, failed, look, rest, read: (o, opt) => PLACE.drawsOf(W, o, { panes: true, wet: true, ...opt }) };
 }
@@ -72,4 +98,4 @@ function openIn(mouths, { toLocal }) {
     return Math.abs(lx) < o.w / 2 && lz > -14 && lz < 4 && ly > (o.through ? (lz < -0.8 ? 0.25 : 0.62) : 0.25) && ly < m.arch(lx); });
 }
 
-module.exports = { openWhole, openIn };
+module.exports = { openWhole, openIn, named, PageWorker };
