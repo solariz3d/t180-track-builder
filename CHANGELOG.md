@@ -248,6 +248,9 @@ All notable changes to this project are recorded here. The format follows
   lamps and flames of a running car were made inside the first frame. The cars are read while the building goes up and made ready together, and the lamps and flames after the hub is shown, off the frame. With
   fourteen cars, measured from the blank page: 9.4 s, was 12.8; the first opening after a new build, which works the desert out afresh, 13.0 s, was 16.8. `app/home/world/world.js`, `app/home/world/show/index.js`,
   `app/home/world/themes/solar_carpark.js`.
+- **No weave on the hub's concrete.** Where sunbeams cross the air in front of a shaded wall, a fine pattern of dots lay on it, for each pixel looked for the light at a few places and missed the narrow shafts by turns. The light in
+  the room's air is now kept in small cells, laid along the sunlight and filled when the sun has moved, and gathered along every line of sight only when the camera or the sun moves, so a hub that stands still
+  takes 0.2 ms less a frame on the graphics card. The shafts between the leaves stay as sharp. `hub/sun_air.js`, `hub/sun_beams.js`, `hub/sun.js`.
 - **The hub is cheaper to paint, and looks the same.** Its concrete, its light in the air and the light panels round the chosen car were worked out from the start at every pixel, much of it twice or for
   nothing: about 0.7 ms less a frame on the graphics card at 2560x1440, by turns in one opening. The noise reads its corners from one picture, marks that do not show are not worked out, and a panel's share
   is reckoned once. `hub/noise.js`, `hub/cast.js`, `hub/sun.js`, `hub/panels.js`.

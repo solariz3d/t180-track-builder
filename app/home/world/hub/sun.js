@@ -34,8 +34,10 @@ import { HAZE_H, HAZE, HUB_FAR } from '../outside/desert.js';   // the land's ow
 import { makeSunShadow } from './sun_shadow.js';
 import { watcher } from '../kit/shadow.js';
 import { shot } from '../shotnow.js';
+import { makeSunAir } from './sun_air.js';
+import { makeBeams } from './sun_beams.js';
 const { Fn, Loop, uniform, float, vec2, vec3, vec4, uv, cameraPosition, normalize, normalWorld, positionWorld, positionWorldDirection, dot, length, sqrt,
-  smoothstep, mix, pow, texture, exp, max, min, select, screenCoordinate, interleavedGradientNoise, step, cos, sin, abs, atan, fract, round, If } = TSL;
+  smoothstep, mix, pow, texture, exp, max, min, select, step, cos, sin, abs, atan, fract, round, If } = TSL;
 
 export const OLD_SUN = [0.41, -0.19, 0.89];            // the fixed low sun of the first build, for W.solar.sunTo
 export const SUN_I = 4.0, SKY = 0.4 / 0.095;           // the light on a face square to the sun, over sunCol; the open sky's light, over uAmb
@@ -46,14 +48,10 @@ const NIGHT_AMB = 0.2, NIGHT_FILL = 0.3, NIGHT_ENV = 0.3, NIGHT_HAZE = 0.15, NIG
 const SUN_AIR = 0.025, SUN_CAR = 1.3;                  // the air's glow per m; the car's accent
 const AMB = 0.115, OPEN_L = 9;                         // the core's sky light; its fall-off inward from the open side (m)
 const BOUNCE = 1.05, HAZE_K = 0.005, ENV = 1.15;       // the sunlit floor's warm bounce; the room's haze per m; the environment's share: a car whose lamps are off has little else by day
-const STEPS = 40;                                      // the beams' march
 const FIELD = 160, FIELD_TAPS = 72, FIELD_R = 5.2, NEAR_R = 1.7;   // the floor's small picture: texels a side, readings a texel, the blur and the bay's reach (m)
 const AO_PER_M = 7.5;                                  // texels a metre of the floor's dark at the foot of things
 export const RING = { y: 3.86, half: 0.05, L: 9, col: [1, 0.84, 0.66], car: 1.8, day: 0.9 };   // the night ring: m over the floor, half its width, its brightness once it is dark, how much more of it the cars are given than the room, and the share they keep by day, for the pale soffit over them: a car whose lamps are off was a black shape against the open side
 const SPILL = { col: [0.28, 0.224, 0.157], far: 17 };  // the night ring's light on the sand: at the hub's foot, near the ring's own colour; and the metres in which it falls to a third
-// THE FOUR PIXELS OF A BLOCK (the card always works on two by two) hand each other what they found: v, or the mean of the four. Only outside a branch
-const besideX = TSL.wgslFn('fn hubBesideX( v : f32 ) -> f32 { return dpdxFine( v ); }'), besideY = TSL.wgslFn('fn hubBesideY( v : f32 ) -> f32 { return dpdyFine( v ); }');
-const ofFour = (v, at) => { const row = v.add(besideX(v).mul(float(0.5).sub(at.x))).toVar(); return row.add(besideY(row).mul(float(0.5).sub(at.y))); };
 // 1 below a, 0 above b
 export const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 
@@ -81,7 +79,7 @@ export function createSun(ctx, S) {
   const lightNow = () => { const l = lightAt(clockNow()); if (!sunOver) return l; const e = el(sunOver); return { ...l, toSun: sunOver.toArray(), elev: e, day: 1, sunUp: 1 }; };
 
   // ---- what throws shadow, and the floor's two pictures ----
-  const HALF = lower.r1 + 12, shadow = makeSunShadow({ radius: lower.r1 + 2.5, top: 24 }), prints = [];
+  const HALF = lower.r1 + 12, shadow = makeSunShadow({ radius: lower.r1 + 2.5, top: 24 }), prints = [], cells = makeSunAir({ shadow, openR, bandR: lower.r1, edge, height: ceil });
   const white = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType); white.needsUpdate = true;
   const aoTex = texture(white), mapUV = (P) => P.xz.add(HALF).div(2 * HALF);
   const fieldRT = new THREE.RenderTarget(FIELD, FIELD, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
@@ -100,31 +98,15 @@ export function createSun(ctx, S) {
       const up = max(max(sunCol.x, sunCol.y), sunCol.z).greaterThan(0), r = length(shadow.over(Q, ceil)), rim = shadow.soft.mul(1.5), open = Q.y.greaterThanEqual(ceil).or(r.lessThan(rim.add(openR))).or(r.greaterThan(float(lower.r1).sub(rim)));
       const v = select(up, float(0), float(1)).toVar(); If(up.and(nl.greaterThan(0)).and(open).and(rOf(P).lessThan(HUB_FAR)), () => { v.assign(shadow.at(Q)); }); return v; })(); };
   const sunVis = (P, plants = true) => (plants ? shadow.tap(P) : shadow.tap(P.add(toSun.mul(0.9))));
-  // THE BEAMS: the sun's light scattered toward the eye by the room's air along the ray from the eye to this surface (a march of STEPS, jittered per pixel),
-  // over the part of the ray that is in the room. Each pixel starts at another part of a step, or the beams would stand in bands; but a pattern fixed to the screen is seen too, as a weave on
-  // the concrete. So the four pixels of a block start a quarter of a step apart and share their mean: as if each had walked four times the steps
-  // ONLY THE STEPS THE LIGHT CAN REACH ARE TAKEN. The slab and the lower ring are one closed band of concrete from the opening to the ring's outer face (shell_geo.js), so the light on its
-  // way to a step comes through the opening or from past that face, or not at all. Where it crosses the slab's level moves evenly along the ray, so the steps under the band are found by a sum,
-  // and they are the two runs left out. Their share was nought, so the air is the same light. None is taken either where the ray misses the room, or while neither sun nor moon is up
-  const inRoom = (P) => { const o = cameraPosition, d = P.sub(o), a = dot(d.xz, d.xz).max(1e-6), b = dot(o.xz, d.xz), c = dot(o.xz, o.xz).sub(edge * edge), q = b.mul(b).sub(a.mul(c)), s = sqrt(q.max(0));
+  // THE BEAMS: the sun's light scattered toward the eye by the room's air along the ray from the eye to this surface. How much of that way is lit is read from one picture of the view (sun_beams.js),
+  // made from the cells of lit air (sun_air.js) when the eye or the sun has moved, and only over the part of the ray that is in the room. It is gathered only where the light can reach: the slab
+  // and the lower ring are one closed band of concrete from the opening to the ring's outer face (shell_geo.js), so the light on its way to a place comes through the opening or from past that face
+  const inRoom = (P, o = cameraPosition) => { const d = P.sub(o), a = dot(d.xz, d.xz).max(1e-6), b = dot(o.xz, d.xz), c = dot(o.xz, o.xz).sub(edge * edge), q = b.mul(b).sub(a.mul(c)), s = sqrt(q.max(0));
     let t0 = b.negate().sub(s).div(a).clamp(0, 1), t1 = b.negate().add(s).div(a).clamp(0, 1);
     const dy = select(d.y.abs().lessThan(1e-4), float(1e-4), d.y), y0 = o.y.negate().div(dy), y1 = float(ceil).sub(o.y).div(dy); t0 = max(t0, min(y0, y1).clamp(0, 1)); t1 = min(t1, max(y0, y1).clamp(0, 1));
     return vec2(t0, max(t0, t1).mul(step(0, q)).add(t0.mul(step(q, 0)))); };
-  const air = (P) => {
-    const ro = cameraPosition, seg = P.sub(ro), Lr = length(seg), rd = seg.div(Lr), t = inRoom(P).toVar(), len = t.y.sub(t.x).mul(Lr), dt = len.div(STEPS), from = t.x.mul(Lr), px = TSL.floor(screenCoordinate.xy), at = px.mod(2).toVar(), j = interleavedGradientNoise(TSL.floor(px.div(2))).add(at.x).add(at.y.mul(2)).div(4).toVar();
-    const stepAt = (k) => ro.add(rd.mul(from.add(k.add(j).mul(dt)))), acc = float(0).toVar();
-    const a = shadow.over(stepAt(float(0)), ceil).toVar(), d = shadow.over(rd.mul(dt), 0).toVar(), dd = dot(d, d).max(1e-9), ad = dot(a, d), mid = ad.negate().div(dd);   // step k's light crosses the slab's level at a + d k
-    const span = (R) => { const h = sqrt(ad.mul(ad).sub(dd.mul(dot(a, a).sub(R.mul(R)))).max(0)).div(dd); return vec2(mid.sub(h), mid.add(h)).clamp(-1, STEPS).toVar(); };   // the steps between which it does so inside a circle; none: one place twice
-    const band = span(max(float(lower.r1).sub(shadow.soft), 0)), hole = span(float(openR).add(shadow.soft));
-    const d0 = TSL.ceil(band.x).max(0).toVar(), l0 = TSL.ceil(hole.x).max(0).toVar(), d1 = TSL.floor(hole.y).add(1).toVar(), l1 = TSL.floor(band.y).add(1).min(STEPS).toVar();   // dark from d0 to before l0, and from d1 to before l1
-    const gap0 = l0.sub(d0).max(0).toVar(), gap1 = l1.sub(d1).max(0).toVar(), lit = max(max(sunCol.x, sunCol.y), sunCol.z).greaterThan(0).and(len.greaterThan(0));
-    const n = select(lit, float(STEPS).sub(gap0).sub(gap1), float(0)).toVar();
-    const q0 = shadow.spot(stepAt(float(0))).toVar(), dq = shadow.reach(rd.mul(dt)).toVar();   // the ray is as straight in the light's picture as in the room
-    Loop({ start: 0, end: n.toInt(), type: 'int', condition: '<' }, ({ i }) => { const k = i.toFloat().toVar(); k.addAssign(select(k.greaterThanEqual(d0), gap0, float(0))); k.addAssign(select(k.greaterThanEqual(d1), gap1, float(0)));
-      acc.addAssign(shadow.amid(q0.add(dq.mul(k)))); });
-    const c = dot(rd, toSun).max(0), phase = float(0.35).add(c.mul(0.6)).add(pow(c, float(6)).mul(1.6));
-    return sunCol.mul(ofFour(acc.mul(dt), at).mul(SUN_AIR).mul(phase));
-  };
+  const beams = makeBeams({ cells, inRoom, sunlit: max(max(sunCol.x, sunCol.y), sunCol.z), openR, bandR: lower.r1 });
+  const air = (P) => { const c = dot(normalize(P.sub(cameraPosition)), toSun).max(0), phase = float(0.35).add(c.mul(0.6)).add(pow(c, float(6)).mul(1.6)); return sunCol.mul(beams.along(P).mul(SUN_AIR).mul(phase)); };
   // how much of the open sky a point sees: in the room from the open side and, less, down through the opening over the spiral; under either ring part of it
   const openAt = (P) => { const r = rOf(P), side = exp(float(edge).sub(r).max(0).mul(-1 / OPEN_L)), well = exp(r.sub(openR).max(0).mul(-1 / 5)).mul(mix(float(0.42), float(1), smoothstep(1, ceil, P.y)));
     const under = mix(float(0.62), float(1), smoothstep(lower.r1 - 3, lower.r1 + 2.5, r)), low = mix(float(1), under, fallTo(lower.y0, lower.y0 + 0.3, P.y));
@@ -179,11 +161,11 @@ export function createSun(ctx, S) {
   // the pictures taken again for the light as it stands; nothing to take when it is dark or lies along the ground
   let aside = null;   // the light's direction in the building's next picture, while that waits for a cut
   let rest = [];   // of a step of the clock: the pictures still to be taken, one a frame (keep)
-  const floor = () => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(fieldRT); renderer.setMRT(null); try { quad.render(renderer); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } }, take = (d) => { shadow.draw(renderer, d); floor(); };
+  const floor = () => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(); renderer.setRenderTarget(fieldRT); renderer.setMRT(null); try { quad.render(renderer); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); } }, take = (d) => { shadow.draw(renderer, d); cells.draw(renderer, d); floor(); };
   // the light's direction and the building's picture for it go together; the floor's small picture is made from that one, and may come a frame later. aim() false: nothing to take
   const show = (d) => { uToSun.value.copy(d); sun.position.copy(d).multiplyScalar(60); drawn = d; }, dark = (d) => d.y < 0.004 || Math.max(...key.col) < 1e-4;
   const aim = () => { const d = dirNow(); aside = null; show(d); if (dark(d)) { bayV = bayV.map(() => 0); return false; } shadow.draw(renderer, d); return true; };
-  const redraw = () => { rest = []; return aim() ? lay() : Promise.resolve(); };
+  const redraw = () => { rest = []; if (!aim()) return Promise.resolve(); airs(); return lay(); }, airs = (levels) => cells.draw(renderer, drawn, levels);
   const lay = () => { floor(); return readBays().catch((e) => console.error(`the bays' share of the sun was not read: ${e && e.message}`)); };
   const applySky = (soon = false) => { const day = sky.day, k = skyAt(sky.elev, key.full), glow = Math.max(...key.col) / Math.max(...MOON), lum = (k.oAmb[0] + k.oAmb[1] + k.oAmb[2]) / 3;
     uSunCol.value.setRGB(...key.col).multiplyScalar(1 / SUN_I); uSunUp.value = sky.sunUp; uDay.value = day; uNight.value = k.night;
@@ -197,12 +179,12 @@ export function createSun(ctx, S) {
     await renderer.rehearseAsync(() => take(new THREE.Vector3(0, 1, 0))); await redraw(); };   // rehearsed whatever the hour, or a hub opened in the dark would build them in a frame at sunrise
   // THE CLOCK KEPT, each frame: every 10 s the light follows the clock (values only); the pictures when it has moved REDRAW, each in a frame of its own after that one.
   // In an idle shot: at the cut, where the building's next picture waits already and only has to be copied; the one after it is taken a while later, out of sight
-  const moved = (from, by) => !from || from.dot(dirNow()) < Math.cos(by * Math.PI / 180), anew = () => { rest = [() => { if (!aim()) rest = []; }, lay]; };
+  const moved = (from, by) => !from || from.dot(dirNow()) < Math.cos(by * Math.PI / 180), anew = () => { rest = [() => { if (!aim()) rest = []; }, ...[0, 1, 2].map((l) => () => airs([l])), lay]; };
   const follow = (now) => { lastSky = now; if (clockOver || sunOver) return false; sky = lightNow(); key = keyAt(sky); applySky(true); return true; };
   let cutN = null, cutAt = 0;
   const keep = () => { const now = performance.now();
     if (shot.on && shot.n !== cutN) { cutN = shot.n; cutAt = now; const going = now - lastSky < SHORT ? !(clockOver || sunOver) : follow(now), night = dark(dirNow());
-      if (aside && !night && !moved(aside, 1)) { shadow.bring(renderer); show(aside); aside = null; rest = [lay]; }
+      if (aside && !night && !moved(aside, 1)) { shadow.bring(renderer); show(aside); aside = null; airs(); rest = [lay]; }   // (the lit air with it, in the same frame: it is filled from that picture)
       else if (going && moved(drawn, night ? REDRAW : 1)) anew();   // none waits that would do: taken now, as outside the shots
       return; }
     if (rest.length) { rest.shift()(); return; }
@@ -210,7 +192,7 @@ export function createSun(ctx, S) {
     if (now - cutAt >= HELD && now - lastSky >= TICK) { follow(now); return; }
     if (now - cutAt >= 1000 && !clockOver && !sunOver && !dark(dirNow()) && moved(aside || drawn, REDRAW)) { aside = dirNow(); shadow.draw(renderer, aside, true); } };
   const skyInfo = () => ({ clock: clockNow().toString(), elev: +sky.elev.toFixed(2), az: +sky.az.toFixed(2), day: +sky.day.toFixed(3), sunUp: +sky.sunUp.toFixed(3), light: key.moon ? 'moon' : 'sun',
-    moonAge: +sky.moon.age.toFixed(3), moonIllum: +sky.moon.illum.toFixed(3), moonElev: +sky.moon.elev.toFixed(2), ev: +(NIGHT_EV * (1 - sky.day)).toFixed(2), shadow: shadow.info() });
+    moonAge: +sky.moon.age.toFixed(3), moonIllum: +sky.moon.illum.toFixed(3), moonElev: +sky.moon.elev.toFixed(2), ev: +(NIGHT_EV * (1 - sky.day)).toFixed(2), shadow: shadow.info(), air: { ...cells.info(), ...beams.info() } });
   const again = () => { sky = lightNow(); key = keyAt(sky); applySky(); lastSky = performance.now(); return redraw(); };
   const setClock = (d) => {   // the debug override: a date (or its text) for the clock, null for the PC's own; the pictures taken at once
     if (d === null || d === undefined) clockOver = null;
@@ -234,5 +216,5 @@ export function createSun(ctx, S) {
     digest: () => ({ dir: uToSun.value.toArray().map((v) => +v.toFixed(5)), bayV: bayV.map((v) => +v.toFixed(4)), draws: shadow.info().draws }),
     apply: () => applySky(), follow: (d) => { desert = d; }, desertSun: () => new THREE.Vector3(...sky.toSun),
     carLight: (i) => { sun.intensity = SUN_CAR * (sun.userData.up || 0) * (0.25 + 0.75 * (bayV[i] || 0)); },
-    dispose: () => { shadow.dispose(); fieldRT.dispose(); fieldMat.dispose(); if (aoTex.value !== white) aoTex.value.dispose(); white.dispose(); } };
+    dispose: () => { beams.dispose(); cells.dispose(); shadow.dispose(); fieldRT.dispose(); fieldMat.dispose(); if (aoTex.value !== white) aoTex.value.dispose(); white.dispose(); } };
 }
