@@ -62,7 +62,9 @@ const listed = (kit, S, name, sets, places) => kit.list(listOf({ [name]: { place
 export async function raise(ctx, place, kit, make, { name = place.name || 'stretch', radius = 80, size = 2048, step = 2.5, shade = false } = {}) {
   const group = new THREE.Group(); if (!kit) return { group, footprints: [], tick: null, dispose() {} };
   const w = new Works({ plain: true }), high = (x, z) => { const q = toWorld(place, x, z); return ctx.land.floorAt(q[0], q[1]) - place.y; }, own = []; w.ground = high;
-  const made = (await make(w, high, place)) || {}, { lamps = [], paved = [], feet = [], live = null } = made; await ctx.breathe();
+  // its shapes are worked out once and kept (kept/tape.js). The maker is a function handed in, so the key goes over every place there is; two places may go by one name, so the spot is in the tape's
+  const tape = ctx.tapes ? await ctx.tapes.open(`place-${name}-${Math.round(place.x)}-${Math.round(place.z)}`, [new URL('../areas/index.js', import.meta.url).href]) : null; w.tape = tape;
+  const made = (await make(w, high, place)) || {}; w.tape = null; if (tape) tape.end(ctx.breathe); const { lamps = [], paved = [], feet = [], live = null } = made; await ctx.breathe();
   if (lamps.length > 12) throw new Error(`${name}: ${lamps.length} lamps (12 at most: let the rest only shine)`);
   const world = ([x, y, z]) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; }, S = kit.shadow({ center: world([0, 3, 0]), radius, size, lamps: lamps.map(({ at, ...l }) => ({ at: world(at), ...l })) });
   const mine = sortOut(w), count = (m) => [...m.values()].flat().reduce((s, g) => s + g.attributes.position.count / 3, 0), stats = { tris: Math.round(count(w.of) + mine.reduce((s, [, l]) => s + l.reduce((t, g) => t + g.attributes.position.count / 3, 0), 0)), farTris: Math.round(count(w.away) + w.same.reduce((s, [, l]) => s + l.reduce((t, g) => t + g.attributes.position.count / 3, 0), 0)) };

@@ -11,6 +11,7 @@
 //     cast.grain                       the noises, scans and line drawing it is made with, for a material of the same family (../dam/wall.js)
 //     dressIn(object, 'concrete', material, order)   puts a material on one named surface of what kit.one() gave, on its near version only
 import { grainOf, fetchDds } from '../../kit/surface.js';
+import { askFor } from '../../again.js';
 
 export const LIFT = 120, LIP = 25, PANEL = [1.2, 2.4];
 const KIT = new URL('../../assets/kit/', import.meta.url), LIME = [0.66, 0.62, 0.55], SOIL = [0.44, 0.265, 0.165];
@@ -29,7 +30,7 @@ async function noiseOf(THREE, rest) {
 
 export async function castOf({ kit, THREE, TSL, light: air, rest = async () => {} }) {
   const { Fn, float, vec2, vec3, uv, attribute, texture, positionWorld, normalWorld, normalize, smoothstep, mix, fract, floor, fwidth, hash, length, exp, sign, dot, cross, dFdx, dFdy, inverseSqrt, max, mx_noise_float, cameraPosition } = TSL, light = kit.light;
-  const r = await fetch(new URL('surfaces.json', KIT)); if (!r.ok) throw new Error(`cast: surfaces.json answered ${r.status}`); const table = await r.json(), plaster = grainOf({ base: KIT, table, name: 'adobe' }), grit = grainOf({ base: KIT, table, name: 'asphalt' }), sandy = grainOf({ base: KIT, table, name: 'sand' }); const slope = async () => { const d = await fetchDds(new URL('sand_n.dds', KIT), false), t = new THREE.CompressedTexture(d.mips, d.w, d.h, d.format); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.generateMipmaps = false; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t; }, [grains] = await Promise.all([slope(), plaster.ready, grit.ready, sandy.ready]);
+  const r = await askFor(new URL('surfaces.json', KIT)); if (!r.ok) throw new Error(`cast: surfaces.json answered ${r.status}`); const table = await r.json(), plaster = grainOf({ base: KIT, table, name: 'adobe' }), grit = grainOf({ base: KIT, table, name: 'asphalt' }), sandy = grainOf({ base: KIT, table, name: 'sand' }); const slope = async () => { const d = await fetchDds(new URL('sand_n.dds', KIT), false), t = new THREE.CompressedTexture(d.mips, d.w, d.h, d.format); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.generateMipmaps = false; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t; }, [grains] = await Promise.all([slope(), plaster.ready, grit.ready, sandy.ready]);
   if (kit.send) await kit.send([plaster.pic, grit.pic, sandy.pic, grains]);
   const tex = await noiseOf(THREE, rest), nz = (p) => texture(tex, p), owned = [plaster, grit, sandy, tex, grains], grey = (c) => dot(c, vec3(0.33, 0.4, 0.27)), basic = (name, o) => { const m = new THREE.MeshBasicNodeMaterial(o); m.name = name; m.setupEnvironment = () => null; owned.push(m); return m; };
   // how far a metre value is from the nearest whole number of steps; a line of half width w there, no thinner than a pixel but fainter for it

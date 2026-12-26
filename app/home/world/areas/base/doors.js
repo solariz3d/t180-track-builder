@@ -3,6 +3,7 @@
 //   DOOR_WEAR                 the kit's options for the doors: every sheet is the same old paint, so what differs is drawn here
 //   doorSkin(ctx, place)      -> { on(object), skin(material), dispose }     on: puts it on the doors in what kit.many gave back; skin: the same over one material of the kit's
 import { areaPoint } from '../grandstand/dress.js';
+import { wornAs } from '../../kit/worn.js';
 import { plain } from '../grandstand/rock.js';
 
 const SAME = { as: 'painted', low: [0, 0], metal: 0.4, tint: [0.88, 0.87, 0.85], rust: 0, streak: 0.45, wear: 0.35 };
@@ -29,6 +30,6 @@ export function doorSkin(ctx, place) {
     // and along the foot, where sand holds the wet against it
     rust = max(rust, smoothstep(0.1, -0.1, y.sub(FOOT).sub(0.22).sub(n(x.mul(0.8), 1, 5).mul(0.5).add(rough.mul(0.24)).add(small.mul(0.14)))).mul(0.75));
     return mix(c, vec3(0.50, 0.215, 0.115).mul(small.mul(0.3).add(rough.mul(0.2)).add(1)), rust.mul(0.88)); };
-  const skin = (base) => { if (!owned.has(base)) { const m = plain(ctx, Fn(() => base.colorNode.mul(mix(vec3(1), wear(), haze(P).oneMinus())))()); m.side = base.side; Object.assign(m.userData, base.userData); owned.set(base, m); } return owned.get(base); };
+  const skin = (base) => { if (!owned.has(base)) { const m = plain(ctx, Fn(() => base.colorNode.mul(mix(vec3(1), wear(), haze(P).oneMinus())))()); m.side = base.side; wornAs(m, base); Object.assign(m.userData, base.userData); owned.set(base, m); } return owned.get(base); };
   return { skin, on: (o) => o.traverse((m) => { if (m.isMesh && /^(hangar_doors|leaf_back|leaf_front)/.test(m.name) && /-(painted|rust|white|steel)$/.test(m.name)) m.material = skin(m.material); }), dispose() { owned.forEach((m) => m.dispose()); owned.clear(); } };
 }

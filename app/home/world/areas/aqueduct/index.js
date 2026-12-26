@@ -4,24 +4,25 @@
 //   await raised({ kit, path, floor, w, span, blade, solar, shadow, cast, rest }) -> { group, tris, piers, water, pts }
 //     path  [[x, y, z], ...] the water's level, own metres of whatever group it goes in     floor(x, z)  the ground there, same metres
 //     clear (x, z, along x, along z) => may a pier stand here. One that may not steps along the channel to the nearest spot that will do, so a road runs between two of them
+//     tape  kept/tape.js's, where the caller has one: the spans are worked out once and kept
 //     rest  mesh.js's pace(), awaited span by span, so a long channel does not hold the frame
 //     cast  { concrete, sand } two materials of cast.js: near by, the concrete is cast concrete and sand lies against the footings; left out, the kit's own and bare feet
 // A span is a trough with a thick lip on an arch as thin as concrete goes, between two leaning blades; 24 m apart and higher than ten over the open ground, so there is
 // room between any two of them, and under, for a road at full speed.
-import { Mesher, resample, rng } from './mesh.js';
+import { Mesher, partFrom, resample, rng } from './mesh.js';
 import { LIFT, LIP, OVER, dressIn, skirt } from './cast.js';
 
 // panels: dark, smooth, a little blue, dusty at the lower edge
 export const GLASS = { as: 'painted', tint: [0.035, 0.05, 0.085], rough: -0.45, metal: 0.2, rust: 0, wear: 0, dust: 0.22, streak: 0.1, low: [0, 0], relief: 0.05 };
 
-export async function raised({ kit, path, floor, w = 5.2, span = 24, blade = 1.7, lip = 0.42, deep = 2.1, shadow = null, name = 'aqueduct', chunk = 6, solar = null, wear = {}, cast = null, clear = null, rest = async () => {} }) {
+export async function raised({ kit, path, floor, w = 5.2, span = 24, blade = 1.7, lip = 0.42, deep = 2.1, shadow = null, name = 'aqueduct', chunk = 6, solar = null, wear = {}, cast = null, clear = null, tape = null, rest = async () => {} }) {
   const dress = { drift: { as: 'sand' }, glass: GLASS, painted: { metal: 0.15, rust: 0.12, tint: [0.8, 0.78, 0.74] }, ...wear };
   const pts = clear ? stepAside(path, span, clear) : resample(path, span), root = new kit.THREE.Group(); root.name = name; let tris = 0; const piers = [], water = [];
   const dirAt = (i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; return [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; };
   const W = w / 2, half = W + lip, TOP = 0.62, rnd = rng(pts.length * 31 + Math.round(w * 10)), hang = (up) => LIFT + up - TOP, below = (up) => Math.min(1, Math.max(0, TOP - up) / LIP);   // hang, below: a height from the lip, as cast.js counts it
   // each pier's ground, and how far its two half arches come down to it
   await rest(); const feet = pts.map((p, i) => { const g = floor(p[0], p[2]), room = p[1] - deep - g; return { g, rise: Math.max(0, Math.min(room * 0.55, span * 0.34)), low: Math.min(...[-1, 1].flatMap((a) => [-1, 1].map((b) => { const [dx, dz] = dirAt(i), s = (half + 1.8) * a, t = (blade * 0.675 + 0.75) * b; return floor(p[0] - dz * s + dx * t, p[2] + dx * s + dz * t); }))) }; });
-  for (let s = 0; s + 1 < pts.length; s += chunk) {
+  const lay = async () => { const chunks = []; for (let s = 0; s + 1 < pts.length; s += chunk) {
     const near = new Mesher(), far = new Mesher(), e = Math.min(pts.length - 1, s + chunk);
     for (let i = s; i < e; i++) { await rest(); const a = pts[i], b = pts[i + 1], d = dirAt(i), L = Math.hypot(b[0] - a[0], b[2] - a[2]), dx = (b[0] - a[0]) / L, dz = (b[2] - a[2]) / L, sx = -dz, sz = dx;
       const at = (t, side, up) => { const x = a[0] + (b[0] - a[0]) * t, z = a[2] + (b[2] - a[2]) * t, y = a[1] + (b[1] - a[1]) * t; return [x + sx * side, y + up, z + sz * side]; };
@@ -55,7 +56,9 @@ export async function raised({ kit, path, floor, w = 5.2, span = 24, blade = 1.7
       const fw = half * 2 + 3.6, fd = blade * 1.35 + 1.5, y0 = Math.max(g - 18, Math.min(low, g) - 0.8), slope = g - low; near.box('concrete', [p[0], (g + 0.5 + y0) / 2, p[2]], [fw, g + 0.5 - y0, fd], { yaw: yaw + Math.PI, r: 0.85, g: 0.5, b: 0.3, skip: 'b' });   // the footing goes down to the lowest ground it stands on
       if (cast && slope < 2.2) { const drip = rnd() * 0.5; skirt(near, { x: p[0], z: p[2], w: fw - 0.04, d: fd - 0.04, yaw: yaw, high: 0.78, reach: 4.4, over: 0.5, ground: floor, rnd, damp: (a, b) => { const e = Math.hypot(Math.abs(a) - half - 0.3, b * 0.75); return Math.max(0, 1 - e / (2.2 + drip * 2)) * (0.62 + drip * 0.5); } }); }
       for (const m of [1, -1]) for (const [ta, tb] of [[0, 0.45], [0.45, 0.8], [0.8, 1]]) { const A = sect(ta), B = sect(tb), q = (S, y, o, al) => P((o ? S.out : S.inn) * m, y, S.al * al), f = (o0, l0, o1, l1) => { const ya = ta ? ta * H : -1, yb = tb * H, v = [q(A, ya, o0, l0), q(A, ya, o1, l1), q(B, yb, o1, l1), q(B, yb, o0, l0)]; far.quad('concrete', ...(m > 0 ? v : [v[1], v[0], v[3], v[2]])); }; f(0, -1, 1, -1); f(1, -1, 1, 1); f(1, 1, 0, 1); f(0, 1, 0, -1); } }
-    tris += near.tris; await rest(); const c = near.middle(); const o = kit.one(near.part(kit, `${name}-${s}`, c), { at: [c[0], 0, c[1]], far: far.part(kit, `${name}-${s}-far`, c), farAt: 520, shadow, wear: dress }); if (cast) { dressIn(o, 'concrete', cast.concrete); dressIn(o, 'drift', cast.sand, OVER.sand); } root.add(o); }
+    tris += near.tris; await rest(); const c = near.middle(); chunks.push({ s, c, near: near.flat(c), far: far.flat(c) }); } return { chunks, tris, piers, water }; };
+  const laid = tape ? await tape.value(lay) : await lay(); if (tape && tape.kept) { tris = laid.tris; piers.push(...laid.piers); water.push(...laid.water); }
+  for (const { s, c, near, far } of laid.chunks) { await rest(); const o = kit.one(partFrom(kit, `${name}-${s}`, near), { at: [c[0], 0, c[1]], far: partFrom(kit, `${name}-${s}-far`, far), farAt: 520, shadow, wear: dress }); if (cast) { dressIn(o, 'concrete', cast.concrete); dressIn(o, 'drift', cast.sand, OVER.sand); } root.add(o); }
   return { group: root, tris, piers, water, pts };
 }
 function stepAside(path, span, clear) {

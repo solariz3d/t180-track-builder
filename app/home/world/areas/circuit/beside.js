@@ -16,6 +16,7 @@
 // SHEETS. Gravel and the service road lie on the land as edge.js draped them, in the kit's own gravel, lifted a little and more with the distance, as the tar is: far land is drawn in fewer points.
 // NOTHING HERE MOVES, so after its first tick three's walk passes it by (still.js). It throws no shadow of its own: a shadow has a radius, and the lap is twelve kilometres.
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
+import { wornAs } from '../../kit/worn.js';
 import { geo } from '../../kit/index.js';
 import { freeze } from '../../still.js';
 import { Mesher, pace } from '../aqueduct/mesh.js';
@@ -92,7 +93,7 @@ export async function besideOf(ctx, kit, Q) {
 
   // the sheets: the kit's surface for the look, in a material of this file's own for the lift
   const lifted = positionLocal.add(vec3(0, length(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition)).sub(60).max(0).mul(RISE).add(LIFT), 0));
-  const draped = (name, look, as) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = `circuit-${name}`; m.setupEnvironment = () => null; m.colorNode = kit.surface(as, S ? { ...look, shadow: S } : look).colorNode; m.positionNode = lifted; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; own.push(m); return m; };
+  const draped = (name, look, as) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = `circuit-${name}`; m.setupEnvironment = () => null; const base = kit.surface(as, S ? { ...look, shadow: S } : look); m.colorNode = base.colorNode; wornAs(m, base); m.positionNode = lifted; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; own.push(m); return m; };
   const lay = async (name, sheets, look, as = 'gravel') => { if (!sheets.length) return; const material = draped(name, look, as);
     for (const [k, sheet] of sheets.entries()) { for (const g of lengthsOf(THREE, sheet, `${name} ${k}`)) { const o = new THREE.Mesh(g, material), b = g.boundingSphere; o.name = `circuit-${name}-${k}`; o.userData.noShadow = true; own.push(g); group.add(o);
         things.push({ o, x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius, reach: REACH }); stats.sheets.tris += g.index.count / 3; stats.sheets.draws++; } await ctx.breathe(); } };

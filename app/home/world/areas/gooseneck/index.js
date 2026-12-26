@@ -22,8 +22,8 @@ function wire(ctx, lines, high) {
 
 export async function build(ctx, place, kit) {
   const group = new THREE.Group(), it = MAKE[place.name], feet = [{ x: 0, z: 0, r: place.footprint.r }]; if (!kit) return { group, footprints: [], dispose() {} };
-  const ground = ctx.land.local(place), big = new Works(), small = new Works(), world = ([x, y, z]) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; };
-  const made = it.make(big, small, { ground, local: (q) => toLocal(place, ...q), island: ISLAND }); await ctx.breathe();
+  const ground = ctx.land.local(place), tape = ctx.tapes ? await ctx.tapes.open(`place-${place.name}`, [import.meta.url]) : null, big = new Works({ tape }), small = new Works({ tape }), world = ([x, y, z]) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; };
+  const made = it.make(big, small, { ground, local: (q) => toLocal(place, ...q), island: ISLAND }); big.tape = small.tape = null; if (tape) tape.end(ctx.breathe); await ctx.breathe();
   const S = kit.shadow({ center: world([0, it.high, 0]), radius: it.radius, size: 2048, lamps: made.lamps.map((l) => ({ ...l, at: world(l.at), colour: l.colour || [1, 0.78, 0.5] })) }), own = [], away = dress(big, kit, S, { far: true, name: it.name }); own.push(...away.own); await ctx.breathe();
   const near = async () => { S.hold = true; const g = new THREE.Group();   // on hold till it stands (kit/index.js ready), and its shadow is taken at its own height, not where tick has lifted it to
     for (const [w, name] of [[big, it.name], [small, `${it.name}-small`]]) { const n = dress(w, kit, S, { name }); own.push(...n.own); g.add(n.group); await ctx.breathe(); }

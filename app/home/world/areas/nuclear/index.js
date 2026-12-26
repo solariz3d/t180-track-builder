@@ -2,6 +2,7 @@
 // shapes are assets/nuclear/unit.glb and cooling.glb (tools/blender/nuclear) and the switchyard's from assets/lines; the water is water.js, the steam steam.js,
 // what grows green.js. All of it from afar is far.js, which this shows in place of the near one. The line out of its yard is ../lines, a place of its own that reads this one's layout.
 import { yawOf, toWorld } from '../plan.js';
+import { wornAs } from '../../kit/worn.js';
 import * as L from './layout.js';
 import { mirrorWater, fallingWater } from './water.js';
 import { steam } from './steam.js';
@@ -68,7 +69,7 @@ export async function build(ctx, place, kit) {
   yard('fence', L.fencePlaces(), { farAt: 130, tile: 200, cast: false }); yard('lamp', L.lampPlaces(), { farAt: 160, tile: 260 }); yard('gatehouse', [{ x: L.GATE.x - 7, z: L.GATE.z - 4 }]);
   await ctx.breathe();
 
-  { const named = Object.fromEntries(lots.map((l, i) => [`lot${i}`, l])), afar = new Map(), given = (m, name) => { if (!afar.has(m)) { const f = m.clone(); f.name = name; f.setupEnvironment = m.setupEnvironment; f.positionNode = handedOver(); afar.set(m, own(f)); } return afar.get(m); };
+  { const named = Object.fromEntries(lots.map((l, i) => [`lot${i}`, l])), afar = new Map(), given = (m, name) => { if (!afar.has(m)) { const f = m.clone(); f.name = name; f.setupEnvironment = m.setupEnvironment; f.positionNode = handedOver(); if (m.worn) wornAs(f, m); afar.set(m, own(f)); } return afar.get(m); };
     const o = await kit.joinSoon(pace(ctx.breathe, 2), listOf(named), Object.fromEntries(Object.entries(named).map(([k, { part, far, at, tile, lamp, by, shadow, wear, cast }]) => [k, { part, far, at, tile, wear, shadow, cast: by ? false : cast,
       dress: (s, isFar) => (!isFar ? undefined : s === 'lampglass' ? given(lamp, 'lamps-far') : s === 'glass' ? given(panes, 'windows-far') : s === 'panel' ? given(pv, 'panels-far') : undefined) }])), { name: 'plant-parts' });
     // the near ones come first, one group a kind, in the order they were named

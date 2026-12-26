@@ -10,6 +10,10 @@ All notable changes to this project are recorded here. The format follows
 - **The rim road goes on round the south.** The two rim bridges stood with no road to them. It runs now from the west rim to the south face, 28 km along the steps in the rock with a hairpin where one gives over to the next,
   over the notch and over the gap, with a loop of its own out to the edge. At the notch it goes through a rib of rock at each end of the bridge and turns in the open behind. The road is laid in three pieces that end
   where a bridge's own tar begins, and past such an end no ground is made (`square` in `outside/network.js`), or the gap under the bridge would fill. `app/home/world/outside/rimsouth_line.js`, `areas/rim_bridges/bore.js`.
+- **The places come in with less work.** At every opening the page built each place anew and wrote more than a thousand shaders for some three hundred that differ. What the filling stations, the motel, the dam's painted wall, the aqueducts
+  and the cliff dwellings work out is now kept on the PC, as the desert is, and is made anew the moment anything it is made from changes; and every surface that says the same is written once, whichever place wears it.
+  `app/home/world/kept/tape.js`, `kit/worn.js`, `outside/clearing.js`.
+- **A place is no longer missing because one file did not answer.** It is asked for again. `app/home/world/again.js`.
 - **Both bridges of the rim road stand in rock.** Where they were to stand the land had a ledge too low, a wall too far back, or nothing. The rock is built out under them now and cut level where a foot rests, the walls behind broken
   as the land's own are. At both ends of the bridge over the notch the way goes through the rock in a bore. An open cut there instead is one word, `TUNNEL` in
   `areas/rim_bridges/bore.js`, and a bake of the land. `tools/land/crossing.cjs`, `tools/land/bridges.cjs`.

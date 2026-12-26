@@ -9,10 +9,12 @@
 //
 // A geometry must carry uv in METRES (v up a wall), normals, and color (r open sky 0..1, g worn edge, b stain, a 1): index.js geo() adds what is missing.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
+import { askFor } from '../again.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../ddstex.js';
 import { thinLeaves, FULL } from './green.js';
 import { toneOf, handedOver } from './pack.js';
+import { ofWorn, wornBy, listed } from './worn.js';
 const { Fn, If, float, vec2, vec3, texture, attribute, uv, positionWorld, positionGeometry, normalWorld, normalize, cross, dot, sign, smoothstep, mix, dFdx, dFdy, inverseSqrt, sqrt, max, length, hash, instanceIndex, mx_noise_float } = TSL;
 
 export const NAMES = ['sandstone', 'sand', 'gravel', 'clay', 'concrete', 'steel', 'painted', 'asphalt', 'adobe', 'timber'];
@@ -55,7 +57,7 @@ function* noiseRows() {
 
 const BC = { bc1: THREE.RGBA_S3TC_DXT1_Format, bc3: THREE.RGBA_S3TC_DXT5_Format, bc7: THREE.RGBA_BPTC_Format };
 export async function fetchDds(url, srgb) {
-  const r = await fetch(url); if (!r.ok) throw new Error(`kit: ${url} answered ${r.status}`);
+  const r = await askFor(url); if (!r.ok) throw new Error(`kit: ${url} answered ${r.status}`);
   const d = self.T180WorldDds.readDds(new Uint8Array(await r.arrayBuffer())); if (!BC[d.format]) throw new Error(`kit: ${url} is ${d.format}, not a block-compressed picture`);
   return { mips: d.mips.map((m) => ({ data: m.data, width: m.width, height: m.height })), format: BC[d.format], w: d.width, h: d.height, srgb };
 }
@@ -76,20 +78,27 @@ export function grainOf({ base, table, name }) {
 
 // THE NUMBERS OF EVERY MATERIAL IN ONE LIST ON THE CARD, a row each, and the material knows its row. A number written into the shader's text makes another shader of it, built on its
 // own while the places come in (0.15 s each, hundreds of them); read from a row, one shader does for every colour, height and wear. The list is sent when a row is new and not with
-// every frame, and a draw hands over its row and nothing more. When one list is full another is begun: the text does not say which
+// every frame, and a draw hands over its row and nothing more. When one list is full another is begun: the text does not say which. The row stands with the material (worn.js), not in its graph,
+// so all that say the same share one graph; a material of several skins has a row for each
 //   0 k: what the scan's colour is times (rgb), the scan's size m   1 the scan's mean colour, its mean roughness   2 vary, wear, streak, rust   3 wearCol, relief
 //   4 low's height and share, dust, base   5 stain (1 rust, 0 water), its strength, rough, metal   6 emissive
-const ROW = 7, ROWS = 256;
+const ROW = 7, ROWS = 1024;
 function numbers() {
-  const lists = []; let used = ROWS;
+  const lists = [], asks = []; let used = ROWS;
+  const ask = (n) => (asks[n] ||= ofWorn(0, 'uint', (w) => w.rows && w.rows[n]));
   const row = (rows) => { if (used === ROWS) { const a = new THREE.StorageBufferAttribute(new Float32Array(ROWS * ROW * 4), 4); lists.push({ a, of: TSL.storage(a, 'vec4', ROWS * ROW).toReadOnly() }); used = 0; }
     const { a, of } = lists.at(-1), at = used++ * ROW, all = rows.flat(); if (all.length !== ROW * 4 || !all.every(Number.isFinite)) throw new Error(`kit: a surface's numbers are not whole: ${JSON.stringify(rows)}`);
-    a.array.set(all, at * 4); a.addUpdateRange(at * 4, ROW * 4); a.needsUpdate = true; const own = TSL.uniform(at, 'uint'); return (i) => of.element(own.add(i)); };
+    a.array.set(all, at * 4); a.addUpdateRange(at * 4, ROW * 4); a.needsUpdate = true; return { at, list: lists.length - 1, read: (n) => (i) => of.element(ask(n).add(i)) }; };
   return { row, dispose: () => lists.forEach((l) => l.a.dispose()) };
 }
 
-export function makeSurfaces({ base, table, light }) {
-  const pics = new Map(), mats = new Map(), waits = [], came = [], rows = numbers(); let bytes = 0;
+// shadows: worn.js openShadowRows's, where the kit has one: then the places' shadows are read by one graph too
+export function makeSurfaces({ base, table, light, shadows = null }) {
+  const pics = new Map(), mats = new Map(), waits = [], came = [], rows = numbers(), graphs = new Map(); let bytes = 0;
+  // a graph made once for all that ask for the same: what: all that its text depends on. A place whose shadow is in no list has graphs of its own
+  const shared = (what, shadow, make) => { const of = shadow && !listed(shadow) ? shadow : null, key = JSON.stringify([what, !!shadow]); if (!graphs.has(of)) graphs.set(of, new Map()); const have = graphs.get(of); if (!have.has(key)) have.set(key, make(shadow && !of ? shadows.reader() : shadow)); return have.get(key); };
+  // a place may add its lamps after it asked for its shadow: they are read again as each surface is made
+  const wearing = (m, rowsOf, shadow) => { if (listed(shadow)) shadow.tell(); return wornBy(m, { rows: rowsOf, ...(listed(shadow) ? { shadow, shadowRow: shadow.row } : {}) }); };
   const pic = (name) => {
     if (pics.has(name)) return pics.get(name);
     const c = pending(true, new Uint8Array(16), BC.bc7), n = pending(false, new Uint8Array(16), BC.bc3), e = { c, n }; pics.set(name, e);
@@ -100,10 +109,10 @@ export function makeSurfaces({ base, table, light }) {
   // (masks held to 0 to 1: on a face thinner than a pixel the card reads them past its edge, and what differs across it ran on to white and to black)
   // what a face is made of, before any light: { alb, rough, N, ao, metal }. tone(): the number of the copy its shade is drawn by. tint: a colour the shape carries
   // each wear stands behind its own share in the row: where that is nought nothing of it is read
-  const skinOf = (name, o, { tone = o.copies ? () => toneOf().add(0.5).toUint() : () => instanceIndex, tint = null } = {}) => { const info = table[name], nz = (p) => texture(noise(), p), t = o.far ? null : pic(name), bare = o.edge && name === 'sand';
+  const skinOf = (name, o, n = 0, { tone = o.copies ? () => toneOf().add(0.5).toUint() : () => instanceIndex, tint = null } = {}) => { const info = table[name], nz = (p) => texture(noise(), p), t = o.far ? null : pic(name), bare = o.edge && name === 'sand';
     const row = rows.row([[...o.tint.map((v, i) => (bare ? v : v * o.colour[i]) / info.mean[i]), info.size * o.scale], [...info.mean, info.rough], [o.vary, o.wear || 0, o.streak || 0, o.rust || 0], [...(o.wearCol || [0.6, 0.5, 0.42]), o.relief],
       [...(o.low || [0, 0]), o.dust || 0, o.base || 0], [o.stain === 'rust' ? 1 : 0, o.stainK || 0.85, o.rough || 0, o.metal], [...(o.emissive || [0, 0, 0]), 0]]);
-    return () => { const [r0, r1, r2, r3, r4, r5] = [0, 1, 2, 3, 4, 5].map((i) => row(i).toVar());
+    const read = row.read(n); return { row, skin: () => { const [r0, r1, r2, r3, r4, r5] = [0, 1, 2, 3, 4, 5].map((i) => read(i).toVar());
       const P = positionWorld, Ng = normalize(normalWorld).toVar(), U = uv(), masks = attribute('color', 'vec4').clamp(0, 1).toVar(), y = (o.copies === 'joined' ? attribute('aOwnY', 'float') : positionGeometry.y).sub(r4.w).toVar(), size = r0.w;
       const big = nz(U.div(23)).toVar(), mid = nz(U.div(5.3).add(0.37)).toVar(), fine = nz(U.div(1.1)).b.toVar(), alb = r1.xyz.toVar(), rough = r1.w.toVar(), N = Ng.toVar();
       if (!o.far) {
@@ -131,7 +140,7 @@ export function makeSurfaces({ base, table, light }) {
       const stain = masks.b.mul(nz(vec2(U.x.mul(1.3), U.y.mul(0.05))).b.mul(1.3).add(0.15)).min(1).mul(r5.y); alb.assign(mix(alb, mix(alb.mul(vec3(...WET)), vec3(...RUST), r5.x), stain));   // (not behind a branch: it would be one that differs from pixel to pixel, where a picture cannot be read)
       If(r4.y.greaterThan(0), () => { const d = smoothstep(r4.x.mul(mid.r.mul(1.3).add(0.35)), float(0), y).mul(r4.y).toVar(); alb.assign(mix(alb, vec3(...DUST).mul(0.8), d)); rough.assign(mix(rough, float(0.95), d)); });
       If(r4.z.greaterThan(0), () => { const d = smoothstep(0.55, 0.95, Ng.y).mul(smoothstep(0.15, 0.75, mid.g.add(fine.mul(0.35)))).mul(r4.z).toVar(); alb.assign(mix(alb, vec3(...DUST), d)); rough.assign(mix(rough, float(0.95), d)); });
-      return { alb, rough: rough.add(r5.z).clamp(0.06, 1), N, ao: masks.r, metal: r5.w, glows: row(6).xyz }; }; };
+      return { alb, rough: rough.add(r5.z).clamp(0.06, 1), N, ao: masks.r, metal: r5.w, glows: read(6).xyz }; } }; };
   const optsOf = (name, opts) => { if (!NAMES.includes(name)) throw new Error(`kit: no surface "${name}" (${NAMES.join(' ')})`);
     for (const k of Object.keys(opts)) if (!OPTS.has(k)) throw new Error(`kit: ${name} has no option "${k}" (${[...OPTS].join(' ')})`);
     if (!table[name]) throw new Error(`kit: surfaces.json has no ${name}`); const { shadow, ...plain } = opts; return { tint: [1, 1, 1], scale: 1, vary: 0.06, metal: 0, ...LOOK[name], ...plain }; };
@@ -141,11 +150,12 @@ export function makeSurfaces({ base, table, light }) {
     for (const { name, opts = {} } of skins) for (const k of ['emissive', 'edge']) if (opts[k]) throw new Error(`kit: ${name} with "${k}" cannot share a material: give it one of its own (dress)`);
     const all = skins.map(({ name, opts = {} }) => ({ name, o: optsOf(name, opts) })), key = JSON.stringify(['several', all, thin]); if (!mats.has(shadow)) mats.set(shadow, new Map()); const have = mats.get(shadow); if (have.has(key)) return have.get(key);
     const m = new THREE.MeshBasicNodeMaterial({ side: all.some((s) => s.o.twoSided) ? THREE.DoubleSide : THREE.FrontSide }); m.name = `kit-${all.map((s) => s.name).join('-')}`; m.setupEnvironment = () => null;
-    const skin = attribute('aSkin', 'vec4'), fns = all.map((s) => skinOf(s.name, s.o, { tone: () => toneOf().add(0.5).toUint(), tint: skin.xyz }));
-    m.colorNode = Fn(() => { const P = positionWorld, Ng = normalize(normalWorld); let { alb, rough, N, ao, metal } = fns[0]();
+    const skin = attribute('aSkin', 'vec4'), worn = all.map((s, i) => skinOf(s.name, s.o, i, { tone: () => toneOf().add(0.5).toUint(), tint: skin.xyz }));
+    const what = ['several', all.map(({ name, o }, i) => [name, !!o.far, o.copies || '', worn[i].row.list])], fns = worn.map((q) => q.skin); wearing(m, worn.map((q) => q.row.at), shadow);
+    m.colorNode = shared(what, shadow, (S) => Fn(() => { const P = positionWorld, Ng = normalize(normalWorld); let { alb, rough, N, ao, metal } = fns[0]();
       for (let i = 1; i < fns.length; i++) { const s = fns[i](), k = TSL.step(i - 0.5, skin.w); alb = mix(alb, s.alb, k); rough = mix(rough, s.rough, k); N = mix(N, s.N, k); metal = mix(metal, s.metal, k); }
-      const c = light.lit({ P, N, alb, rough, ao, metal, shadow: shadow ? shadow.at(P, Ng) : float(1) }).add(shadow ? shadow.lampsOn(P, N, light.U).mul(alb) : vec3(0)); return light.fog(c, P); })();
-    if (thin) m.positionNode = thinLeaves(thin === true ? FULL : thin);
+      const c = light.lit({ P, N, alb, rough, ao, metal, shadow: S ? S.at(P, Ng) : float(1) }).add(S ? S.lampsOn(P, N, light.U).mul(alb) : vec3(0)); return light.fog(c, P); })());
+    if (thin) m.positionNode = shared(['thin', thin], null, () => thinLeaves(thin === true ? FULL : thin));
     have.set(key, m); return m; };
 
   const surface = (name, opts = {}) => {
@@ -154,22 +164,22 @@ export function makeSurfaces({ base, table, light }) {
     const { shadow = null, ...plain } = opts, key = JSON.stringify([name, Object.entries(plain).sort()]);
     if (!mats.has(shadow)) mats.set(shadow, new Map()); const have = mats.get(shadow); if (have.has(key)) return have.get(key);
     const o = { tint: [1, 1, 1], scale: 1, vary: 0.06, metal: 0, ...LOOK[name], ...plain }, info = table[name]; if (!info) throw new Error(`kit: surfaces.json has no ${name}`);
-    const skin = skinOf(name, o), m = new THREE.MeshBasicNodeMaterial({ side: o.twoSided ? THREE.DoubleSide : THREE.FrontSide }); m.name = `kit-${name}${o.far ? '-far' : ''}`; m.setupEnvironment = () => null;
+    const { row, skin } = skinOf(name, o), m = new THREE.MeshBasicNodeMaterial({ side: o.twoSided ? THREE.DoubleSide : THREE.FrontSide }); m.name = `kit-${name}${o.far ? '-far' : ''}`; m.setupEnvironment = () => null;
     const nz = (p) => texture(noise(), p);
 
-    m.colorNode = Fn(() => {
+    wearing(m, [row.at], shadow); m.colorNode = shared([name, !!o.far, o.copies || '', !!o.edge && name === 'sand', row.list], shadow, (S) => Fn(() => {
       const { alb, rough, N, ao, metal, glows } = skin(), P = positionWorld, Ng = normalize(normalWorld);
-      const c = light.lit({ P, N, alb, rough, ao, metal, shadow: shadow ? shadow.at(P, Ng) : float(1) }).add(shadow ? shadow.lampsOn(P, N, light.U).mul(alb) : vec3(0));
+      const c = light.lit({ P, N, alb, rough, ao, metal, shadow: S ? S.at(P, Ng) : float(1) }).add(S ? S.lampsOn(P, N, light.U).mul(alb) : vec3(0));
       return light.fog(c.add(glows), P);
-    })();
-    if (o.thin) m.positionNode = thinLeaves(o.thin === true ? FULL : o.thin);   // a plant's leaves, thinned with the distance: for a geometry from green.js's leafed() only
-    if (o.copies === 'joined') { if (o.thin) throw new Error(`kit: ${name}: leaves that thin are drawn as a list, not joined`); m.positionNode = handedOver(); }
+    })());
+    if (o.thin) m.positionNode = shared(['thin', o.thin], null, () => thinLeaves(o.thin === true ? FULL : o.thin));   // a plant's leaves, thinned with the distance: for a geometry from green.js's leafed() only
+    if (o.copies === 'joined') { if (o.thin) throw new Error(`kit: ${name}: leaves that thin are drawn as a list, not joined`); m.positionNode = shared(['joined'], null, handedOver); }
     if (o.edge) { // a patch of ground that runs out into the land: { x, z, r } solid to about 0.7 r, its rim broken up
       m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
       const at = TSL.uniform(new THREE.Vector3(o.edge.x, o.edge.z, o.edge.r)); m.opacityNode = Fn(() => { const q = positionWorld.xz.sub(at.xy), n = nz(q.div(37)).r.mul(0.6).add(nz(q.div(9)).g.mul(0.4)); return smoothstep(1, 0.62, length(q).div(at.z).add(n.sub(0.5).mul(0.7))); })(); }
     have.set(key, m); return m; };
 
   const ready = async () => { while (waits.length) await Promise.all(waits.splice(0)); };
-  const dispose = () => { rows.dispose(); for (const h of mats.values()) for (const m of h.values()) m.dispose(); for (const { c, n } of pics.values()) { c.dispose(); n.dispose(); } mats.clear(); pics.clear(); };
+  const dispose = () => { rows.dispose(); for (const h of mats.values()) for (const m of h.values()) m.dispose(); for (const { c, n } of pics.values()) { c.dispose(); n.dispose(); } mats.clear(); pics.clear(); graphs.clear(); };
   return { surface, surfaces, ready, arrived: () => came.splice(0), bytes: () => bytes, dispose };
 }

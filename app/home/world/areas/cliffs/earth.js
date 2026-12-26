@@ -6,6 +6,7 @@
 //   parted(THREE, part, isEarth)       a shape from the file with its `concrete` in two: `earth` where isEarth([x, y, z] a triangle's middle) says so, `concrete` elsewhere
 //   bump(TSL, P, N, h)                 a normal leaned by a height h in metres, from how it changes across the screen
 import { grainOf } from '../../kit/surface.js';
+import { askFor } from '../../again.js';
 import { partOf, toneOf } from '../../kit/index.js';
 const KIT = new URL('../../assets/kit/', import.meta.url), LAYER = 0.118, LIFT = 6;   // m; layers to a lift
 
@@ -22,7 +23,7 @@ export function bump(TSL, P, N, h) { const { dFdx, dFdy, cross, dot, sign, abs, 
 
 export async function openEarth({ ctx, kit, mouth, M }) {
   const { TSL } = ctx, { Fn, vec2, vec3, float, hash, instanceIndex, floor, fract, fwidth, attribute, positionWorld, positionGeometry, normalWorld, normalize, smoothstep, mix, dot, mx_noise_float } = TSL;
-  const r = await fetch(new URL('surfaces.json', KIT)); if (!r.ok) throw new Error(`the homes: surfaces.json answered ${r.status}`);
+  const r = await askFor(new URL('surfaces.json', KIT)); if (!r.ok) throw new Error(`the homes: surfaces.json answered ${r.status}`);
   const G = grainOf({ base: KIT, table: await r.json(), name: 'gravel' }), lum = (c) => dot(c, vec3(1 / 3));
 
   const ram = (name, copy, height) => { const earth = M.basic({}); earth.name = name;
