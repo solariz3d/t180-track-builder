@@ -77,14 +77,21 @@ const shadowCut = () => { const p = uv(), x = p.x.sub(0.5).abs().mul(2); return 
 // BEHIND THE SLAB. The slab and the lower ring round it are one closed band of concrete, from the opening to the ring's outer face. So a line of sight that crosses their
 // level inside that band ends there, and a leaf whose every line does is not seen: from the room, most of what grows on the roof. Such a leaf is folded to nothing before
 // the card has a pixel of it to work out. Asked of a leaf's middle and REACH metres every way from it, farther than any leaf goes, so none that shows by a tip is lost; and
-// not asked past FULL metres, where leaves begin to grow (../kit/thin.js)
+// not asked past where leaves begin to grow (wholeTo)
 //   slab: { y, r0, r1 } the band's level, and the two radii between which it is whole             Q: the leaf's middle in the world
 const REACH = 0.7;
+// HOW FAR OFF A LEAF BEGINS TO GROW. FULL metres, or sooner, where a point of the picture is so coarse that a leaf of LEAF metres would be under POINTS of them there: smaller than that it is hit in
+// one picture and missed in the next, and a bush glitters. The rule is ../kit/thin.js's: fewer leaves, each larger, together covering as much. A finer screen or a longer lens keeps every leaf for longer.
+//   wholeTo(slope, high)   slope: the camera's projection, up (1 / the tangent of half its angle); high: the picture's height in points
+const LEAF = 0.17, POINTS = 2;
+export const wholeTo = (slope, high) => Math.min(FULL, LEAF * slope * high / (2 * POINTS));
+const wholeHere = () => cameraProjectionMatrix.element(1).y.mul(TSL.screenSize.y).mul(LEAF / (2 * POINTS)).min(FULL);
+const HIGH = new THREE.Vector2(), wholeFor = (renderer, camera) => { const to = renderer && renderer.getRenderTarget(); return wholeTo(camera.projectionMatrix.elements[5], to ? to.height : renderer ? renderer.getDrawingBufferSize(HIGH).y : Infinity); };
 const behind = ({ y, r0, r1 }, Q) => { const E = cameraPosition, eye = E.y.sub(y), up = Q.y.sub(y), D = Q.xz.sub(E.xz), at = (k) => E.xz.add(D.mul(abs(eye).div(abs(eye).add(abs(up)).add(k))));
   const a = at(REACH).toVar(), b = at(-REACH).toVar(), ab = b.sub(a).toVar(), near = length(a.add(ab.mul(dot(a.negate(), ab).div(dot(ab, ab).max(1e-6)).clamp(0, 1))));   // where the lines to its farther and its nearer part cross, and how near the middle they come between
-  return eye.mul(up).lessThan(0).and(length(Q.sub(E)).lessThan(FULL)).and(abs(up).greaterThan(REACH)).and(near.greaterThan(r0 + REACH)).and(max(length(a), length(b)).lessThan(r1 - REACH)); };
-// off the picture: past its side, or over or under it, by more than the leaf reaches there (past FULL metres one may have grown)
-const outside = (Q) => { const p = cameraProjectionMatrix, c = p.mul(cameraViewMatrix.mul(vec4(Q, 1))).toVar(), r = select(length(Q.sub(cameraPosition)).lessThan(FULL), float(REACH), float(REACH / Math.sqrt(LEAST)));
+  return eye.mul(up).lessThan(0).and(length(Q.sub(E)).lessThan(wholeHere())).and(abs(up).greaterThan(REACH)).and(near.greaterThan(r0 + REACH)).and(max(length(a), length(b)).lessThan(r1 - REACH)); };
+// off the picture: past its side, or over or under it, by more than the leaf reaches there (past wholeTo one may have grown)
+const outside = (Q) => { const p = cameraProjectionMatrix, c = p.mul(cameraViewMatrix.mul(vec4(Q, 1))).toVar(), r = select(length(Q.sub(cameraPosition)).lessThan(wholeHere()), float(REACH), float(REACH / Math.sqrt(LEAST)));
   return abs(c.x).sub(c.w).greaterThan(r.mul(abs(p.element(0).x).add(1))).or(abs(c.y).sub(c.w).greaterThan(r.mul(abs(p.element(1).y).add(1)))); };
 
 // WHERE A LEAF'S SUM IS DONE. A leaf is a flat card of a hand's breadth. The light that falls on it, the air before it and the tone of its bush are one over the whole of it, so
@@ -93,7 +100,7 @@ const outside = (Q) => { const p = cameraProjectionMatrix, c = p.mul(cameraViewM
 const NOISY = [22, 40];
 export function leafMaterial(mats, spots = [], slab = null) {
   const { sun, basic } = mats, { sunVis, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic(), seat = attribute('aSeat', 'vec4');
-  m.positionNode = Fn(() => { const s = vec4(seat).toVar(), Q = modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.toVar(), unseen = slab ? outside(Q).or(behind(slab, Q)) : outside(Q); return select(unseen, s.xyz, thinned(s)); })();
+  m.positionNode = Fn(() => { const s = vec4(seat).toVar(), Q = modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.toVar(), unseen = slab ? outside(Q).or(behind(slab, Q)) : outside(Q); return select(unseen, s.xyz, thinned(s, wholeHere())); })();
   if (SAMPLES) m.alphaToCoverage = true;
   const a = attribute('aLeaf', 'vec4'), kind = a.x, tone = a.y, ao = a.z, sd = a.w, arid = tone.greaterThan(1);
   // ---- at the corners, and only of a leaf that is drawn: one folded away has all four on its own middle ----
@@ -138,6 +145,6 @@ export function* leafSteps(groups, mat, r) {
     const n = rows.length, geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), im = new THREE.InstancedMesh(geo, mat, n), at = new Float32Array(n * 4), seat = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) { if (i % 4000 === 3999) yield; const l = rows[i]; Z.set(l[3], l[4], l[5]); Y.set(l[6], l[7], l[8]); Y.addScaledVector(Z, -Y.dot(Z)); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0).cross(Z); Y.normalize();
       X.crossVectors(Y, Z).normalize(); im.setMatrixAt(i, M.makeBasis(X.multiplyScalar(l[9]), Y.multiplyScalar(l[10]), Z).setPosition(P.set(l[0], l[1], l[2]).sub(C))); at.set([l[11], l[12], Math.min(1, l[13]), r()], i * 4); P.addScaledVector(Y, 0.5); seat.set([P.x, P.y, P.z, (i + 0.5) / n], i * 4); }
-    geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4)); geo.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seat, 4)); im.computeBoundingSphere(); im.userData.shadowCut = shadowCut; im.name = `hub-green-${name}`; im.position.copy(C); out.push(thinDraws(im)); yield; }
+    geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4)); geo.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seat, 4)); im.computeBoundingSphere(); im.userData.shadowCut = shadowCut; im.name = `hub-green-${name}`; im.position.copy(C); out.push(thinDraws(im, wholeFor)); yield; }
   return out;
 }

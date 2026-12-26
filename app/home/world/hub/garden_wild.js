@@ -184,7 +184,7 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   for (const e of near) { let most = 1; const { span } = e, full = [...e.by].map(([c, l]) => [Math.round(c / 100003), c - 100003 * Math.round(c / 100003), l.length]), n = new Map(full.map(([i, j, q]) => [key(i, j), q]));
     for (const [i, j] of full) { let q = 0; for (let a = -span; a <= span; a++) for (let b = -span; b <= span; b++) q += n.get(key(i + a, j + b)) || 0; most = Math.max(most, q); }
     const g = e.k.green ? sharing(e.shape) : e.shape; geos.push(g); e.cap = most; e.seat = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); g.setAttribute('aSeat', e.seat); if (e.k.green) { e.plants = plantsOf(most); e.plants.on(g); } if (e.k.mat === stone) { e.lie = new THREE.InstancedBufferAttribute(new Float32Array(most * 4).fill(1), 4); g.setAttribute('aFoot', e.lie); }
-    e.im = new THREE.InstancedMesh(g, e.k.mat[1], most); e.im.instanceMatrix.array.fill(0); e.im.count = 1; e.im.frustumCulled = false; e.im.name = `wild-near-${e.k.name}`; group.add(e.im); }
+    e.im = new THREE.InstancedMesh(g, e.k.mat[1], most); e.im.instanceMatrix.array.fill(0); e.next = new Float32Array(most * 16); e.im.count = 1; e.im.frustumCulled = false; e.im.name = `wild-near-${e.k.name}`; group.add(e.im); }
 
   // ---- their shade on the sand: a sheet from each foot away from the sun, ragged as the bush is, laid on by multiplying so the sand's own grain stays ----
   const large = (e, r) => r.h > 0.7 && (e.k.mat === stone || e.k.name === 'creosote'), total = near.reduce((n, e) => n + e.cap + e.rows.filter((r) => large(e, r)).length, 0), sheet = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), size = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), lean = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), foot = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), spread = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4); geos.push(sheet);
@@ -210,6 +210,8 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   // GATHERED IN PIECES. A gathering is a few squares of one kind in a frame, SPEND ms of it: each kind's lists are sent as that kind is done, the shade's last. It is
   // begun EARLY metres before the last one runs out, so on foot it is whole by then; until a list is sent the card draws the one before, which still holds for where
   // the eye is. An eye that is already past the last one (the first frame, a camera's cut, a flight) has all of it done at once, as it always was
+  // THE MATRICES ARE GATHERED APART (next) and copied over when the list is sent: three hands the card a short list of them as it stands at every draw, marked or not, while the seats
+  // go only when marked. Gathered in place, a bush had one plant's matrix and another's seat until the list was whole, and stood for a picture where none grows
   const SPEND = 0.5, EARLY = 4;   // ms of gathering in a frame; m before the last gathering runs out that the next is begun
   // the sheet lies flat on the slope its foot has. On a rounded top or by an edge the ground falls away from under it, and it would hang in the air: so far out and no further, whichever way the sun stands
   const airOf = (r) => { if (r.air === undefined) { r.air = 6 * r.h + Math.max(r.w, r.d); if (r.h > 0.25) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); for (let d = 0.8; d < r.air; d *= 1.3) if (r.y + d * (c * r.gx + s * r.gz) - yAt(r.x + c * d, r.z + s * d) > 0.15 + 0.03 * d) { r.air = d; break; } } } return r.air; };
@@ -220,14 +222,14 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   const sent = (a, n) => { a.addUpdateRange(0, n); a.needsUpdate = true; };
   // one gathering, for an eye at (x, z) that looks the way `ahead`: it hands back after every few squares, and after each kind's lists are marked to go
   function* gathering(x, z, ahead) { let n = 0; const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL), needs = new Map(), need = (i, j) => { const k = key(i, j); if (!needs.has(k)) needs.set(k, needOf((i + 0.5) * CELL - x, (j + 0.5) * CELL - z, ahead)); return needs.get(k); };
-    for (const e of near) { let c = 0; const A = e.im.instanceMatrix.array, B = e.seat.array, { span, reach } = e;
+    for (const e of near) { let c = 0; const A = e.next, B = e.seat.array, { span, reach } = e;
       const squares = [], ends = []; for (let i = ci - span; i <= ci + span; i++) for (let j = cj - span; j <= cj + span; j++) { const l = e.by.get(key(i, j)); if (l) squares.push([need(i, j), l]); } squares.sort((p, q) => p[0] - q[0]);   // ends: [need, how long the list is with this square in it]
       for (let s = 0; s < squares.length; s++) { for (const r of squares[s][1]) { if (Math.hypot(r.x - x, r.z - z) > reach || c >= e.cap) continue;
           if (gone(r)) continue;
           if (e.plants) e.plants.put(c, r.m.elements); A.set(r.m.elements, c * 16); B[c * 4] = r.x; B[c * 4 + 1] = r.y; B[c * 4 + 2] = r.z; B[c * 4 + 3] = r.tone; if (e.lie) e.lie.array.set(footOf(r), c * 4); c++;
           put(e, r, n++); } ends.push([squares[s][0], c]); if (s % 8 === 7) yield; }
       if (e.k.mat === stone || e.k.name === 'creosote') for (let i = ci - wide; i <= ci + wide; i++) { for (let j = cj - wide; j <= cj + wide; j++) for (const r of e.by.get(key(i, j)) || []) { if (!large(e, r)) continue; const d = Math.hypot(r.x - x, r.z - z); if (d > reach && d < SHADE + STEP && !gone(r)) put(e, r, n++); } yield; }
-      const m = Math.max(1, c); e.im.count = m; e.ahead = ahead; e.ends = ends; if (!c) { A.fill(0, 0, 16); if (e.plants) e.plants.data.array.fill(0, 0, 12); } sent(e.im.instanceMatrix, m * 16); sent(e.seat, m * 4); if (e.lie) sent(e.lie, m * 4); if (e.plants) sent(e.plants.data, m * 12); yield; }
+      const m = Math.max(1, c); e.im.count = m; e.ahead = ahead; e.ends = ends; if (!c) { A.fill(0, 0, 16); if (e.plants) e.plants.data.array.fill(0, 0, 12); } e.im.instanceMatrix.array.set(A.subarray(0, m * 16)); sent(e.im.instanceMatrix, m * 16); sent(e.seat, m * 4); if (e.lie) sent(e.lie, m * 4); if (e.plants) sent(e.plants.data, m * 12); yield; }
     const m = Math.max(1, n); if (!n) { size.array.fill(0, 0, 4); spread.array.set([1, 1, 1, 0], 0); } shade.count = m; sent(foot, m * 4); sent(size, m * 4); sent(lean, m * 4); sent(spread, m * 4); }
   // job: the gathering under way; last: where it was begun (or the last whole one, with none under way); held: where the one before it was, while the card still draws that one
   let job = null, last = null, held = null, way = 0, turned = 0, looked = 0;   // way: which way the last one was gathered for; looked: which way the eye last looked, since when (turned)

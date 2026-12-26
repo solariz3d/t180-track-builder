@@ -6,7 +6,7 @@
 //                             to nothing, so no leaf goes in one frame either
 //   countAt(n, d, full)       how many of n to draw when the nearest stands d metres off: past these every size is 0
 //   thinned(seat, full)       TSL, a material's positionNode: seat, vec4, the point a leaf grows about (in its mesh's own frame) and its rank
-//   thinDraws(mesh, full)     an InstancedMesh draws only what the rule leaves, asked anew for each camera that draws it
+//   thinDraws(mesh, full)     an InstancedMesh draws only what the rule leaves, asked anew for each camera that draws it. full: metres, or (renderer, camera) -> metres
 // THE ORDER MUST BE SHUFFLED: any first part of the leaves has to be a fair sample of the whole plant. rank is (i + 0.5) / n for the i-th of n.
 // SHADOW: the pictures of the sun (hub/sun_shadow.js, kit/shadow.js) draw their own copies with their own material, every leaf at its own size: thinning never
 // moves a shadow. Add the mesh to them before it is first drawn, while its count is whole.
@@ -38,6 +38,6 @@ export function thinDraws(mesh, full = FULL) {
   if (!mesh.boundingSphere) mesh.computeBoundingSphere();
   const n = mesh.count, ball = mesh.boundingSphere; let grown = 0; for (let i = 0, M = new THREE.Matrix4(); i < n; i++) { mesh.getMatrixAt(i, M); grown = Math.max(grown, M.getMaxScaleOnAxis()); }
   const near = ball.radius; ball.radius += grown * (1 / Math.sqrt(LEAST) - 1);   // the farthest a grown leaf reaches: it is not cut off at the screen's edge
-  mesh.onBeforeRender = (_r, _s, camera) => { C.copy(ball.center).applyMatrix4(mesh.matrixWorld); mesh.count = Math.max(1, countAt(n, E.setFromMatrixPosition(camera.matrixWorld).distanceTo(C) - near * mesh.matrixWorld.getMaxScaleOnAxis(), full)); };
+  mesh.onBeforeRender = (renderer, _s, camera) => { C.copy(ball.center).applyMatrix4(mesh.matrixWorld); mesh.count = Math.max(1, countAt(n, E.setFromMatrixPosition(camera.matrixWorld).distanceTo(C) - near * mesh.matrixWorld.getMaxScaleOnAxis(), typeof full === 'function' ? full(renderer, camera) : full)); };
   return mesh;
 }

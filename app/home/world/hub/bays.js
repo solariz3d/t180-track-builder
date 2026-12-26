@@ -8,6 +8,7 @@ import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeomet
 import { buildSlot, R as TT_R, H as TT_H } from '../ringlayout.js';
 import { fallTo, RING } from './sun.js';
 import { strip } from './materials.js';
+import { groove, over } from './cast.js';
 const { Fn, float, vec2, vec3, vec4, cameraPosition, positionWorld, normalize, normalWorld, abs, fract, length, smoothstep, mix, atan, max, min, step, positionLocal, dot, pow, normalView, positionViewDirection, lights: lightsOf, mrt } = TSL;
 
 const BAY_BAR = 0xe6fff2, BAY_ACC = 0x48d6a0;          // the bay's own light, a cool tube white over the car, a leaf green on its blades and rings
@@ -58,8 +59,8 @@ export function dressBays(ctx, S, mats, room, w) {
   const deckStyle = (m, half) => {   // the turntable: turned steel, eight plates round a hub, an outer band, its sides dark
     const pl = positionLocal, rad = length(pl.xz), ang = atan(pl.z, pl.x), up = step(0.5, normalWorld.y);
     const a8 = fract(ang.div(2 * Math.PI / 8)), sd = max(min(a8, float(1).sub(a8)).mul(2 * Math.PI / 8).mul(rad), fallTo(0.54, 0.56, rad));
-    const line = (d) => smoothstep(0.003, 0.01, d);
-    const seams = line(sd).mul(line(abs(rad.sub(TT_R - 0.28)))).mul(line(abs(rad.sub(0.55)))).mul(0.6).add(0.4);
+    const way = pl.xz.div(rad.max(1e-4)), line = (d, w) => groove(0.003, 0.01, d, over(pl.xz, w));   // way: out from the middle
+    const seams = line(sd, vec2(way.y.negate(), way.x)).mul(line(abs(rad.sub(TT_R - 0.28)), way)).mul(line(abs(rad.sub(0.55)), way)).mul(0.6).add(0.4);
     const turned = mx_noise_float(vec3(rad.mul(60), ang.mul(0.8), 0.5)).mul(0.07).add(mx_noise_float(vec3(pl.xz.mul(0.8), 2.5)).mul(0.06)).add(1);
     const alb = mix(vec3(0.16, 0.165, 0.17), vec3(0.42, 0.43, 0.44).mul(uDark).mul(turned).mul(seams), up);
     m.colorNode = alb; m.metalness = 0.8; m.roughness = 0.38; m.clearcoat = 0.25; m.clearcoatRoughness = 0.3;
