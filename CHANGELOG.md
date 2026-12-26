@@ -7,7 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
-- The hub's own sun, sky, haze and tone can be had in Assetto Corsa over the hub's world, as a weather style for the Shaders Patch: `node tools/world-air.cjs --out <folder>`. The game's own weather gave the world another light than the hub's. By day so far: it has no stars yet. The player's own style and picture filter are not changed by it.
+- The hub's own sun, sky, haze and tone can be had in Assetto Corsa over the hub's world, as a weather style for the Shaders Patch: `node tools/world-air.cjs --out <folder>`. The game's own weather gave the world another light than the hub's. By night it has the hub's stars, its Milky Way, its moon and its lamps' hours. The player's own style and picture filter are not changed by it.
 - **The whole world's water, steam, wires and lights go to Assetto Corsa.** The written world stood still: the river did not run, the falls, the jets of the ring and of the dam, the steam, the wires and every lamp by night were missing. Each is found standing in the hub's own scene now, so nothing
   stands where the hub has none, and is written in files of its own: `node tools/world-fx.cjs --out <folder>`. `--lay <track folder> --from <folder>` lays them into a written world and `--take <track folder>` takes them out again, after which its files are what they were, byte for byte. Each thing has a
   distance past which it is not drawn. What the hub shows and this does not is listed at the end of a run. Not seen in the game. `src/export/worldfx.js`, `fxlay.js`.

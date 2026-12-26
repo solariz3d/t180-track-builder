@@ -26,6 +26,16 @@ test('what goes into the script is Lua', () => {
 });
 test('the style is whole, and every number in it is one', async () => {
   const { gather, styleOf } = require('../src/export/air/style.js'), files = styleOf(await gather());
-  assert.deepStrictEqual(files.map((f) => f.name), ['weather.lua', 'air.lua', 'sky.fx', 'haze.fx', 'tone.fx', 'manifest.ini']);
-  for (const f of files) assert.doesNotMatch(f.data, /undefined|NaN|\[object/, f.name);
+  assert.deepStrictEqual(files.map((f) => f.name), ['weather.lua', 'air.lua', 'sky.fx', 'haze.fx', 'tone.fx', 'manifest.ini', 'stars.dds', 'milkyway.dds', 'soft.dds', 'credits.txt']);
+  for (const f of files) if (!Buffer.isBuffer(f.data)) assert.doesNotMatch(f.data, /undefined|NaN|\[object/, f.name);
+});
+test('every star is found from the cell it stands in, and from the four about any place near it', async () => {
+  const { fieldOf, SIDE, WIDE } = require('../src/export/air/starfield.js'), stars = await import('../app/home/world/outside/stars.js'), bytes = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app/home/world/assets/sky/stars.bin'));
+  const F = fieldOf(stars, bytes), px = new Float32Array(new Uint8Array(F.data.subarray(148)).buffer), S = stars.readStars(new Uint8Array(bytes)); let lost = 0;
+  assert.strictEqual(px.length, F.width * F.height * 4);
+  for (let i = 0; i < S.n; i++) { const d = [...S.dir.subarray(3 * i, 3 * i + 3)], k = [0, 1, 2].reduce((a, b) => (Math.abs(d[b]) > Math.abs(d[a]) ? b : a)), side = 2 * k + (d[k] > 0 ? 0 : 1), [a, b] = [0, 1, 2].filter((q) => q !== k);
+    for (const [u, v] of [[0.002, 0.002], [-0.002, 0.002], [0.002, -0.002], [-0.002, -0.002]]) { const X = Math.floor(((d[a] / Math.abs(d[k]) + u) * 0.5 + 0.5) * SIDE + 0.5), Y = Math.floor(((d[b] / Math.abs(d[k]) + v) * 0.5 + 0.5) * SIDE + 0.5); let seen = 0; if (X < 0 || Y < 0 || X > SIDE || Y > SIDE) continue;
+      for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const at = 4 * ((Y + y) * WIDE + side * (SIDE + 2) + X + x); for (let n = 0; n < px[at + 1]; n++) { const s = 8 * (px[at] + n); if (px[s] === S.dir[3 * i] && px[s + 1] === S.dir[3 * i + 1] && px[s + 2] === S.dir[3 * i + 2]) seen++; } }
+      if (seen !== 1) lost++; } }
+  assert.strictEqual(lost, 0);
 });
