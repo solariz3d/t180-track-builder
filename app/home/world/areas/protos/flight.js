@@ -2,7 +2,7 @@
 // One sweep, as when the hub changes car: round inside the hub close past the noses, out at the back, over the bridge, and into a slow turn round the plate. The way is made for the car it starts from,
 // by hub/sizes.js and plan.js, and is the tightest line there is between the cars and what stands outside them.
 //
-//   const F = createFlight({ S, P, fov, reduced, glide })     S: hubSizes(N), P: protosPlan(...), fov: the hub camera's own; reduced() -> bool: it cuts instead; glide: the hub's own { T1, ARC_REF, T_EXP } (themes/og.js GLIDE)
+//   const F = createFlight({ S, P, fov, reduced, glide })     S: hubSizes(N), P: protosPlan(...), or beginners(S) for the one plate inside the hub; fov: the hub camera's own; reduced() -> bool: it cuts instead; glide: the hub's own { T1, ARC_REF, T_EXP } (themes/og.js GLIDE)
 //     F.to(i, k)       from car i of the hub to plate k. On the way back it turns where it is; with the camera at another plate it goes over to k
 //     F.home(i) -> car  back to car i. On the way there it turns where it is. The car it comes back to: another than i where it was still among the cars, and then the hub's own glide goes on from there
 //     F.cut()          the hub's own camera has it at once
@@ -15,6 +15,7 @@
 // and dies away to nothing, for the hub's own end, hard to the last moment, is a jolt on a way seven times as long. At the plate it goes over into the pace of the turn, at home into rest. The eye follows one point, which leaves the car, runs ahead along the way and comes to rest on the car it goes to. Back is the same way the other way, as quick.
 import { toWorld, frameAt, CAM_LOCAL, TARGET_LOCAL } from '../../ringlayout.js';
 import { R as PLACE_R, liftAt, place } from './plan.js';
+import { noviceSpot, GAP } from '../../hub/novice_plan.js';
 
 const TAU = 2 * Math.PI, STEP = 0.25, STAND = 0.16;   // m between the points of a way; a plate's top over the floor
 // past: m outside the ring of cars, where it goes round; exit: m outside it on the bridge's line, where it turns out; low: the eye's height there; wide: degrees the view opens by at its quickest; ahead: m the eye looks ahead
@@ -46,9 +47,12 @@ const read = (row, u) => { const f = Math.max(0, Math.min(1, u)) * (row.length -
 // where the hub's own camera stands at car i, and what it looks at
 export const hubPose = (S, i) => { const f = frameAt(S.bays[i], S.N, S.rr); return { pos: toWorld(f, CAM_LOCAL), target: toWorld(f, TARGET_LOCAL) }; };
 // the camera on its turn round plate k, at the angle a, in the place's own metres
+// THE BEGINNERS' PLATE as a place of its own: one plate, in the hub's own metres, looked at from the ring's side of it. The way there: round outside the noses as for the protos, in between the first bay and the
+// one beside it, and past the blades
+export function beginners(S) { const q = noviceSpot(S); return { in: true, bays: [{ x: q.x, z: q.z }], a: 0, c: 0, top: q.top - STAND, middle: q.a, spot: q }; }
 const eyeAt = (P, k, a) => { const b = P.bays[k]; return [b.x + TURN.r * Math.cos(a), b.z + TURN.r * Math.sin(a)]; };
-const middle = (P, k) => Math.atan2(-P.bays[k].z, -P.bays[k].x);   // from plate k towards the place's middle
-const whole = (P) => P.bays.length <= TURN.whole;
+const middle = (P, k) => P.in ? P.middle : Math.atan2(-P.bays[k].z, -P.bays[k].x);   // from plate k towards the place's middle
+const swingOf = (P) => (P.in ? P.spot.swing : TURN.swing), whole = (P) => !P.in && P.bays.length <= TURN.whole;
 export function turnPose(P, k, a) { const [x, z] = eyeAt(P, k, a), p = place(P, x, z), b = P.bays[k], t = place(P, b.x, b.z), y = P.top + STAND; return { pos: [p[0], y + TURN.eye, p[1]], target: [t[0], y + TURN.look, t[1]], fov: TURN.fov }; }
 
 // the piece from a point E on a line to the turn round plate k, met along it: where they touch, going round by `way` (1: the angle grows)
@@ -107,8 +111,17 @@ function hall(S, i) {
   if (a0 > a1) { const n = Math.ceil((a0 - a1) * K / 1.5); for (let j = 0; j <= n; j++) out.push([...polar(to + side * mix(a0, a1, j / n), K), 0.7]); }
   out.push([...polar(to, X), WAY.bend]); return out;
 }
+const IN = { bend: 9, slow: 1.15 };   // m: how round it turns in between two cars; times the hub's own time, for the corner there
+function inTo(S, P, { i, turn, fov, glide }) {
+  const { rr, bays } = S, { way, gap } = P.spot, d = near(bays[i] - gap), side = Math.sign(d) || 1, r0 = rr + Math.hypot(CAM_LOCAL[0], CAM_LOCAL[2]), K = rr + WAY.past, a0 = Math.abs(d) - Math.acos(K / r0), pts = [polar(bays[i], r0)];
+  if (Math.abs(d) * rr > 1.4 * GAP) { const e = Math.min(a0, IN.bend / rr), n = Math.max(1, Math.ceil((a0 - e) * K / 1.5)); if (a0 > 0) for (let j = a0 - e > 0.01 ? 0 : n; j <= n; j++) pts.push([...polar(gap + side * mix(a0, e, j / n), K), 0.7]); pts.push([...polar(gap, K), IN.bend]); } else pts.push([...polar(gap, rr + 2), 3]);   // from one of the two it stands between it goes straight in
+  const to = turn ? turn.a : P.middle; pts.push([...P.spot.via, 4], eyeAt(P, 0, to));
+  const R = made({ pts: rounded(pts), y: () => P.top + STAND + TURN.eye, ends: [{ ...hubPose(S, i), fov }, turnPose(P, 0, to)], law: { ...glide, T1: glide.T1 * IN.slow }, wide: WAY.wide * 0.5, last: TURN.rate * TURN.r, fine: 8 });
+  return { ...R, i, k: 0, turnWay: turn ? turn.way : way, a: to, gate: Infinity, door: Infinity };
+}
 export function routeOf(S, P, { i, k, turn = null, fov = 30, glide = GLIDE }) {
   if (!P.bays[k] || S.bays[i] === undefined) throw new Error(`the way to the protos: no car ${i} or no plate ${k}`);
+  if (P.in) return inTo(S, P, { i, turn, fov, glide });
   const In = inside(P, k, turn), c = Math.cos(P.a), s = Math.sin(P.a), onLine = (p) => p[0] * c + p[1] * s, pts = [...rounded([...hall(S, i), polar(P.a, P.c + DOOR - 2)]), ...In.pts.map(([x, z]) => place(P, x, z))];
   const y = (p) => { const r = onLine(p), out = Math.hypot(...p) > P.bridge.from; return (out ? liftAt(P, r) : 0) + (out ? mix(WAY.low, STAND + TURN.eye, smooth((r - P.bridge.from) / (P.c - PLACE_R / 2 - P.bridge.from))) : WAY.low); };
   const R = made({ pts, y, ends: [{ ...hubPose(S, i), fov }, turnPose(P, k, In.a)], law: glide, wide: WAY.wide, last: TURN.rate * TURN.r }), where = (r) => { const all = lengths(R.line.map((p) => [p[0], p[2]])); let q = 0; while (q < R.line.length - 1 && !(onLine([R.line[q][0], R.line[q][2]]) >= r)) q++; return all[q]; };
@@ -128,11 +141,11 @@ export function createFlight({ S, P, fov = 30, reduced = () => false, glide = GL
   const swap = (way) => { const was = R.pace(u, g > 0) * quick, s = R.at(u) + way.gate - R.gate; R = way; u = R.when(s); quick = Math.max(0.3, Math.min(3, was / Math.max(0.5, R.pace(u, g > 0)))); };   // the same place on another way, at the same speed
   const next = () => { const t = then; then = null; if (t) t(); };
   const settle = () => { at = 'there'; k = R.k; a = R.a; roundWay = R.turnWay; round = 1; R = null; next(); }, land = () => { at = 'hub'; R = null; next(); };
-  const swingAt = () => { const d = near(a - middle(P, k)); if (Math.abs(d) > TURN.swing && Math.sign(d) === roundWay) roundWay = -roundWay; };
+  const swingAt = () => { const d = near(a - middle(P, k)); if (Math.abs(d) > swingOf(P) && Math.sign(d) === roundWay) roundWay = -roundWay; };
   const F = {
     to(from, plate) {
       if (!P.bays[plate] || S.bays[from] === undefined) throw new Error(`the way to the protos: no car ${from} or no plate ${plate}`); then = null;
-      if (reduced()) { i = from; k = plate; R = null; at = 'there'; a = inside(P, k, null).a; round = 0; return; }
+      if (reduced()) { i = from; k = plate; R = null; at = 'there'; a = P.in ? P.middle : inside(P, k, null).a; round = 0; return; }
       if (at === 'hub') { i = from; k = plate; start(routeOf(S, P, { i, k, fov, glide }), true); return; }
       if (at === 'there') { if (plate !== k) start(overOf(P, { k0: k, a, k: plate, glide }), true); return; }
       if (plate !== R.k) { if (R.i !== null && R.at(u) < R.door) { const q = routeOf(S, P, { i: R.i, k: plate, fov, glide }); if (R.at(u) > R.gate) swap(q); else { const s = R.at(u), was = R.pace(u, g > 0) * quick; R = q; u = R.when(s); quick = Math.max(0.3, Math.min(3, was / Math.max(0.5, R.pace(u, g > 0)))); } k = plate; } else then = () => F.to(i, plate); }
@@ -145,10 +158,10 @@ export function createFlight({ S, P, fov = 30, reduced = () => false, glide = GL
       if (to !== R.i && R.at(u) > R.gate) swap(routeOf(S, P, { i: to, k: R.k, fov, glide, turn: { a: R.a, way: R.turnWay } })); i = R.i; if (at === 'out') turnBack(false); return i;
     },
     cut() { then = null; if (at !== 'hub') land(); },
-    drag(rad) { if (at === 'there') { a += rad; if (!whole(P)) { const m = middle(P, k); a = m + Math.max(-TURN.swing, Math.min(TURN.swing, near(a - m))); } round = 0; } },
+    drag(rad) { if (at === 'there') { a += rad; if (!whole(P)) { const m = middle(P, k); a = m + Math.max(-swingOf(P), Math.min(swingOf(P), near(a - m))); } round = 0; } },
     frame(dt) {
       if (at === 'hub') return null;
-      if (at === 'there') { if (!reduced()) { round = Math.min(1, round + dt / 1.5); if (!whole(P)) swingAt(); const m = whole(P) ? 1 : 1 - 0.75 * smooth((Math.abs(near(a - middle(P, k))) - TURN.swing * 0.6) / (TURN.swing * 0.4)); a += roundWay * TURN.rate * smooth(round) * m * dt; } return turnPose(P, k, a); }
+      if (at === 'there') { if (!reduced()) { round = Math.min(1, round + dt / 1.5); if (!whole(P)) swingAt(); const m = whole(P) ? 1 : 1 - 0.75 * smooth((Math.abs(near(a - middle(P, k))) - swingOf(P) * 0.6) / (swingOf(P) * 0.4)); a += roundWay * TURN.rate * smooth(round) * m * dt; } return turnPose(P, k, a); }
       if (gT < 1) { gT = Math.min(1, gT + dt / BACK); g = mix(gFrom, gTo, smooth(gT)); } if (lookT < 1) { lookT = Math.min(1, lookT + dt / ROUND); look = mix(lookFrom, lookTo, smooth(lookT)); } quick += (1 - quick) * Math.min(1, dt * 3);
       const next = g ? R.after(u, g > 0, Math.abs(g) * quick * dt) : u; if (next === null) { if (g > 0) { settle(); return F.frame(0); } land(); return null; } u = next;
       return R.pose(u, look, end);

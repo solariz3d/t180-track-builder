@@ -9,7 +9,8 @@
 //     model(id), skin(id, skin), full(id, skin)    Promises: the car (world.js buildModel), its small set and its full one. free(set): a full set given back
 //     send(materials)   Promise: their pictures whole on the card, a piece a frame. compile(object) -> Promise. meshReach: the world's light on a mesh. far: createFarCars
 //     after             a Promise: nothing is read before it
-//   cars.stand(plates)  the place is ready: [{ x, y, z, yaw }] in the world, y the plate's top, yaw where a nose points        cars.frame(by, unseen, placed)  once a frame; unseen: he is where their place cannot be made out, so whatever stands may show; placed: their place itself is seen        cars.near(i)  the plate he is on his way to, or would go to first: its car before the others, and in its full pictures wherever he is        cars.dress(i, skin)  the car there in another skin        cars.whole  a Promise: all that will stand do        cars.state()        cars.dispose()
+//     day               how much of the room's light they take by day, where not the plates' own (DAY)
+//   cars.stand(plates)  the place is ready: [{ x, y, z, yaw }] in the world, y the plate's top, yaw where a nose points        cars.frame(by, unseen, placed)  once a frame; unseen: he is where their place cannot be made out, so whatever stands may show; placed: their place itself is seen        cars.near(i)  the plate he is on his way to, or would go to first: its car before the others, and in its full pictures wherever he is        cars.dress(i, skin)  the car there in another skin        cars.whole  a Promise: all that will stand do        cars.stands(i)  whether plate i has its car        cars.bodies()  where they stand and how large, for who walks there        cars.state()        cars.dispose()
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { Fn, uv, vec2, vec3, float, abs, max, min, length, smoothstep, uniform, exp } from '../../vendor/three/build/three.tsl.js';
 
@@ -24,7 +25,7 @@ export function standOf(corners, pos) {
 
 // after dark the hub keeps a third of its room's light for the cars, for its own stand under their lamps; these have a lamp over each of them too, whose light no car takes, so they keep more of it
 const LEAST = 0.95, DAY = 1.35;   // and by day they stand in the shade of a roof with no lamps lit
-export function createProtoCars({ renderer, scene, camera, list, model, skin, full, free, send, meshReach: reach, compile, after, far }) {
+export function createProtoCars({ renderer, scene, camera, list, model, skin, full, free, send, meshReach: reach, compile, after, far, day = DAY }) {
   const group = new THREE.Group(), slots = [], buffer = new THREE.Vector2(), frustum = new THREE.Frustum(), seen = new THREE.Matrix4(), ball = new THREE.Sphere(); group.name = 'proto-cars'; let gone = false, copies = null, env = null, due = -1, done = false, tell = null; const whole = new Promise((r) => { tell = r; }); const gain = uniform(1);
   const meshReach = (mesh, on) => { reach(mesh, on); if (!env && scene.environmentNode) env = scene.environmentNode.mul(gain); if (env) mesh.material.envNode = env; };
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shades = [];
@@ -59,13 +60,14 @@ export function createProtoCars({ renderer, scene, camera, list, model, skin, fu
       if (sl.sharp) blunt(sl); sl.skin = id; sl.set = small; sl.sharp = { set: big, on: true, off: false, done: true }; wear(sl, big); } catch (e) { if (big && !(sl.sharp && sl.sharp.set === big)) free(big); if (!gone) console.error(`a car from before keeps the skin it wore: ${e && e.message}`); } };
 
   return {
-    stand, whole, dress, near(i) { due = i; },
+    stand, whole, dress, bodies: () => slots.map((s) => ({ x: s.sg.position.x, z: s.sg.position.z, yaw: s.sg.rotation.y, ...s.size })), near(i) { due = i; },
     frame(by = camera, unseen = false, placed = true) {
-      if (gone || !slots.length) return; const px = renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(by.projectionMatrix.elements[5]); let looked = false; gain.value = Math.max(DAY, LEAST / Math.max(0.05, scene.environmentIntensity));
+      if (gone || !slots.length) return; const px = renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(by.projectionMatrix.elements[5]); let looked = false; gain.value = Math.max(day, LEAST / Math.max(0.05, scene.environmentIntensity));
       for (const sl of slots) { const d = by.position.distanceTo(sl.sg.position);
         if (!sl.sg.visible && placed) { if (!looked) { camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); looked = true; } ball.center.copy(sl.sg.position); ball.radius = ROUND; if (unseen || sl.size.len * px / d < SPECK || !frustum.intersectsSphere(ball)) sl.sg.visible = true; }
         if (!sl.sharp && sl.skin && (sl.i === due || (sl.sg.visible && d < SHARP.NEAR))) sharpen(sl); else if (sl.sharp && d > SHARP.GONE && sl.i !== due) blunt(sl); }
       if (copies) copies.frame(by); },
+    stands: (i) => slots.some((s) => s.i === i),   // this plate has its car: the others may still be on their way
     state: () => ({ done, of: list.length, standing: slots.length, shown: slots.filter((s) => s.sg.visible).length, sharp: slots.filter((s) => s.sharp && s.sharp.on).length, far: copies ? copies.state() : null }),
     dispose() { gone = true; if (copies) copies.dispose(); for (const sl of slots) if (sl.sharp) blunt(sl); group.removeFromParent(); flat.dispose(); shades.forEach((m) => m.dispose()); },
   };

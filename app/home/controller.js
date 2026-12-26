@@ -38,6 +38,8 @@
 // saved with the last car. state.shown maps each car's id to the version picked for it last this session (not saved; the chosen one's is).
 // THE PROTOS, the cars from before the T-180s, come in the same scan, each marked proto: true (home.rs read_car). They are parted from the T-180s in scan(), the one place: state.cars
 // never holds one, so the ring, Change car, the race and every count are the T-180s'. state.protos has them, in the same form ([] where none is installed). They stand on the plates of the small place behind the hub (world/protocars.js).
+// THE BEGINNERS' CAR, marked novice: true by the scan, is parted from them in the same way: state.novices, on a plate of its own in the hub (world/hub/novice.js). One chosen is state.proto too: that is
+// the car chosen from outside the T-180s, of whichever kind.
 //   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
 //   home.setWorld(id)          the hub's world (L354, Settings ▸ The hub ▸ World): only a world that is built is taken, saved beside fx; any other id changes nothing
 //   home.worlds()              WORLDS in his order, each { id, name, built }: built when the world module has it (createHomeController's `built`)
@@ -201,11 +203,11 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   const firstRun = (() => { try { return !!store && store.getItem(STORE_KEY) == null; } catch (e) { return false; } })();
   let state = {
     scan: { status: 'idle', acRoot: null, error: null, cmFound: true },
-    cars: [], protos: [], tracks: [],
+    cars: [], protos: [], novices: [], tracks: [],
     shown: {},   // L361: car id -> the version picked for it last this session
     media: { status: 'idle', replays: null, screenshots: null, error: null },
     choice: { car: null, skin: null, track: null, layout: null },
-    proto: null,   // { car, skin }: the proto chosen, not saved
+    proto: null,   // { car, skin }: the proto or the beginners' car chosen, not saved
     race: {
       mode: MODES.includes(saved.mode) ? saved.mode : DEFAULTS.mode,
       time: parseTime(saved.time) || DEFAULTS.time,
@@ -263,12 +265,12 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     let r;
     try { r = await invoke('home_scan'); } catch (e) { return set({ scan: { status: 'error', acRoot: null, error: errorOf(e), cmFound: true } }, false); }
     const acRoot = r && str(r.ac_root);
-    if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null, cmFound: r.cm_found !== false }, cars: [], protos: [], tracks: [], proto: null, choice: { car: null, skin: null, track: null, layout: null } }, false);
-    const carsOf = (proto) => pairActives((Array.isArray(r.cars) ? r.cars : []).filter((c) => !!(c && c.proto === true) === proto).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName)), cars = carsOf(false), protos = carsOf(true);
+    if (!acRoot) return set({ scan: { status: 'done', acRoot: null, error: null, cmFound: r.cm_found !== false }, cars: [], protos: [], novices: [], tracks: [], proto: null, choice: { car: null, skin: null, track: null, layout: null } }, false);
+    const kindOf = (c) => (c && c.proto === true ? 'proto' : c && c.novice === true ? 'novice' : 't180'), carsOf = (kind) => pairActives((Array.isArray(r.cars) ? r.cars : []).filter((c) => kindOf(c) === kind).map(normCar).filter(Boolean).filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).sort(byName)), cars = carsOf('t180'), protos = carsOf('proto'), novices = carsOf('novice');
     const tracks = (Array.isArray(r.tracks) ? r.tracks : []).map(normTrack).filter(Boolean).filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i).sort(byName);
     trackDefaulted = !tracks.some((t) => t.id === want.track);
     const choice = choose(cars, tracks, want), e = choice.car ? entryOf(choice.car, cars) : null;
-    set({ scan: { status: 'done', acRoot, error: null, cmFound: r.cm_found !== false }, cars, protos, tracks, proto: state.proto && protos.some((c) => c.id === state.proto.car) ? state.proto : null, shown: e ? { [e.id]: choice.car } : {}, choice });
+    set({ scan: { status: 'done', acRoot, error: null, cmFound: r.cm_found !== false }, cars, protos, novices, tracks, proto: state.proto && [...protos, ...novices].some((c) => c.id === state.proto.car) ? state.proto : null, shown: e ? { [e.id]: choice.car } : {}, choice });
     set({ race: { ...state.race, ai: Math.min(state.race.ai, aiMax()) } });
     await media();
     return state;
@@ -287,7 +289,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     const keep = c.skins.find((s) => s.id === state.choice.skin);
     return set({ proto: null, shown: shownWith(c.id), choice: { ...state.choice, car: c.id, skin: keep ? keep.id : (c.skins[0] ? c.skins[0].id : null) } });
   }
-  const protoById = (id) => state.protos.find((c) => c.id === id) || null;
+  const protoById = (id) => state.protos.find((c) => c.id === id) || state.novices.find((c) => c.id === id) || null;
   function selectProto(id) {
     if (id == null) return state.proto ? set({ proto: null }) : state;
     const c = protoById(id); if (!c || (state.proto && state.proto.car === id)) return state;
@@ -301,7 +303,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   // step here, so they cannot disagree; the order itself and the Change car list are unchanged.
   const RIGHT_ON_SCREEN = -1;   // the step in the car order that brings the car standing to the right
   function stepCar(side) {
-    if (state.proto) { const all = state.protos, at = all.findIndex((c) => c.id === state.proto.car); return side === 'left' || side === 'right' ? selectProto(all[(at + (side === 'right' ? 1 : -1) + all.length) % all.length].id) : state; }   // among the protos while one is chosen
+    if (state.proto) { const all = [state.protos, state.novices].find((l) => l.some((c) => c.id === state.proto.car)) || [protoById(state.proto.car)], at = all.findIndex((c) => c.id === state.proto.car); return side === 'left' || side === 'right' ? selectProto(all[(at + (side === 'right' ? 1 : -1) + all.length) % all.length].id) : state; }   // among its own kind while one is chosen
     const n = state.cars.length; if (n < 2 || (side !== 'left' && side !== 'right')) return state;
     const i = Math.max(0, state.cars.indexOf(entryOf(state.choice.car))), d = side === 'right' ? RIGHT_ON_SCREEN : -RIGHT_ON_SCREEN;
     return selectCar(shownVariant(state.cars[(((i + d) % n) + n) % n].id));
