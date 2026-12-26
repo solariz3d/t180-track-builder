@@ -243,6 +243,7 @@ All notable changes to this project are recorded here. The format follows
 
 - **The idle cameras outside the hub have less to draw.** Out there the time a frame takes goes by how many pieces are drawn, and two things drew far too many. The power plant's distant buildings were drawn a square at a time, and are one piece a surface now;
   cars that are small on the screen wear their light copy for as long as one block of it is a point or two, where they took their full form at 40 points. The dearest of those views draws 724 pieces where it drew 1,313. `app/home/world/areas/nuclear/index.js`, `app/home/world/farcars.js`.
+- **The pools and channels share one shader.** They differ only in colour and ripple, and each had one of its own, eight in all, built at the first opening. `app/home/world/outside/desert.js`.
 - **The desert's far plants and the farms are drawn in far fewer pieces.** From out on the land every patch of plants was a piece of its own, up to 176 of them; a ring of patches is one piece now wherever that is the cheaper, 24 in all, with the same plants
   and the same leaves. The farms' sheds, sluices, shades, walls and lamps are one piece a surface past the distance where they wear their plain shapes, and their trees and steps a few lists. Close to, everything is what it was.
   `app/home/world/hub/garden_wild.js`, `app/home/world/areas/farms/index.js`.
@@ -541,6 +542,9 @@ All notable changes to this project are recorded here. The format follows
 - **The places outside stand sooner.** After the hub was shown its card went on building shaders for the best part of a minute, 864 of them, and most differed from another only in a number: a colour, how high the dirt lies, where a lamp hangs,
   how large a place is. Those numbers are handed to the shader now and not written into it, so 296 are built, and the last place stands 40 s after the picture and not 55. Nothing looks another way, and a frame costs what it did.
   `app/home/world/kit/surface.js`, `shadow.js`, `areas/stops/parts.js`, `areas/circuit/lights.js`.
+- **The farms' crop rows no longer glitter from afar, and keep their leaves.** The leaves are torn out of each row by a pattern, and where that was finer than a point of the picture every point came out by chance, another way in each picture.
+  The pattern grows with distance now, by doublings that run into each other, so its clumps stay about a point wide. `app/home/world/areas/farms/leaves.js`.
+- **The dam's windows are calm from afar.** Where a pane is down to two points or less it shows what the panes do on the average, not one of them picked by chance. `app/home/world/areas/dam/glass.js`.
 - **Two more things hold still as the camera passes.** At the end of a road's bridge the block across it lay in one plane with the slab's side and with the post on it, and they took turns in the picture; the side begins behind the block now and the post stands a little out. The small pits in the cliff homes' earth walls drew dark dashes that
   leapt from point to point: their relief is gone before a pit's edge is as thin as a point. `app/home/world/roadside/bridge.js`, `app/home/world/areas/cliffs/earth.js`.
 - **Boulders no longer turn to glass as the camera passes, and far things on the land hold still.** Between 153 and 175 m a stone's near and far versions were faded one against the other, but both filled the same part of each point of the
