@@ -87,7 +87,7 @@ const mesh = (name, g, skin, more) => ({ type: 'mesh', name, skin, sheet: g.shee
 //   SHADE   the game lays the sun's shadows as far as REACH and past it asks a byte each point carries (look/light.js dark). So a copy that is drawn inside the REACH casts, and one that can be seen past it
 //           is held to the full sun there (far 1), or a wall would go dark at that line; one that never is keeps the sky's own dark (0), and the one between half of either
 //   t.keep  'all' (a mouth in the rock) keeps all its points at any distance
-const REACH = 1500, PIXELS = 2, DOT = 1 / 1354, FINEST = 0.03, UNDER_ROAD = [[0, 0.03], [200, 0.22], [900, 0.9]];   // DOT: how wide a dot is at 1 m, on a screen 1440 high that shows 56 degrees. UNDER_ROAD: from so many m a road is lifted so far (worldwrite.js), less a little
+const REACH = 1500, PIXELS = 2, DOT = 1 / 1354, FINEST = 0.03, UNDER_ROAD = [[0, 0.03], [800, 0.22], [2200, 0.9]];   // DOT: how wide a dot is at 1 m, on a screen 1440 high that shows 56 degrees. UNDER_ROAD: from so many m every piece of a road is lifted so far, less a little (worldwrite.js ROAD: a square of it goes by its own middle, so its last point keeps the lower lift out to 800 and to 2,150 m)
 const AT = { 1.25: [0, 375, 900, 1500, 3000, 6000], 2.5: [0, 750, 1500, 3000, 6000], more: [0, 1500, 3000, 6000] }, JOINED = { 1.25: 900, more: 3000 };   // JOINED: from here on a copy may lie in one mesh with its neighbours'. Not at 1500 for a tile of its own: its middle would move, and two copies with other shade would be there at once
 const SHADOWS = 900;   // m past the REACH from which a wall still throws its shadow in: 300 m high, the sun 18 degrees up
 function stepsOf(t, reach = 1) {
