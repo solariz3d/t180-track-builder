@@ -51,7 +51,7 @@ function tunnel(w) { const a = U.w / 2, top = 1.1; w.at(U.x, 0, 0, 0, () => {
   for (const [foot, up, out] of [[U.z0, U.z1, 1], [U.low, U.in, -1]]) {   // each ramp: from its mouth to its top, and the way out of it
     w.plate('tar', [[-a, 0, up], [a, 0, up], [a, -U.deep, foot], [-a, -U.deep, foot]], 0.3);
     for (const s of [-1, 1]) { w.side('slab', [[foot, -U.deep - 0.3], [up, -0.3], [up, top], [foot, top]], 0.5, s * (a + 0.25), 0, 0, { ry: -PI / 2 }); w.box('yellow', 0.52, 0.1, Math.abs(up - foot), s * (a + 0.25), top, (foot + up) / 2); }
-    w.box('slab', U.w + 1, top + U.deep - U.clear, 0.6, 0, U.clear - U.deep, foot - out * 0.3);   // the wall over the mouth
+    w.box('slab', U.w + 1, top + U.deep - U.clear, 0.6, 0, U.clear - U.deep, foot - out * 0.28);   // the wall over the mouth
     for (const s of [-1, 1]) w.box('yellow', 0.3, 5.4, 0.3, s * (a + 0.9), 0, up + out * 3); w.box('yellow', U.w + 2.1, 0.5, 0.2, 0, 4.9, up + out * 3); w.at(0, 0, up + out * 3.11, out > 0 ? 0 : PI, () => w.brush('black', '4.5 M', 0.34, 0, 4.98, 0, { t: 0.06 })); }
   // under the track: floor, walls and roof in lengths, each with less of the sky the further in it lies; a low kerb, a pale band and two rows of lamps, which burn day and night
   const n = 7, long = (U.z0 - U.low) / n; for (let i = 0; i < n; i++) { const z = U.low + (i + 0.5) * long, y = -U.deep, roof = U.clear - U.deep; w.sky = [0.75, 0.66, 0.6, 0.58, 0.6, 0.66, 0.75][i];
@@ -125,7 +125,7 @@ function sail() { const w = new Works(), a = 5.5; for (const [x, z, h] of [[-a, 
 function flag(colour) { const w = new Works(); w.cyl('white', 0.08, 0.05, 10, 0, 0, 0, { seg: 6 }); w.box(colour, 1.9, 1.15, 0.02, 1.0, 8.7, 0); return w; }
 function bench() { const w = new Works(); w.box('timber', 2.2, 0.07, 0.5, 0, 0.42, 0); for (const x of [-0.85, 0.85]) w.box('slab', 0.12, 0.42, 0.46, x, 0, 0); return w; }
 // the plaza behind the stand: the main gate at its far edge, where people come in from the road and the car parks
-function plaza(w) { w.at(0, 0, L.PLAZA.z1 + 5, 0, () => { w.box('bone', 22, 3.2, 6, 0, 0, 0); w.box('teal', 22.04, 0.6, 6.04, 0, 2.6, 0); w.box('tin', 34, 0.3, 11, 0, 3.7, 0); for (const x of [-15.5, 15.5]) for (const z of [-4.5, 4.5]) w.box('steel', 0.25, 3.7, 0.25, x, 0, z);
+function plaza(w) { w.at(0, 0, L.PLAZA.z1 + 5, 0, () => { w.box('bone', 22, 3.2, 6, 0, 0, 0); w.box('teal', 22.04, 0.62, 6.04, 0, 2.6, 0); w.box('tin', 34, 0.3, 11, 0, 3.7, 0); for (const x of [-15.5, 15.5]) for (const z of [-4.5, 4.5]) w.box('steel', 0.25, 3.7, 0.25, x, 0, z);
   for (let i = -3; i <= 3; i++) w.box(i % 2 ? 'dark' : 'rust', 1.6, 2.2, 0.1, i * 3, 0, -3.06); word(w, 'white', 'MAIN GATE', 0.42, 0, 2.69, -3.05, { t: 0.08 }); w.brush('white', 'WAY OUT', 0.42, 0, 2.69, 3.05, { t: 0.08 }); }); }
 
 export async function near(rest) {
