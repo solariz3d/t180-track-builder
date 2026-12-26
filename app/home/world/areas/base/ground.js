@@ -7,6 +7,7 @@ import { plain } from '../grandstand/rock.js';
 import { openRoads } from '../../hub/roads_surface.js';
 import { BASE_ROAD, ROADS, runs } from '../../outside/network.js';
 import { middleAt, bendsOf, dashOf } from '../../roadside/onward.js';
+import { roadLift } from '../../outside/landdraw.js';
 import { linesOn, keptBy, sandBy, GIVE, OPEN } from '../../roadside/ring/ranks.js';
 
 export const RUNWAY = { x0: -1300, x1: 1300, z: 40, w: 50 };
@@ -171,11 +172,12 @@ export function buildGround(ctx, place = null, scans = {}) {
   ribbon([[-250, -466], [60, -466], [370, -466]], 136, 0.06, carved(() => ({ ...bays(true), glow: vec3(1, 0.72, 0.42).mul(fan).mul(0.75) }), ragged(67.6, 1.1), 4), 'base-apron', 1);
   // the road in, in the surface and the paint every road of the canyon has (hub/roads_surface.js, roadside/ring/ranks.js): kept as the narrow way is where that one ends, so nothing shows where the one
   // goes over to the other. It ends before the apron at a white line right across
-  { const roads = openRoads(), way = { name: BASE_ROAD.name, kind: 'paved', w: BASE_ROAD.w, bar: true, p: ROAD }, s = runs(ROAD), all = s[s.length - 1], middle = middleAt(way, ROADS, bendsOf(way)), half = BASE_ROAD.w / 2, wide = half + 1, FAR_OUT = 3, pos = [], road = [], mid = [], ix = [];
-  ROAD.forEach((c, i) => { const a = ROAD[Math.max(0, i - 1)], b = ROAD[Math.min(ROAD.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; for (const v of [-wide, 0, wide]) { pos.push(c[0] + nx * v, 0.075, c[1] + nz * v); road.push(v, s[i], half, OPEN + all - s[i]); mid.push(middle(s[i])); }
+  { const roads = openRoads(), way = { name: BASE_ROAD.name, kind: 'paved', w: BASE_ROAD.w, bar: true, p: ROAD }, s = runs(ROAD), all = s[s.length - 1], middle = middleAt(way, ROADS, bendsOf(way)), half = BASE_ROAD.w / 2, wide = half + 1, FAR_OUT = 3, LAP = 1.2, LOW = -0.071, pos = [], road = [], mid = [], ix = [];
+  const [e, d] = ROAD, back = LAP / Math.hypot(d[0] - e[0], d[1] - e[1]), drawn = [[e[0] - (d[0] - e[0]) * back, e[1] - (d[1] - e[1]) * back], ...ROAD.slice(1)]; s[0] = -LAP;   // it begins a little over the other's end
+  drawn.forEach((c, i) => { const a = drawn[Math.max(0, i - 1)], b = drawn[Math.min(drawn.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; for (const v of [-wide, 0, wide]) { pos.push(c[0] + nx * v, LOW + (0.075 - LOW) * Math.min(1, Math.max(0, s[i] / 12)), c[1] + nz * v); road.push(v, s[i], half, OPEN + all - s[i]); mid.push(middle(s[i])); }
     if (i) for (const k of [3 * i - 3, 3 * i - 2]) ix.push(k, k + 1, k + 3, k + 1, k + 4, k + 3); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aRoad', new THREE.Float32BufferAttribute(road, 4)); g.setAttribute('aMiddle', new THREE.Float32BufferAttribute(mid, 1)); g.setIndex(ix); tris += ix.length / 3;
-  const tarred = plain(ctx, Fn(() => { const R = TSL.attribute('aRoad', 'vec4'), lines = linesOn(R, TSL.attribute('aMiddle', 'float'), vec4(0, 0, GIVE, dashOf(all)), float(0)), k = roads.look({ P, N: up, v: R.x, s: R.y, half: R.z, paved: true, end: float(0), kept: float(keptBy(FAR_OUT)), sand: float(sandBy(FAR_OUT)), paint: lines.xy, middle: lines.z }); return vec4(L.fog(L.lit(k.alb, k.N, P), P), k.alpha); })(), { transparent: true, offset: 5 });
+  const tarred = plain(ctx, Fn(() => { const R = TSL.attribute('aRoad', 'vec4'), lines = linesOn(R, TSL.attribute('aMiddle', 'float'), vec4(0, 0, GIVE, dashOf(all)), float(0)), k = roads.look({ P, N: up, v: R.x, s: R.y, half: R.z, paved: true, end: float(0), kept: float(keptBy(FAR_OUT)), sand: float(sandBy(FAR_OUT)), paint: lines.xy, middle: lines.z }); return vec4(L.fog(L.lit(k.alb, k.N, P), P), k.alpha); })(), { transparent: true, offset: 5 }); tarred.positionNode = roadLift();   // from the other road's height up to its own, and toward the eye as that one is
   const lane = new THREE.Mesh(g, tarred); lane.name = 'base-road'; lane.renderOrder = 2; group.add(lane); tarred.addEventListener('dispose', () => roads.dispose()); }
   // the strips on the clay: the ground between dragged smooth and a little darker, a line of oil down each side and a broken one across each end, both long since gone to stains
   const black = done(vec3(0.27, 0.205, 0.15).mul(grit.mul(0.2).add(1)), ragged(2.6, 1.7).mul(smoothstep(-1.0, 0.45, n(xz.x.mul(0.0083), xz.y.mul(0.0083), 71).mul(0.9).add(mid.mul(0.45)).add(big.mul(0.5)))).mul(0.72), 4);
