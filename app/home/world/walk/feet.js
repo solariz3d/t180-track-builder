@@ -136,8 +136,8 @@ export function hubSolids(S, { road = roadShape(S) } = {}) {
     hoop(cars, y, w); hoop(loop.rc, y, w); hoop(inner, low, wide); hoop(outer, low, wide); if (well) { hoop((inner + well.r) / 2, y, w); hoop(well.r, K.rib.y, F.wellHalf); } }
 
   // ---- the hall's edge: the ground's bed, the pillars, the gate, the lower ring with its planted rim ----
-  { const E = K.bed, w0 = edge - E.in, w1 = edge + E.out, da = Math.asin((G.clear / 2 + G.pierW - 0.1) / w0), arc = [G.a + da, TAU - 2 * da];
-    ring('ground bed', w0, w1, DOWN, E.soil, ...arc); ring('ground wall', w0, w0 + E.lip, DOWN, E.top, ...arc); ring('ground wall', w1 - E.lip, w1, DOWN, E.top, ...arc);
+  { const E = K.bed, w0 = edge - E.in, w1 = edge + E.out, da = Math.asin((G.clear / 2 + G.pierW - 0.1) / w0), db = Math.asin((S.back.wallAt - 0.1) / w0);   // open at the gate and at the back
+    for (const [a0, a1] of [[G.a + da, S.back.a - db], [S.back.a + db, G.a + TAU - da]]) { const arc = [a0, a1 - a0]; ring('ground bed', w0, w1, DOWN, E.soil, ...arc); ring('ground wall', w0, w0 + E.lip, DOWN, E.top, ...arc); ring('ground wall', w1 - E.lip, w1, DOWN, E.top, ...arc); }
     // a pillar leans and opens out to its head, where the ring sits on it: up to a body's height it is a box
     const pillar = (R, a, y, tall, foot = y) => { const q = K.pillar, t = q.body / tall, r0 = R - q.in, r1 = R + q.out + q.lean * t; out1('pillar', (r0 + r1) / 2, a, (r1 - r0) / 2, q.half + q.swell * t, foot, y + tall, { stand: false }); };
     for (const a of B.pillars) pillar(B.pillarR, a, 0, B.y0, DOWN);
