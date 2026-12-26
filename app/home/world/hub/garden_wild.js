@@ -15,8 +15,8 @@
 // its neighbours. A master has three versions: the stone, a lighter one for a small stone, and a far one. One list to a master holds every far copy of it in the
 // world, however it lies: a way to lie is a turn in the copy's own matrix and costs no draw.
 // NEAR AND FAR. Every plant and stone stands in the far tiles. A STONE there is its master's far version, a small one a plain chip; within NEAR metres of the eye it
-// folds away and a full one stands in its place, out of one mesh to a master that is filled again as the eye moves, and over the last BLEND metres the two fade
-// through each other. A PLANT is one shape at
+// folds away and a full one stands in its place, out of one mesh to a master that is filled again as the eye moves, and over the last BLEND metres it
+// comes in over the far one, which goes after. A PLANT is one shape at
 // every distance, every triangle of it a leaf that the kit's one rule thins (kit/green.js, kit/thin.js): all of them to 160 m, then fewer and larger. Its far tile
 // draws the same shape with only as many leaves as the rule leaves at GREEN metres, and past GREEN the rule shows no others, so where the tile takes over from the
 // plant's own mesh the two are the same picture and nothing fades or steps. The near ones also throw shade on the sand, a small plant's fading out toward GREEN, the
@@ -89,8 +89,10 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   const grain = grainOf({ base: new URL('../assets/kit/', import.meta.url), table: { sandstone: SANDSTONE }, name: 'sandstone' }); owned.push(grain); grain.ready.catch((e) => console.error(`the desert's stones keep a plain colour: ${e.message}`));
 
   // aSeat: where the plant stands, and its own tone. What it is asked: how far off, from the eye that draws
-  const seat = attribute('aSeat', 'vec4'), off = length(seat.xyz.sub(cameraPosition)), nearK = smoothstep(NEAR, NEAR - BLEND, off);
-  const dress = (m, near) => { m.alphaToCoverage = true; if (!near) m.positionNode = Fn(() => select(off.lessThan(NEAR - BLEND), vec3(0, -1e5, 0), positionLocal))(); return near ? nearK : float(1).sub(nearK); };
+  const seat = attribute('aSeat', 'vec4'), off = length(seat.xyz.sub(cameraPosition)), both = NEAR - BLEND * 0.6, nearK = smoothstep(NEAR, both, off), farK = smoothstep(NEAR - BLEND, both, off);
+  // The full stone comes in while the far one still stands whole, and only then does the far one go (both: where the two are whole). A share of a point is kept in its four samples, and two
+  // shapes with half a point each are given the same half: faded one against the other, every stone turned half to glass on the way, a quarter at a time
+  const dress = (m, near) => { m.alphaToCoverage = true; if (!near) m.positionNode = Fn(() => select(off.lessThan(NEAR - BLEND), vec3(0, -1e5, 0), positionLocal))(); return near ? nearK : farK; };
   // a plant: thinned by the rule in both; inside GREEN the tile's one folds away, outside it the plant's own does. Never both, never neither, and no fade
   // One shader for every tile (not for the near ones, see below). three counts the names of a shape's attributes, not its buffers, and a leafed shape has more than the seven it allows: it then writes
   // the count of each mesh's matrices into a shader of that mesh's own, some 120 of them, built and compiled one by one. So the matrices are taken here, as three
