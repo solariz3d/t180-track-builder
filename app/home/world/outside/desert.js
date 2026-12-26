@@ -16,7 +16,7 @@
 //     hubAir   hubAir(dust): told of the dust over the land (dust.js), so the building stands in it too (hub/sun.js takeDust)
 //     hubEdge  how far out the hub's own wall and gate reach, m: the pool round its foot keeps off it
 //     hubBack  the angle its way out at the back lies on (hub/sizes.js back): the bridge there follows it (areas/protos)
-//   returns { group, info, setSun(toSun, moon), dispose, sunAt(P), areas, takesHubSun }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader; areas.come() waits until every far version stands; breathe() and compile(object): a frame let through and shaders built, for whoever builds beside the places once they have begun
+//   returns { group, info, setSun(toSun, moon), dispose, sunAt(P), areas, takesHubSun }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader; areas.come() waits until every far version stands; areas.need({ eye, heading, speed, road }) says where somebody flies who needs all of them, so they come in his order (areas/need.js); breathe() and compile(object): a frame let through and shaders built, for whoever builds beside the places once they have begun
 //     setSun   moves the sun: the sky, the fog and the light follow, and every mirror is re-aimed (call it when the room's clock moves its sun). setSun(toSun, moon, true), for a
 //              step of the running clock: the light now, and what is worked out from it (the mirrors, the areas, the areas' shadows) a piece a frame after it
 //
@@ -46,7 +46,7 @@ import { drawRiver, riverLook } from './riverwater.js';
 import { fallen } from './rivergate.js';
 import { AREAS, BESIDE, LAKE } from '../areas/plan.js';
 import { loadAreas, ORDER, MODULES } from '../areas/index.js';
-import { createNeed } from '../areas/need.js';
+import { createNeed, createByView } from '../areas/need.js';
 import { protosPlan } from '../areas/protos/plan.js';
 import { markOf } from './seen.js';
 import { createArrivals } from '../areas/arrive.js';
@@ -393,7 +393,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     if (gone) { if (kit) kit.dispose(); return; }
     tapes = openTapes({ files: HALVES.map((n) => new URL(`./${n}`, import.meta.url).href), code: ['./land.js', './ground.js'].map((n) => new URL(n, import.meta.url).href) });   // what the places work out is kept (kept/tape.js)
     const ctx = { tapes, THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
-      light: { lit, onLand, yard, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, making: (name) => { if (W) W.making = name; }, rooms, dropPlant, cast: shade.cast, small, hubEdge, hubBack };
+      light: { lit, onLand, yard, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: () => besides() && !trickles(), between: () => (trickles() ? new Promise((r) => setTimeout(r, BETWEEN)) : null), side: () => (besides() && !trickles() ? SIDE : 1), alive: () => !gone, others: {}, making: (name) => { if (W) W.making = name; }, rooms, dropPlant, cast: shade.cast, small, hubEdge, hubBack };
     // only what somebody is about to see is loaded (areas/need.js), by a table of the land it was made for. Where the page keeps no camera of the world's own nobody can say what that is: all of it
     const plan = { ...AREAS, ...BESIDE, ...STOPS }, next = createNext({ at: land.at, plan }); await next.learn([...ORDER, ...STOP_ORDER], frame); if (gone) return;
     let table = null, mark = ''; if (W && W.camera) try { const r = await fetch(new URL('../areas/shows.json', import.meta.url)); if (!r.ok) throw new Error(`shows.json answered ${r.status}`); table = await r.json(); const it = markOf(land.at); let s, t0 = performance.now(); while (!(s = it.next()).done) if (performance.now() - t0 > 1) { await frame(); if (gone) return; t0 = performance.now(); } mark = s.value; } catch (e) { table = null; console.error(`every place is loaded, whether it shows or not: ${e && e.message}`); }
@@ -403,12 +403,14 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     Promise.all([along, farther]).then(() => { sidesIn = true; });   // (the Ring, the roads' sides and the land's far edge are in no row of the table: every shot waits for them)
     const news = []; let hiding = Promise.resolve(); const hide = async () => { await along; await farther; if (gone || !(W && W.camera)) return; const later = !!behind; if (!later) openHiding(); else { for (const g of news.splice(0)) { await behind.more(frame, g); if (gone) return; await sees.more(frame, g); if (gone) return; } return; }
       news.length = 0; await behind.find(frame); if (!gone) await sees.find(frame); };
-    loader = loadAreas({ ctx, parent: group, compile, kit, plan, order: [...ORDER, ...STOP_ORDER], modules: { ...MODULES, ...STOP_MODULES }, arrive, next: (names) => next.pick(names, W && W.camera), onArea: async (rec) => { news.push(rec.r.group); await clearUnder(rec); },
+    loader = loadAreas({ ctx, parent: group, compile, kit, plan, order: [...ORDER, ...STOP_ORDER], modules: { ...MODULES, ...STOP_MODULES }, arrive, next: (names) => (byView.told() ? byView.pick(names) : next.pick(names, W && W.camera)), close: (name) => byView.told() && byView.close(name), onArea: async (rec) => { news.push(rec.r.group); await clearUnder(rec); },
       wanted: () => need.groups({ at: whereNow(), shot: cued }), onRest: () => { hiding = hiding.then(hide).catch((e) => { if (!gone) console.error(`what does not show is drawn all the same: ${e && e.stack || e}`); }); } });
     await loader.done; await along; await farther; };
+  // ONE PLACE AFTER ANOTHER while they come by the shots' list: the next is begun BETWEEN ms after the last one stands, so the work never piles up under a turning car. Nobody waits for them. Whoever is out in the land does
+  const BETWEEN = 500, trickles = () => !rushing() && !!need && need.known && whereNow() !== 'out';
   // where the eye is, for what is needed: an idle camera's own way is known ahead and counts as the hub, a flight to the protos as there
-  const whereNow = () => { const W = host(), c = W && W.camera; if (allAsked || !c) return 'out'; if (idling()) return 'hub'; if (W.trip && W.trip.state().at !== 'hub') return 'protos'; const e = c.matrixWorld.elements; return need.where({ x: e[12], y: e[13], z: e[14] }); };
-  let allAsked = false, sidesIn = false;
+  const whereNow = () => { const W = host(), c = W && W.camera; if (allAsked || byView.told() || !c) return 'out'; if (idling()) return 'hub'; if (W.trip && W.trip.state().at !== 'hub') return 'protos'; const e = c.matrixWorld.elements; return need.where({ x: e[12], y: e[13], z: e[14] }); };
+  let allAsked = false, sidesIn = false; const byView = createByView({ plan: { ...AREAS, ...BESIDE, ...STOPS } });
   const openHiding = () => { const W = host(); behind = createBehind({ at: land.at, camera: W.camera, root: group, table: async () => { const r = await fetch(new URL('./seen_from.json', import.meta.url)); if (!r.ok) throw new Error(`seen_from.json answered ${r.status}`); return r.json(); } });
     sees = createShotSees({ at: land.at, camera: W.camera, root: scene, room: () => roomOf(W.solar.info()), first: () => behind.after(), table: async () => { const r = await fetch(new URL('./shotsees.json', import.meta.url)); if (!r.ok) throw new Error(`shotsees.json answered ${r.status}`); return r.json(); } }); };
   // what an area built on is cleared of bushes and stones: CLEAR_MS of looking in a frame, and only in the tiles it can reach (clearing.js). A tile that lost any is
@@ -434,7 +436,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // nothing that is needed now is still to come. stands(shot): all that this idle shot shows is in; null where that is not known. cue(shot): it is cut to next, or looked at
   const isIn = () => sidesIn && !!loader && loader.resting(), standsFor = (shot) => { const l = need && need.of(shot); return l ? sidesIn && l.every((n) => loader && loader.stands(n)) : null; }, cue = (shot) => { if (cued === shot) return; cued = shot; if (loader) loader.wake(); };
   const some = (l, i) => (i ? { failed: Object.fromEntries(Object.entries(i.failed).filter(([n]) => l.includes(n))), areas: Object.fromEntries(Object.entries(i.areas).filter(([n]) => l.includes(n))) } : null);
-  const areas = { get done() { return areasDone; }, come, count, isIn, stands: standsFor, cue, settled: async () => { await come(); if (loader) await loader.settled(); if (arrive) arrive.all(); }, info: () => some(ORDER, loader && loader.info()), stops: () => some(STOP_ORDER, loader && loader.info()), near: (name, ask) => (loader ? loader.near(name, ask) : null), nearAt: (eye, ask) => !loader || loader.nearAt(eye, ask), whole: () => beside.whole() && drawn.whole(), get kit() { return kit; } };
+  const areas = { get done() { return areasDone; }, come, need: byView.tell, count, isIn, stands: standsFor, cue, settled: async () => { await come(); if (loader) await loader.settled(); if (arrive) arrive.all(); }, info: () => some(ORDER, loader && loader.info()), stops: () => some(STOP_ORDER, loader && loader.info()), near: (name, ask) => (loader ? loader.near(name, ask) : null), nearAt: (eye, ask) => !loader || loader.nearAt(eye, ask), whole: () => beside.whole() && drawn.whole(), get kit() { return kit; } };
   let tris = 0; group.traverse((o) => { if (!o.isMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3; tris += t * (o.isInstancedMesh ? o.count : 1); });
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),

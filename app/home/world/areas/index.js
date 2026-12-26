@@ -95,8 +95,9 @@ export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap
 //   wanted()         the names needed now, in lists, the first first (need.js). Left out, all of them. When none of those is left to make the loader rests, and
 //   onRest()         is called; wake() has it look again. done resolves once EVERY place is in, so with wanted() perhaps never
 //   stands(name)     the place is in, or was left out: nothing more of it is to come but its close version. resting(): nothing that is needed is still to be made
+//   close(name)      is its close version to be ready, though the eye is not near it yet (need.js createByView); left out, only the eye asks
 //   onArea(rec)      awaited when an area is ready, just before it is shown: the desert clears its plants from under it
-export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES, arrive = null, next = null, wanted = null, onRest = null }) {
+export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES, arrive = null, next = null, wanted = null, onRest = null, close = null }) {
   const areas = {}, failed = {}, pending = new Set();
   let closed = false;
   const fail = (name, e) => { if (closed) return; failed[name] = String(e && e.message || e); console.error(`the area "${name}" is left out: ${e && e.stack || e}`); };
@@ -164,14 +165,14 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   const done = (async () => { const waiting = new Set(), all = () => Promise.all([...waiting]); while (left.length) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await all();
     let name = pick(); if (name === null) { await all(); if (closed) break; name = pick(); }
     if (name === null) { isIn = true; await new Promise((r) => { rested = r; if (onRest) onRest(); }); continue; }
-    left.splice(Math.max(0, left.indexOf(name)), 1); let made = null; try { made = await make(name); } catch (e) { fail(name, e); } while (!(ctx.together && ctx.together()) && waiting.size >= (ctx.side ? ctx.side() : 1)) await Promise.race(waiting); if (made) { const f = finish(made).catch((e) => fail(name, e)).then(() => { waiting.delete(f); }); waiting.add(f); } await ctx.breathe(); } await all(); isIn = true; if (onRest && !closed) onRest(); })();
+    left.splice(Math.max(0, left.indexOf(name)), 1); let made = null; try { made = await make(name); } catch (e) { fail(name, e); } while (!(ctx.together && ctx.together()) && waiting.size >= (ctx.side ? ctx.side() : 1)) await Promise.race(waiting); if (made) { const f = finish(made).catch((e) => fail(name, e)).then(() => { waiting.delete(f); }); waiting.add(f); } await ctx.breathe(); if (left.length && ctx.ahead && !ctx.ahead()) { await all(); if (ctx.between && !closed) await ctx.between(); } } await all(); isIn = true; if (onRest && !closed) onRest(); })();
   const mid = new ctx.THREE.Vector3(), eye = new ctx.THREE.Vector3(), middleOf = ({ r, place: { footprint: f } }) => mid.set(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld);
   // in an idle shot no close version is asked for on the way: the shot had its own asked for before it began, and one more would appear in the middle of it
   const tick = (dt, camera, seen = camera) => {
     if (closed) return; if (toTurn.length) turn(toTurn.shift(), turnTo); eye.setFromMatrixPosition(camera.matrixWorld); const sun = ctx.sun();
     for (const name in areas) { const rec = areas[name], { r } = rec;
       const dist = eye.distanceTo(middleOf(rec)); rec.dist = dist;
-      if (typeof r.near === 'function' && !rec.asked && seen === camera && dist < rec.swap * AHEAD) askNear(rec);
+      if (typeof r.near === 'function' && !rec.asked && seen === camera && (dist < rec.swap * AHEAD || (close && close(name)))) askNear(rec);
       if (r.far || r.near) { let side = pickSide(dist, rec.swap, rec.side); if (side === 'near' && !rec.near) side = 'far'; if (side === 'far' && !r.far) side = rec.near ? 'near' : 'far';
         rec.side = side; if (r.far) r.far.visible = side === 'far'; if (rec.near) rec.near.visible = side === 'near'; }
       if (rec.hidden) r.group.visible = true;   // (its tick finds it as it knows it, and may put it away itself)
