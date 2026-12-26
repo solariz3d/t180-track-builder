@@ -60,9 +60,9 @@ import { PLANT, plantAt } from './plant.js';
 import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
 import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
-import { createTurns, createStep } from './turns.js';
+import { createTurns, createStep, roomLeft } from './turns.js';
 import { afterThis } from '../pageturn.js';
-import { holdShaders } from './shaderhold.js';
+import { holdShaders, SHARE } from './shaderhold.js';
 import { openClearing } from './clearing.js';
 import { openTapes } from '../kept/tape.js';
 import { openDust } from './dust.js';
@@ -328,12 +328,12 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // and after any one step longer than LONG, or two of them on end would be one stop
   const SEEN = 120, LONG = 50; let seenAt = 0; const aPicture = () => nextFrame().then(() => { seenAt = ranFrom = performance.now(); });
   // ONE LINE FOR ALL THAT IS MADE OUT HERE (turns.js): its pieces go one at a time, after the drawing, until ROOM ms of the frame are used
-  // The hub's car turns on its table the whole time, and it is what one looks at: while it does (W.turning) the room is what the screen's own step leaves, the pieces are short, and a frame
-  // whose drawing has used that up is let go by, MISSES of them on end. The far places take longer for it
-  const MISSES = 2, turning = () => { const W = host(); return !!(W && W.turning && W.turning()); }, step = createStep();
+  // The hub's car turns on its table the whole time, and it is what one looks at: while it does (W.turning) the room is what the drawing leaves until the screen's next step (roomLeft), the pieces are short, and a frame
+  // that leaves nothing is let go by, MISSES of them on end. The far places take longer for it
+  const MISSES = 1, turning = () => { const W = host(); return !!(W && W.turning && W.turning()); }, pulse = createStep();
   const ROOM = 5, PIECE = 2, LEAST = 1.5;   // ms of a frame, from its beginning, in which the next piece may still begin; how long one piece may take while the eye rests; and the work a frame does then even where the drawing has used up ROOM
-  const turns = createTurns({ now: () => performance.now(), room: () => (turning() ? Math.min(ROOM, Math.max(1.2, step.ms() - 1)) : ROOM), least: () => (resting() && !turning() ? LEAST : 0), misses: () => (turning() ? MISSES : 0), after: afterThis,
-    frame: (f) => (document.visibilityState === 'visible' ? requestAnimationFrame((t) => { step.saw(t); f(t); }) : setTimeout(() => f(performance.now()), 30)) });
+  const turns = createTurns({ now: () => performance.now(), room: (used) => (turning() ? roomLeft(used, pulse.ms()) : ROOM), least: () => (resting() && !turning() ? LEAST : 0), misses: () => (turning() ? MISSES : 0), after: afterThis,
+    frame: (f) => (document.visibilityState === 'visible' ? requestAnimationFrame((t) => { pulse.saw(t); f(t); }) : setTimeout(() => f(performance.now()), 30)) });
   const frame = () => (!rushing() ? turns.next() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; PIECE once it has RESTED
   const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; const resting = () => { const W = host(); return performance.now() - stirred >= RESTED && !(W && W.busy && W.busy()); }; frame.spell = () => (rushing() ? RUSH : resting() && !turning() ? PIECE : 1);   // busy: a page whose hand is at work while its eye stands still (the builder)
@@ -358,7 +358,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     const run = () => { if (objs.length > 1) for (const o of objs) o.updateMatrixWorld(); return card.compileAsync(all, eye, scene); }, go = () => (W && W.inPass ? W.inPass(run) : run()); return (hold ? hold.during(go) : go()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
   const compileLine = async () => { compiling = true; try { while (line.length) { const ours = line.findIndex((q) => !q.first), some = line.splice(0, ours > 0 ? ours : ours < 0 ? SIDE : before && !rushing() ? FIRST : SIDE); try { await compileThese(some.map((q) => q.obj)); some.forEach((q) => q.yes()); } catch (e) { if (some.length === 1) some[0].no(e); else for (const q of some) await compileThese([q.obj]).then(q.yes, q.no); } } } finally { compiling = false; } };
   const compile = (obj, first = false) => (!rushing() && !compiling ? compileThese([obj]) : new Promise((yes, no) => { const at = first ? line.findIndex((q) => !q.first) : -1; line.splice(at < 0 ? line.length : at, 0, { obj, yes, no, first }); if (!compiling) compileLine(); })), compileFirst = (obj) => compile(obj, true);
-  const startAreas = async (renderer) => { const W = host(); card = renderer; hold = holdShaders({ renderer, moving: () => !rushing() && !resting() });   // (shaderhold.js)
+  const startAreas = async (renderer) => { const W = host(); card = renderer; hold = holdShaders({ renderer, moving: () => !rushing() && (turning() || !resting()), share: () => (resting() ? SHARE / 10 : SHARE) });   // (the car alone turns: a much shorter wait, or the far places would take minutes)   // (shaderhold.js)
     // the first call comes from a render inside the hub's own opening, before the world has made drawnWhole: wait for that too, or the areas load on top of it
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
     if (gone) return; const device = renderer.backend && renderer.backend.isWebGPUBackend ? renderer.backend.device : null; if (device) shaders = shaderLine(device, atOnce);
