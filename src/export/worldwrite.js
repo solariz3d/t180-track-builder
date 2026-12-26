@@ -13,9 +13,9 @@
 const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { kindOf } = require('./look/table.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js');
 
 // the roads made one surface where they meet (worldjoins.js), once for a world
-const JOINS = require('./worldjoins.js'), roadsOf = (w) => w.joined || (w.joined = JOINS.joined(w.roads));
+const HIT = require('./worldhit.js'), JOINS = require('./worldjoins.js'), roadsOf = (w) => w.joined || (w.joined = JOINS.joined(w.roads));
 const LIMIT = 32768, FAR_END = 20000, GREY = [0.35, 0.33, 0.31], SMALL = 240, SQUARE = 480, BIG = 960;   // m: SMALL squares lie whole in SQUARE ones, and those in BIG ones
-const UP = 0.7, MOST_HIT = 150000;   // how level a face must be to be driven on; triangles: a place whose full version has more is hit in its far one
+const UP = 0.7, MOST_HIT = 150000;   // how level a face must be to be driven on; triangles: of a place whose full version has more, only what a car can come to is hit
 const LIFT = { near: 0.04, far: 0.5 };   // m: a sheet laid on the ground, over it: the hub lifts it toward the eye, and the game cannot
 
 const SHOWN = { well: 1000 };   // m: a place the hub draws no farther than this, for it lies in a pit (areas/well/index.js SHOWN)
@@ -141,13 +141,16 @@ async function groundOf(w, { leftOut = [] } = {}) {
   const table = {}, solid = (l) => l.filter((p) => !p.leafy && !/\+clear$/.test(p.materialKey) && p.materialKey !== 'water'), pieces = (o, opt) => solid(PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }))), hits = [];
   const all = roadsOf(w); hits.push(...hitMeshes('ROADS', [all, all.verge].flatMap((both) => both.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1 })))));
   for (const mat of ['stone', 'concrete', 'steel']) hits.push(...hitMeshes(`SIDE_${mat}`, ROADS.sidePieces(w.sides.bags.filter((b) => b.mat === mat), 'far').pieces));
-  for (const p of w.places) { const { near, far, shared = [] } = await shapesOf(w, p, pieces); near.push(...shared); hits.push(...hitMeshes(p.name, far && count(near) > MOST_HIT ? far : near)); }
+  // a place's far version is never driven on: it paves over ramps. A heavy one is hit where a car can come to it (worldhit.js); under: the floors no land may stand over
+  const under = [], heavy = [], roads = HIT.levelsOf(tarPoints(w)), at = (x, z) => w.land.at(x, z);
+  for (const p of w.places) { const { near, far, shared = [] } = await shapesOf(w, p, pieces); near.push(...shared); const many = !!far && count(near) > MOST_HIT, { floors, walls, spots, levels } = HIT.walked(near, { at, roads }); for (const v of spots) under.push(v); const met = many ? [...floors, ...HIT.sided(levels, walls, far)] : near; hits.push(...hitMeshes(p.name, met));
+    if (many) heavy.push({ name: p.name, triangles: count(near), floors: count(floors), kept: count(met), parted: HIT.parted(levels, far) }); }
   for (const o of w.rest) { const { to } = goesTo(o); if (to === 'ring') { const [x, y, z] = ringAt(w); await w.look(x, y + 2, z); } if (['hub', 'ring', 'rock_and_water', 'other'].includes(to)) hits.push(...hitMeshes((o.name || 'other').replace(/\W/g, '_'), pieces(o))); }
   if (w.hall) hits.push(...hitMeshes('HALL', hallPieces(w.hall).far));
   // the start: on the drive, outside the loop and its water, one behind the other, looking out
   const spot = (name, far, side) => { const q = onDrive(w, far); return { type: 'dummy', name, matrix: [q.uz, 0, -q.ux, 0, 0, 1, 0, 0, q.ux, 0, q.uz, 0, q.x + side * q.uz, q.y + 1.5, q.z - side * q.ux, 1], children: [] }; };
   const spots = [spot('AC_START_0', 330, 1.6), spot('AC_START_1', 322, -1.6), spot('AC_PIT_0', 290, 1.6), spot('AC_PIT_1', 300, 1.6), spot('AC_HOTLAP_START_0', 310, 0), spot('AC_TIME_0_L', 345, 3.4), spot('AC_TIME_0_R', 345, -3.4)];
-  return { hits, spots, at: onDrive(w, 330) };
+  return { hits, spots, at: onDrive(w, 330), under, heavy };
 }
 
 module.exports = { farther, allOf, onRoads, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, goesTo, WHERE };
