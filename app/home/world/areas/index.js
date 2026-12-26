@@ -106,7 +106,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // each step runs whole, so each begins in a frame of its own (breathe): the end of one and the start of the next were one long frame.
   // Two halves. make: built, standing where it belongs, its shadows drawn. finish: its shaders built, then shown. Most of the second is waiting, so the next
   // places are made meanwhile (done, below), up to ctx.side() of them waiting, unless ctx.ahead() says that he moves; never sooner, for the kit draws the shadows of all it knows and a place half made does not stand yet
-  const make = async (name) => {
+  const make = async (name) => { if (ctx.making) ctx.making(name);   // (for the record of long frames: whose work fell in one)
     const place = plan[name]; if (!place) throw new Error(`no such place in the plan`);
     const mod = await modules[name](); await ctx.breathe(); if (closed) return;
     if (typeof mod.build !== 'function') throw new Error('its index.js exports no build()');

@@ -5,7 +5,7 @@
 //     beat(t)                    a frame the browser gave, drawn or not, told as the page begins it. t: the browser's own time of it (document.timeline.currentTime), ms
 //     drawn(f)                   that frame was drawn: f is one object the caller keeps and fills again: { tick, render (ms), shot (an idle shot shows), name (which one),
 //                                draws, tris (what the frame asked of the card: draws, and triangles in them),
-//                                x, y, z (the eye), shaders (how many there are), places (all of them stand) }
+//                                x, y, z (the eye), shaders (how many there are), places (all of them stand), making (the one that is being made: a long frame's line names it) }
 //     front(on) foot(on) screen(name)      the window has the focus; he walks; which screen the window is on
 //     event(kind, ms, mb, car)   something the page did meanwhile (KINDS; file: one came over from the native side; read: all of a car's, made into pictures). ms its own time, mb its size, car the slot's number; 0 for none
 //     pause()                    no frames for a while (a mode covers the world, the window is hidden): the wait until the next one is no frame
@@ -37,7 +37,7 @@ const round = (x, d = 1) => { const k = 10 ** d; return Math.round(x * k) / k; }
 // one set of counts
 function makeSet(windows) {
   return { open: false, from: 0, to: 0, moved: 0, front: false, foot: false, shot: false, name: '', draws: 0, tris: 0, drawsMost: 0, trisMost: 0, screen: '', n: 0, longest: 0, bins: new Uint32Array(BINS + 1), late: new Float64Array(windows),
-    kept: 0, gap: new Float64Array(KEEP), at: new Float64Array(KEEP), walked: new Float64Array(KEEP), tick: new Float32Array(KEEP), render: new Float32Array(KEEP), held: new Float32Array(KEEP), shaders: new Int32Array(KEEP), places: new Uint8Array(KEEP),
+    kept: 0, gap: new Float64Array(KEEP), at: new Float64Array(KEEP), walked: new Float64Array(KEEP), tick: new Float32Array(KEEP), render: new Float32Array(KEEP), held: new Float32Array(KEEP), shaders: new Int32Array(KEEP), places: new Uint8Array(KEEP), making: new Array(KEEP).fill(''),
     evN: new Uint8Array(KEEP), evKind: new Uint8Array(KEEP * EVENTS), evMs: new Float32Array(KEEP * EVENTS), evMb: new Float32Array(KEEP * EVENTS), evCar: new Int16Array(KEEP * EVENTS),
     jumps: 0, jumpAt: new Float64Array(JUMPS), jumpCm: new Float32Array(JUMPS), jumpGap: new Float32Array(JUMPS) };
 }
@@ -97,13 +97,13 @@ export function createRecord({ write, now, schedule = (f) => setTimeout(f, 0), e
     const half = (s.gap[i] - step) / 2, tick = s.tick[i], render = s.render[i], held = s.held[i];
     const why = most >= half ? name : tick >= half && tick >= render ? 'tick' : render >= half ? 'render' : tick + render >= half ? 'tick and render' : held >= half ? 'the page, between frames' : 'not the page';
     return { at: round((s.at[i] - born) / 1000, 2), ...(s.foot ? { walked: round(s.walked[i] / 1000, 2) } : {}), ms: round(s.gap[i]), why, tick: round(tick), render: round(render), held: round(held),
-      ...(s.shaders[i] ? { shaders: s.shaders[i] } : {}), ...(s.places[i] ? {} : { places: 'loading' }), ...(did.length ? { did } : {}) };
+      ...(s.shaders[i] ? { shaders: s.shaders[i] } : {}), ...(s.places[i] ? {} : { places: s.making[i] || 'loading' }), ...(did.length ? { did } : {}) };
   }
 
   // ---- a frame ----
-  function keepLong(s, t, gap, held, made, places) {
+  function keepLong(s, t, gap, held, made, places, making) {
     let i = s.kept; if (i < KEEP) s.kept++; else { i = 0; for (let k = 1; k < KEEP; k++) if (s.gap[k] < s.gap[i]) i = k; if (s.gap[i] >= gap) return; }
-    s.gap[i] = gap; s.at[i] = t; s.walked[i] = foot ? t - setOff : 0; s.tick[i] = tick; s.render[i] = render; s.held[i] = held; s.shaders[i] = made; s.places[i] = places ? 1 : 0;
+    s.gap[i] = gap; s.at[i] = t; s.walked[i] = foot ? t - setOff : 0; s.tick[i] = tick; s.render[i] = render; s.held[i] = held; s.shaders[i] = made; s.places[i] = places ? 1 : 0; s.making[i] = making;
     // the longest of what the page did in it; what took no time only where there is room
     let n = 0; for (let e = Math.max(0, evN - RING); e < evN; e++) { const r = e % RING, end = evEnd[r], ms = Math.min(end, t) - Math.max(end - evMs[r], t - gap); if (ms < 0 || (ms === 0 && evMs[r] > 0) || end <= t - gap) continue;   // (its part inside this wait)
       let q = n; if (n < EVENTS) n++; else { q = 0; for (let k = 1; k < EVENTS; k++) if (s.evMs[i * EVENTS + k] < s.evMs[i * EVENTS + q]) q = k; if (s.evMs[i * EVENTS + q] >= ms) continue; }
@@ -132,7 +132,7 @@ export function createRecord({ write, now, schedule = (f) => setTimeout(f, 0), e
         s.n++; if (f.x !== ex || f.y !== ey || f.z !== ez) s.moved++; s.to = t; s.draws += draws; s.tris += tris; if (draws > s.drawsMost) s.drawsMost = draws; if (tris > s.trisMost) s.trisMost = tris; if (gap > s.longest) s.longest = gap; s.bins[Math.min(BINS, Math.floor(gap / BIN))]++;
         const step = scr.step, over = gap - 2 * step;
         if (step && over > 0) s.late[Math.min(windows - 1, Math.floor((t - s.from) / WINDOW))] += over;
-        if (step ? over > step * 0.1 : gap > 20) keepLong(s, t, gap, Math.max(0, t - beatAt), made, f.places);
+        if (step ? over > step * 0.1 : gap > 20) keepLong(s, t, gap, Math.max(0, t - beatAt), made, f.places, f.making || '');
         if (foot && moved > 0) { const m = Math.hypot(f.x - ex, f.y - ey, f.z - ez), v = m / moved;
           if (++seen > 1) { const cm = speed < 0 ? 0 : (m - speed * moved) * 100, off = Math.abs(cm) > JUMP_CM; if (off) keepJump(s, t, cm, gap);
           if (off && !odd) odd = true; else { odd = false; speed = speed < 0 ? v : speed + (v - speed) * 0.2; } } }   // (one jump says nothing of his speed; two in a row do)

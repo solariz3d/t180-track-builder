@@ -60,7 +60,7 @@ import { PLANT, plantAt } from './plant.js';
 import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
 import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
-import { createTurns } from './turns.js';
+import { createTurns, createStep } from './turns.js';
 import { afterThis } from '../pageturn.js';
 import { holdShaders } from './shaderhold.js';
 import { openClearing } from './clearing.js';
@@ -328,12 +328,15 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // and after any one step longer than LONG, or two of them on end would be one stop
   const SEEN = 120, LONG = 50; let seenAt = 0; const aPicture = () => nextFrame().then(() => { seenAt = ranFrom = performance.now(); });
   // ONE LINE FOR ALL THAT IS MADE OUT HERE (turns.js): its pieces go one at a time, after the drawing, until ROOM ms of the frame are used
+  // The hub's car turns on its table the whole time, and it is what one looks at: while it does (W.turning) the room is what the screen's own step leaves, the pieces are short, and a frame
+  // whose drawing has used that up is let go by, MISSES of them on end. The far places take longer for it
+  const MISSES = 2, turning = () => { const W = host(); return !!(W && W.turning && W.turning()); }, step = createStep();
   const ROOM = 5, PIECE = 2, LEAST = 1.5;   // ms of a frame, from its beginning, in which the next piece may still begin; how long one piece may take while the eye rests; and the work a frame does then even where the drawing has used up ROOM
-  const turns = createTurns({ now: () => performance.now(), room: () => ROOM, least: () => (resting() ? LEAST : 0), after: afterThis,
-    frame: (f) => (document.visibilityState === 'visible' ? requestAnimationFrame(f) : setTimeout(() => f(performance.now()), 30)) });
+  const turns = createTurns({ now: () => performance.now(), room: () => (turning() ? Math.min(ROOM, Math.max(1.2, step.ms() - 1)) : ROOM), least: () => (resting() && !turning() ? LEAST : 0), misses: () => (turning() ? MISSES : 0), after: afterThis,
+    frame: (f) => (document.visibilityState === 'visible' ? requestAnimationFrame((t) => { step.saw(t); f(t); }) : setTimeout(() => f(performance.now()), 30)) });
   const frame = () => (!rushing() ? turns.next() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; PIECE once it has RESTED
-  const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; const resting = () => { const W = host(); return performance.now() - stirred >= RESTED && !(W && W.busy && W.busy()); }; frame.spell = () => (rushing() ? RUSH : resting() ? PIECE : 1);   // busy: a page whose hand is at work while its eye stands still (the builder)
+  const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; const resting = () => { const W = host(); return performance.now() - stirred >= RESTED && !(W && W.busy && W.busy()); }; frame.spell = () => (rushing() ? RUSH : resting() && !turning() ? PIECE : 1);   // busy: a page whose hand is at work while its eye stands still (the builder)
   // A PLACE'S SHADERS ARE BUILT A FEW AT A TIME (shaderline.js): each takes a processor of the PC while it is built, and a frame is late when none is left. FEW while nothing moves, one fewer while
   // the eye does. Three itself asks for sixteen, and even twice FEW stopped the page for up to 0.4 s with nobody moving. And the next place is made while the last one's shaders are built (ahead),
   // unless it is he who moves the eye, and not the idle cameras: on a drive as the places came in that gave two to four times the late frames, and no place sooner
@@ -387,7 +390,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     if (gone) { if (kit) kit.dispose(); return; }
     tapes = openTapes({ files: HALVES.map((n) => new URL(`./${n}`, import.meta.url).href), code: ['./land.js', './ground.js'].map((n) => new URL(n, import.meta.url).href) });   // what the places work out is kept (kept/tape.js)
     const ctx = { tapes, THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
-      light: { lit, onLand, yard, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge, hubBack };
+      light: { lit, onLand, yard, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, making: (name) => { if (W) W.making = name; }, rooms, dropPlant, cast: shade.cast, small, hubEdge, hubBack };
     const next = createNext({ at: land.at, plan: { ...AREAS, ...BESIDE } }); await next.learn(ORDER, frame); if (gone) return;
     loader = loadAreas({ ctx, parent: group, compile, kit, arrive, next: (names) => next.pick(names, W && W.camera), onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
     stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, arrive, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther;

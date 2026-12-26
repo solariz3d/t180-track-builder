@@ -840,18 +840,19 @@ class T180World extends HTMLElement {
     // go 15 ms before the 231 ms it cost), or a second after it is whole where no frame is drawn (a hidden window)
     let whole = false, drawn = 0, drawnDone = null;
     // what the frame record is told of each drawn frame: one object, filled again. The sun's step, every 10 s, shows in the light's own numbers
-    const fr = { tick: 0, render: 0, shot: false, name: '', draws: 0, tris: 0, x: 0, y: 0, z: 0, shaders: 0, places: false }; let lamp = null, lampWas = 0, placesIn = false;
+    const fr = { tick: 0, render: 0, shot: false, name: '', draws: 0, tris: 0, x: 0, y: 0, z: 0, shaders: 0, places: false, making: '' }; let lamp = null, lampWas = 0, placesIn = false;
     const whereNow = () => { const s = window.screen; record.screen(`${s.width}x${s.height} at ${s.availLeft || 0},${s.availTop || 0}`); };
     const tellFrame = () => {
       const p = camera.position, q = renderer._pipelines; const r = renderer.info.render; fr.shot = shot; fr.name = shotName; fr.draws = r.drawCalls; fr.tris = r.triangles; fr.x = p.x; fr.y = p.y; fr.z = p.z; fr.shaders = q ? q.caches.size : 0;
       if (lamp) { const c = lamp.color, k = c.r + c.g * 3 + c.b * 7 + lamp.position.x + lamp.intensity; if (k !== lampWas) { lampWas = k; record.event('sun'); } }
       if (drawn % 64 === 0) { whereNow(); if (!lamp) scene.traverse((o) => { if (!lamp && o.isDirectionalLight) lamp = o; }); placesIn = !theme.landIn || theme.landIn(); }
-      fr.places = placesIn; record.drawn(fr); };
+      fr.places = placesIn; fr.making = W.making || ''; record.drawn(fr); };
     const onFront = () => record.front(document.hasFocus()), onHidden = () => { if (document.hidden) record.pause(); }, onWalk = (e) => record.foot(e.detail.on);
     window.addEventListener('focus', onFront); window.addEventListener('blur', onFront); document.addEventListener('visibilitychange', onHidden); this.addEventListener('world-walk', onWalk); onFront(); whereNow();
     this._cleanup.push(() => { window.removeEventListener('focus', onFront); window.removeEventListener('blur', onFront); document.removeEventListener('visibilitychange', onHidden); this.removeEventListener('world-walk', onWalk); record.end(); });
     W.drawnWhole = new Promise((r) => { drawnDone = r; });
     W.drawnWhole.then(() => { if (protosMay) protosMay(); });
+    W.drawnWhole.then(() => { W.turning = () => !this.reduce.matches && !walk.on(); });   // the cars turn before his eyes from here on: what is made meanwhile keeps to what the screen leaves (outside/desert.js). Not before: the opening itself is in a hurry
     W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS;   // shown from here on: short slices (COMPILE_SHOWN_MS)
       Promise.resolve(this.invoke('hub_is_drawn')).catch((e) => console.warn(`the program was not told that the hub is drawn: ${(e && e.message) || e}`)); });   // this start's browser switches did their work (src-tauri/src/store.rs)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
