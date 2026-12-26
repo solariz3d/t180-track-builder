@@ -16,7 +16,7 @@ import { SUN_I, fallTo } from './sun.js';
 import { FULL, LEAST, thinned, thinDraws } from '../kit/thin.js';
 import { whole } from '../roadside/lay.js';
 import { from } from '../kit/wood.js';
-import { scan } from './scans.js';
+import { scan, wears } from './scans.js';
 const { Fn, If, Discard, dFdx, dFdy, floor, cross, sqrt, sign, float, vec2, vec3, vec4, uv, positionWorld, positionLocal, normalLocal, modelWorldMatrix, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, varying, step, fwidth, atan } = TSL;
 
 // Against shimmer: the scene pass is drawn with SAMPLES samples (world.js reads the theme's `samples`), so a leaf's cut is alpha-to-coverage, with no hard
@@ -105,7 +105,7 @@ const SCANNED = [26, 60], RELIEF = 1.1;
 export function leafMaterial(mats, spots = [], slab = null) {
   const { sun, basic } = mats, { sunVis, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic(), seat = attribute('aSeat', 'vec4'), scanned = scan('leaf', 'trees');
   m.positionNode = Fn(() => { const s = vec4(seat).toVar(), Q = modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.toVar(), unseen = slab ? outside(Q).or(behind(slab, Q)) : outside(Q); return select(unseen, s.xyz, thinned(s, wholeHere())); })();
-  if (SAMPLES) m.alphaToCoverage = true;
+  wears(m, scanned); if (SAMPLES) m.alphaToCoverage = true;
   const a = attribute('aLeaf', 'vec4'), kind = a.x, tone = a.y, ao = a.z, sd = a.w, arid = tone.greaterThan(1);
   // ---- at the corners, and only of a leaf that is drawn: one folded away has all four on its own middle ----
   const corners = (sum) => varying(Fn(() => { const c = vec3(0).toVar(), out = positionLocal.sub(seat.xyz); If(dot(out, out).greaterThan(0), () => { c.assign(sum()); }); return c; }, 'vec3')());

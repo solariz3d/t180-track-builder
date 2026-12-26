@@ -308,6 +308,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The trees have bark and their leaves have veins.** A trunk was one smooth brown and had nothing in it to see from near. Trunks and limbs in and on the hub, and the palms and olives round it, now wear
+  bark from photo scans, laid round and along the limb, with cracks that stand in the light. A leaf near enough to read wears a real one, stretched to its own outline. Shapes, and colours from afar, are as they
+  were. Scans: Poly Haven's japanese_camphor_bark and palm_tree_bark, ambientCG's LeafSet024 and LeafSet023, all CC0. `hub/scans.js`, `hub/garden_leaf.js`, `areas/farms/leaves.js`, `assets/trees/`.
 - **An idle shot draws only what it can see.** Its way is known before it begins, so what never puts a point on the screen along it, behind rock, behind the building or behind a place, was looked up once and is
   not drawn while the shot runs: over a quarter of all that was. All of it is there again the moment the camera leaves the shot's way. After a change to the land the lists are made anew: `tools/shot-sees.cjs`.
 - **The top of the hub's two outer walls no longer flashes from far off.** Seen edge on it is less than a point high, sunlit over a shaded wall, and stood for one picture and was gone in the next.

@@ -173,5 +173,6 @@ export const build = (ctx, S, mats, troughs) => whole(steps(ctx, S, mats, trough
 export function* steps(ctx, S, mats, troughs) { hubEndsAt(S.lower.r1);   // the desert's plants keep off the building, whatever its size
   const g = yield* greenSteps(ctx, S, troughs), group = new THREE.Group(); group.name = 'hub-garden'; yield; g.wood(group, mats); yield; yield* g.leaves(group, mats);
   const dispose = () => { const seen = new Set(); group.traverse((o) => { if (!o.isMesh) return; for (const x of [o.geometry, o.material]) if (!seen.has(x)) { seen.add(x); x.dispose(); } if (o.isInstancedMesh) o.dispose(); }); };
-  return { group, footprints: g.solids, dispose, info: { leaves: g.count, planters: g.planters.length, edgeTrees: g.edgeTrees } };
+  const ready = Promise.all(group.children.map((o) => o.material && o.material.userData.ready));   // the bark's and the leaves' pictures are on hand
+  return { group, footprints: g.solids, dispose, ready, info: { leaves: g.count, planters: g.planters.length, edgeTrees: g.edgeTrees } };
 }

@@ -2,6 +2,7 @@
 //   scan(name) -> { at(q in metres, w 0..1) -> { rgb: near 1, the scan over its own mean, slope: vec2 }, ready, pics, dispose }      pics: its two textures, for whoever sends them to the card ahead; fetched once, shared by all who ask;
 //                 plain and flat until its files are on hand, so nothing waits for it. w mixes two layers of it, so its repeat does not show
 //                 scan(name, 'trees') is one of the trees' own (assets/trees: bark, palm, leaf); read(uv, dx, dy) is one plain look at it, uv in repeats and up the picture, with its slopes: { rgb, slope }
+//   wears(material, scan)       the scan is let go with its material, and material.userData.ready is when its pictures are on hand (or failed: it stays plain then)
 //   noisePicture() -> a seamless picture of four noises, r g b a, kept for the life of the page
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
@@ -23,6 +24,7 @@ function drawNoise() {
     for (const q of v) { lo = Math.min(lo, q); hi = Math.max(hi, q); } v.forEach((q, i) => { d[i * 4 + c] = Math.round((q - lo) / (hi - lo) * 255); }); });
   const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
+export function wears(m, s) { let on = true; m.addEventListener('dispose', () => { if (on) s.dispose(); on = false; }); m.userData.ready = s.ready.catch(() => {}); return m; }
 // a scan: its colour over its own mean, and its slope, flat and plain until the files are on hand
 const have = new Map();
 export function scan(name, dir = 'kit') {
