@@ -43,6 +43,7 @@ import { drawRiver, riverLook } from './riverwater.js';
 import { fallen } from './rivergate.js';
 import { AREAS, LAKE } from '../areas/plan.js';
 import { loadAreas, ORDER } from '../areas/index.js';
+import { createArrivals } from '../areas/arrive.js';
 import { STOPS, ORDER as STOP_ORDER, MODULES as STOP_MODULES } from '../areas/stops/index.js';
 import { freeze } from '../still.js';   // still things left alone: three's walk of places passes them by
 import { shaderLine } from '../shaderline.js';
@@ -377,8 +378,10 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     tapes = openTapes({ files: HALVES.map((n) => new URL(`./${n}`, import.meta.url).href), code: ['./land.js', './ground.js'].map((n) => new URL(n, import.meta.url).href) });   // what the places work out is kept (kept/tape.js)
     const ctx = { tapes, THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
       light: { lit, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge };
-    loader = loadAreas({ ctx, parent: group, compile, kit, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
-    stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther;
+    // where the page keeps no camera of the world's own (the builder), nobody can say what is seen: there each is shown as it is ready
+    if (W && W.camera && !rushing()) arrive = createArrivals();
+    loader = loadAreas({ ctx, parent: group, compile, kit, arrive, onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
+    stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, arrive, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther;
     // every place stands: what of it the rock hides from the hub is not drawn for an eye in there
     if (gone || !(W && W.camera)) return; behind = createBehind({ at: land.at, camera: W.camera, root: group, table: async () => { const r = await fetch(new URL('./seen_from.json', import.meta.url)); if (!r.ok) throw new Error(`seen_from.json answered ${r.status}`); return r.json(); } }); behind.find(frame).catch((e) => { if (!gone) console.error(`what the rock hides is drawn all the same: ${e && e.stack || e}`); });
     sees = createShotSees({ at: land.at, camera: W.camera, root: scene, room: () => roomOf(W.solar.info()), first: () => behind.after(), table: async () => { const r = await fetch(new URL('./shotsees.json', import.meta.url)); if (!r.ok) throw new Error(`shotsees.json answered ${r.status}`); return r.json(); } }); sees.find(frame); };   // the filling stations and the motel along the rim road, after the areas
@@ -391,11 +394,11 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
       for (let j = 0; j < t.im.count; j++) { if (j % 64 === 0 && performance.now() - t0 > CLEAR_MS) { await rest(); if (gone) return; }
         if (isUnder(j)) { t.im.setMatrixAt(j, o); hit = true; } }
       if (hit) { t.im.instanceMatrix.needsUpdate = true; sent += m.byteLength; if (sent >= CLEAR_BYTES) { await rest(); if (gone) return; } } } };
-  let tapes = null, camNow = null, areasDone = null, afar = null, behind = null, sees = null;
+  let arrive = null, tapes = null, camNow = null, areasDone = null, afar = null, behind = null, sees = null;
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; if (camera.layers.mask & 1) wild.look(camera); const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera; dust.tick(performance.now() / 1000);
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
     const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); stirred = now; }
-    const by = eyeFor(camera); drawn.look(eyeNow.setFromMatrixPosition(by.matrixWorld)); beside.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (loader) loader.tick(dt, by, camera); if (stops) stops.tick(dt, by, camera);
+    const by = eyeFor(camera); drawn.look(eyeNow.setFromMatrixPosition(by.matrixWorld)); beside.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (arrive && main) arrive.look(camera); if (loader) loader.tick(dt, by, camera); if (stops) stops.tick(dt, by, camera);
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = function (renderer, sc, camera, ...rest) { beat.call(this, renderer, sc, camera, ...rest); if (!behind) return; const W = host(); if (W && camera === W.camera) { if (!(sees && sees.before())) behind.before(); } else if (camera.layers.mask & 1) { behind.after(); if (sees) sees.after(); } };   // (last, once everything is chosen)
   const come = async () => { while (!areasDone && !gone) await frame(); await areasDone; };

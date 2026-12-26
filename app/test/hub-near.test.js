@@ -73,3 +73,11 @@ test('a piece with two versions keeps the one it has from the still eye, however
   try { for (const x of [110, 90, 40, 5]) assert.equal(go(x), false, `at ${x} m`); l.update(other); assert.equal(near.visible, true, 'another camera chooses by itself'); freeEye(other); assert.equal(go(40), false, 'and does not let go of this one'); } finally { freeEye(cam); }
   assert.equal(go(40), true);
 });
+
+test('a place that is ready stays hidden, whatever its own tick does, until it may be seen; it stands right under the desert all the while, and says it is shown only then', async () => {
+  const THREE = await three(), A = await import('../home/world/areas/index.js'), scene = new THREE.Scene(), g = new THREE.Group(), part = new THREE.Mesh(new THREE.BoxGeometry(4, 80, 4)); part.position.set(0, 0, 90); part.geometry.computeBoundingSphere(); g.add(part); let said = 0, seenBy = null, waits = null;
+  const h = A.loadAreas({ ctx: { THREE, sun: () => ({}), breathe: async () => {}, others: {} }, parent: scene, compile: async () => {}, order: ['a'], plan: { a: place }, arrive: { wait: (q) => { waits = q; } }, modules: { a: async () => ({ build: async () => ({ group: g, shown: () => { said++; }, tick: () => { seenBy = g.visible; g.visible = true; } }) }) } });
+  await h.done; const cam = new THREE.PerspectiveCamera(); cam.updateMatrixWorld(); assert.equal(g.visible, false); assert.equal(g.parent, scene); assert.equal(said, 0);
+  assert.ok(waits.r > 120 && waits.r < 140 && Math.abs(waits.x - 40) < 1e-6 && waits.near === 100, 'a ball round all of it, its far piece too');
+  h.tick(1 / 60, cam); assert.equal(seenBy, true, 'its tick finds it as ever'); assert.equal(g.visible, false); waits.show(); assert.equal(g.visible, true); assert.equal(said, 1); h.tick(1 / 60, cam); assert.equal(g.visible, true);
+});
