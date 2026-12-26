@@ -34,3 +34,6 @@ test('outside says what three\'s own cut says, but for a rim of a few hundredths
     const mine = A.outside({ ...s.center, r: s.radius }, camera.matrixWorldInverse.elements, camera.projectionMatrix.elements); if (mine) { assert.equal(f.intersectsSphere(s), false, `ball ${i} is in the picture`); both++; } else if (!f.intersectsSphere(s)) far++; }
   assert.ok(both > 2000 && far < 80, `${both} outside, ${far} missed`);
 });
+test('an eye that already stands beside a place when it is ready gets it at once', async () => {
+  const { eye, place, shown } = await set(); eye(0, 0, 0); eye(0, 0, 0); place('station', 0, -70, 65, 420); eye(0, 0, 0); assert.deepEqual(shown, ['station']);
+});
