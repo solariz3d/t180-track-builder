@@ -52,6 +52,7 @@ import { PLANT, plantAt } from './plant.js';
 import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
 import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
+import { openDust, openShafts } from './dust.js';
 import { openBeyond, clearAir, cloudShade, groundOutside } from './beyond.js';
 export { TODS, skyAt };
 const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, cameraPosition, normalize, normalWorld, normalLocal, normalGeometry, positionGeometry, dot, abs, floor, length,
@@ -113,17 +114,21 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     const low = float(1).sub(clearAir(TSL, cameraPosition.y)), ranged = select(el.lessThan(r2), near, select(el.lessThan(r1), far, c));
     return mix(mix(c, h, smoothstep(0.012, 0.0, el)), ranged, low);
   });
+  const dust = openDust({ U, pics });
   const prevBg = scene.backgroundNode;
-  if (ownSky) scene.backgroundNode = Fn(() => { const d = normalize(positionWorldDirection); return farBand(d, skyBehind(d)); })();
+  if (ownSky) scene.backgroundNode = Fn(() => { const d = normalize(positionWorldDirection); return dust.sky(farBand(d, skyBehind(d)), d); })();
 
   // THE FOG: toward the horizon's colour in the eye's direction, the air's own thickness summed from the eye to the point (it thins with height); THE LIGHT: the sun as a Lambert term, the sky as an ambient
   // an eye that has climbed to the rim sees on, as over a high desert: the air near it is thinner, and past CLEAR_FROM m the way counts for an eighth, or all that lies out there (beyond.js) would be one grey
   const CLEAR_FROM = 4000, highUp = clearAir(TSL, cameraPosition.y);
-  const haze = (P) => { const way = length(P.sub(cameraPosition)), dist = way.sub(way.mul(0.4).add(way.sub(CLEAR_FROM).max(0).mul(0.48)).mul(highUp)), y0 = cameraPosition.y.max(0).div(HAZE_H), y1 = P.y.max(0).div(HAZE_H), dy = y1.sub(y0), hK = select(abs(dy).lessThan(0.01), exp(y0.negate()), exp(y0.negate()).sub(exp(y1.negate())).div(select(abs(dy).lessThan(0.01), float(1), dy))).mul(HAZE);
+  const hazeOnly = (P) => { const way = length(P.sub(cameraPosition)), dist = way.sub(way.mul(0.4).add(way.sub(CLEAR_FROM).max(0).mul(0.48)).mul(highUp)), y0 = cameraPosition.y.max(0).div(HAZE_H), y1 = P.y.max(0).div(HAZE_H), dy = y1.sub(y0), hK = select(abs(dy).lessThan(0.01), exp(y0.negate()), exp(y0.negate()).sub(exp(y1.negate())).div(select(abs(dy).lessThan(0.01), float(1), dy))).mul(HAZE).mul(dust.plain);
     return float(1).sub(exp(dist.mul(U.fogK.negate()).mul(hK))); };
-  const fog = (c, P) => mix(c, horOf(normalize(P.sub(cameraPosition))), haze(P));
+  const haze = (P) => float(1).sub(float(1).sub(hazeOnly(P)).mul(float(1).sub(dust.share(P))));   // for whoever asks how much is hidden
+  const fog = (c, P) => shafts(dust.over(mix(c, horOf(normalize(P.sub(cameraPosition))), hazeOnly(P)), P), P);
   // the land's own shade (landdraw.js): the rock's shadow for this sun, and how much sky a place sees. The hub throws its own on the ground round it
   const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), ring = openRing({ land, hubEdge }), clouds = cloudShade(pics), underAll = ring.over(shade.of, U), shadeOf = (P) => { const s = underAll(P); return vec2(s.x.mul(clouds(P)), s.y); };   // the loop over the drive throws its own shadow (roadside/ring/), and the clouds theirs
+  const shafts = openShafts({ U, sunAt: (P) => shade.of(P).x, place: [-2050, 4270, 700] });
+  if (ownSky) scene.backgroundNode = Fn(() => { const d = normalize(positionWorldDirection); return shafts(dust.sky(farBand(d, skyBehind(d)), d), cameraPosition.add(d.mul(2000))); })();
   // the building's own shadow, asked of the building: whole to HUB_NEAR, gone by HUB_FAR
   const underHub = (P, N) => (hubSun ? mix(hubSun(P, N), float(1), smoothstep(HUB_NEAR, HUB_FAR, length(P.xz))) : float(1));
   const litBy = (dim) => (alb, N, P = positionWorld, s = shadeOf(P)) => {
@@ -337,7 +342,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
     if (gone) return; const device = renderer.backend && renderer.backend.isWebGPUBackend ? renderer.backend.device : null; if (device) shaders = shaderLine(device, atOnce);
     // the shared kit, where the hub has one
-    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze, breathe: frame }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
+    try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze, breathe: frame }); kit.light.fog = fog; } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
     // the roads' sides, and the Ring, whose green takes their lamps: before the places, or beside them. The Ring's loop is what the hub's own camera shows and needs nothing of the roads, so it is made beside them
     const besideRoads = async () => {
