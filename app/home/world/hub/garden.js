@@ -27,6 +27,7 @@ import { skin } from '../kit/wood.js';
 const { Fn, float, vec3, positionWorld, cameraPosition, normalize, dot, length, atan, mix, pow, max, smoothstep, time } = TSL;
 
 export const WELL = { out: 11.5, wall: 0.24, h: 0.6, pool: [3.3, 6.1], water: 0.42, inner: 6.4 };   // the well's bed: its outer radius, wall and lip; the pool's two edges and its water; where the bed round it begins
+const BARK_SIZE = 1.8;   // m: a repeat of the bark's picture (assets/trees/surfaces.json)
 const SECTORS = 8, PLANTER = { half: 0.55, h: 0.8 };
 const turnTo = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));                                // from b to a, -pi..pi
 
@@ -135,8 +136,12 @@ export function* greenSteps(ctx, S, troughs = [...shellTroughs(S), ...roofTrough
     ...planters.map((q) => ({ kind: 'box', x: q.R * Math.cos(q.a), z: q.R * Math.sin(q.a), hr: PLANTER.half, ht: q.hl, a: q.a, y0: 0, y1: PLANTER.h }))];
 
   // ---- the beds and the wood ----
-  const bareWood = (list) => { const pos = [], nor = []; for (const { path } of list) { const r = path[0][3], k = skin(path, { sides: r > 0.12 ? 10 : r > 0.05 ? 7 : 5 }); for (const v of k.ix) { pos.push(k.p[v * 3], k.p[v * 3 + 1], k.p[v * 3 + 2]); nor.push(k.n[v * 3], k.n[v * 3 + 1], k.n[v * 3 + 2]); } }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return geo; };
+  // uv, in repeats of the bark: round the limb a whole number of them where it is thick, so no seam shows, and on a thin one a part of one, finer; along it as much as keeps the picture's shape
+  const bareWood = (list) => { const pos = [], nor = [], at = []; for (const { path } of list) { const r = path[0][3], sides = r > 0.12 ? 20 : r > 0.05 ? 10 : 6, k = skin(path, { sides }), R = path.map((q) => q[3]).sort((a, b) => a - b)[path.length >> 1], once = TAU * R / BARK_SIZE, n = once > 0.6 ? Math.max(1, Math.round(once)) : once * 1.3, up = [0], own = r * 7.3 % 1;
+      for (let j = 1; j < path.length; j++) up.push(up[j - 1] + Math.hypot(path[j][0] - path[j - 1][0], path[j][1] - path[j - 1][1], path[j][2] - path[j - 1][2]) * n / (TAU * Math.max(R * 0.35, (path[j][3] + path[j - 1][3]) / 2)));
+      const uvOf = (v) => { const j = Math.floor(v / (sides + 1)); return j < path.length ? [own + n * (v % (sides + 1)) / sides, up[j]] : [own + n / 2, up[path.length - 1] + n / TAU]; };
+      for (const v of k.ix) { at.push(...uvOf(v)); pos.push(k.p[v * 3], k.p[v * 3 + 1], k.p[v * 3 + 2]); nor.push(k.n[v * 3], k.n[v * 3 + 1], k.n[v * 3 + 2]); } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(at, 2)); return geo; };
   const clean = (q) => { q = q.index ? q.toNonIndexed() : q; if (q.attributes.uv) q.deleteAttribute('uv'); return q; };
   const wood = (room, mats) => { const W = WELL, add = (geo, m, name) => { const o = new THREE.Mesh(geo, m); o.name = name; room.add(o); return o; };
     // a wall's section swept round the middle, eased at its two top corners; a flat bed of soil
@@ -168,5 +173,6 @@ export const build = (ctx, S, mats, troughs) => whole(steps(ctx, S, mats, trough
 export function* steps(ctx, S, mats, troughs) { hubEndsAt(S.lower.r1);   // the desert's plants keep off the building, whatever its size
   const g = yield* greenSteps(ctx, S, troughs), group = new THREE.Group(); group.name = 'hub-garden'; yield; g.wood(group, mats); yield; yield* g.leaves(group, mats);
   const dispose = () => { const seen = new Set(); group.traverse((o) => { if (!o.isMesh) return; for (const x of [o.geometry, o.material]) if (!seen.has(x)) { seen.add(x); x.dispose(); } if (o.isInstancedMesh) o.dispose(); }); };
-  return { group, footprints: g.solids, dispose, info: { leaves: g.count, planters: g.planters.length, edgeTrees: g.edgeTrees } };
+  const ready = Promise.all(group.children.map((o) => o.material && o.material.userData.ready));   // the bark's and the leaves' pictures are on hand
+  return { group, footprints: g.solids, dispose, ready, info: { leaves: g.count, planters: g.planters.length, edgeTrees: g.edgeTrees } };
 }

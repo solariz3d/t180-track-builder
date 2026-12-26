@@ -36,6 +36,7 @@ export function openHub({ renderer, scene, toSun, cars = carsLast() }) {
     const made = async (part, ...more) => { if (!part.steps) return part.build(ctx, S, mats, ...more); const it = part.steps(ctx, S, mats, ...more); for (;;) { const r = it.next(); if (r.done) return r.value; await breathe(); } };
     for (const n in PARTS) { parts[n] = put(await made(PARTS[n])); await breathe(); if (gone) return; }
     parts.garden = put(await made(garden, [...parts.shell.troughs, ...parts.roof.troughs])); await breathe(); if (gone) return;
+    await parts.garden.ready; if (gone) return;
     // the floor, in the shell's concrete: the hub's own carries the bays' lamps (floor.js), and there are none here
     const disc = new THREE.Mesh(new THREE.CircleGeometry(S.edge + 0.35, 192).rotateX(-Math.PI / 2), mats.concreteMat((P) => [P.x, P.z], 1, false)); disc.name = 'hub-floor'; disc.position.y = S.floor; disc.userData.noShadow = true; group.add(disc);
     freed.push(() => { disc.geometry.dispose(); disc.material.dispose(); });

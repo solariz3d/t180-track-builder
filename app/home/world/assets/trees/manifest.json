@@ -1,0 +1,13 @@
+{
+  "area": "trees",
+  "caps": {"fileBytes":8000000,"videoBytes":8000000},
+  "files": [
+    {"file":"surfaces.json","source":"made here","licence":"own","author":"T-180"},
+    {"file":"bark_c.dds","source":"https://polyhaven.com/a/japanese_camphor_bark","licence":"CC0-1.0","author":"Charlotte Baglioni"},
+    {"file":"bark_n.dds","source":"https://polyhaven.com/a/japanese_camphor_bark","licence":"CC0-1.0","author":"Charlotte Baglioni"},
+    {"file":"palm_c.dds","source":"https://polyhaven.com/a/palm_tree_bark","licence":"CC0-1.0","author":"Dimitrios Savva, Rico Cilliers"},
+    {"file":"palm_n.dds","source":"https://polyhaven.com/a/palm_tree_bark","licence":"CC0-1.0","author":"Dimitrios Savva, Rico Cilliers"},
+    {"file":"leaf_c.dds","source":"https://ambientcg.com/a/LeafSet024, https://ambientcg.com/a/LeafSet023","licence":"CC0-1.0","author":"ambientCG"},
+    {"file":"leaf_n.dds","source":"https://ambientcg.com/a/LeafSet024, https://ambientcg.com/a/LeafSet023","licence":"CC0-1.0","author":"ambientCG"}
+  ]
+}
