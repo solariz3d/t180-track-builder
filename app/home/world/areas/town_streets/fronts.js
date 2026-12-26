@@ -27,7 +27,7 @@ function flank(b, m, side, W, D, up, text) {
 function house(b, m, W, D, R, wall, roof = 'gravel') {
   const wears = BUILT[wall] || (roof === 'tin' ? 'timber' : 'brick');
   b.box(wears, W, R + 0.4, D - BACK, 0, -0.4, -(D + BACK) / 2); for (const s of [-1, 1]) { b.box(wears, 0.3, R + 0.4, BACK - T, s * (W / 2 - 0.15), -0.4, -(BACK + T) / 2); if (roof !== 'tin') b.box(wears, 0.3, 0.5, D - T, s * (W / 2 - 0.15), R, -(D + T) / 2); }
-  if (roof === 'tin') b.side('tin', [[-W / 2 - 0.25, 0], [W / 2 + 0.25, 0], [0, W * 0.2]], D - T, 0, R, -(D + T) / 2); else { b.box(roof, W - 0.6, 0.1, D - T, 0, R, -(D + T) / 2); b.box(wears, W, 0.4, 0.3, 0, R, 0.15 - D); }
+  if (roof === 'tin') b.side('tin', [[-W / 2 - 0.25, 0], [W / 2 + 0.25, 0], [0, W * 0.2]], D - T, 0, R, -(D + T) / 2); else { b.box(roof, W - 0.6, 0.1, D - T - 0.02, 0, R, 0.01 - (D + T) / 2); b.box(wears, W, 0.4, 0.3, 0, R, 0.15 - D); }
   b.box('brick', 0.6, 1.5, 0.6, W * 0.28, R + (roof === 'tin' ? 0.3 : 0), -D * 0.6); m.box('brown', 1, 2.1, 0.08, -W * 0.2, F, -D - 0.03); m.box('glasspane', 1.2, 1, 0.06, W * 0.2, 1.4, -D - 0.02); m.box('concrete', 1.6, 0.1, 0.25, W * 0.2, 1.28, -D - 0.06);
 }
 // a shop window from x0 to x1 and h high, its door set back at `door`; shut: boards over dark panes; late: false where nobody is in after dark
@@ -45,7 +45,7 @@ function shop(b, m, x0, x1, h, trim, { door = 0, shut = false, late = true } = {
 // a window upstairs; blind: how far it is drawn down
 function win(b, m, x, y, w, h, trim, { stone = 'concrete', blind = 0.4 } = {}) {
   b.box('roomglass', w, h, 0.03, x, y, -0.24); for (const s of [-1, 1]) m.box(trim, 0.08, h, 0.1, x + s * (w / 2 - 0.04), y, -0.2); for (const e of [0, h / 2 - 0.03, h - 0.08]) m.box(trim, w, 0.08, 0.1, x, y + e, -0.2); if (blind) m.box('cream', w - 0.16, h * blind, 0.02, x, y + h * (1 - blind), -0.215);
-  if (stone) { m.box(stone, w + 0.3, 0.14, 0.26, x, y - 0.14, 0); m.box(stone, w + 0.4, 0.3, 0.16, x, y + h, 0); } return rect(x - w / 2, y, x + w / 2, y + h);
+  if (stone) { m.box(stone, w + 0.3, 0.14, 0.26, x, y - 0.125, 0); m.box(stone, w + 0.4, 0.3, 0.16, x, y + h - 0.015, 0); } return rect(x - w / 2, y, x + w / 2, y + h);
 }
 function cornice(b, m, W, y, trim, deep = 0.55) { b.box(trim, W, 0.3, 0.16, 0, y, 0.08); b.box(trim, W, 0.16, deep * 0.75, 0, y + 0.3, deep * 0.375); b.box(trim, W, 0.12, deep, 0, y + 0.46, deep / 2); for (const x of spread(-W / 2 + 0.25, W / 2 - 0.25, 0.75)) m.box(trim, 0.16, 0.34, deep * 0.62, x, y - 0.04, deep * 0.31); }
 function awning(b, x0, x1, y, out, paint, other = null) { const n = other ? Math.round((x1 - x0) / 0.62) : 1, k = (x1 - x0) / n; for (let i = 0; i < n; i++) { const a = x0 + i * k, c = i % 2 ? other : paint; b.plate(c, [[a, y, 0.02], [a + k, y, 0.02], [a + k, y - out * 0.55, out], [a, y - out * 0.55, out]], 0.025); b.box(c, k, 0.24, 0.02, a + k / 2, y - out * 0.55 - 0.24, out - 0.01); } }
@@ -78,7 +78,7 @@ const MASTERS = {
   boards(b, m, { W, D = 18, wall = 'white', trim = 'brown', text, shut, late, porch = true, step = 1, side = 0, paint }) {
     const H = 5.9, holes = [shop(b, m, -W / 2 + 0.8, W / 2 - 0.8, 3.05, trim, { door: 0, shut, late })], top = step ? [[W / 2, H], [W * 0.27, H], [W * 0.27, H + 0.9], [-W * 0.27, H + 0.9], [-W * 0.27, H], [-W / 2, H]] : [[W / 2, H], [0, H + 1.5], [-W / 2, H]];
     face(b, wall, [[-W / 2, -0.4], [W / 2, -0.4], ...top], holes, 0.2); house(b, m, W, D, 3.9, wall, 'tin'); if (side) flank(b, m, side, W, D, false, paint); for (let y = 3.4; y < H - 0.05; y += 0.24) m.box(wall, W - 0.02, 0.03, 0.05, 0, y, 0.01); for (const s of [-1, 1]) m.box(trim, 0.16, H + 0.4, 0.07, s * (W / 2 - 0.08), -0.4, 0.02);
-    if (step) { b.box(trim, W * 0.54 + 0.24, 0.16, 0.42, 0, H + 0.9, 0.02); for (const s of [-1, 1]) b.box(trim, W * 0.23 + 0.06, 0.14, 0.38, s * W * 0.385, H, 0.02); } else for (const s of [-1, 1]) b.plate(trim, [[0, H + 1.62, -0.2], [0, H + 1.62, 0.22], [s * (W / 2 + 0.1), H + 0.06, 0.22], [s * (W / 2 + 0.1), H + 0.06, -0.2]], 0.14);
+    if (step) { b.box(trim, W * 0.54 + 0.24, 0.16, 0.42, 0, H + 0.9, 0.02); for (const s of [-1, 1]) b.box(trim, W * 0.23 + 0.06, 0.14, 0.38, s * W * 0.385, H, 0.02); } else for (const s of [-1, 1]) b.plate(trim, [[0, H + 1.62, -0.22], [0, H + 1.62, 0.22], [s * (W / 2 + 0.1), H + 0.06, 0.22], [s * (W / 2 + 0.1), H + 0.06, -0.22]], 0.14);
     if (porch) { b.plate('tin', [[-W / 2, 3.5, 0.02], [W / 2, 3.5, 0.02], [W / 2, 3.0, 2.45], [-W / 2, 3.0, 2.45]], 0.05); b.box(trim, W, 0.2, 0.1, 0, 2.78, 2.36); for (const x of spread(-W / 2 + 0.15, W / 2 - 0.15, 2.7)) { b.box(trim, 0.14, 2.7, 0.14, x, F, 2.34); for (const s of [-1, 1]) if (Math.abs(x + s * 0.5) < W / 2) m.tube(trim, [[x, 2.3, 2.34], [x + s * 0.5, 2.8, 2.34]], 0.04, 4); } }
     if (text) name(m, text, 0, 4.45, Math.min(W - 0.6, strokes(text, 0.6).wide + 0.8), 0.95, trim, trim === 'cream' || trim === 'white' ? 'brown' : 'cream'); },
   // plain, one floor, painted: a stepped parapet, an awning

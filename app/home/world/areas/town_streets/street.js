@@ -29,7 +29,8 @@ const free = ([a, b]) => [a.end !== undefined ? a.end + 4 + BULB + 1 : a.d + a.h
 
 export function mainStreet(w) {
   for (const k of [1, -1]) for (const block of blocks(k)) { const at = (l) => l.map(([v, d]) => own(k * v, d)), face = at(kerbLine(block, 0));
-    w.plan('concrete', [...face, ...at(kerbLine(block, WALK)).reverse()], TOP + 0.3, -0.3); w.plan('white', [...face, ...at(kerbLine(block, 0.26)).reverse()], TOP + 0.32, -0.3);
+    w.plan('concrete', [...at(kerbLine(block, 0.24)), ...at(kerbLine(block, WALK)).reverse()], TOP + 0.3, -0.3);   // (from behind the painted stone: two faces in one plane show by turns)
+    w.plan('white', [...face, ...at(kerbLine(block, 0.26)).reverse()], TOP + 0.32, -0.3);
     const [d0, d1] = free(block), n = Math.floor((d1 - d0 - 5.4) / 3.7); if (n > 0) for (let i = 0; i <= n; i++) { const d = d0 + (k > 0 ? 0 : 5.4) + i * 3.7; bar(w, 'white', [k * (ROAD + 0.2), d], [k * (H - 0.05), d + k * 5.4], 0.12, 0.012, 0.062); } }
   // the lanes' edges, where the bays begin; open where a street comes in
   for (const k of [1, -1]) for (const [a, b] of blocks(k)) bar(w, 'white', [k * ROAD, a.end !== undefined ? a.end + 4 : a.d + a.h + a.r - 2], [k * ROAD, b.end !== undefined ? b.end - 4 : b.d - b.h - b.r + 2], 0.12, 0.012, 0.062);
