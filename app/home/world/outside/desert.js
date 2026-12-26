@@ -56,6 +56,7 @@ import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
 import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
 import { createTurns } from './turns.js';
+import { afterThis } from '../pageturn.js';
 import { holdShaders } from './shaderhold.js';
 import { openClearing } from './clearing.js';
 import { openTapes } from '../kept/tape.js';
@@ -314,13 +315,13 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // FLAT OUT. As a rule each step of the work out here waits for a frame of its own, and most of the time the places take to come in is that waiting. Where nobody needs the frames yet
   // (W.rush: the builder, until its world stands) the steps run on, RUSH ms together, and between two such runs the page gets its turn: it draws and hears his hand, and no frame is waited for
   const RUSH = 12, rushing = () => { const W = host(); return !!(W && W.rush && W.rush()); }; let ranFrom = 0;
-  const turnOfPage = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ranFrom = performance.now(); r(); }; c.port2.postMessage(0); });
+  const turnOfPage = () => new Promise((r) => afterThis(() => { ranFrom = performance.now(); r(); }));
   // the page's turn alone does not bring a picture for as long as there is work: every SEEN ms one is waited for, so he sees the places come and can be heard;
   // and after any one step longer than LONG, or two of them on end would be one stop
   const SEEN = 120, LONG = 50; let seenAt = 0; const aPicture = () => nextFrame().then(() => { seenAt = ranFrom = performance.now(); });
   // ONE LINE FOR ALL THAT IS MADE OUT HERE (turns.js): its pieces go one at a time, after the drawing, until ROOM ms of the frame are used
   const ROOM = 5, PIECE = 2, LEAST = 1.5;   // ms of a frame, from its beginning, in which the next piece may still begin; how long one piece may take while the eye rests; and the work a frame does then even where the drawing has used up ROOM
-  const turns = createTurns({ now: () => performance.now(), room: () => ROOM, least: () => (resting() ? LEAST : 0), after: (f) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); f(); }; c.port2.postMessage(0); },
+  const turns = createTurns({ now: () => performance.now(), room: () => ROOM, least: () => (resting() ? LEAST : 0), after: afterThis,
     frame: (f) => (document.visibilityState === 'visible' ? requestAnimationFrame(f) : setTimeout(() => f(performance.now()), 30)) });
   const frame = () => (!rushing() ? turns.next() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; PIECE once it has RESTED
@@ -410,5 +411,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // a second time for that. Returns what puts them back
   const plain = () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = false; stars.mesh.removeFromParent(); return () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = true; if (ownSky) group.add(stars.mesh); }; };
 
-  return { group, areas, land, plain, get behind() { return behind; }, get sees() { return sees; }, made: () => (asked ? asked.info() : null), breathe: frame, compile, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
+  // what plain() leaves out and the frame draws from the first, and of it what takes the card longest: for whoever has their shaders made before the rest
+  const slow = () => [riverSheet, roads];
+  return { group, areas, land, plain, slow, get behind() { return behind; }, get sees() { return sees; }, made: () => (asked ? asked.info() : null), breathe: frame, compile, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
 }

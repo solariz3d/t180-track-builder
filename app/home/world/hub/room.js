@@ -3,6 +3,8 @@
 //   const room = createRoomCapture({ renderer, scene, samples, position })
 //   room.take()      one capture: a PMREM target, the caller's to dispose
 //   await room.rehearse(turn)   before the first take: every shader it will ask for is written, a few things at a time, turn() awaited between; the browser makes them meanwhile
+//   const { made } = await room.write(turn, things)   the same for a few things of the scene the capture leaves out and the frame after it draws, or that take long: written now, made while the rest goes on.
+//                    made: every one of them is. three hands out what is still being made without a word, so whoever draws them first waits for it
 //   room.dispose()   what it was made with
 //
 // Each of the six faces is drawn as a frame draws the scene: into a pass of the frame's own make (scenepass.js), one call deep, as the frame's pass is. So the
@@ -36,17 +38,19 @@ export function createRoomCapture({ renderer, scene, samples, position }) {
     finally { renderer._callDepth -= 1; renderer.autoClear = was.clear; renderer.setRenderTarget(was.target); renderer.setMRT(was.mrt); }
   };
   // the things of the scene in turns, before one face's eye: each turn's are the only ones on the layer that eye sees, wherever they stand. As many a turn as SPELL ms hold
-  const rehearse = async (turn) => {
+  const write = async (turn, only) => {
     const { eye, target, mrt } = faces[0], lights = [], things = [], waits = [], sees = eye.layers.mask, by = new Map();
-    scene.traverseVisible((o) => { if (o.isLight) lights.push(o); else if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && o.layers.test(eye.layers)) { const k = [].concat(o.material)[0]; if (!by.has(k)) { by.set(k, []); things.push(by.get(k)); } by.get(k).push(o); } });
+    const mine = only && new Set(); if (only) for (const top of only) top.traverseVisible((o) => mine.add(o));
+    scene.traverseVisible((o) => { if (o.isLight) lights.push(o); else if (mine && !mine.has(o)) return; else if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && o.layers.test(eye.layers)) { const k = [].concat(o.material)[0]; if (!by.has(k)) { by.set(k, []); things.push(by.get(k)); } by.get(k).push(o); } });
     const some = (list) => { const all = [...lights, ...list], was = all.map((o) => [o.layers.mask, o.frustumCulled]), had = { target: renderer.getRenderTarget(), mrt: renderer.getMRT(), clear: renderer.autoClear }; renderer._callDepth += 1;
       try { eye.layers.set(ALONE); for (const o of all) { o.layers.enable(ALONE); if (!o.isLight) o.frustumCulled = false; } renderer.autoClear = true; renderer.setRenderTarget(target); renderer.setMRT(mrt); renderer.render(scene, eye); }
       finally { renderer._callDepth -= 1; eye.layers.mask = sees; all.forEach((o, i) => { [o.layers.mask, o.frustumCulled] = was[i]; }); renderer.autoClear = had.clear; renderer.setRenderTarget(had.target); renderer.setMRT(had.mrt); } };
     for (let i = 0, n = 1; i < things.length;) { const t0 = performance.now(), list = things.slice(i, i + n).flat(); i += n; waits.push(renderer.rehearseAsync(() => some(list))); const ms = performance.now() - t0; n = ms > SPELL ? Math.max(1, n >> 1) : ms < SPELL / 2 ? n * 2 : n; await turn(); }
-    await Promise.all(waits);
+    return { made: Promise.all(waits) };
   };
+  const rehearse = async (turn) => { await (await write(turn, null)).made; };
   return {
-    rehearse,
+    rehearse, write,
     take: () => { drawFaces(); next = 0; return pmrem.fromScene(show, BLUR, NEAR, FAR, { size: SIDE }); },
     dispose: () => { for (const f of faces) f.target.dispose(); sheet.geometry.dispose(); m.dispose(); pmrem.dispose(); },
   };

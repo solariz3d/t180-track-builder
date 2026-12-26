@@ -53,3 +53,11 @@ test('what the capture will ask for is rehearsed a few things at a time, the pag
   assert.ok(seen.every((l) => l.includes(lamp))); assert.ok(turns >= 2 && turns === seen.length, `${turns} turns`);
   assert.ok([...things, twin, lamp].every((o) => o.layers.mask === 1 && o.frustumCulled), 'all as it was'); assert.deepEqual([R.target, R.mrt, R._callDepth], [null, null, -1]);
 });
+
+test('a few things written ahead are those and the lights alone, and it says when they are made', async () => {
+  const THREE = await at('vendor/three/build/three.webgpu.js'), { createRoomCapture } = await at('home/world/hub/room.js');
+  const R = listener(THREE), scene = new THREE.Scene(), lamp = new THREE.PointLight(), g = new THREE.BufferGeometry(), slow = new THREE.Mesh(g, new THREE.MeshBasicMaterial()), other = new THREE.Mesh(g, new THREE.MeshBasicMaterial()), box = new THREE.Group(); box.add(slow); scene.add(lamp, box, other);
+  let finish; const seen = []; R.rehearseAsync = (f) => { f(); return new Promise((r) => { finish = r; }); }; R.render = (s, c) => { s.traverse((o) => { if (o !== s && o.layers.test(c.layers)) seen.push(o); }); };
+  const room = createRoomCapture({ renderer: R, scene, samples: 4, position: new THREE.Vector3() }), { made } = await room.write(async () => {}, [box]); let done = false; made.then(() => { done = true; });
+  assert.deepEqual(seen.filter((o) => !o.isGroup), [lamp, slow]); await new Promise((r) => setTimeout(r, 5)); assert.equal(done, false, 'written, and still being made'); finish(); await made; assert.equal(done, true);
+});
