@@ -241,6 +241,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The idle cameras outside the hub have less to draw.** Out there the time a frame takes goes by how many pieces are drawn, and two things drew far too many. The power plant's distant buildings were drawn a square at a time, and are one piece a surface now;
+  cars that are small on the screen wear their light copy for as long as one block of it is a point or two, where they took their full form at 40 points. The dearest of those views draws 724 pieces where it drew 1,313. `app/home/world/areas/nuclear/index.js`, `app/home/world/farcars.js`.
 - **The hub opens two to three seconds sooner, and the places outside in half the time.** The browser under the program keeps built shaders from one opening to the next, but only 6 MB of them, and the hub needs three times that: each opening built them all again.
   The program asks for 128 MB now. The switch for it puts the drawing inside the browser's own process, so every start with it is on trial: one that does not reach the hub makes the next go without, by itself, and after a fault of the graphics the
   program starts again and draws the hub, where before the hub stayed dark until it was closed. The slowest frames may be a third of a millisecond longer. `src-tauri/src/store.rs`.
