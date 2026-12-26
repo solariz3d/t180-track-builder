@@ -308,6 +308,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **A car cranks at the click.** Start vehicle said "fetching its sound" for two to four seconds: nothing was begun before the click, and the car's bank was asked for in up to 38 pieces, one after the other. Now the sound of the car on show is made ready while the hub still opens, and again when you have stayed with
+  another car for a moment; a bank comes in two asks, its samples are unpacked side by side, and the last cars' sounds are kept by their size, some six of them. What the page itself must do for it waits for what a frame leaves. Every car sounds as before. `app/home/world/sound/hand.js` (`ready`), `voice.js`, `cars.js`.
 - **An idle shot draws only what it can see.** Its way is known before it begins, so what never puts a point on the screen along it, behind rock, behind the building or behind a place, was looked up once and is
   not drawn while the shot runs: over a quarter of all that was. All of it is there again the moment the camera leaves the shot's way. After a change to the land the lists are made anew: `tools/shot-sees.cjs`.
 - **The top of the hub's two outer walls no longer flashes from far off.** Seen edge on it is less than a point high, sunlit over a shaded wall, and stood for one picture and was gone in the next.
