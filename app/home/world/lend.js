@@ -14,6 +14,7 @@
 //     L.back()               given back as it was: camera, canvas, sun, size. Calling it again does nothing
 // ONE DEVICE, TWO CANVASES: three draws to whichever canvas it is pointed at, and is pointed at the hub's own again after every frame here, so whatever sizes or draws meanwhile finds it as it was.
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
+import './pixels.js';   // window.T180WorldPixels
 import { sunTravel, TODS } from './outside/desert.js';
 
 const { fit } = window.T180WorldPixels;
