@@ -83,7 +83,7 @@ const REACH = 0.7;
 // HOW FAR OFF A LEAF BEGINS TO GROW. FULL metres, or sooner, where a point of the picture is so coarse that a leaf of LEAF metres would be under POINTS of them there: smaller than that it is hit in
 // one picture and missed in the next, and a bush glitters. The rule is ../kit/thin.js's: fewer leaves, each larger, together covering as much. A finer screen or a longer lens keeps every leaf for longer.
 //   wholeTo(slope, high)   slope: the camera's projection, up (1 / the tangent of half its angle); high: the picture's height in points
-const LEAF = 0.17, POINTS = 2;
+const LEAF = 0.17, POINTS = 3;   // (three long is about two wide: one long line of points is as easily missed as one point)
 export const wholeTo = (slope, high) => Math.min(FULL, LEAF * slope * high / (2 * POINTS));
 const wholeHere = () => cameraProjectionMatrix.element(1).y.mul(TSL.screenSize.y).mul(LEAF / (2 * POINTS)).min(FULL);
 const HIGH = new THREE.Vector2(), wholeFor = (renderer, camera) => { const to = renderer && renderer.getRenderTarget(); return wholeTo(camera.projectionMatrix.elements[5], to ? to.height : renderer ? renderer.getDrawingBufferSize(HIGH).y : Infinity); };
