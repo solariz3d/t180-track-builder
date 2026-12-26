@@ -185,13 +185,13 @@ const worldSlot = el('div', 'dm-world');
 worldSlot.id = 'drive-world'; worldSlot.dataset.layer = 'world'; worldSlot.dataset.placeholder = 'true'; worldSlot.setAttribute('aria-label', 'the world');
 $('.page[data-tab="drive"]').append(worldSlot);
 let worldId = null;   // the world the slot's world was started as (L354): a change of home.state.world from it is a switch (switchWorld, below)
-function startWorld() {
+function startWorld(stood = null) {
   worldId = home.state.world;
   try {
     const W = demo && params.get('world') ? demo.world(params.get('world')) : window.T180World;
     if (!W) return { ready: Promise.resolve(), stub: true };
     if (typeof W.create !== 'function') throw new Error('T180World has no create(slot, …)');
-    const w = W.create(worldSlot, { invoke, home, store, world: home.state.world });
+    const w = W.create(worldSlot, { invoke, home, store, world: home.state.world, stood });
     if (!w || !w.ready || typeof w.ready.then !== 'function') throw new Error('T180World.create gave no { ready } promise');
     return w;
   } catch (e) { return { ready: Promise.reject(e) }; }
@@ -200,11 +200,11 @@ let world = startWorld();   // let (L329): the race mode releases it while a rac
 // THE WORLD PAUSES under a mode (L322): it draws only while it shows, on the Drive tab with no mode (Textures) over it. Settings and Media are tabs, so a tab
 // change says it (go, above) and a mode's entry and leave say it (the Textures mode's setMode); the world asks for no frame until it shows again (world/loop.js)
 function showWorld() {
-  if (!world || typeof world.show !== 'function') return;
+  if (!world || (typeof world.show !== 'function' && !switching)) return;   // (no world, but one is on its way: the stage is covered all the same)
   // L329, THE RACE MODE (his 00:52): nor while a race is out with Content Manager, the loading screen up or not (loading/loading.js worldShows)
   const on = window.T180HubLoading ? T180HubLoading.worldShows({ tab, mode: document.body.dataset.mode, loadingOn: !!(loading && loading.ctl.state.on), launch: home.state.launch.status, released: race ? race.released : undefined })
     : tab === 'drive' && !document.body.dataset.mode;
-  try { world.show(on); } catch (e) { console.error(`the world was not told whether it shows: ${e && e.message ? e.message : e}`); }
+  try { if (typeof world.show === 'function') world.show(on); } catch (e) { console.error(`the world was not told whether it shows: ${e && e.message ? e.message : e}`); }
   if (on) coverSwitch();   // L354: a switch's load still running when the world would show is covered by the intro until it is done
 }
 // the world's load drives the tach: its 'world-progress' counts, settled when the rest of its ring is read (W.restDone), or when it fails. bindWorld (L329)
@@ -215,6 +215,7 @@ function bindWorld(w) {
   if (wEl) {
     Object.assign(worldLoad, { loaded: 0, total: 0, settled: false });
     wEl.addEventListener('world-progress', (e) => { if (w !== world) return; const d = e.detail || {}; worldLoad.loaded = d.loaded; worldLoad.total = d.total; syncTach(); });
+    wEl.addEventListener('world-lost', () => { if (w === world) worldLost(w); });
     w.ready.then(() => Promise.resolve(wEl.W && wEl.W.restDone).catch(() => null).then(() => loadSettled(w)), () => loadSettled(w));
   }
   return w.ready.then(() => { if (w === world && !w.stub) worldSlot.dataset.placeholder = 'false'; }, (e) => {
@@ -253,8 +254,45 @@ function restoreWorld() {
 // stage, so most of the load runs unseen there and the intro comes up only if Drive is opened before it is done (none within its QUICK_MS). While a
 // race has the world released nothing is started: the race's end brings back the chosen world (restoreWorld -> startWorld reads home.state.world).
 let switching = null, cover = null;
+// THE GRAPHICS DEVICE WAS LOST (world/lost.js has the rule: when, how often, when to stop). The dead world goes at once and the intro covers the stage until another stands where he stood, or until the tries are used up: then a
+// plain line and a button. It waits while the window is hidden and while a race is out. A world a race has released has no device to lose; the race's end builds that one
+let stoodWas = null, covered = null;
+const back = window.T180WorldLost ? T180WorldLost.createReturn({
+  card: async () => !!(navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })),
+  may: () => !document.hidden && !(race && race.released) && !['starting', 'waiting'].includes(home.state.launch.status),
+  build: () => {
+    dropWorld('after its device was lost');
+    const w = world = startWorld(stoodWas), el = $('t180-world', worldSlot);
+    bindWorld(w).catch(() => null); showWorld();
+    return window.T180Intro ? T180Intro.whole({ scanned: true, ready: w.ready, el }) : w.ready;
+  },
+  stands: ({ tries, ms }) => { stoodWas = null; uncover(); console.info(`the hub is back, ${(ms / 1000).toFixed(1)} s after its device was lost`);
+    Promise.resolve(invoke('append_input_log', { text: `${JSON.stringify({ what: 'hub back', time: new Date().toISOString(), s: +(ms / 1000).toFixed(1), tries })}\n` })).catch((e) => console.warn(`the hub's return was not written down: ${(e && e.message) || e}`)); },
+  giveUp: () => { dropWorld('after its last try'); worldGone(); uncover(); },
+}) : null;
+function dropWorld(why) {
+  const was = world; world = { ready: Promise.resolve(), stub: true };
+  if (was && !was.stub) { try { if (typeof was.dispose === 'function') was.dispose(); } catch (e) { console.error(`the world did not close ${why}: ${e && e.message ? e.message : e}`); } }
+  worldSlot.replaceChildren(); worldSlot.dataset.placeholder = 'true';
+}
+function uncover() { if (covered) { covered(); covered = null; } }
+function coverBack() { if (covered) return; const till = switching = new Promise((r) => { covered = r; }).then(() => { if (switching === till) switching = null; }); }
+function worldLost(w) {
+  if (!back) return;
+  try { stoodWas = (typeof w.stood === 'function' && w.stood()) || stoodWas; } catch (e) { console.error(`where he stood is not known: ${e && e.message ? e.message : e}`); }
+  dropWorld('after its device was lost'); Object.assign(worldLoad, { loaded: 0, total: 0, settled: true }); syncTach();
+  coverBack(); back.lost(); showWorld();
+}
+function worldGone() {
+  const box = el('div', 'world-gone'), again = el('button', '', 'Try again'); again.type = 'button'; box.setAttribute('role', 'alert');
+  box.append(el('p', '', 'The graphics card stopped drawing the hub, and it could not be started again.'), again);
+  again.onclick = () => { box.remove(); coverBack(); back.again(); showWorld(); };
+  worldSlot.append(box);
+}
+if (back) { document.addEventListener('visibilitychange', () => back.look()); let was = home.state.launch.status; home.subscribe((st) => { if (st.launch.status !== was) { was = st.launch.status; setTimeout(() => back.look(), 0); } }); }
 function switchWorld() {
   if (race && race.released) return;
+  if (back) { back.drop(); stoodWas = null; uncover(); }
   const was = world; world = { ready: Promise.resolve(), stub: true };
   if (was && !was.stub) { try { if (typeof was.dispose === 'function') was.dispose(); } catch (e) { console.error(`the world did not close for the switch: ${e && e.message ? e.message : e}`); } }
   worldSlot.replaceChildren(); worldSlot.dataset.placeholder = 'true';

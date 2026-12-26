@@ -81,7 +81,7 @@ import { createShow } from './show/index.js';   // a running car's lamps, bangs 
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 import { createRest } from './rest.js';   // and the largest groups of them, with a watch that nothing in them moves
 
-const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
+const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, ratioFor, watchRatio, whenStill } = window.T180WorldPixels;
 const { createIdle, isInput } = window.T180IdleCam, { createOrbit } = window.T180Orbit, { createNoclip } = window.T180Noclip;
 const ORBIT_START_PX = 4;   // a left press moved this far becomes an orbit (L365); less is a click
 const PAD_DEAD = 0.25;   // a pad's stick past this, or any button down, is input to the idle clock (L365)
@@ -107,6 +107,7 @@ const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole b
 // beside the frame's own work inside one refresh (4.2 ms at 240 Hz), or every frame of a compile is a late one: the stutter at a car change and after the lift
 const COMPILE_OPENING_MS = 24;   // ms a compile works per frame until then, as the builder's desert does while nobody needs its frames (app/preview/worldview.js)
 const COMPILE_SHOWN_MS = 1.5;   // ms a compile works per frame once the world is shown (W.drawnWhole)
+const SIZE_STILL_MS = 150;   // ms the window's edge must rest before the world is drawn at its new size
 const WHOLE_CAP_MS = 15000;   // ms, the longest the loop waits for the whole load before it draws (intro.js CAP_MS, the intro's own cap)
 
 // ---- textures: a car texture's bytes (DDS from the kn5 or a skin, or a skin's png/jpg) to a three texture, block-compressed where it can ----
@@ -185,11 +186,26 @@ class T180World extends HTMLElement {
     if (anim && typeof anim.stop === 'function') anim.stop();
   }
 
-  connect({ home, invoke, active = null, world = 'og' } = {}) {
+  // THE GRAPHICS DEVICE IS LOST: nothing is drawn any more, by no call. Why is written into the hub's log, with what the window was doing, since nobody can ask afterwards; then the page is told, which builds another world (lost.js)
+  _lost(reason, message) {
+    if (this._gone || this._disposed) return; this._gone = true; this._stopLoop();
+    const W = this.W, t = performance.now(), s = window.screen, last = W.steps.at(-1);
+    const line = { what: 'device lost', time: new Date().toISOString(), at: +((t - this._t0) / 1000).toFixed(1), reason: reason || 'unknown', message: String(message || '').slice(0, 600), ...(this._gpuError ? { before: this._gpuError } : {}),
+      size: W.size || null, ratio: W.ratio || null, window: [window.innerWidth, window.innerHeight], screen: [s.width, s.height], front: document.hasFocus(), hidden: document.hidden, shown: this._shown, open: !!W.wholeMs, step: last ? last.name : '',
+      sizes: (this._sizes || []).filter((x) => t - x < 10000).length, sized: this._sizes && this._sizes.length ? +((t - this._sizes.at(-1)) / 1000).toFixed(1) : null, backend: W.backend || null };
+    console.error(`the hub's graphics device was lost: ${line.reason}, ${line.message}`);
+    Promise.resolve().then(() => this.invoke('append_input_log', { text: `${JSON.stringify(line)}\n` })).catch((e) => console.warn(`the lost device was not written down: ${(e && e.message) || e}`));
+    this.dispatchEvent(new CustomEvent('world-lost', { detail: line }));
+    this._fail(new Error('the graphics device was lost'));   // (whoever still waits for it to open; one that stands is ready long since)
+  }
+  stood() { return this._from || (this._where ? this._where() : null); }   // where he is, for the world that comes after this one (one lost while it opened hands on what it was given); null before he could be anywhere
+
+  connect({ home, invoke, active = null, world = 'og', stood = null } = {}) {
     if (this._connected) throw new Error('WORLD_CONNECT: connect once');
     if (!home || typeof home.subscribe !== 'function' || typeof invoke !== 'function') throw new Error('WORLD_CONNECT: needs { home, invoke }');
     if (!Object.prototype.hasOwnProperty.call(WORLDS, world)) throw new Error(`WORLD_CONNECT: no world '${world}'`);
     this._world = WORLDS[world];
+    this._from = stood; this._t0 = performance.now();
     this._connected = true; this.home = home; this.invoke = invoke;
     this.isActive = typeof active === 'function' ? active : () => document.body.dataset.tab === 'drive';
     this._start().catch((e) => this._failed(e));
@@ -197,12 +213,13 @@ class T180World extends HTMLElement {
   }
 
   _failed(e) {
+    if (this._disposed) { this.dispose(); this._fail(e); return; }   // let go while it opened: what it had taken since then is given back too
     const message = (e && e.message) || String(e);
     console.error(`the world did not start: ${message}`);
     this.dispatchEvent(new CustomEvent('world-failed', { detail: { message } }));
     this._fail(e);
   }
-  async _step(name, f) { const t = performance.now(); const r = await f(); this.W.steps.push({ name, ms: +(performance.now() - t).toFixed(1) }); return r; }
+  async _step(name, f) { const t = performance.now(); const r = await f(); if (this._disposed) throw new Error('the world was let go while it opened'); this.W.steps.push({ name, ms: +(performance.now() - t).toFixed(1) }); return r; }
 
   async _start() {
     const T0 = performance.now(), W = this.W, home = this.home;
@@ -228,8 +245,12 @@ class T180World extends HTMLElement {
 
     const canvas = document.createElement('canvas'); canvas.style.cssText = 'display:block;width:100%;height:100%'; this.append(canvas);
     const renderer = this._renderer = new THREE.WebGPURenderer({ ...DEPTH, canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
+    const byThree = renderer.onDeviceLost; renderer.onDeviceLost = (info) => { byThree.call(renderer, info); this._lost(info && info.reason, info && info.message); };
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     await this._step('renderer.init', () => renderer.init()); offsetsFor(renderer); renderer.compileYieldInterval = COMPILE_OPENING_MS;
+    const device = renderer.backend && renderer.backend.device;   // heard at the device itself too: three passes over one that was destroyed
+    if (device) { device.lost.then((info) => this._lost(info.reason, info.message)); device.addEventListener('uncapturederror', (e) => { this._gpuError = String((e.error && e.error.message) || e.error).slice(0, 300); }); }
+    if (this._disposed || this._gone) { renderer.dispose(); throw new Error('the world was let go while its renderer opened'); }
     const pool = renderer.backend && renderer.backend.isWebGPUBackend ? poolSmall(renderer.backend.device) : null;   // before the first buffer is made (cardpool.js)
     const bc = (() => { try { return renderer.hasFeature('texture-compression-bc'); } catch (e) { return false; } })();
     W.bc = bc; W.backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
@@ -616,9 +637,13 @@ class T180World extends HTMLElement {
       const w = Math.max(1, this.clientWidth), h = Math.max(1, this.clientHeight);
       const f = fit(renderer, { dpr: window.devicePixelRatio, w, h });   // L325: the display's ratio, capped; SSR's half rule on real rows (pixels.js)
       camera.aspect = w / h; camera.updateProjectionMatrix(); theme.resize(f);
-      W.size = [w, h]; W.ratio = f.ratio;
+      W.size = [w, h]; W.ratio = f.ratio; W.sizes = (W.sizes || 0) + 1;
     };
     size(); theme.place();
+    // the window's edge is pulled: the picture is stretched to it by the page, in its right proportions, and the new size is made once, when the edge is let go. No size while nothing shows
+    const sizes = this._sizes = [], newSize = whenStill(() => { const w = this.clientWidth, h = this.clientHeight; if (w > 0 && h > 0 && (w !== W.size[0] || h !== W.size[1] || ratioFor(window.devicePixelRatio) !== W.ratio)) size(); }, SIZE_STILL_MS);
+    const pulled = () => { const w = this.clientWidth, h = this.clientHeight; if (!(w > 0 && h > 0)) return; sizes.push(performance.now()); if (sizes.length > 600) sizes.shift(); camera.aspect = w / h; camera.updateProjectionMatrix(); newSize.again(); };
+    this._cleanup.push(() => newSize.stop());
     // L361 switch: each frame is drawn to the canvas with no attachments, whatever a compile left set while it awaits (compileInPass here, reflection.js
     // compileCar: both point the renderer at the scene pass for the whole await), and leaves them as it found them for that compile to read on. Three's
     // post pipeline sets neither (RenderPipeline.render), so a frame drawn during a compile drew its output into the scene pass's four attachments (E's
@@ -710,15 +735,22 @@ class T180World extends HTMLElement {
       .then(() => { if (typeof window.loadCjs !== 'function') throw new Error('app/lib/cjs.js is not on this page'); return window.loadCjs('app/camera/cameras.js', fetchText); })
       .then(({ createRig }) => (nc = createNoclip({ createRig })), (e) => { ncLoad = null; throw e; }));
     const lockPointer = () => { try { const p = canvas.requestPointerLock(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* no lock: a held button looks instead */ } };
-    const flyOn = (who = nc) => {
+    const flyOn = (who = nc, from = null) => {   // from: where he stood in the world before this one (stood, above)
       if (flying || this._disposed || !this._shown || !this.isActive()) return;
-      if (who === walk) { startTo = null; if (trip) trip.cut(); const F = theme.feet(); walk.enter({ solids: [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid)), ...(noviceCars ? noviceCars.bodies().map((c) => F.car(c.x, c.z, c.yaw, c.len, c.wid)) : [])], at: F.standAt(chosen), bound: F.bound,
+      if (who === walk) { startTo = null; if (trip) trip.cut(); const F = theme.feet(); walk.enter({ solids: [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid)), ...(noviceCars ? noviceCars.bodies().map((c) => F.car(c.x, c.z, c.yaw, c.len, c.wid)) : [])], at: from ? from.at : F.standAt(chosen), bound: F.bound,
         cars: slots.filter((sl) => sl.placed && sl.size).map((sl) => ({ i: sl.i, x: sl.sg.position.x, y: sl.sg.position.y, z: sl.sg.position.z, turn: sl.sg.rotation.y + sl.angle, len: sl.size.len, wid: sl.size.wid, hgt: sl.size.hgt })), onSee: () => sayWalk() }); }
+      else if (from) nc.enter(from.eye, from.target);
       else { camera.getWorldDirection(fwd); const p = camera.position; nc.enter(p.toArray(), [p.x + fwd.x, p.y + fwd.y, p.z + fwd.z]); }   // from the pose on screen, so the view does not jump
       pilot = who; flying = here.someone = true; ldrag = null; drag = null;
       const ae = document.activeElement; if (ae && ae !== document.body && typeof ae.blur === 'function') ae.blur();   // Space must not click a focused button
       lockPointer(); if (who === walk) sayWalk();
     };
+    this._where = () => { camera.getWorldDirection(fwd); const p = camera.position, b = flying && pilot === walk ? walk.state() : null;
+      return { orbit: orb.angle(), foot: b ? { at: { x: b.x, y: b.y, z: b.z, face: Math.atan2(fwd.z, fwd.x) } } : null, fly: flying && pilot !== walk ? { eye: p.toArray(), target: [p.x + fwd.x, p.y + fwd.y, p.z + fwd.z] } : null }; };
+    const standAgain = (was) => {   // the world before this one lost its device: he stands where he stood
+      if (was.orbit) orb.drag(was.orbit);
+      if (was.foot && theme.feet) flyOn(walk, was.foot);
+      else if (was.fly) (nc ? Promise.resolve() : loadNoclip()).then(() => flyOn(nc, was.fly)).catch((e) => console.error(`the free camera did not come back: ${(e && e.message) || e}`)); };
     const flyOff = this._flyOff = () => {
       if (!flying) return;
       flying = false; pilot.exit(); gone(); idle.input();
@@ -892,8 +924,8 @@ class T180World extends HTMLElement {
           if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
     this._stopLoop = () => loop.stop();
     this.show(this._shown); loop.start();
-    const sizeWatch = new ResizeObserver(size); sizeWatch.observe(this); this._cleanup.push(() => sizeWatch.disconnect(), () => cache.keep([]));
-    this._cleanup.push(watchRatio(window, () => size()));   // another monitor, or Windows' scaling changed: the CSS size may not change, so the ratio is watched itself
+    const sizeWatch = new ResizeObserver(pulled); sizeWatch.observe(this); this._cleanup.push(() => sizeWatch.disconnect(), () => cache.keep([]));
+    this._cleanup.push(watchRatio(window, pulled));   // another monitor, or Windows' scaling changed: the CSS size may not change, so the ratio is watched itself
 
     // the land's shape is read from its heights, never from its drawn points, so the page's copy of those goes once the card has them (letgo.js). Its tiles go up as
     // the eye first meets them, so it is looked at again now and then. The roads' far pieces too, which hold the points of their lengths (landdraw.js joinRoads): once
@@ -908,7 +940,7 @@ class T180World extends HTMLElement {
     W.restDone = noviceCars ? noviceCars.whole : Promise.resolve();   // every car of the ring stands already
     // the hub's own groups never move once the load is whole (found in flight, with the clock run through a day): three's walk passes them by.
     // The cars' groups, the lights and the camera are left to it
-    const opened = () => { for (const c of scene.children) if (/^hub-/.test(c.name)) freeze(c); quiet.begin(); whole = true; if (farCars) farCars.start(); const t = setTimeout(drawnDone, 1000); this._cleanup.push(() => clearTimeout(t)); };
+    const opened = () => { for (const c of scene.children) if (/^hub-/.test(c.name)) freeze(c); quiet.begin(); if (this._from) { const was = this._from; this._from = null; standAgain(was); } whole = true; if (farCars) farCars.start(); const t = setTimeout(drawnDone, 1000); this._cleanup.push(() => clearTimeout(t)); };
     const loadCap = setTimeout(() => opened(), WHOLE_CAP_MS); this._cleanup.push(() => clearTimeout(loadCap));
     Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { clearTimeout(loadCap); W.wholeMs = +(performance.now() - T0).toFixed(1); opened(); });
 
