@@ -10,13 +10,13 @@
 // OVER THE WORLD'S OWN WATER. A river, a pool and the water on the loop stand in the world's files as still water: here is only what moves on them, laid LIFT over it, and further over it where it is seen from far,
 // since the game tells depths apart less finely there. Falling and thrown water is whole here: the world's own, which stands still, is dried while this is in (fxlay.js dry), and found.wet has its points, a list for each file of the world's.
 'use strict';
-const PLACE = require('./worldplace.js'), { openLook } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { SETTINGS, STREET } = require('./fxlay.js');
+const PLACE = require('./worldplace.js'), { openLook } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { LAMPED } = require('./look/rules.js'), { SETTINGS, STREET } = require('./fxlay.js');
 const WORLD = '../../app/home/world', LIMIT = 32768, G = 9.81, UNSAID = 'nobody has said why', LIFT = { near: 0.12, far: 0.6 }, I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 // far: m, as the hub lets go of it where it does, else where it has become a few dots
 const FAR = {
   river: { far: 900, near: 400, cell: 480, file: 'water' }, white: { far: 2500, near: 400, cell: 480, file: 'water' }, falls: { far: 3000, cell: 480, file: 'water' }, thrown: { far: 5000, cell: 480, file: 'water' }, loop: { far: 1200, cell: 240, file: 'water' }, jets: { far: 400, cell: 60, file: 'water' },
-  steam: { far: 9000, cell: 480, file: 'air' }, spray: { far: 1500, cell: 240, file: 'air' }, foam: { far: 2000, cell: 480, file: 'water' }, hot: { far: 20000, cell: 960, file: 'air' }, shafts: { far: 400, cell: 240, file: 'air' }, beams: { far: 0, cell: 0, file: 'air' }, airs: { far: 20000, cell: 960, file: 'air' }, beacons: { far: 9000, cell: 480, file: 'air' }, wires: { far: 4200, cell: 960, file: 'wires' },
+  steam: { far: 9000, cell: 480, file: 'air' }, spray: { far: 1500, cell: 240, file: 'air' }, foam: { far: 2000, cell: 480, file: 'water' }, froth: { far: 1200, cell: 480, file: 'water' }, hot: { far: 20000, cell: 960, file: 'air' }, shafts: { far: 400, cell: 240, file: 'air' }, beams: { far: 0, cell: 0, file: 'air' }, airs: { far: 20000, cell: 960, file: 'air' }, beacons: { far: 9000, cell: 480, file: 'air' }, wires: { far: 4200, cell: 960, file: 'wires' },
 };
 const EMPTY = () => ({ river: [], falls: [], thrown: [], loop: [], jets: [], steam: [], spray: [], shafts: [], beams: [], airs: [], hot: [], beacons: [], wires: [], lamps: [], wet: {}, left: [] });
 
@@ -101,7 +101,7 @@ async function gather(w) {
 }
 
 // THE LAMPS AS THE PATCH'S LIGHTS: a street lamp is a wide cone down, a place's own shines all round, as far as it reaches there. Those of one kind and strength stand in one row of settings
-const LAMP = { street: 12, kit: 12 / 2.6, NIGHT: 'NIGHT_SMOOTH', most: 60 };   // how strong: 12 for a street lamp (look/index.js), whose strength among the kit's is 2.6 (roadside/index.js POWER)
+const LAMP = { street: 12 * LAMPED, kit: 12 * LAMPED / 2.6, NIGHT: 'NIGHT_SMOOTH', most: 60 };   // how strong: 12 for a street lamp, and what the ground's factor takes of it (look/index.js), whose strength among the kit's is 2.6 (roadside/index.js POWER)
 function lampsIni(lamps) {
   const kinds = new Map(); for (const l of lamps) { if (!l.at.every(Number.isFinite)) throw new Error('worldfx: a lamp hangs nowhere'); const p = l.street ? LAMP.street * Math.round(l.power * 5) / 5 : LAMP.kit * l.power, kind = [l.street ? 'a street lamp' : 'a lamp', l.street ? 24 : Math.round(l.reach), [...(l.street ? [1, 0.66, 0.33] : l.colour).map((v) => +v.toFixed(2)), +p.toFixed(1)].join(', '), l.always ? 'always' : 'night'].join('|'); if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(l.at); }
   const out = []; for (const [kind, all] of kinds) { const [what, reach, colour, when] = kind.split('|'); for (let a = 0; a < all.length; a += LAMP.most) { const far = Math.min(900, Math.max(250, 20 * reach)); out.push(`[LIGHT_SERIES_...]\nDESCRIPTION = ${what}\n${all.slice(a, a + LAMP.most).map((p, i) => `POSITION_${i} = ${p.map((v) => v.toFixed(2)).join(', ')}`).join('\n')}\nDIRECTION = 0, -1, 0\nSPOT = ${what === 'a street lamp' ? 150 : 0}\nSPOT_SHARPNESS = 0.2\nRANGE = ${reach}\nRANGE_GRADIENT_OFFSET = 0.1\nDIFFUSE_CONCENTRATION = 0.85\nCOLOR = ${colour}\nFADE_AT = ${far}\nFADE_SMOOTH = ${Math.round(far / 5)}\nSHADOWS = 0\n${when === 'night' ? `CONDITION = ${LAMP.NIGHT}\n` : ''}`); } }
@@ -112,7 +112,8 @@ function lampsIni(lamps) {
 const middleOf = (P) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; } return { c: lo.map((v, k) => (v + hi[k]) / 2), r: Math.hypot(...lo.map((v, k) => hi[k] - v)) / 2 }; };
 function meshesOf(name, pieces, { cell, from = 0, to }) { return PLACE.meshesOf(pieces.map(({ material, ...p }) => ({ ...p, materialKey: material, both: false, clear: true })), { limit: LIMIT, cell: cell || Infinity }).map((m, i) => ({ type: 'mesh', name: `FX_${name}_${i}`, material: m.materialKey, positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, lodIn: from, lodOut: to ? Math.ceil(to + (from ? 0 : middleOf(m.positions).r)) : 0, castShadows: false, visible: true, transparent: true, renderable: true })); }
 
-const SHAFT = 0.06, BEAM = 0.5, GLOW = 0.15, HOT = 2, RED = 1;   // how bright: the weakest of the trial's three shafts; a lamp's beam, the glow by the solar tower and its hot tubes as beside the hub's own pictures
+const SHAFT = 0.06, BEAM = 0.5, GLOW = 0.85, HOT = 9, RED = 5;   // how bright, as light: the weakest of the trial's three shafts; a lamp's beam; the air by the solar tower, its hot tubes and its red lamps as the hub has them (areas/solartower/glow.js)
+const HOT_OFF = { near: 0.12, far: 2, at: 400 };   // m: how far off its wall what is hot lies, near by and from `at` on, where the game cannot tell a hand's breadth in depth and showed the cold wall
 function dressFx(found) {
   const look = openLook(), fx = openFx(look), nodes = { water: [], air: [], wires: [] }, said = new Map();
   const count = (kind, things, meshes) => { const s = said.get(kind) || { things: 0, meshes: 0, triangles: 0 }; s.things += things; s.meshes += meshes.length; s.triangles += meshes.reduce((n, m) => n + m.indices.length / 3, 0); said.set(kind, s); };
@@ -124,7 +125,8 @@ function dressFx(found) {
   laid('falls', (l) => l.flatMap((f, i) => (f.as === 'steps' ? fx.steps : fx.sheet)(`FALL_${i}`, f.geo, { speed: f.speed })));
   laid('thrown', (l) => fx.jets('THROWN', l, { along })); laid('jets', (l) => fx.jets('JETS', l, { along }));
   laid('foam', (l) => l.flatMap((s, i) => fx.foam(`FOAM_${i}`, { at: s.at, size: 44 * s.k })), found.thrown.map((j) => ({ k: j.k || 1, at: along(j, j.land).map((v, c) => v + (c === 1 ? 0.1 + 0.15 * (j.k || 1) : 0)) })));   // (it is thrown to 0.1 m under the water)
-  laid('hot', (l) => l.flatMap((s, i) => fx.hot(`HOT_${i}`, s.geo, { colour: s.colour, power: HOT })));
+  laid('froth', (l) => l.flatMap((s, i) => fx.froth(`FROTH_${i}`, { at: s.at, size: 40 * s.k })), found.thrown.map((j) => ({ k: j.k || 1, at: along(j, j.land).map((v, c) => v + (c === 1 ? 0.1 + 0.25 * (j.k || 1) : 0)) })));
+  if (found.hot.length) for (const far of [false, true]) add('hot', far ? 0 : found.hot.length, meshesOf(`HOT_${far ? 'FAR' : 'NEAR'}`, found.hot.flatMap((s, i) => fx.hot(`HOT_${i}`, s.geo, { colour: s.colour, power: HOT, off: (far ? HOT_OFF.far : HOT_OFF.near) * (s.k || 1) })), far ? { cell: FAR.hot.cell, from: HOT_OFF.at, to: FAR.hot.far } : { cell: FAR.hot.cell, to: HOT_OFF.at }));
   laid('loop', (l) => l.flatMap((s, i) => loopOf(s).flatMap(([what, geo]) => fx.run(`LOOP_${i}`, geo, what))));
   laid('steam', (l) => l.flatMap((s, i) => fx.steamCards(`STEAM_${i}`, { at: s.at, r: 40 * s.k, tall: 84 * s.k, pace: 84 * 0.021 * s.k })));
   laid('spray', (l) => l.flatMap((s, i) => fx.steamCards(`SPRAY_${i}`, { at: [s.at[0], s.at[1] - 0.4 * s.size, s.at[2]], r: 0.4 * s.size, tall: s.size, pace: 2.2, lean: 0.1 })));

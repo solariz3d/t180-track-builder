@@ -604,6 +604,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The hub's world is lit in Assetto Corsa as it is in the hub.** In the hub's own air its sand, concrete and rock burned out to white by day and by night, and in a player's own weather the sand went pale yellow beside black shade. The game's patch puts a
+  surface's factors through a power of 2.2, so the half that was written came to nearly six times the light; the air now hands over just what comes back as the hub's. A wall in shade gets the sky as well as the ground, and no longer turns brown. `src/export/look/rules.js` (`litBy`), `src/export/air/style.js`.
+- **Falling water, jets and steam are water in Assetto Corsa, not solid white shapes.** They ran, but nothing could be seen running: the shader that moves a picture takes its see-through part from another picture than the one it shows, and had been given none. Where the
+  dam's jets strike, froth is driven outward over the pool. The solar tower's light burns by day, and the sun's shafts and the glow in the air show. `src/export/look/fx.js`, `fxpictures.js`, `src/export/worldfx.js`.
 - **The whole world can be put up for writing again.** Since the desert's shaders wait while the eye moves, `tools/world-ac.cjs --world` ended with an error before anything was written: what stands in for the graphics card had no answer for them. `src/export/worldwhole.js`.
 - **Nobody can fall off the south rim road and drive out of the map.** The tops the road runs along lie open to the outside for most of twenty kilometres, and a car may fall down any drop. A dry wash with a sheer far bank now runs
   round the foot of the cliffs, 300 to 400 m under the road, with a few uneven slabs of rock on it, as under the other rim roads; the view out goes over it. In the far south, where the land ends close behind the cliffs, it is a bank alone, winding with them,

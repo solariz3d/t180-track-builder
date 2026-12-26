@@ -39,3 +39,10 @@ test('every star is found from the cell it stands in, and from the four about an
       if (seen !== 1) lost++; } }
   assert.strictEqual(lost, 0);
 });
+
+// the patch's own sum, as it is in its shaders in linear colour: (picture x factor x 4.444) to the power 2.2, times the light. A surface of the hub's world must come out with the hub's light on it, no more and no less
+test('a surface of the hub\'s world gets the hub\'s own light through the game\'s sum', async () => {
+  const { gather, styleOf } = require('../src/export/air/style.js'), { openLook } = require('../src/export/look/index.js'), lua = styleOf(await gather()).find((q) => q.name === 'air.lua').data, num = (k) => Number(new RegExp(`\\b${k} = ([\\d.]+)`).exec(lua)[1]), look = openLook(); look.wear('plain', [0.5, 0.5, 0.5]);
+  const m = look.materials().find((q) => q.name === 'look_plain'), of = (k) => m.props.find((p) => p.name === k).value[0], half = 0.5;   // its colour is laid under a scan whose mean is a half, here as everywhere
+  for (const [k, by] of [['ksDiffuse', 'diffuse'], ['ksAmbient', 'ambient']]) assert.ok(Math.abs((half * of(k) * 4.444445) ** 2.2 / num(by) - 1) < 1e-3, k);
+});

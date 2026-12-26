@@ -7,12 +7,12 @@
 //
 // A STYLE IS THE PLAYER'S OWN SETTING (cfg/extension/weather_fx.ini, [BASIC] IMPLEMENTATION), read when the game starts; a track cannot ask for one. Whoever opens the world with it sets that one
 // value and puts it back. The player's picture filter is left as it is: a style may do its own last pass (ac.onPostProcessing), and this one does.
-// EVERYTHING IS IN THE HUB'S OWN MEASURE OF LIGHT: the scene's brightness is left at 1, so what the last pass reads is what the hub's own last pass would read. The game's shaders take AMBIENT of the sky
-// and DIFFUSE of the sun (look/rules.js), so both are handed over that much stronger.
+// EVERYTHING IS IN THE HUB'S OWN MEASURE OF LIGHT: the scene's brightness is left at 1, so what the last pass reads is what the hub's own last pass would read. The game's shaders give back litBy(ambient)
+// of the sky's light and litBy(diffuse) of the sun's (look/rules.js), so both are handed over that much weaker.
 // THE HAZE is laid by a pass of our own over the finished track, from the depth of the picture, by the hub's own sum (outside/desert.js hazeOnly, outside/dust.js). The patch's own fog is put out.
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
-const T = require('./table.js'), { fieldOf, SIDE } = require('./starfield.js'), { AMBIENT, DIFFUSE } = require('../look/rules.js'), WORLD = path.join(__dirname, '../../../app/home/world');
+const T = require('./table.js'), { fieldOf, SIDE } = require('./starfield.js'), { WORLD: WORN, GLOW, litBy } = require('../look/rules.js'), WORLD = path.join(__dirname, '../../../app/home/world');
 
 async function gather() {
   const S = await import(pathToFileURL(path.join(WORLD, 'outside/sky.js')).href), text = (f) => fs.readFileSync(path.join(WORLD, f), 'utf8'), from = (t, word) => { const i = t.indexOf(word); if (i < 0) throw new Error(`air: no ${word}`); return t.slice(i, t.indexOf('\n', i) + 1); };
@@ -108,7 +108,7 @@ float4 main(PS_IN pin) { return float4(a_tone(max(txInput.SampleLevel(samPointCl
 const SCRIPT = `-- written by the track builder: the hub's own sun, sky, haze and tone. The numbers are in air.lua, the sums in sky.fx, haze.fx and tone.fx
 local A = require 'air'
 local Sim = ac.getSim()
-local LAMPS, GLOW_NIGHT, GLOW_DAY = 0.035, 1.6, 0.13   -- LAMPS: a guess until a picture of the game has been held beside the hub's
+local LAMPS, GLOW_NIGHT, GLOW_DAY = 0.035, ${f(GLOW.night)}, ${f(GLOW.day)}   -- LAMPS: a guess until a picture of the game has been held beside the hub's
 
 ac.useLinearColorSpace(true, 100)
 ac.setBrightnessMult(1)
@@ -215,8 +215,12 @@ local function follow()
   -- the ground's light from below: in the shade, where it counts, little of the ground close by is in the sun
   for i = 1, 3 do back[i] = A.ground[i] * (L.light[i] * math.max(L.dir[2], 0) * A.spill + k.oAmb[i]) end
   set(sunLight, L.light, 1 / A.diffuse)
-  set(below, back, 1 / A.ambient)
-  set(above, { k.oAmb[1] - back[1], k.oAmb[2] - back[2], k.oAmb[3] - back[3] }, 1 / A.ambient)
+  -- the hub gives a face the sky's light by how far it looks up and the ground's by how far down, half of each to one that stands. The game gives any face the first light here, three quarters of it to
+  -- one that stands, and the second by how far up it looks: so the first is two thirds of both, never more than the sky, and what looks up gets the sky whole
+  local round, over = {}, {}
+  for i = 1, 3 do round[i] = math.min(k.oAmb[i], (k.oAmb[i] + back[i]) * 2 / 3); over[i] = k.oAmb[i] - round[i] end
+  set(below, round, 1 / A.ambient)
+  set(above, over, 1 / A.ambient)
   toward:set(L.dir[1], math.max(L.dir[2], 0.02), L.dir[3])
   ac.setLightDirection(toward)
   ac.setLightColor(sunLight)
@@ -265,7 +269,7 @@ follow()
 const MANIFEST = `[ABOUT]
 NAME = T-180 hub air
 AUTHOR = T-180 Track Builder
-VERSION = 0.2
+VERSION = 0.3
 DESCRIPTION = The hub's own sun, sky, haze and tone, for the hub's world.
 
 [CORE]
@@ -279,7 +283,7 @@ DISABLE_WHITE_REF_POINT_FIX = 1
 `;
 function styleOf(A) {
   const S = shaders(A), { sky } = A, L = T.luaOf;
-  const numbers = `-- written by the track builder out of the hub's own files\nreturn {\n  from = ${L(sky.from)}, step = ${L(sky.step)}, fields = ${L(Object.entries(sky.fields).map(([k, n]) => [k, n]))},\n  lat = ${L(A.lat)}, synodic = ${L(A.synodic)}, newMoon = ${L(A.newMoon)}, nightEv = ${L(A.nightEv)}, milky = ${L(A.milky)}, softTop = ${L(A.softTop)}, lampPower = ${L(A.lampPower)}, moon = ${L(A.moon)}, stars = ${L(A.stars)}, ground = ${L(A.ground)}, spill = ${L(A.spill)},\n  ambient = ${L(AMBIENT)}, diffuse = ${L(DIFFUSE)},\n  rows = {\n${sky.rows.map((r) => '    ' + L(r)).join(',\n')}\n  }\n}\n`;
+  const numbers = `-- written by the track builder out of the hub's own files\nreturn {\n  from = ${L(sky.from)}, step = ${L(sky.step)}, fields = ${L(Object.entries(sky.fields).map(([k, n]) => [k, n]))},\n  lat = ${L(A.lat)}, synodic = ${L(A.synodic)}, newMoon = ${L(A.newMoon)}, nightEv = ${L(A.nightEv)}, milky = ${L(A.milky)}, softTop = ${L(A.softTop)}, lampPower = ${L(A.lampPower)}, moon = ${L(A.moon)}, stars = ${L(A.stars)}, ground = ${L(A.ground)}, spill = ${L(A.spill)},\n  ambient = ${L(+litBy(WORN.ambient).toFixed(4))}, diffuse = ${L(+litBy(WORN.diffuse).toFixed(4))},\n  rows = {\n${sky.rows.map((r) => '    ' + L(r)).join(',\n')}\n  }\n}\n`;
   return [['weather.lua', SCRIPT], ['air.lua', numbers], ['sky.fx', S.sky], ['haze.fx', S.haze], ['tone.fx', S.tone], ['manifest.ini', MANIFEST], ['stars.dds', A.field.data], ['milkyway.dds', A.milkyway], ['soft.dds', A.soft], ['credits.txt', A.credit.join('\r\n') + '\r\n']].map(([name, data]) => ({ name, data }));
 }
 module.exports = { gather, styleOf, shaders };
