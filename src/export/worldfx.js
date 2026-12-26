@@ -102,6 +102,7 @@ async function gather(w) {
 }
 
 // THE LAMPS AS THE PATCH'S LIGHTS: a street lamp is a wide cone down, a place's own shines all round, as far as it reaches there. Those of one kind and strength stand in one row of settings
+const MAST = { reach: 60, apart: 900 };   // m: a lamp that reaches so far is seen from afar; those within `apart` of the first are one place's
 const LAMP = { NIGHT: 'NIGHT_SMOOTH', most: 60, street: 2.6 };   // street: what a street lamp's strength is among the kit's (roadside/index.js POWER). How strong that is in the game: look/rules.js lampOf
 function lampsIni(lamps) {
   const kinds = new Map(); for (const l of lamps) { if (!l.at.every(Number.isFinite)) throw new Error('worldfx: a lamp hangs nowhere'); const p = l.street ? LAMP.street * Math.round(l.power * 5) / 5 : l.power, kind = [l.street ? 'a street lamp' : 'a lamp', l.street ? 24 : Math.round(l.reach), (l.street ? lampOf([1, 0.66, 0.33], p) : lampOf(l.colour, p, { reach: l.reach, high: l.high })).join(', '), l.always ? 'always' : 'night'].join('|'); if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(l.at); }
@@ -136,6 +137,9 @@ function dressFx(found) {
   laid('wires', (l) => fx.wires('WIRES', l.map((s) => ({ ...s, sag: s.pts })), (a, b, pts) => pts));   // (each hangs as it hangs there)
   // a lamp that turns is a node of the file, so its beam has no distance of its own; it is lit by night alone
   for (const [i, b] of found.beams.entries()) { const name = `FX_TURN_${i}`, [ray] = fx.beam(`BEAM_${i}`, { ...b, power: BEAM }), { file } = FAR.beams, m = meshesOf(`BEAM_${i}`, [ray], { cell: 0, to: 0 }); fx.turn(name, b.rate); nodes[file].push({ type: 'dummy', name, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...b.at, 1], children: m }); count('beams', 1, m); }
+
+  // the lamps that reach far, a race circuit's masts: from afar as bright as they were liked, near by the hub's own light, which the settings give them
+  const masts = []; for (const l of found.lamps) { if (l.street || l.always || !(l.reach >= MAST.reach)) continue; const own = masts.find((g) => Math.hypot(g[0].at[0] - l.at[0], g[0].at[2] - l.at[2]) < MAST.apart); if (own) own.push(l); else masts.push([l]); } for (const g of masts) fx.afar(g);
 
   const materials = look.materials(), textures = look.textures(), files = [];
   for (const [what, list] of Object.entries(nodes)) { if (!list.length) continue; const all = list.flatMap((n) => (n.type === 'mesh' ? [n] : n.children)), worn = materials.filter((m) => all.some((q) => q.material === m.name)), pics = new Set(worn.flatMap((m) => m.samplers.map((s) => s.texture))), at = new Map(worn.map((m, i) => [m.name, i])), of = (n) => (n.type === 'mesh' ? { ...n, material: at.get(n.material) } : { ...n, children: n.children.map(of) });

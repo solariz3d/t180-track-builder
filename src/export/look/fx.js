@@ -12,7 +12,8 @@
 //     fx.air(name, { at, size, colour, power, night })  a glow about a point, by day or at night alone         fx.lampBeam({ at, dir, reach, spot, colour, power })  a beam as the patch draws it itself
 //     fx.foam(name, { at, size })             broken white on a pool, flat and still, where water is thrown into it         fx.froth(name, { at, size })    the same driven outward from there, to lie over it
 //     fx.hot(name, geo, { colour, power, off })    a surface that is there and glows by day, laid `off` metres off it
-//     fx.turn(node, rate)                     that node of the file turns about its own upright, radians a second: the one thing here that takes a script, since the settings turn a thing by the wind alone
+//     fx.afar(lamps)                          [{ at, colour, power, reach }], the lamps of one place: bright from afar, gone when one is there. The settings' own lamps are the calm ones that stay; without the script only those are left
+//     fx.turn(node, rate)                     that node of the file turns about its own upright, radians a second: that takes a script, since the settings turn a thing by the wind alone
 //     fx.clock(name, at, half)                two boards side by side that tell how the scroll runs: the first's red bar climbs, the second's goes toward +half, a board's length in PERIOD.clock seconds
 //
 // HOW WATER RUNS. The patch's stPerPixelNM_UVflow reads its picture at uv + offsetDSpeed x seconds. So uvs count SECONDS OF TRAVEL, not metres: one speed for a whole material, and the water is quick where its points lie far apart. The sign was read off an installed track: arrows that point
@@ -37,7 +38,7 @@ function mesher() {
 function both(geo, name, material, uvOf) { const uvs = new Float32Array(geo.uvs.length); for (let i = 0; i < uvs.length; i += 2) uvs.set(uvOf(geo.uvs[i], geo.uvs[i + 1]), i); const indices = new Uint32Array(geo.indices.length * 2); for (let t = 0; t < geo.indices.length; t += 3) { const [a, b, c] = [geo.indices[t], geo.indices[t + 1], geo.indices[t + 2]]; indices.set([a, b, c, a, c, b], 2 * t); } finite(name, [...geo.positions], [...uvs]); return { name, positions: Float32Array.from(geo.positions), normals: Float32Array.from(geo.normals), uvs, indices, material, clear: true }; }
 
 function openFx(look) {
-  const { make, say, need, file } = look.own, turning = [], clear = { alphaBlend: 1, depthMode: 1 };
+  const { make, say, need, file } = look.own, turning = [], places = [], clear = { alphaBlend: 1, depthMode: 1 };
   // way: which of the picture's two ways runs: 'v' toward more v, 'u' toward more u
   const flowing = (what, { way = 'v', gain = WHITE } = {}) => { const name = `fx_${what}`, s = 1 / PERIOD[what], [du, dv] = { v: [0, s], u: [-s, 0] }[way]; const veil = need(VEIL[what]())[0], runs = `${+du.toFixed(6)}, ${+dv.toFixed(6)}`; make(name, 'ksPerPixelNM', lift(gain), {}, [['txDiffuse', need(PICTURE[what]())[0]], ['txNormal', veil]], clear);
     say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nSHADER = stPerPixelNM_UVflow\nRESOURCE_0 = txNormal\nRESOURCE_TEXTURE_0 = ${veil}\nFILL_MISSING_TEXTURES = 1\nPROP_... = offsetDSpeed, ${runs}\nPROP_... = offsetNMSpeed, ${runs}\nIS_TRANSPARENT = 1\nBLEND_MODE = ALPHA_BLEND\nCAST_SHADOWS = 0\n`); return name; };
@@ -77,9 +78,51 @@ function openFx(look) {
   const froth = (name, { at, size }) => { finite(name, at, size); const m = mesher(), N = 14, R = size / 2; for (let k = 0; k < N; k++) { const a = k * Math.PI * 2 / N + (k % 3) * 0.13, way = [Math.cos(a), 0, Math.sin(a)], out = R * (0.45 + 0.5 * ((k * 5) % N) / (N - 1)); m.ribbon([0.04, 0.35, 0.7, 1].map((q) => ({ mid: add(at, way, out * q), half: [-way[2], 0, way[0]].map((v) => v * (0.05 * size + out * q * 0.42)), v: out * q * (1 + q) / 6 / PERIOD.churn + k * 0.37 }))); } return [m.done(name, flowing('churn'))]; };
   const hot = (name, geo, { colour, power, off = 0.12 }) => { const g = both(geo, name, lit('hot', colour, power * PLANES / 2, false), (u, v) => [u, v]), positions = g.positions.map((v, i) => v + off * g.normals[i]); return [{ ...g, positions, indices: Uint32Array.from(geo.indices) }]; };   // (its outside alone: light laid twice would be twice the light)
   const lampBeam = ({ at, dir, reach, spot, colour, power }) => { finite('a lamp', at, dir, reach, spot, colour, power); const l = (v, n = 2) => v.map((q) => +q.toFixed(n)).join(', '); say(`beam ${l(at)}`, `[LIGHT_...]\nDESCRIPTION = a lamp's beam\nPOSITION = ${l(at)}\nDIRECTION = ${l(unit(dir), 4)}\nSPOT = ${spot}\nSPOT_SHARPNESS = 0.5\nRANGE = ${reach}\nRANGE_GRADIENT_OFFSET = 0.1\nCOLOR = ${l(lampOf(colour, power))}\nFADE_AT = 700\nFADE_SMOOTH = 150\nSHADOWS = 0\nVOLUMETRIC_LIGHT = 1\nCONDITION = ${NIGHT}\n`); };
-  const turn = (node, rate) => { if (!/^\w+$/.test(node) || !Number.isFinite(rate)) throw new Error(`fx: "${node}" cannot turn at ${rate}`); turning.push(`  { node = ac.findNodes('${node}'), rate = ${rate} },`); say('script', `[SCRIPT_...]\nSCRIPT = ${SCRIPT}\n`);
-    file({ name: SCRIPT, data: Buffer.from(`-- written by the track builder: what turns, turned about its own upright\nlocal turning = {\n${turning.join('\n')}\n}\nfunction script.update(dt)\n  local t = ac.getSim().gameTime\n  for _, q in ipairs(turning) do q.node:setRotation(vec3(0, 1, 0), (t * q.rate) % (2 * math.pi)) end\nend\n`) }); };
+  const turn = (node, rate) => { if (!/^\w+$/.test(node) || !Number.isFinite(rate)) throw new Error(`fx: "${node}" cannot turn at ${rate}`); turning.push(`  { node = ac.findNodes('${node}'), rate = ${rate} },`); script(); };
+  // AFAR: as strong as the eye liked them from the canyon's rim. A place is measured to its middle, so all its lamps settle together; away from GONE metres past its outermost lamp, whole at WHOLE, and never faster than a few seconds
+  const afar = (lamps) => { if (!lamps.length) return; for (const l of lamps) finite('a lamp', l.at, l.colour, l.power, l.reach); const c = [0, 1, 2].map((k) => lamps.reduce((s, l) => s + l.at[k], 0) / lamps.length), r = Math.max(...lamps.map((l) => Math.hypot(l.at[0] - c[0], l.at[2] - c[2]))), n = (v) => v.map((q) => +q.toFixed(2)).join(', ');
+    places.push(`  { at = vec3(${n(c)}), gone = ${Math.round(r + AFAR.gone)}, whole = ${Math.round(r + AFAR.whole)}, now = 0, lamps = {\n${lamps.map((l) => `    { at = vec3(${n(l.at)}), colour = rgb(${n(l.colour.map((v) => v * AFAR.strength * l.power))}), reach = ${Math.round(l.reach)} },`).join('\n')}\n  } },`); script(); };
+  const script = () => { say('script', `[SCRIPT_...]\nSCRIPT = ${SCRIPT}\n`); file({ name: SCRIPT, data: Buffer.from(scriptOf(turning, places)) }); };
   const clock = (name, at, half, tall = 4) => [['clock', 'v', 0], ['clockside', 'u', 1]].map(([what, way, k]) => { const m = mesher(); m.ribbon([0, 1].map((v) => ({ mid: [at[0] + half[0] * 2.4 * k, at[1] + tall * v, at[2] + half[2] * 2.4 * k], half, v }))); return m.done(`${name}_${what}`, flowing(what, { way, gain: 1 })); });
-  return { sheet, steps, run, jets, river, steamCards, steamSmoke, wires, shaft, beam, air, foam, froth, hot, lampBeam, turn, clock };
+  return { sheet, steps, run, jets, river, steamCards, steamSmoke, wires, shaft, beam, air, foam, froth, hot, lampBeam, turn, afar, clock };
 }
-module.exports = { openFx, RISE, LIFE, SCRIPT, G };
+const AFAR = { strength: 12 / 2.6, gone: 150, whole: 800, seen: 4000 };   // strength: what a lamp's was, for its power, when it was liked from afar
+// -- the script. A lamp is made when its place is far enough to need it and taken away when it is not, so near by it costs one distance a place
+function scriptOf(turning, places) {
+  return `-- written by the track builder: what turns, turned about its own upright; and the lamps of a place that are bright from afar and settle as one comes near
+local turning = {
+${turning.join('\n')}
+}
+local places = {
+${places.join('\n')}
+}
+local function settle(p, share)
+  if share < 0.01 then
+    if p.lit then for _, l in ipairs(p.lit) do l:dispose() end p.lit = nil end
+    return
+  end
+  if not p.lit then
+    p.lit = {}
+    for i, l in ipairs(p.lamps) do
+      local s = ac.LightSource(ac.LightType.Regular)
+      s.position, s.range, s.rangeGradientOffset, s.diffuseConcentration = l.at, l.reach, 0.1, 0.85
+      s.fadeAt, s.fadeSmooth, s.shadows, s.affectsCars, s.showInReflections = ${AFAR.seen}, 500, false, false, false
+      p.lit[i] = s
+    end
+  end
+  for i, l in ipairs(p.lamps) do p.lit[i].color = l.colour * share end
+end
+function script.update(dt)
+  local sim = ac.getSim()
+  for _, q in ipairs(turning) do q.node:setRotation(vec3(0, 1, 0), (sim.gameTime * q.rate) % (2 * math.pi)) end
+  if #places == 0 then return end
+  local night = math.saturate((ac.getSunAngle() - 87) / 2)
+  for _, p in ipairs(places) do
+    local want = night * math.smoothstep(math.saturate((sim.cameraPosition:distance(p.at) - p.gone) / (p.whole - p.gone)))
+    p.now = p.now + (want - p.now) * math.min(1, dt / 2)
+    settle(p, p.now)
+  end
+end
+`;
+}
+module.exports = { openFx, AFAR, RISE, LIFE, SCRIPT, G };
