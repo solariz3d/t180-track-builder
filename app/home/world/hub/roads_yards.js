@@ -6,6 +6,7 @@
 //   yardOf({ yard, place, road, land })    -> { position, normal, index, road, wear, lift }, in the place's own metres:  road: as aRoad: m off a middle that lies HALF inside the edge, m along, HALF, 1;
 //                  wear: how well kept, how much sand; lift: 0 where paint lies on it, 1 by the road, which is lifted toward the eye and this with it
 //   yardAt(roads)  (x, z) -> m inside the nearest yard's tar, less than 0 outside: nothing may stand in a mouth
+//   sweptBy(flats)  (road's name, x, z) -> how much of the wind's sand lies on it there, 0..1
 //   yardMesh({ made, light, own })         the mesh
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
@@ -37,7 +38,7 @@ export function yardOf({ yard, place, road, land }) {
   // the grid, each point with how far inside the outline it is and how far short of the place where the road's own tar takes over; what lies past either is cut away along it
   const at = Array.from({ length: nx * nz }, (_, i) => { const x = x0 + (i % nx) * STEP, z = z0 + Math.floor(i / nx) * STEP, o = off(x, z); return { x, z, d: within(yard, x, z), r: o - (edge - PAST), o }; }), P = [], N = [], R = [], W = [], L = [], index = [], ids = new Map();
   const put = (q) => { const k = `${q.x.toFixed(3)},${q.z.toFixed(3)}`; if (ids.has(k)) return ids.get(k); const w = toWorld(place, q.x, q.z), n = land.normalAt(w[0], w[1], 4), c = Math.cos((90 - place.heading) * Math.PI / 180), i = P.length / 3, by = q.o - edge, far = ease(0, FADE, by), rim = ease(DEEP + 2, 0, q.d);
-    const y = land.at(w[0], w[1]) - place.y + RAISE; P.push(q.x, y, q.z); N.push(...n); R.push(HALF - Math.min(DEEP, q.d), q.x + 0.3 * q.z, HALF, 1); W.push(yard.fresh + (yard.old - yard.fresh) * far, 0.14 + (0.3 + 0.4 * rim) * far); L.push(1 - ease(LIFTS[1], LIFTS[0], by)); ids.set(k, i); return i; };
+    const y = land.at(w[0], w[1]) - place.y + RAISE; P.push(q.x, y, q.z); N.push(...n); R.push(HALF - Math.min(DEEP, q.d), q.x + 0.3 * q.z, HALF, 1); W.push(yard.fresh + (yard.old - yard.fresh) * far, 0.03 + (0.13 + 0.12 * rim) * far); L.push(1 - ease(LIFTS[1], LIFTS[0], by)); ids.set(k, i); return i; };
   const cut = (poly, f) => { const o = []; poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], fa = f(a), fb = f(b); if (fa >= 0) o.push(a); if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); o.push(Object.fromEntries(Object.keys(a).map((k) => [k, a[k] + (b[k] - a[k]) * t]))); } }); return o; };
   for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) { const a = at[j * nx + i], b = at[j * nx + i + 1], c = at[(j + 1) * nx + i], d = at[(j + 1) * nx + i + 1]; for (const tri of [[a, c, b], [b, c, d]]) { if (tri.every((q) => q.d < -SPILL) || tri.every((q) => q.r < 0)) continue; const poly = cut(cut(tri, (q) => q.d + SPILL), (q) => q.r); if (poly.length < 3) continue; const v = poly.map(put); for (let k = 1; k + 1 < v.length; k++) if (v[0] !== v[k] && v[k] !== v[k + 1] && v[0] !== v[k + 1]) index.push(v[0], v[k], v[k + 1]); } }
   return { position: new Float32Array(P), normal: new Float32Array(N), road: new Float32Array(R), wear: new Float32Array(W), lift: new Float32Array(L), index: new Uint32Array(index) };
@@ -46,11 +47,14 @@ export function yardOf({ yard, place, road, land }) {
 export function yardMesh({ made, light, own, name = 'yard' }) {
   const { Fn, attribute, float, vec2, vec3, vec4, positionLocal, positionWorld, cameraPosition, modelWorldMatrix, normalWorld, normalize, length } = TSL, roads = openRoads(), g = new THREE.BufferGeometry(), m = new THREE.MeshBasicNodeMaterial(); own.push(g, m, roads);
   for (const [k, a, n] of [['position', made.position, 3], ['normal', made.normal, 3], ['aRoad', made.road, 4], ['aWear', made.wear, 2], ['aLift', made.lift, 1]]) g.setAttribute(k, new THREE.BufferAttribute(a, n)); g.setIndex(new THREE.BufferAttribute(made.index, 1));
-  m.name = 'yard-tar'; m.setupEnvironment = () => null; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4;
+  m.name = 'yard-tar'; m.setupEnvironment = () => null; m.transparent = true; m.depthWrite = false;   // no offset toward the eye: RAISE clears the land, and what is painted on the yard lies 3 cm over it
   m.positionNode = positionLocal.add(vec3(0, length(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition)).mul(0.0006).mul(attribute('aLift', 'float')), 0));   // outside/landdraw.js roadLift
   m.colorNode = Fn(() => { const P = positionWorld, A = attribute('aRoad', 'vec4'), w = attribute('aWear', 'vec2'), k = roads.look({ P, N: normalize(normalWorld), v: A.x, s: A.y, half: A.z, paved: true, end: float(0), kept: w.x, sand: w.y, paint: vec2(0, 0), middle: float(0) }); return vec4(light.fog(light.onLand(k.alb, k.N, P), P), k.alpha); })();
   const o = new THREE.Mesh(g, m); o.name = name; o.renderOrder = 0.97; o.receiveShadow = false; o.userData.noShadow = true; return o;   // over the roads (outside/desert.js), under the shade that is laid on the land
 }
+// how much of the wind's sand is left on a road by a yard, 0..1: they sweep before their own door
+const SWEPT = [105, 200], LEFT = 0.2;   // m from the place: all of it swept, none; what stays
+export function sweptBy(flats) { const l = flats.filter((f) => YARDS[f.name]); return (name, x, z) => l.reduce((k, f) => (YARDS[f.name].on === name ? Math.min(k, LEFT + (1 - LEFT) * ease(SWEPT[0], SWEPT[1], Math.hypot(x - f.x, z - f.z))) : k), 1); }
 // for what stands beside the roads: is there a yard's tar? flats: the network's, by name
 const asked = new WeakMap();
 export function yardAt(flats) { if (!asked.has(flats)) asked.set(flats, flats.filter((f) => YARDS[f.name])); const l = asked.get(flats); return (x, z) => { let best = -Infinity; for (const f of l) { if (Math.hypot(x - f.x, z - f.z) > 130) continue; const [a, b] = toLocal(f, x, z); best = Math.max(best, within(YARDS[f.name], a, b)); } return best; }; }

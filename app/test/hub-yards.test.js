@@ -32,3 +32,4 @@ test('the mesh of HALO\'s yard has only whole numbers of the size it should, lie
   for (let i = 0; i < n; i++) { assert.ok(m.position[3 * i + 1] < 0.1); const [x, z] = P.toWorld(f, m.position[3 * i], m.position[3 * i + 2]); for (const q of r.p) assert.ok(Math.hypot(q[0] - x, q[1] - z) > 1.5, `over the road's middle at ${[x, z]}`); }
   for (let i = 0; i < m.index.length; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => m.index[i + k] * 3), p = m.position; assert.ok((p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]) > -1e-6, 'a triangle faces down'); }
 });
+test('the highway is swept before HALO, untouched far along it, and so is every other road', () => { const s = Y.sweptBy(N.FLATS), f = flatOf('station east'); assert.ok(s('rim road', f.x, f.z) < 0.3); assert.equal(s('rim road', f.x + 300, f.z), 1); assert.equal(s('to the dam', f.x, f.z), 1); });

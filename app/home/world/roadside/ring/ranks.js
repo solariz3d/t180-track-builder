@@ -15,6 +15,8 @@
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { WIND } from '../../hub/roads_surface.js';
+import { sweptBy } from '../../hub/roads_yards.js';
+import { FLATS } from '../../outside/network.js';
 import { LINE, DASH } from './kept.js';
 import { onwardOf, dashOf } from '../onward.js';
 import { TOWN_RANKS } from '../../outside/town_line.js';
@@ -91,6 +93,7 @@ export function earthGives(group, paved) {
 const OPENS = 5;   // m: over so much a road's open end runs out into the sand (outside/desert.js)
 
 export function rankRoads(group, roads) {
+  const swept = sweptBy(FLATS);
   const tar = tarOf(roads), onward = onwardOf(roads), of = new Map(roads.map((r) => [r.name, r])), known = new Map();
   const about = (name, bed) => { if (known.has(name)) return known.get(name); const road = of.get(name); if (!road) throw new Error(`ranks: ${name} is not among the roads`);
     const rows = bed.rows, order = ORDER.indexOf(name), last = rows[rows.length - 1], lies = (r) => !!road.closed || !RANKS[name] || tar(r.x, r.z, (q) => q.name !== name) < ENDS;
@@ -109,7 +112,7 @@ export function rankRoads(group, roads) {
     for (let i = 0; i < pos.count; i++) { const w = wide(R.getY(i)); beside.set([w.shoulder, w.gravel], 2 * i); if (w.half !== half) R.setZ(i, w.half); }
     ends.forEach((e, end) => { const i = end ? pos.count / across - 1 : 0, r = bed.rows[row + i]; if (e && r === bed.rows[end ? bed.rows.length - 1 : 0]) { for (let j = i * across; j < (i + 1) * across; j++) pos.setXYZ(j, pos.getX(j) + r.tx * LAP * (end ? 1 : -1), pos.getY(j), pos.getZ(j) + r.tz * LAP * (end ? 1 : -1)); pos.needsUpdate = true; } });
     for (let i = 0; i < pos.count; i += across) {
-      const r = bed.rows[row + i / across], goesOn = next(r.s), k = rank(r.s), kept = by(KEPT, k), lean = -LEAN * (-r.tz * WIND[0] + r.tx * WIND[1]), sand = by(SAND, k) * dry(r.s) * (road.sand === undefined ? 1 : road.sand), mid = line ? line(row + i / across) : 0;
+      const r = bed.rows[row + i / across], goesOn = next(r.s), k = rank(r.s), kept = by(KEPT, k), lean = -LEAN * (-r.tz * WIND[0] + r.tx * WIND[1]), sand = by(SAND, k) * dry(r.s) * (road.sand === undefined ? 1 : road.sand) * swept(name, r.x, r.z), mid = line ? line(row + i / across) : 0;
       for (let c = 0; c < across; c++) { const j = i + c, v = R.getX(j); let g = sand * (1 + lean * Math.max(-1, Math.min(1, v / half)));
         if (line) { const t = Math.min(1, Math.max(0, (Math.abs(v - mid) - LINE_CLEAR[0]) / (LINE_CLEAR[1] - LINE_CLEAR[0]))); g *= 1.5 * t; }   // what the wheels throw off the line lies beside it
         a.set([kept, Math.min(1, g), RANKS[name] ? tar(pos.getX(j), pos.getZ(j), (q) => q.order < order && !goesOn.includes(q.name)) : GIVE, RANKS[name] ? dash : 0], 4 * j); R.setW(j, road.bar ? OPEN + long - r.s : on[R.getY(j) < long / 2 ? 0 : 1] ? OPEN : Math.min(OPEN, R.getW(j))); }
