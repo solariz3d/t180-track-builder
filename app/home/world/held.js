@@ -5,7 +5,7 @@
 // on a frame begins with a copy of that picture and paints only the rest over it. It is the same picture, edges and all: a solid thing goes by its depth, whenever it is painted. An eye
 // that moves gets the whole world, in that same frame.
 //   WHAT IS LIVE, painted in every frame: the cars' own groups (lives), whatever is seen through, whatever another camera draws too (the discs' mirror: it finds only what is live), and
-//   whatever reads the clock in its shader UNLESS it is named in CREEPS
+//   whatever reads the clock in its shader UNLESS it is named in CREEPS. What the wind moves (userData.blows, kit/wind.js) says itself whether this eye could see it move: near by it is live, far off it is held
 //   WHAT CREEPS (the clouds' shadows on the land, the land's own shadow on its way after the sun) is followed by a second picture, filled a slice at a time beside the frames and put in the first one's place every EVERY s. Not the first one
 //   painted over again where it lies: the land asks for LESS than the depth that stands there, and would never be painted twice. No frame is a dear one. A light that changes, or a
 //   number the page sets in a held thing's shader that goes faster than SLOW (the sun's step, a lamp that comes up), has the whole world painted for as long as it does, and the picture filled anew
@@ -95,7 +95,7 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
   const afresh = (t) => { why = 'a thing'; if (stage === 'held') { starts = starts.filter((x) => t - x < 1); starts.push(t); if (starts.length >= RESTLESS) { restUntil = t + REST; starts = []; } } stage = 'look'; things = null; };
 
   const known = (o) => { const k = kind.get(o); return k && k.material === o.material ? k : null; };
-  const isLive = (o) => { if (moved.has(o) || o.layers.mask & ~1) return true; const k = known(o); return !!k && k.live; };
+  const isLive = (o) => { if (moved.has(o) || o.layers.mask & ~1) return true; if (o.userData.blows) return o.userData.blows(camera); const k = known(o); return !!k && k.live; };
   // what a drawing's shader reads: the clock, and the numbers the page sets itself (three sets the others as it draws)
   // The place of an object is not one of them, though it looks it: three has one number for all objects' places (Object3DNode.uniformNode) and leaves in it that of the last one drawn. (changed looks at the places)
   // Nor is a property of a material (its roughness, its glow): three has one number for all materials' (ReferenceNode.node, where it names no object), and which was worked out last goes by what replay.js played

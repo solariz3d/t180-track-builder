@@ -20,6 +20,7 @@ import { noise as mx_noise_float, only } from './noise.js';   // three's, quicke
 import { fallTo } from './sun.js';
 import { cast, groove, over } from './cast.js';
 import { scan, wears } from './scans.js';
+import { sway } from '../kit/wind.js';
 const { Fn, dFdx, dFdy, uv, dot, cross, sign, sqrt, max, float, vec2, vec3, abs, fract, floor, length, smoothstep, hash, min, select, positionWorld, normalWorld, normalize } = TSL;
 
 export const strip = (g) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); if (!g.attributes.normal) g.computeVertexNormals(); return g; };   // one attribute set for a merge
@@ -51,7 +52,8 @@ export function createMaterials(sun) {
   const soilMat = () => mat((P) => vec3(0.05, 0.036, 0.024).mul(mx_noise_float(vec3(P.xz.mul(6), 2.0)).mul(0.4).add(0.8)), false);
   // BARK. The picture's mean is the brown the wood has from afar, so a tree is one colour at every distance. Its relief turns the surface: way(u) and way(v) are which way each of its two
   // measures runs over the ground, asked of the pixel's own steps
-  const barkMat = () => { const m = basic(), bark = scan('bark', 'trees'); wears(m, bark); m.colorNode = Fn(() => { const P = positionWorld, N = sun.facing(P).toVar(), q = uv(), px = dFdx(P), py = dFdy(P), dx = dFdx(q).toVar(), dy = dFdy(q).toVar(), a = cross(py, N).toVar(), b = cross(N, px).toVar(), side = sign(dot(px, a));
+  const barkMat = () => { const m = basic(), bark = scan('bark', 'trees'); wears(m, bark); m.positionNode = TSL.positionLocal.add(sway(TSL.positionLocal, TSL.attribute('aRoot', 'vec4')));   // (its mesh stands at the world's middle, unturned)
+    m.colorNode = Fn(() => { const P = positionWorld, N = sun.facing(P).toVar(), q = uv(), px = dFdx(P), py = dFdy(P), dx = dFdx(q).toVar(), dy = dFdy(q).toVar(), a = cross(py, N).toVar(), b = cross(N, px).toVar(), side = sign(dot(px, a));
     const look = bark.read(q, dx, dy), s = look.slope.toVar(), wayU = a.mul(dx.x).add(b.mul(dy.x)), wayV = a.mul(dx.y).add(b.mul(dy.y)), k = side.div(sqrt(max(dot(wayU, wayU), dot(wayV, wayV)).max(1e-20)));
     const Nb = normalize(N.add(wayU.mul(s.x).add(wayV.mul(s.y)).mul(k).mul(BARK_RELIEF))), broad = mx_noise_float(vec3(P.xz.mul(1.1), P.y.mul(0.6))).mul(0.18).add(1);
     return sun.haze(sun.lightOf(vec3(0.07, 0.058, 0.045).mul(0.9).mul(broad).mul(look.rgb), P, Nb), P); })(); return m; };

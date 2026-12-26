@@ -22,6 +22,7 @@ import { listOf, matrixOf } from '../../kit/list.js';
 import { LAMP } from '../place.js';
 import { pace } from '../../areas/aqueduct/mesh.js';
 import { COLOUR } from '../glow.js';
+import { sway, blows } from '../../kit/wind.js';
 
 const A = PATH.gate * Math.PI / 180, C = Math.cos(A), S = Math.sin(A), TAU = 2 * Math.PI, AT = Math.hypot(...DRIVE.fountain.at), ROUND = Math.hypot(...DRIVE.round.at);
 export const frame = { place: (d, v) => [d * C - v * S, d * S + v * C], local: (x, z) => [x * C + z * S, z * C - x * S] };
@@ -81,6 +82,7 @@ export function bedPlaces({ land, seed = 11 } = {}) {
 const SIMPLE_SHADE = true;   // true: the joined shapes throw the tall plants' shadow, near and far. false: the whole ones do. Its picture is too coarse to show a leaflet, and is taken anew as the sun moves
 const SLICE = 2;   // ms of a frame the joining of the tall plants may take: it comes in while the hub is drawing
 const NEAR = { at: 62, tile: 40 }, TALL = ['palm', 'tree'];   // m: a square of `tile` is drawn whole while its middle is nearer than `at`
+const OLIVE_TALL = 4.4, STANDS = NEAR.at - NEAR.tile * Math.SQRT1_2;   // m: how high an olive of size 1 stands; past this nothing of a tall plant moves
 const REACH = 28, DARK = 1e5;   // m: how far from its lamp a plant is lit, across the ground; where the lamp of a plant with none stands
 const KEEPS = [0, 3, 5, 8, 11, 14], LUSH = { palm: [[0.050, 0.112, 0.032], 0.8], tree: [[0.056, 0.110, 0.038], 0.6] };   // which leaflets in sixteen a far palm keeps; watered green, and how much of it is in a leaf's own hue
 const TIMBER = [0.265, 0.232, 0.190], BARK = { palm: [0.72, 0.60, 0.48], tree: [0.62, 0.56, 0.50] };   // the wood's own colour, linear, and each kind's tint of it: together what the simple shapes' stems wear (farplants.js)
@@ -88,7 +90,7 @@ const made = new WeakMap();
 async function plantsFor({ kit, TSL, breathe, shadow, lamps }) {
   let have = made.get(kit); if (!have) made.set(kit, have = new Map()); if (have.has(shadow)) { const h = have.get(shadow); h.users++; return h.it; }
   const it = (async () => {
-    const [{ plants }, { Leaves, OLIVE, STRAW, BARKED, leafy, paintSheet, pace }, { farPalm, farOlive }, { thinLeaves }, { partOf, toneOf, handedOver }, { sided, widened, coverOf }, { scan }] = await Promise.all([import('../../areas/farms/plants.js'), import('../../areas/farms/leaves.js'), import('../../areas/farms/farplants.js'), import('../../kit/green.js'), import('../../kit/index.js'), import('../../kit/thin.js'), import('../../hub/scans.js')]);
+    const [{ plants }, { Leaves, OLIVE, STRAW, BARKED, leafy, paintSheet, pace }, { farPalm, farOlive }, { blownLeaves }, { partOf, toneOf, handedOver }, { sided, widened, coverOf }, { scan }] = await Promise.all([import('../../areas/farms/plants.js'), import('../../areas/farms/leaves.js'), import('../../areas/farms/farplants.js'), import('../../kit/green.js'), import('../../kit/index.js'), import('../../kit/thin.js'), import('../../hub/scans.js')]);
     await paintSheet(breathe); const { THREE } = kit, farm = await plants(kit, pace(breathe)), R = rng(23), unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((q) => q / l); }, dome = (p) => unit([p[0] * 1.3, p[1] * 0.9 + 0.3, p[2] * 1.3]);
     const green = (kind, c) => { const [to, k] = LUSH[kind], l = Math.min(1.4, Math.max(0.75, (0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2]) / (0.3 * to[0] + 0.6 * to[1] + 0.1 * to[2]))); return c.map((x, q) => x + (to[q] * l - x) * k); }, cut = (kind, y) => kind === 'palm' && y > 1, hueOf = (kind, u, c) => (u < -1.1 ? c : green(kind, c));   // cut: a dead frond. hueOf: water makes a leaf green, not the crown's heart or the brown foot of a stalk
     const leaf = (name, g) => partOf(name, [{ geometry: g.geometry(THREE), surface: 'leaf' }]);
@@ -125,7 +127,9 @@ async function plantsFor({ kit, TSL, breathe, shadow, lamps }) {
     // a plant's own four numbers: two for its tone and fullness, then where the head of its street lamp hangs, x and z. That lamp shines down and warm, as it does on the road
     const strong = lamps.reduce((s, h) => s + h.power, 0) / Math.max(1, lamps.length), four = toneOf('vec4'), { vec3, length, dot, float, smoothstep } = TSL, lamp = ({ P, N }) => { const to = vec3(four.z, LAMP.height, four.w).sub(P), d = length(to).max(0.5), way = to.div(d); return vec3(...COLOUR).mul(float(LAMP.height * LAMP.height).div(d.mul(d)).min(1.45).mul(strong)).mul(dot(N, way).mul(0.6).add(0.4).max(0)).mul(way.y.sub(0.03).div(0.3).clamp(0, 1)).mul(smoothstep(REACH, REACH / 2, length(to.xz))).mul(smoothstep(0.35, 0.8, kit.light.U.night)); };
     // rough: a crown seen against a low sun is not a sheet of glass
-    const barks = { palm: scan('palm', 'trees'), olive: scan('bark', 'trees') }, all = { own: four.xy, rough: 0.95, lamp }, near = widened({ turn: TSL.referenceAttribute('instanceMatrix', 'mat4') }), far = widened(), wear = { tree: leafy(kit, TSL, { ...all, shadow, barks }), palm: leafy(kit, TSL, { ...all, shadow, barks, crown: true, thin: coverOf(near) }), simple: leafy(kit, TSL, { ...all, shadow, crown: true, thin: coverOf(far) }), herb: leafy(kit, TSL, all) }; wear.palm.positionNode = TSL.positionLocal.add(near.move); wear.simple.positionNode = handedOver().add(far.move); wear.herb.positionNode = thinLeaves();
+    const barks = { palm: scan('palm', 'trees'), olive: scan('bark', 'trees') }, all = { own: four.xy, rough: 0.95, lamp }, near = widened({ turn: TSL.referenceAttribute('instanceMatrix', 'mat4') }), far = widened(), wear = { tree: leafy(kit, TSL, { ...all, shadow, barks }), palm: leafy(kit, TSL, { ...all, shadow, barks, crown: true, thin: coverOf(near) }), simple: leafy(kit, TSL, { ...all, shadow, crown: true, thin: coverOf(far) }), herb: leafy(kit, TSL, all) }; wear.palm.positionNode = TSL.positionLocal.add(near.move); wear.simple.positionNode = handedOver().add(far.move); wear.herb.positionNode = blownLeaves(0.95);
+    // an olive whole and near goes with the wind; the joined shape that takes its place from NEAR.at on, by whole squares, stands: so it has come to rest before any square changes
+    { const { vec4, modelWorldMatrix, positionLocal } = TSL, M = TSL.referenceAttribute('instanceMatrix', 'mat4'), up = length(M.element(1).xyz); wear.tree.positionNode = positionLocal.add(sway(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, vec4(modelWorldMatrix.mul(vec4(M.element(3).xyz, 1)).xyz, up.mul(OLIVE_TALL)), STANDS)); }
     return { parts, wear, dispose() { for (const b of Object.values(barks)) b.dispose(); for (const m of Object.values(wear)) m.dispose(); for (const p of Object.values(parts)) p.prims.forEach((q) => q.geometry.dispose()); } }; })();
   have.set(shadow, { it, users: 1 }); it.catch(() => have.delete(shadow)); return it;
 }
@@ -141,8 +145,10 @@ export async function stand(places, tools, { name = 'green' } = {}) {
     if (SIMPLE_SHADE && shadow) both.traverse((o) => { if (o.isMesh && o.material === wear.simple) { o.userData.noShadow = false; (shadow.wide || shadow.add)(o); } });
     // where the shadow has finer pictures too, the palms throw their whole fronds into those, each palm the same shape stood again; an olive is a ball of leaf in either
     if (shadow && shadow.fine) for (const k of tall) { const own = rows.rows.filter((r) => r.of === k && shadow.takes(r.at[0], r.at[2])); if (!own.length) continue; const [prim] = parts[k === 'palm' ? 'palm' : `${k}_mid`].prims, im = new kit.THREE.InstancedMesh(prim.geometry, wear.simple, own.length); own.forEach((r, i) => im.setMatrixAt(i, new kit.THREE.Matrix4().fromArray(matrixOf(r)))); im.name = `${name}-${k}-shade`; shadow.fine(im); thrown.push(im); }
+    // what the wind moves of it (held.js): the olives' own squares, near by
+    const own = tall.includes('tree') ? places.tree.flatMap((p) => [p.x, p.y, p.z, 1]) : []; both.traverse((o) => { if (o.isMesh && o.material === wear.tree) o.userData.blows = blows(() => own, { far: STANDS }); });
     if (tools.breathe) await tools.breathe(); }
-  for (const kind of kinds) { if (tall.includes(kind)) continue; group.add(kit.list(listOf({ [kind]: lit(places[kind]) }), { [kind]: { part: parts[kind], thin: ['leaf'], dress: () => wear.herb, shadow } }, { name: `${name}-${kind}` })); if (tools.breathe) await tools.breathe(); }
+  for (const kind of kinds) { if (tall.includes(kind)) continue; group.add(kit.list(listOf({ [kind]: lit(places[kind]) }), { [kind]: { part: parts[kind], thin: ['leaf'], dress: () => wear.herb, shadow } }, { name: `${name}-${kind}` })); { const own = places[kind].flatMap((p) => [p.x, p.y, p.z, 1]); group.children.at(-1).traverse((o) => { if (o.isMesh && o.material === wear.herb) o.userData.blows = blows(() => own); }); } if (tools.breathe) await tools.breathe(); }
   return { group, places, away(yes) { if (few) { few.visible = yes; both.visible = !yes; } }, dispose() { group.removeFromParent(); group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); thrown.forEach((o) => o.dispose()); letGo({ kit, shadow }); } };
 }
 

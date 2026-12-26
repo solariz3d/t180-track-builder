@@ -49,6 +49,7 @@
 //   home.stopWaiting()         stop waiting for a result (the result, if it comes later, is not read)
 //   home.setSound(v)          how loud the hub's cars are, 0 to 1 (Settings ▸ The hub ▸ Sound), saved beside fx
 //   home.setWind(v)           how loud the desert's own wind is, 0 to 1, saved beside fx (world/sound/wind.js)
+//   home.setAir({ min, max, from })   the wind of the drive's conditions, as its session has it: the hub's green moves by it
 //   home.setMusic(v)          how loud the player's own music is in the hub, 0 to 1, saved beside fx
 //   home.readTunes() / pickTunes()   the folder of their own music and the songs in it (src-tauri/src/music.rs), read; or picked in the system's dialog, which starts nothing
 //   home.playTunes() / stopTunes() / nextTune()   whether it plays, and which: state.tunes { status: 'unread' | 'reading' | 'ready' | 'failed', folder, base, files, why, on, at, turn }.
@@ -216,6 +217,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     sound: Number.isFinite(saved.sound) ? Math.min(1, Math.max(0, saved.sound)) : DEFAULTS.sound,
     music: Number.isFinite(saved.music) ? Math.min(1, Math.max(0, saved.music)) : DEFAULTS.music,
     wind: Number.isFinite(saved.wind) ? Math.min(1, Math.max(0, saved.wind)) : DEFAULTS.wind,
+    air: { min: 0, max: 0, from: 0 },
     tunes: { status: 'unread', folder: null, base: '', files: [], why: null, on: false, at: 0, turn: 0 },
     world: isBuilt(saved.world) ? saved.world : DEFAULTS.world,
     launch: { status: 'idle', error: null, handedAt: null, spec: null },
@@ -340,6 +342,8 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   function setFx(on) { return set({ fx: !!on }); }
   function setSound(v) { return Number.isFinite(v) ? set({ sound: Math.min(1, Math.max(0, v)) }) : state; }
   function setWind(v) { return Number.isFinite(v) ? set({ wind: Math.min(1, Math.max(0, v)) }) : state; }
+  /** the wind of the drive's own conditions, km/h and the bearing it comes from: the hub's green moves by it (world/kit/wind.js). Kept by the drive's session, not here */
+  function setAir({ min = 0, max = 0, from = 0 } = {}) { const a = state.air; if (![min, max, from].every(Number.isFinite) || (a.min === min && a.max === max && a.from === from)) return state; return set({ air: { min, max, from } }, false); }
   function setMusic(v) { return Number.isFinite(v) ? set({ music: Math.min(1, Math.max(0, v)) }) : state; }
   // THE PLAYER'S OWN MUSIC. asked: each press outdates the one before it, so a stop pressed while the folder is being read holds
   let asked = 0; const noTune = new Set();   // the songs that did not play since the last press of play
@@ -500,7 +504,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   return {
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
-    scan, media, selectCar, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setWind, setMusic, readTunes, pickTunes, playTunes, stopTunes, nextTune, tuneFailed, song, setWorld, worlds,
+    scan, media, selectCar, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setWind, setAir, setMusic, readTunes, pickTunes, playTunes, stopTunes, nextTune, tuneFailed, song, setWorld, worlds,
     blocked, spec, drive, poll, stopWaiting, setCmPath, welcomed, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
     findCar: (id) => car(id), carEntry: (id = state.choice.car) => entryOf(id), shownVariant,

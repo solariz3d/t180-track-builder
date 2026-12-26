@@ -308,6 +308,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The wind moves the trees, the shrubs and the hanging green.** Everything that grows stood as still as a picture. Gusts now cross the land, each plant bends as one comes to it, at a beat of its own: trunks hardly, limbs slowly, leaves quick and small, and what hangs swings along its wall. The Wind set in the drive's conditions moves them, and Calm still stirs a little; the desert wind swells with the same gusts. Far plants stand, and so do the palms for now. `kit/wind.js`, `hub/garden_leaf.js`, `kit/green.js`, `roadside/ring/beds.js`, `held.js`.
 - **The trees have bark and their leaves have veins.** A trunk was one smooth brown and had nothing in it to see from near. Trunks and limbs in and on the hub, and the palms and olives round it, now wear
   bark from photo scans, laid round and along the limb, with cracks that stand in the light. A leaf near enough to read wears a real one, stretched to its own outline. Shapes, and colours from afar, are as they
   were. Scans: Poly Haven's japanese_camphor_bark and palm_tree_bark, ambientCG's LeafSet024 and LeafSet023, all CC0. `hub/scans.js`, `hub/garden_leaf.js`, `areas/farms/leaves.js`, `assets/trees/`.

@@ -3,8 +3,9 @@
 //   const G = grower(seed)      one seeded random runs through everything it grows, in order
 //     G.into(name)              the leaves that follow go to this group (one group is drawn, culled and thinned as one)
 //     G.blob, G.grass, G.strand, G.rosette, G.tree   each takes a frame M (place) and works in it: x along the bed, y up, z toward the middle of the room
-//     G.groups                  Map name -> rows; a row is one leaf: x y z, normal, tip, width, length, kind (0 ovate, 1 strap, 2 heart), tone (over 1: a dry country's, 1 dark to 2 pale), open (0 deep in the bush, 1 at its skin)
-//     G.wood                    the trees' limbs: { path: [[x, y, z, r], ...] } each, one skin to a path (../kit/wood.js)
+//     G.groups                  Map name -> rows; a row is one leaf: x y z, normal, tip, width, length, kind (0 ovate, 1 strap, 2 heart), tone (over 1: a dry country's, 1 dark to 2 pale), open (0 deep in the bush, 1 at its skin),
+//                               and its plant's root, [x, y, z, height; under 0: it hangs], which the wind asks for (../kit/wind.js)
+//     G.wood                    the trees' limbs: { path: [[x, y, z, r], ...], root } each, one skin to a path (../kit/wood.js)
 //   place(a, R, y)              the frame standing at angle a, R from the centre, y up
 //   leafMaterial(mats, spots, slab)   cut to its outline in the shader, lit by the room's sun and sky from both sides; spots: [{ r, y, k }] the beds (radius, height) with
 //                               small lamps in them after dark, k how strong; slab: { y, r0, r1 } the concrete no leaf is seen through (left out: every leaf is drawn)
@@ -14,6 +15,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float } from './noise.js';   // three's, quicker to compile
 import { SUN_I, fallTo } from './sun.js';
 import { FULL, LEAST, thinned, thinDraws } from '../kit/thin.js';
+import { sway, flutter, blows } from '../kit/wind.js';
 import { whole } from '../roadside/lay.js';
 import { from } from '../kit/wood.js';
 import { scan, wears } from './scans.js';
@@ -27,36 +29,38 @@ const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^
 export const place = (a, R, y = 0) => { const c = Math.cos(a), s = Math.sin(a); return new THREE.Matrix4().makeBasis(V3(-s, 0, c), V3(0, 1, 0), V3(-c, 0, -s)).setPosition(R * c, y, R * s); };
 
 export function grower(seed) {
-  const r = rng(seed), groups = new Map(), wood = []; let L = null;
+  const r = rng(seed), groups = new Map(), wood = []; let L = null, held = null;   // held: the root of the plant that is growing
   const rnd3 = (k) => V3((r() - 0.5) * k, (r() - 0.5) * k, (r() - 0.5) * k), gauss = () => (r() + r() + r() + r() - 2) * 1.2;
   const into = (name) => { if (!groups.has(name)) groups.set(name, []); L = groups.get(name); };
-  const leaf = (p, n, tip, wd, ln, kind, tone, ao) => { n.normalize(); L.push([p.x, p.y, p.z, n.x, n.y, n.z, tip.x, tip.y, tip.z, wd, ln, kind, tone, ao]); };
+  const leaf = (p, n, tip, wd, ln, kind, tone, ao) => { n.normalize(); L.push([p.x, p.y, p.z, n.x, n.y, n.z, tip.x, tip.y, tip.z, wd, ln, kind, tone, ao, held]); };
+  const rootAt = (M, x, y, z, tall) => { const q = V3(x, y, z).applyMatrix4(M); return [q.x, q.y, q.z, tall]; };
   // leaves on and in an ellipsoid, thicker toward its skin. tone: [least, most], 0 dark to 1 (over 0.93 a leaf is yellowing)
-  const blob = (M, c, rx, ry, rz, kind, size, count, floorY, tone = [0, 1]) => {
+  const blob = (M, c, rx, ry, rz, kind, size, count, floorY, tone = [0, 1], root = null) => { held = root || rootAt(M, c.x, floorY, c.z, Math.max(0.3, c.y + ry - floorY));
     for (let i = 0; i < count; i++) {
       const u = V3(gauss(), gauss(), gauss()).normalize(), f = 0.55 + 0.45 * Math.sqrt(r()), p = V3(c.x + u.x * rx * f, c.y + u.y * ry * f, c.z + u.z * rz * f); if (p.y < floorY) continue;
       const ln = size * (0.7 + r() * 0.6), wd = ln * (kind === 2 ? 0.8 + r() * 0.15 : 0.5 + r() * 0.25), ao = (0.3 + 0.7 * (f - 0.55) / 0.45) * (0.75 + 0.25 * u.y);
       leaf(p.applyMatrix4(M), u.clone().add(rnd3(1.4)).add(V3(0, 0.4, 0)).transformDirection(M), u.clone().multiplyScalar(0.8).add(rnd3(1.2)).add(V3(0, 0.25, 0)).transformDirection(M), wd, ln, kind, tone[0] + r() * (tone[1] - tone[0]), ao); } };
-  const grass = (M, c, n, len = 1, tone = [0.3, 1]) => { for (let i = 0; i < n; i++) {
+  const grass = (M, c, n, len = 1, tone = [0.3, 1]) => { held = rootAt(M, c.x, c.y, c.z, 0.7 * len); for (let i = 0; i < n; i++) {
     const d = V3((r() - 0.5) * 1.3, 1 + r() * 0.7, (r() - 0.5) * 1.3).normalize(), ln = (0.35 + r() * 0.45) * len, p = V3(c.x + (r() - 0.5) * 0.15, c.y, c.z + (r() - 0.5) * 0.15), nrm = d.clone().cross(V3(r() - 0.5, 0, r() - 0.5)).normalize();
     leaf(p.applyMatrix4(M), nrm.transformDirection(M), d.transformDirection(M), (0.03 + r() * 0.025) * Math.sqrt(len), ln, 1, tone[0] + r() * (tone[1] - tone[0]), 0.5 + r() * 0.5); } };
   // a vine along a polyline: leaves to either side in twos and threes, a tangle where it leaves the bed, thinning and smaller toward its end
   const strand = (M, pts, kind, size, gap) => {
     let tot = 0; const seg = []; for (let i = 1; i < pts.length; i++) { const l = pts[i].distanceTo(pts[i - 1]); seg.push(l); tot += l; }
+    held = rootAt(M, pts[0].x, pts[0].y, pts[0].z, -Math.max(0.2, tot));
     for (let a = 0, k = 0; a < tot; a += gap * (0.7 + r() * 0.6), k++) for (let q = 1 + Math.floor(r() * (2.7 - 1.7 * a / tot)); q > 0; q--) {
       let s = a, i = 0; while (i < seg.length - 1 && s > seg[i]) s -= seg[i++];
       const p = pts[i].clone().lerp(pts[i + 1], Math.min(1, s / seg[i])), dir = pts[i + 1].clone().sub(pts[i]).normalize(), side = V3(dir.z, 0, -dir.x).multiplyScalar(k % 2 ? 1 : -1).add(rnd3(0.6)), ln = size * (1 - 0.5 * a / tot) * (0.75 + r() * 0.5);
       leaf(p.add(side.clone().multiplyScalar(0.03 + r() * (0.1 - 0.06 * a / tot))).applyMatrix4(M), V3(0, 0, k % 3 ? -1 : 1).add(rnd3(1.6)).transformDirection(M), side.add(V3(0, -0.6, 0)).transformDirection(M), ln * (kind === 2 ? 0.85 : 0.6), ln, kind, r(), 0.55 + r() * 0.45); } };
   // a dry country's rosette: stiff blades from one point, the outer ones lying lower
-  const rosette = (M, c, n, len, tone = [1, 2]) => { for (let i = 0; i < n; i++) { const a = i * 2.39996 + r() * 0.3, k = Math.sqrt((i + 0.5) / n), up = 1.25 - 1.05 * k, d = V3(Math.cos(a), up, Math.sin(a)).normalize(), across = V3(-Math.sin(a), 0, Math.cos(a));
+  const rosette = (M, c, n, len, tone = [1, 2]) => { held = rootAt(M, c.x, c.y, c.z, len); for (let i = 0; i < n; i++) { const a = i * 2.39996 + r() * 0.3, k = Math.sqrt((i + 0.5) / n), up = 1.25 - 1.05 * k, d = V3(Math.cos(a), up, Math.sin(a)).normalize(), across = V3(-Math.sin(a), 0, Math.cos(a));
     leaf(V3(c.x, c.y, c.z).applyMatrix4(M), d.clone().cross(across).add(rnd3(0.2)).transformDirection(M), d.transformDirection(M), len * (0.055 + r() * 0.025), len * (0.75 + r() * 0.4), 1, tone[0] + r() * (tone[1] - tone[0]), 0.55 + 0.45 * k); } };
   // a tree: a leaning trunk that forks, each limb ending in its own cloud of leaves. h: the height of its crown's middle; spread: the crown's radius; sway: how far it may lean, by its height
   const tree = (M, c, { h, spread, girth, limbs, leaves, size, flat = 0.6, tone, sway = 0.16 }) => {
     const to = (p, w) => { const q = p.clone().applyMatrix4(M); return [q.x, q.y, q.z, w]; }, limb = (a, b, r0, r1) => { const m = a.clone().lerp(b, 0.5).add(rnd3(a.distanceTo(b) * 0.12)); return [to(m, (r0 + r1) / 2), to(b, r1)]; };
-    const lean = rnd3(h * sway).setY(0), fork = V3(c.x + lean.x, c.y + h * (0.42 + r() * 0.1), c.z + lean.z), foot = V3(c.x, c.y - 0.1, c.z), trunk = [to(foot, girth), ...limb(foot, fork, girth, girth * 0.68)], at = trunk[2];
+    const lean = rnd3(h * sway).setY(0), fork = V3(c.x + lean.x, c.y + h * (0.42 + r() * 0.1), c.z + lean.z), foot = V3(c.x, c.y - 0.1, c.z), trunk = [to(foot, girth), ...limb(foot, fork, girth, girth * 0.68)], at = trunk[2], root = rootAt(M, c.x, c.y, c.z, h * 1.15);
     for (let i = 0; i < limbs; i++) { const a = i * 2.39996 + r() * 0.6, k = i ? Math.sqrt(i / limbs) : 0, tip = V3(fork.x + Math.cos(a) * spread * k * 0.8, c.y + h * (1.08 - 0.26 * k * k + (r() - 0.5) * 0.12), fork.z + Math.sin(a) * spread * k * 0.8);
-      const own = limb(fork, tip, girth * 0.42, girth * 0.12); wood.push({ path: i ? from(at, girth * 0.68, own) : [...trunk, ...own] });   // the first stands upright: it is the trunk going on
-      const R = spread * (0.42 + r() * 0.16); blob(M, tip.add(V3(0, R * 0.2, 0)), R, R * flat, R, 0, size, Math.round(leaves / limbs * (0.8 + r() * 0.4)), c.y, tone); } };
+      const own = limb(fork, tip, girth * 0.42, girth * 0.12); wood.push({ root, path: i ? from(at, girth * 0.68, own) : [...trunk, ...own] });   // the first stands upright: it is the trunk going on
+      const R = spread * (0.42 + r() * 0.16); blob(M, tip.add(V3(0, R * 0.2, 0)), R, R * flat, R, 0, size, Math.round(leaves / limbs * (0.8 + r() * 0.4)), c.y, tone, root); } };
   return { r, into, groups, wood, blob, grass, strand, rosette, tree, V3 };
 }
 
@@ -102,9 +106,12 @@ const NOISY = [22, 40];
 // A LEAF NEAR ENOUGH TO READ wears a scan of a real one (assets/trees leaf: four of them, each stretched from its middle vein to its rim, so it fits whatever outline the leaf is cut to). SCANNED: its
 // length in pixels where the scan begins and where it is whole. The scan's mean is 1, so the leaf keeps its colour. A blade of grass has none
 const SCANNED = [26, 60], RELIEF = 1.1;
+const REACHED = 700;   // m: past this no lens of ours shows a leaf move, and the wind is not asked (../kit/wind.js has the finer rule)
 export function leafMaterial(mats, spots = [], slab = null) {
   const { sun, basic } = mats, { sunVis, haze, skyLight, bounce, sunCol, toSun, uFill, uDay } = sun, m = basic(), seat = attribute('aSeat', 'vec4'), scanned = scan('leaf', 'trees');
-  m.positionNode = Fn(() => { const s = vec4(seat).toVar(), Q = modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.toVar(), unseen = slab ? outside(Q).or(behind(slab, Q)) : outside(Q); return select(unseen, s.xyz, thinned(s, wholeHere())); })();
+  m.positionNode = Fn(() => { const s = vec4(seat).toVar(), Q = modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.toVar(), unseen = slab ? outside(Q).or(behind(slab, Q)) : outside(Q), at = vec3(s.xyz).toVar();
+    If(unseen.not(), () => { at.assign(thinned(s, wholeHere())); If(length(Q.sub(cameraPosition)).lessThan(REACHED), () => {   // the plant goes, and the leaf turns about its foot, by up to a fifth of its length
+      at.addAssign(sway(Q, attribute('aRoot', 'vec4')).add(normalLocal.normalize().mul(uv().y.mul(length(positionLocal.sub(s.xyz))).mul(0.45).mul(flutter(Q, attribute('aLeaf', 'vec4').w))))); }); }); return at; })();
   wears(m, scanned); if (SAMPLES) m.alphaToCoverage = true;
   const a = attribute('aLeaf', 'vec4'), kind = a.x, tone = a.y, ao = a.z, sd = a.w, arid = tone.greaterThan(1);
   // ---- at the corners, and only of a leaf that is drawn: one folded away has all four on its own middle ----
@@ -152,9 +159,9 @@ export function* leafSteps(groups, mat, r) {
     for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [rows[i], rows[j]] = [rows[j], rows[i]]; }   // shuffled, so any first part of them is a fair sample
     C.set(0, 0, 0); for (const l of rows) C.add(P.set(l[0], l[1], l[2])); C.divideScalar(rows.length);
     // aSeat: the middle of the leaf, which it grows and shrinks about, and its place in the order
-    const n = rows.length, geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), im = new THREE.InstancedMesh(geo, mat, n), at = new Float32Array(n * 4), seat = new Float32Array(n * 4);
+    const n = rows.length, geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), im = new THREE.InstancedMesh(geo, mat, n), at = new Float32Array(n * 4), seat = new Float32Array(n * 4), root = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) { if (i % 4000 === 3999) yield; const l = rows[i]; Z.set(l[3], l[4], l[5]); Y.set(l[6], l[7], l[8]); Y.addScaledVector(Z, -Y.dot(Z)); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0).cross(Z); Y.normalize();
-      X.crossVectors(Y, Z).normalize(); im.setMatrixAt(i, M.makeBasis(X.multiplyScalar(l[9]), Y.multiplyScalar(l[10]), Z).setPosition(P.set(l[0], l[1], l[2]).sub(C))); at.set([l[11], l[12], Math.min(1, l[13]), r()], i * 4); P.addScaledVector(Y, 0.5); seat.set([P.x, P.y, P.z, (i + 0.5) / n], i * 4); }
-    geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4)); geo.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seat, 4)); im.computeBoundingSphere(); im.userData.shadowCut = shadowCut; im.name = `hub-green-${name}`; im.position.copy(C); out.push(thinDraws(im, wholeFor)); yield; }
+      X.crossVectors(Y, Z).normalize(); im.setMatrixAt(i, M.makeBasis(X.multiplyScalar(l[9]), Y.multiplyScalar(l[10]), Z).setPosition(P.set(l[0], l[1], l[2]).sub(C))); at.set([l[11], l[12], Math.min(1, l[13]), r()], i * 4); P.addScaledVector(Y, 0.5); seat.set([P.x, P.y, P.z, (i + 0.5) / n], i * 4); root.set(l[14], i * 4); }
+    geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4)); geo.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seat, 4)); geo.setAttribute('aRoot', new THREE.InstancedBufferAttribute(root, 4)); { const own = Float32Array.from([...new Set(rows.map((l) => l[14]))].flat()); im.userData.blows = blows(() => own); } im.computeBoundingSphere(); im.userData.shadowCut = shadowCut; im.name = `hub-green-${name}`; im.position.copy(C); out.push(thinDraws(im, wholeFor)); yield; }
   return out;
 }
