@@ -52,6 +52,7 @@ import { PLANT, plantAt } from './plant.js';
 import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
 import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
+import { createTurns } from './turns.js';
 import { openBeyond, clearAir, cloudShade, groundOutside } from './beyond.js';
 export { TODS, skyAt };
 const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, cameraPosition, normalize, normalWorld, normalLocal, normalGeometry, positionGeometry, dot, abs, floor, length,
@@ -308,9 +309,13 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // the page's turn alone does not bring a picture for as long as there is work: every SEEN ms one is waited for, so he sees the places come and can be heard;
   // and after any one step longer than LONG, or two of them on end would be one stop
   const SEEN = 120, LONG = 50; let seenAt = 0; const aPicture = () => nextFrame().then(() => { seenAt = ranFrom = performance.now(); });
-  const frame = () => (!rushing() ? nextFrame() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
-  // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; as long as the place likes once it has RESTED
-  const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; frame.spell = () => { const W = host(); if (rushing()) return RUSH; return performance.now() - stirred < RESTED || (W && W.busy && W.busy()) ? 1 : Infinity; };   // busy: a page whose hand is at work while its eye stands still (the builder)
+  // ONE LINE FOR ALL THAT IS MADE OUT HERE (turns.js): its pieces go one at a time, after the drawing, until ROOM ms of the frame are used
+  const ROOM = 5, PIECE = 2;   // ms of a frame, from its beginning, in which the next piece may still begin; and how long one piece may take while the eye rests
+  const turns = createTurns({ now: () => performance.now(), room: () => ROOM, after: (f) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); f(); }; c.port2.postMessage(0); },
+    frame: (f) => (document.visibilityState === 'visible' ? requestAnimationFrame(f) : setTimeout(() => f(performance.now()), 30)) });
+  const frame = () => (!rushing() ? turns.next() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
+  // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; PIECE once it has RESTED
+  const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; const resting = () => { const W = host(); return performance.now() - stirred >= RESTED && !(W && W.busy && W.busy()); }; frame.spell = () => (rushing() ? RUSH : resting() ? PIECE : 1);   // busy: a page whose hand is at work while its eye stands still (the builder)
   // A PLACE'S SHADERS ARE BUILT A FEW AT A TIME (shaderline.js): each takes a processor of the PC while it is built, and a frame is late when none is left. FEW while nothing moves, one fewer while
   // the eye does. Three itself asks for sixteen, and even twice FEW stopped the page for up to 0.4 s with nobody moving. And the next place is made while the last one's shaders are built (ahead),
   // unless it is he who moves the eye, and not the idle cameras: on a drive as the places came in that gave two to four times the late frames, and no place sooner
@@ -318,10 +323,10 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // built side by side hardly two were
   const FEW = Math.max(1, Math.min(4, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) / 4))); let shaders = null;
   const MANY = Math.max(FEW, Math.min(16, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) / 2)));   // flat out: half the PC's processors, and no more than three asks for
-  const idling = () => { const W = host(); return !!(W && ((W.idle && W.idle.state().state === 'run') || (W.looking && W.looking()))); }, atOnce = () => (rushing() ? MANY : frame.spell() === Infinity ? FEW : Math.max(1, FEW - 1));
+  const idling = () => { const W = host(); return !!(W && ((W.idle && W.idle.state().state === 'run') || (W.looking && W.looking()))); }, atOnce = () => (rushing() ? MANY : resting() ? FEW : Math.max(1, FEW - 1));
   // SHADERS TOGETHER. One compile runs at a time (three keeps its state in one field), and each waits for its slowest shader. Flat out, what is asked for while one runs goes into the next as one
   // compile, SIDE things of it, so the slow ones of many places are built side by side. If such a one fails, each is tried alone, so only the place at fault is left out
-  const besides = () => rushing() || frame.spell() === Infinity || idling();   // whether work out here may run beside other work: not while it is he who moves
+  const besides = () => rushing() || resting() || idling();   // whether work out here may run beside other work: not while it is he who moves
   const SIDE = 6;   // things in one compile: all of them are shown only when the slowest is done, so with many more he would see nothing for half a minute and then everything
   // WHAT STANDS BEFORE THE HUB GOES FIRST: the roads' sides and the Ring (alongRoads) are asked for ahead of every place that waits, by themselves, and until they stand a compile takes FIRST things
   // of the places and no more, for they wait out the one under way each time they ask
@@ -341,7 +346,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     if (gone) { if (kit) kit.dispose(); return; }
     // the roads' sides, and the Ring, whose green takes their lamps: before the places, or beside them. The Ring's loop is what the hub's own camera shows and needs nothing of the roads, so it is made beside them
     const besideRoads = async () => {
-    try { await beside.build({ breathe: frame, compile: compileFirst, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(nextFrame) } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
+    try { await beside.build({ breathe: frame, compile: compileFirst, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(() => (rushing() ? nextFrame() : turns.next())) } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
     // from here on nothing is written on the roads, so afar they go in fewer draws
     try { if (!gone) { afar = joinRoads(roads.children); for (const _ of afar.steps()) { await frame(); if (gone) return; } } } catch (e) { if (!gone) console.error(`the roads stay in their lengths: ${e && e.stack || e}`); }
     return beside.heads; };

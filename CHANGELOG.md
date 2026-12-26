@@ -529,6 +529,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The first half minute runs more evenly.** While the places outside came in, the roads, the Ring and up to six places each did a piece of their work in the same frame, on top of the drawing, so many frames took two or three times as long as they should. They now wait in one line and
+  take turns: a frame lets the next begin only while there is room left in it. `app/home/world/outside/turns.js`, `app/home/world/outside/desert.js`.
 - **The places outside stand sooner.** After the hub was shown its card went on building shaders for the best part of a minute, 864 of them, and most differed from another only in a number: a colour, how high the dirt lies, where a lamp hangs,
   how large a place is. Those numbers are handed to the shader now and not written into it, so 296 are built, and the last place stands 40 s after the picture and not 55. Nothing looks another way, and a frame costs what it did.
   `app/home/world/kit/surface.js`, `shadow.js`, `areas/stops/parts.js`, `areas/circuit/lights.js`.
