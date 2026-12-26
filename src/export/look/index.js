@@ -19,6 +19,7 @@
 'use strict';
 const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js');
 const TONE = SKIN.TONE, AMBIENT = 0.4, DIFFUSE = 0.5, FLAT_N = 'look_flat_n.dds', LAYERS = [['R', 'sand'], ['G', 'gravel'], ['B', 'cliff'], ['A', 'clay']], NIGHT = 'NIGHT_SMOOTH';
+const PLACED = { rock: 'scan:cliff', tar: 'scan:asphalt', earth: 'scan:gravel' };   // a place's own rock and its bits of road are pieces like any other: the scan, in the thing's colour
 const SIZES = [[6.1, 128], [2.3, 77], [17.3, 50], [6.1, 0]];   // rock b: metres of a repeat, and its share of 255
 // how a thing shines: strength, how sharp, and what it mirrors square on, at a glance and how fast it goes from one to the other
 const SHINE = { none: [0, 1, 0, 0, 1], steel: [0.12, 18, 0.01, 0.06, 5], painted: [0.18, 30, 0.02, 0.1, 5], metal: [0.5, 40, 0.12, 0.3, 3], glass: [1.5, 220, 0.05, 0.75, 5], mirror: [1.5, 400, 0.82, 0.95, 2], water: [2, 300, 0.03, 0.8, 5] };
@@ -75,8 +76,8 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
   function dress(pieces, colours = {}) {
     const out = [], left = new Map(), unknown = new Set();
     for (const p of pieces) { const row = kindOf(p.materialKey); if (!row) { unknown.add(p.materialKey); continue; } if (!row.style) { left.set(row.id, row); continue; }
-      if (['ground', 'far', 'tar', 'earth'].includes(row.style)) throw new Error(`look: ${p.materialKey} is ${row.is}: ask land() or road() for it`);
-      const told = colours[p.materialKey], colour = told && Array.isArray(told.colour) ? told.colour : row.colour, w = wear(row.style === 'rock' ? 'scan:cliff' : row.style, colour), own = w.at ? layIn(p, w.at, w.metres) : { positions: p.positions, normals: p.normals, uvs: Float32Array.from(p.uvs, (v) => v / (w.metres || 1)), indices: p.indices };
+      if (['ground', 'far'].includes(row.style)) throw new Error(`look: ${p.materialKey} is ${row.is}: ask land() for it`);
+      const told = colours[p.materialKey], colour = told && Array.isArray(told.colour) ? told.colour : row.colour, w = wear(PLACED[row.style] || row.style, colour), own = w.at ? layIn(p, w.at, w.metres) : { positions: p.positions, normals: p.normals, uvs: Float32Array.from(p.uvs, (v) => v / (w.metres || 1)), indices: p.indices };
       out.push({ ...p, ...own, materialKey: w.name, kind: row.id, clear: false }); }
     return { pieces: out, left: [...left.values()], unknown: [...unknown] };
   }

@@ -12,10 +12,12 @@ const ROAD = 'the south loop', SITE = { x: -1686, z: -1078, near: 300, seen: 220
 const FILES = ['t180b_look_trial.vao-patch', 'models.vao-patch', 'look.vao-patch'], WORLD = path.join(__dirname, '../../../app/home/world'), im = (f) => import(pathToFileURL(path.join(WORLD, f)).href);
 const FLAGS = { type: 'mesh', castShadows: false, visible: true, transparent: false, renderable: true }, srgb = (v) => { const c = Math.min(1, Math.max(0, v)); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)); }, toLinear = (s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
 
+// a painted colour, 0 to 255, under the light thrown back. A picture holds no more than white: what would pass it is dimmed whole, or a red rock turns yellow
+function warmed(rgb, tint) { const c = rgb.map((v, i) => toLinear(v / 255) * tint[i]), most = Math.max(1, ...c); return c.map((v) => srgb(v / most)); }
 // a sheet of the land, painted for the tiles that are here, and the light the rock throws back laid into it
 function paint(land, tiles, S, sheet, dots, light) {
   const { x0, z0 } = S.sheets[sheet], own = tiles.filter((t) => t.x0 + t.size > x0 && t.x0 < x0 + LAND.SPAN && t.z0 + t.size > z0 && t.z0 < z0 + LAND.SPAN / 2), at = LAND.painter(land, own, S, sheet, dots), tint = new Float32Array(dots * dots * 3).fill(1), seen = (u, v) => { const p = at(u, v); if (p) tint.set(light.bounce([p.x, p.y, p.z], p.n), 3 * ((dots - 1 - Math.floor(v * dots)) * dots + Math.floor(u * dots))); return p; };
-  const pic = SKIN.bake({ width: dots, height: dots, at: seen, dot: LAND.SPAN / dots, maskEvery: 2 }), d = pic.base.rgba; for (let i = 0; i < dots * dots; i++) for (let c = 0; c < 3; c++) d[4 * i + c] = srgb(toLinear(d[4 * i + c] / 255) * tint[3 * i + c]);
+  const pic = SKIN.bake({ width: dots, height: dots, at: seen, dot: LAND.SPAN / dots, maskEvery: 2 }), d = pic.base.rgba; for (let i = 0; i < dots * dots; i++) d.set(warmed([d[4 * i], d[4 * i + 1], d[4 * i + 2]], tint.subarray(3 * i, 3 * i + 3)), 4 * i);
   const name = S.sheets[sheet].name, tex = (n, img) => ({ name: n, data: Buffer.from(encodeDds(img)) }); return { base: tex(`${name}.dds`, pic.base), mask: tex(`${name}_mask.dds`, pic.mask) };
 }
 // a mesh cut by which strip each triangle's middle lies in
@@ -84,4 +86,4 @@ async function buildTrial({ land, light, dots = 4096 }) {
 const at2 = (p) => [p[0], p[2]];
 // every triangle turned to look up: a strip's rows may run either way
 function upward(m) { const P = m.positions, I = m.indices; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], y = (P[b + 2] - P[a + 2]) * (P[c] - P[a]) - (P[b] - P[a]) * (P[c + 2] - P[a + 2]); if (y < 0) [I[t + 1], I[t + 2]] = [I[t + 2], I[t + 1]]; } return m; }
-module.exports = { buildTrial, box, strips, FILES, WAYS, SITE };
+module.exports = { buildTrial, box, strips, warmed, FILES, WAYS, SITE };
