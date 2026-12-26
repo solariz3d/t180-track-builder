@@ -19,12 +19,14 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { bound } from './reads.js';
 import { shadowDepth, sideOf } from '../depth.js';
+import { ROW } from './worn.js';
 const { Fn, If, Loop, float, uint, vec2, vec3, uniform, texture, positionWorld, normalWorld, normalize, dot, smoothstep, mix, step, length, floor, fract } = TSL;
 
 // ONE READING of a depth picture at uv: 0..1, how much of the four texels round it lies no nearer the light than z. three writes textureSampleCompare, which WGSL allows only
 // where every pixel goes the same way; a picture has one level, so the read that names it gives the same number, and may stand in a branch or a loop. z: by the camera's ordinary matrix,
 // whichever way the renderer keeps its depth (depth.js)
-export const readDepth = (depth, uv, z) => { const t = texture(depth, uv).compare(shadowDepth(depth, z)), write = t.generateSnippet; t.generateSnippet = function (...a) { return write.apply(this, a).replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return t; };
+// (depth: a picture, or a node that holds one)
+export const readDepth = (depth, uv, z) => { const t = (depth.isNode ? depth.sample(uv) : texture(depth, uv)).compare(shadowDepth(depth.isNode ? depth.value : depth, z)), write = t.generateSnippet; t.generateSnippet = function (...a) { return write.apply(this, a).replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return t; };
 // A SOFT EDGE IN FOUR READINGS, for a picture size texels a side; call it inside a Fn. Each reading is set between two texels so that the card's own mixing gives them their shares: along a side
 // the four texels round the place count (1 - s, 1, 1, s) / 3, s the way from the second to the third. They add up to one, their middle is the place itself and each comes in from nought, so nothing
 // steps or crawls. Nine readings 1.25 to 1.4 texels apart made the edge 2.9 texels wide, this makes it 2.4. Do not widen it by other shares: what these four texels lose too fast shows as teeth
@@ -50,6 +52,21 @@ export function landPatch(heightAt, cx, cz, radius, cell, lift) {
     if (k < nx && j < nz) { ix[o++] = i; ix[o++] = i + V; ix[o++] = i + 1; ix[o++] = i + V; ix[o++] = i + V + 1; ix[o++] = i + 1; } }
   for (const [n, a, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) g.setAttribute(n, new THREE.BufferAttribute(a, size)); g.setIndex(new THREE.BufferAttribute(ix, 1)); return bound(g);
 }
+
+// THE READINGS, for a place's own numbers or for those of whichever place a material belongs to (worn.js). of(): asked inside the shader { toSun, on, texel, size, M, picture }, and { n, always, lamp(i) }
+// other: what is read where this picture ends, a function; so of several pictures, the finest first, a dot reads one
+export const readAt = (P, N, of, other = null) => Fn(() => { const { toSun, on, texel, size, M, picture } = of();
+  // stepped off the surface along its normal, more where the sun grazes it, so a face does not shade itself in stripes
+  const nl = dot(N, toSun).max(0), Q = P.add(N.mul(float(1).sub(nl).mul(1.6).add(0.5).mul(texel))), k = M.mul(TSL.vec4(Q, 1)).toVar();
+  const p = vec2(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5))).toVar(), z = k.z.sub(0.0004);
+  const e = p.sub(0.5).abs(), inside = step(e.x.max(e.y), 0.495).mul(step(k.z, 1)).mul(step(0, k.z)), v = float(1).toVar();
+  const read = If(inside.mul(on).greaterThan(0), () => { v.assign(softDepth(picture, size, p, z)); }); if (other) read.Else(() => { v.assign(other()); });   // outside the picture, or with no sun, there is nothing to read
+  return v; })();
+export const readLamps = (P, N, U, of) => Fn(() => { const { n, always, lamp } = of(), sum = vec3(0).toVar(), dusk = smoothstep(0.35, 0.8, U.night).toVar();
+  If(dusk.add(always).greaterThan(0), () => { Loop({ start: uint(0), end: n, type: 'uint', condition: '<' }, ({ i }) => {
+    const a = lamp(i.mul(2)).toVar(), b = lamp(i.mul(2).add(1)).toVar(), v = a.xyz.sub(P).toVar(), d = length(v).toVar(), k = smoothstep(a.w, 0, d).toVar();
+    sum.addAssign(b.xyz.mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1)).mul(mix(b.w, float(1), dusk))); }); });
+  return sum; })();
 
 // at most this much of a new picture in one frame (one piece may be more): ms of making its pieces ready, by the clock, and what the card is then given to draw.
 // The kit works only once the hub is shown, beside its frames, so a slice is a small part of one
@@ -90,21 +107,16 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
       o.children.forEach(walk); };
     walk(obj); };
 
-  // other: what is read where this picture ends, a function; so of several pictures, the finest first, a dot reads one
-  const at = (P, N, other = null) => Fn(() => {
-    // stepped off the surface along its normal, more where the sun grazes it, so a face does not shade itself in stripes
-    const nl = dot(N, toSun).max(0), Q = P.add(N.mul(float(1).sub(nl).mul(1.6).add(0.5).mul(texelOf))), k = M.mul(TSL.vec4(Q, 1)).toVar();
-    const p = vec2(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5))).toVar(), z = k.z.sub(0.0004);
-    const e = p.sub(0.5).abs(), inside = step(e.x.max(e.y), 0.495).mul(step(k.z, 1)).mul(step(0, k.z)), v = float(1).toVar();
-    const read = If(inside.mul(on).greaterThan(0), () => { v.assign(softDepth(depth, sizeOf, p, z)); }); if (other) read.Else(() => { v.assign(other()); });   // outside the picture, or with no sun, there is nothing to read
-    return v; })();
+  const at = (P, N, other = null) => readAt(P, N, () => ({ toSun, on, texel: texelOf, size: sizeOf, M, picture: depth }), other);
+  // the same numbers as a row of the kit's list (worn.js), told again each time the picture is aimed
+  let told = null; const rows = () => { const r = new Float32Array(ROW * 4), always = lamps.some((l) => l.always) ? 1 : 0; r.set(M.value.elements); r.set([...toSun.value.toArray(), on.value, texel, size, lamps.length, always], 16); lamps.forEach((l, i) => r.set(lampRow(l, false), 24 + i * 8)); return r; };
 
   const take = (renderer, clear) => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(), auto = renderer.autoClear; sideOf(renderer, depth); renderer.setRenderTarget(rt); renderer.setMRT(null); renderer.autoClear = clear;
     try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); renderer.autoClear = auto; } };
   // the camera to the sun; false where the sun is down and there is nothing to draw
-  const aim = (sun) => { toSun.value.copy(sun); on.value = sun.y > -0.02 ? 1 : 0; if (!on.value) return false;
+  const aim = (sun) => { toSun.value.copy(sun); on.value = sun.y > -0.02 ? 1 : 0; if (!on.value) { if (told) told(); return false; }
     cam.position.copy(c).addScaledVector(sun, radius); cam.up.set(0, Math.abs(sun.y) > 0.99 ? 0 : 1, Math.abs(sun.y) > 0.99 ? 1 : 0); cam.lookAt(c); cam.updateMatrixWorld(true);
-    M.value.multiplyMatrices(plain, cam.matrixWorldInverse); return true; };
+    M.value.multiplyMatrices(plain, cam.matrixWorldInverse); if (told) told(); return true; };
   const draw = (renderer, sun) => { fresh = []; begun = aim(sun); if (begun) take(renderer, true); };
   const drawNew = async (renderer, sun, nextFrame = async () => {}) => { const first = !begun; if (first && !aim(sun)) { fresh = []; return; }
     const only = (some, clear) => { for (const o of scene.children) o.visible = false; for (const o of some) o.visible = true; try { take(renderer, clear); } finally { for (const o of scene.children) o.visible = true; } };
@@ -121,14 +133,11 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
 
   // the lamps: on as the sky darkens (night 0.35 to 0.8), or at any hour (always, for one under the ground: so many times its power by day, when the eye is set for the sun), falling off to nothing at their reach. land: the share of its power a lamp gives the ground, for one turned at a wall
   // They are read from a list and not written out one by one, so every place shares one shader whatever stands in it, and a list that is dark is passed over whole
+  const lampRow = (l, onLand) => { const k = (l.power || 1) * (onLand ? l.land ?? 1 : 1); return [...l.at, l.reach, ...(l.colour || [1, 0.72, 0.42]).map((v) => v * k), l.always ? Number(l.always) : 0]; };   // (always: true counts as once its power)
   const lists = [], lampList = (onLand) => { if (lists[+onLand]) return lists[+onLand]; const n = Math.max(1, lamps.length), a = new THREE.StorageBufferAttribute(new Float32Array(n * 8), 4);
-    lamps.forEach((l, i) => { const k = (l.power || 1) * (onLand ? l.land ?? 1 : 1); a.array.set([...l.at, l.reach, ...(l.colour || [1, 0.72, 0.42]).map((v) => v * k), l.always ? Number(l.always) : 0], i * 8); });   // (always: true counts as once its power)
+    lamps.forEach((l, i) => a.array.set(lampRow(l, onLand), i * 8));
     return (lists[+onLand] = { a, of: TSL.storage(a, 'vec4', 2 * n).toReadOnly(), n: once(lamps.length, 'uint'), always: once(lamps.some((l) => l.always) ? 1 : 0) }); };
-  const lampsOn = (P, N, U, onLand = false) => { const L = lampList(onLand); return Fn(() => { const sum = vec3(0).toVar(), dusk = smoothstep(0.35, 0.8, U.night).toVar();
-    If(dusk.add(L.always).greaterThan(0), () => { Loop({ start: uint(0), end: L.n, type: 'uint', condition: '<' }, ({ i }) => {
-      const a = L.of.element(i.mul(2)).toVar(), b = L.of.element(i.mul(2).add(1)).toVar(), v = a.xyz.sub(P).toVar(), d = length(v).toVar(), k = smoothstep(a.w, 0, d).toVar();
-      sum.addAssign(b.xyz.mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1)).mul(mix(b.w, float(1), dusk))); }); });
-    return sum; })(); };
+  const lampsOn = (P, N, U, onLand = false) => { const L = lampList(onLand); return readLamps(P, N, U, () => ({ n: L.n, always: L.always, lamp: (i) => L.of.element(i) })); };
   const owned = [];
   // 1 on the land, 0 on a floor laid over it: skip [{ x, z, w, d, yaw }] in the world, a floor's own x turned from the world's by yaw as a foot's is (ground, below)
   // things that lie on the land, two rows each: x, z, half their width, half their depth; the sine and cosine of their yaw, and what else is said of one. Read in a loop, as the lamps are
@@ -159,5 +168,5 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-shadow-on-land'; mesh.renderOrder = 1; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
   const dispose = () => { gone = true; lists.forEach((l) => l.a.dispose()); rt.dispose(); depth.dispose(); mat.dispose(); bare.forEach((b) => b.dispose()); owned.forEach((o) => o.dispose()); };
-  return { add, at, draw, drawNew, fresh: () => fresh.length > 0, seen, ground, pools, lampsOn, lamps, dispose, center: c, radius, texel, bytes: size * size * 5 };
+  return { add, at, depth, rows, onRows: (f) => { told = f; }, draw, drawNew, fresh: () => fresh.length > 0, seen, ground, pools, lampsOn, lamps, dispose, center: c, radius, texel, bytes: size * size * 5 };
 }

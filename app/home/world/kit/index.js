@@ -12,7 +12,9 @@
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { makeLight } from './light.js';
-import { makeShadow, landPatch, due } from './shadow.js';
+import { makeShadow, landPatch, due, readAt, readLamps } from './shadow.js';
+import { openShadowRows, ofWorn, wornBy } from './worn.js';
+import { sideOf } from '../depth.js';
 import { shot } from '../shotnow.js';
 import { makeSurfaces, noiseInSteps, NAMES } from './surface.js';
 import { createSender } from '../upload.js';
@@ -33,7 +35,7 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
   // breathe: the caller's own way to hand the frame back, where it has one (outside/desert.js: it runs on while nobody needs the frames)
   const nextFrame = breathe || (() => new Promise((r) => (typeof requestAnimationFrame === 'undefined' ? r() : typeof document === 'undefined' || document.visibilityState === 'visible' ? requestAnimationFrame(() => r()) : setTimeout(r, 30))));
   const pace = () => { let t = performance.now(); return async () => { if (performance.now() - t < STEP_MS) return; await nextFrame(); t = performance.now(); }; };
-  const light = makeLight({ toSun, uniforms, shadeOf, haze, fog }), sheets = makeSurfaces({ base: new URL('kit/', ASSETS), table: await get('kit/surfaces.json', 'json'), light });
+  const light = makeLight({ toSun, uniforms, shadeOf, haze, fog }), shadowRows = openShadowRows({ readAt, readLamps }), sheets = makeSurfaces({ base: new URL('kit/', ASSETS), table: await get('kit/surfaces.json', 'json'), light, shadows: shadowRows });
   const files = new Map(), shadows = [], shapes = [], ground = [];
   await noiseInSteps(pace());   // before any material asks for it
 
@@ -85,11 +87,12 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
     const m = new THREE.Mesh(g, sheets.surface(name, { ...o, edge: { x, z, r } })); m.name = `kit-apron-${name}`; m.userData.noShadow = true; return m; };
 
   // what shines of itself: a lamp's glass, a sign, a red light on a mast. night true: only after dusk
+  const glows = [false, true].map((night) => { const on = night ? TSL.smoothstep(0.35, 0.8, light.U.night) : TSL.float(1), c = TSL.vec3(ofWorn(new THREE.Vector3(), 'vec3', (w) => w.colour)); return c.mul(on.mul(ofWorn(0, 'float', (w) => w.power))).add(c.mul(TSL.vec3(light.U.oAmb)).mul(0.6)); });
   const glow = (colour, { power = 4, night = true } = {}) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = 'kit-glow'; m.setupEnvironment = () => null; ground.push(m);
-    const on = night ? TSL.smoothstep(0.35, 0.8, light.U.night) : TSL.float(1), c = TSL.vec3(TSL.uniform(new THREE.Vector3(...colour))); m.colorNode = c.mul(on.mul(TSL.uniform(power))).add(c.mul(TSL.vec3(light.U.oAmb)).mul(0.6)); return m; };
+    wornBy(m, { colour: new THREE.Vector3(...colour), power }); m.colorNode = glows[+!!night]; return m; };
 
   const shadow = (o) => { const s = o.add ? o : makeShadow(o);   // or one made before there was a kit: it joins the queue
-    s.drawn = null; shadows.push(s); return s; };
+    s.drawn = null; shadows.push(s); if (s.rows && s.row === undefined) { sideOf(renderer, s.depth); s.row = shadowRows.enter(s); } return s; };
   // THE PICTURES ARE TAKEN A STEP A FRAME, one queue for all the places: a whole one where the sun has moved, else a slice of what is new in one. Nothing that is
   // in a picture already is drawn again because another place came in. ready() resolves when none is left
   let closed = false, busy = null;
@@ -111,6 +114,6 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
   const setSun = (v) => { light.setSun(v); if (shadows.some(stale)) drawShadows().catch((e) => console.error(`the kit's shadows could not follow the sun: ${e && e.stack || e}`)); };
 
   const info = () => ({ pictureBytes: sheets.bytes(), shadowBytes: shadows.reduce((s, x) => s + x.bytes, 0), shadows: shadows.length, sunY: +light.sun.y.toFixed(4) });
-  const dispose = () => { closed = true; if (sender) sender.dispose(); sheets.dispose(); ground.forEach((g) => g.dispose()); shadows.forEach((s) => s.dispose()); for (const s of shapes) for (const p of Object.values(s)) p.prims.forEach((x) => x.geometry.dispose()); };
+  const dispose = () => { closed = true; if (sender) sender.dispose(); sheets.dispose(); shadowRows.dispose(); ground.forEach((g) => g.dispose()); shadows.forEach((s) => s.dispose()); for (const s of shapes) for (const p of Object.values(s)) p.prims.forEach((x) => x.geometry.dispose()); };
   return { light, surface: (name, o) => sheets.surface(name, o), load, one, many, list, join, joinSoon, apron, glow, shadow, send, ready, setSun, info, dispose, THREE };
 }
