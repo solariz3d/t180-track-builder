@@ -30,10 +30,11 @@ export function lampsOver(made, dress, d) { const h = LAMP.height, lists = [dres
   for (const k of [0, 1]) { const [row, t, off, wide] = made.lies[k][i], q = lists[k], at = (n) => q[4 * row + n] + (q[4 * row + 4 + n] - q[4 * row + n]) * t, ds = at(1), tone = at(3), dv = off - Math.sign(tone) * (HEAD + wide), far = ds * ds + dv * dv, light = (far + h * h) ** -1.5 * Math.min(2, Math.max(LEAST, Math.abs(tone))); if (!best || light > best.light) best = { light, far, tone }; }
   const sign = made.onOther[i] ? Math.sign(lists[1][4 * made.lies[1][i][0] + 3]) || 1 : 1, dv = v - sign * (HEAD + half); d[4 * i + 1] = Math.min(1000, Math.sqrt(Math.max(0, best.far - dv * dv))); d[4 * i + 3] = sign * Math.abs(best.tone); } }
 // a glow stands 0.4 m nearer than its lamp, so the head does not cut it, but never past the eye: one behind stays behind and the card drops it. Drawn nearer all the same, it was turned over through the eye and hung in the sky
+const CLOSE = [1.2, 5];   // m before the eye over which a glow goes out: an eye that flew by a lamp's head had the whole picture white for a moment
 export function haloNodes({ attribute, vec4, positionLocal, modelViewMatrix, cameraProjectionMatrix, screenSize, length, exp, max }) {
   const corner = attribute('corner', 'vec2'), eye = modelViewMatrix.mul(vec4(positionLocal, 1)), ahead = eye.z.negate(), away = ahead.max(0.1), pixel = away.mul(2).div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y));
   const wide = max(pixel.mul(HALO.pixels), HALO.size), at = eye.xyz.mul(away.sub(ahead.clamp(0, 0.4)).div(away)), vertex = cameraProjectionMatrix.mul(vec4(at.x.add(corner.x.mul(wide)), at.y.add(corner.y.mul(wide)), at.z, 1));
-  const d = length(corner), rim = d.mul(-1).add(1).clamp(0, 1), shape = exp(d.mul(d).mul(-16)).mul(1.4).add(rim.mul(rim).mul(0.16)).mul(rim.mul(4).clamp(0, 1)).mul(attribute('power', 'float'));
+  const d = length(corner), rim = d.mul(-1).add(1).clamp(0, 1), shape = exp(d.mul(d).mul(-16)).mul(1.4).add(rim.mul(rim).mul(0.16)).mul(rim.mul(4).clamp(0, 1)).mul(attribute('power', 'float')).mul(ahead.sub(CLOSE[0]).div(CLOSE[1] - CLOSE[0]).clamp(0, 1));
   return { vertex, shape };
 }
 export function halos(copies) {
