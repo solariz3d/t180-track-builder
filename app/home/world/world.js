@@ -74,7 +74,7 @@ import { createFarCars } from './farcars.js';   // each car's light copy, worn f
 import { createProtoCars } from './protocars.js';
 import { MOST as PROTOS_MOST, protosPlan } from './areas/protos/plan.js';
 import { createFlight } from './areas/protos/flight.js';   // the camera's way to them and back
-import { MIRROR, topsTall } from './themes/og.js';
+import { MIRROR, topsTall, GLIDE } from './themes/og.js';
 import { H as TOP_Y, R as TOP_R } from './ringlayout.js';
 import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
@@ -555,9 +555,9 @@ class T180World extends HTMLElement {
         orbitV.copy(camera.position).sub(c).applyQuaternion(orbitQ); camera.position.copy(c).add(orbitV); camera.quaternion.premultiply(orbitQ);
       }
       if (flying || padMoved() || (hand && hand.revving())) idle.input();   // flying is input, and so is a foot held down: no idle shot starts under either
-      if (startTo !== null && plates && !theme.gliding() && !orb.homing() && !orb.angle()) { const k = startTo; startTo = null; trip.to(chosen, k); }   // from where the camera stands still, so nothing jumps, and only once their place is there
-      const ap = trip && trip.frame(dt, protoCars.state().done);   // it never comes to an empty plate: until they all stand it stays among the hub's cars
-      if (ap) { idle.input(); camera.position.set(...ap.pos); camera.lookAt(...ap.target); if (ap.roll) camera.rotateZ(ap.roll); if (camera.fov !== ap.fov) { camera.fov = ap.fov; camera.updateProjectionMatrix(); } }
+      if (startTo !== null && plates && protoCars.state().done && !theme.gliding() && !orb.homing() && !orb.angle()) { const k = startTo; startTo = null; trip.to(chosen, k); }   // from where the camera stands still, so nothing jumps, and never to an empty plate: they are read as soon as the hub is shown, long before most clicks
+      const ap = trip && trip.frame(dt);
+      if (ap) { idle.input(); camera.position.set(...ap.pos); camera.lookAt(...ap.target); if (camera.fov !== ap.fov) { camera.fov = ap.fov; camera.updateProjectionMatrix(); } }
       if (trip && trip.state().at !== awayAt) { sayProtos(); if (awayAt === 'hub' && landing !== null) { const i = landing; landing = null; go(i); } }
       if (viewDue && idle.state().state === 'wait') { viewDue = false; view.open(renderer.toneMappingExposure); }   // (a run that is on its way back gets there first)
       const ip = view.on() ? view.frame(dt) : idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
@@ -660,7 +660,7 @@ class T180World extends HTMLElement {
     // ---- TO THE PROTOS AND BACK (areas/protos/flight.js): the page asks for plate k or for home; the hub's chosen car stays chosen all the while ----
     // world-protos says it: { n: how many there are, ready: they all stand, at: 'hub' | 'out' | 'there' | 'back', k: the plate }
     let awayAt = 'hub'; const sayProtos = () => { const s = trip ? trip.state() : { at: 'hub', k: 0 }; awayAt = s.at; this.dispatchEvent(new CustomEvent('world-protos', { bubbles: true, detail: { n: trip ? protos.length : 0, ready: !!trip && protoCars.state().done, at: s.at, k: s.k } })); };
-    if (W.solar && protos.length) { const S = hubSizes(N); trip = W.trip = createFlight({ S, P: protosPlan({ edge: S.gate.r1, back: S.back.a, cars: protos.length }), fov: mod.lens.fov, reduced: () => this.reduce.matches }); protoCars.whole.then(() => { if (!this._disposed) sayProtos(); }); }
+    if (W.solar && protos.length) { const S = hubSizes(N); trip = W.trip = createFlight({ S, P: protosPlan({ edge: S.gate.r1, back: S.back.a, cars: protos.length }), fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE }); protoCars.near(Math.floor((protos.length - 1) / 2)); protoCars.whole.then(() => { if (!this._disposed) sayProtos(); }); }
     this.toProto = (k) => { if (!trip || !Number.isInteger(k) || k < 0 || k >= protos.length) return false; if (flying) flyOff(); if (viewLine) viewOff(); landing = null; idle.input(); protoCars.near(k); if (isAway()) trip.to(chosen, k); else { startTo = k; if (orb.angle()) orb.choose(chosen); } sayProtos(); return true; };
     this.fromProtos = () => { startTo = null; if (isAway()) go(chosen); };
     this.protosAt = () => (trip ? { n: protos.length, ready: protoCars.state().done, ...trip.state() } : { n: 0, ready: false, at: 'hub', k: 0 });

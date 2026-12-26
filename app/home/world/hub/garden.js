@@ -73,9 +73,9 @@ export function* greenSteps(ctx, S, troughs = [...shellTroughs(S), ...roofTrough
       for (let k = 1; k <= 5; k++) pts.push(V3(w * k / 5 + (r() - 0.5) * 0.08, y - l * k / 5, -0.04 * k * r())); strand(place(a, R, 0), pts, r() < 0.7 ? 2 : 0, 0.13 + r() * 0.05, 0.09); }); }
 
   yield;
-  // ---- the floor: planters. A walk of 2.2 m to either side of every bay's own line stays open, and the gate's way ----
+  // ---- the floor: planters. A walk of 2.2 m to either side of every bay's own line stays open, the gate's way, and the way to the bridge at the back as far as the pillars beside it ----
   const cams = S.bays.map((phi) => toWorld(frameAt(phi, N, rr), CAM_LOCAL)), planters = [];   // { a, R, hl, y1 }: middle, half its length along the circle
-  { const outer = S.columns.filter((c) => c.ring === 'outer').map((c) => wrap(c.a)).sort((p, q) => p - q), R = rr + 14.9, keep = [...S.bays.map((a) => [a, 2.2 / R]), [G.a, 9.5 / R], [S.wayIn.a, 2.2 / R]];
+  { const outer = S.columns.filter((c) => c.ring === 'outer').map((c) => wrap(c.a)).sort((p, q) => p - q), R = rr + 14.9, keep = [...S.bays.map((a) => [a, 2.2 / R]), [G.a, 9.5 / R], [S.back.a, (S.back.pillarAt + 0.6) / R]];
     outer.forEach((a, i) => { const b = i + 1 < outer.length ? outer[i + 1] : outer[0] + TAU; let runs = [[a + 0.9 / R, b - 0.9 / R]];
       for (const [k, h] of keep) runs = runs.flatMap(([u, v]) => { const c = k + TAU * Math.round(((u + v) / 2 - k) / TAU); return c + h <= u || c - h >= v ? [[u, v]] : [[u, c - h], [c + h, v]].filter(([p, q]) => q > p); });
       for (const [u, v] of runs) if ((v - u) * R >= 2.2) planters.push({ a: (u + v) / 2, R, hl: (v - u) * R / 2 }); });
