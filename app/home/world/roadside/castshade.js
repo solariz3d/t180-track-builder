@@ -3,7 +3,7 @@
 //
 //   castsOf(line, made, lamps) -> [numbers]    pure. made: what rail.js and signs.js handed on, { strips, copies } each. ONE CAST is SIZE numbers:
 //       0-8    three points of the line itself, [x, y, z] each      9, 10    half its thickness; half its height, if it is a band that stands upright (a beam, a plate)
-//       11-18  the road beside it: a point on the tar's near edge, the way across it (x, z), its width, how much higher its far edge is, and its rise a metre along
+//       11-18  the road beside it: a point on the tar's near edge, the way across it (x, z), its width, how much higher its far edge is, and its rise a metre along, counted the way that has the far edge on the left
 //       19     1 where street lamps stand by that road: under them the moon's shadow is hardly there
 //       casting(...)    the same in steps, as lay.js has them
 //   layCast(C, o, sun, ground, out) -> out      pure: six points on the ground, [x, y, z, across (-1 to 1), how hard its edge is, how dark] each
@@ -22,7 +22,7 @@ const MOVED = 8, TURNED = Math.cos(0.1 * Math.PI / 180), EACH = 24, CELL = 60;  
 export const castsOf = (...a) => whole(casting(...a));
 export function* casting(line, { rail, signs }, lamps) {
   const out = [], st = line.stations, half = line.half;
-  const road = (s, side) => { const a = line.point(s, side, 0), b = line.point(s, -side, 0), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; return [...a, (b[0] - a[0]) / l, (b[2] - a[2]) / l, l, b[1] - a[1], line.at(s).grade, lamps.length ? 1 : 0]; };
+  const road = (s, side) => { const a = line.point(s, side, 0), b = line.point(s, -side, 0), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; return [...a, (b[0] - a[0]) / l, (b[2] - a[2]) / l, l, b[1] - a[1], -side * line.at(s).grade, lamps.length ? 1 : 0]; };
   const put = (a, b, r, tall, beside) => out.push([...a, ...a.map((v, k) => (v + b[k]) / 2), ...b, r, tall, ...beside]);
   // the beam by its far rows (two points each, the lower lip and the upper), the posts up to its lower lip
   for (const e of rail.strips) if (e.name === 'rail, far') for (const m of e.parts) { const mid = (i) => [0, 1, 2].map((k) => (m.position[6 * i + k] + m.position[6 * i + 3 + k]) / 2), tall = (m.position[4] - m.position[1]) / 2, n = m.position.length / 6;
@@ -59,8 +59,10 @@ export function layCast(C, o, S, ground, out) {
 }
 
 // ---- the ones near the eye ----
-export function openCasts({ land, casts, mat, sun, night = { value: 0 } }) {
-  const n = casts.length, C = new Float32Array(n * SIZE), cells = new Map(), key = (i, j) => i * 4096 + j; casts.forEach((c, i) => { C.set(c, i * SIZE); const k = key(Math.floor(c[3] / CELL), Math.floor(c[5] / CELL)); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); });
+const key = (i, j) => i * 4096 + j;
+// every shadow by the square of land it stands in, so many of them before rest() is awaited: there are thousands, and in one go they were a late frame just after the hub came in
+export async function castsByCell(casts, rest) { const C = new Float32Array(casts.length * SIZE), cells = new Map(); for (let i = 0; i < casts.length; i++) { const c = casts[i]; C.set(c, i * SIZE); const k = key(Math.floor(c[3] / CELL), Math.floor(c[5] / CELL)); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); if (i % 512 === 511) await rest(); } return { C, cells }; }
+export function openCasts({ land, casts: { C, cells }, mat, sun, night = { value: 0 } }) {
   const P = new Float32Array(SLOTS * 18), E = new Float32Array(SLOTS * 18), I = new Uint16Array(SLOTS * 12); for (let s = 0; s < SLOTS; s++) for (let i = 0; i < 2; i++) { const a = 6 * s + 2 * i; I.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], 12 * s + 6 * i); }
   const g = new THREE.BufferGeometry(), pos = new THREE.BufferAttribute(P, 3), edge = new THREE.BufferAttribute(E, 3); pos.setUsage(THREE.DynamicDrawUsage); edge.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', pos); g.setAttribute('aEdge', edge); g.setIndex(new THREE.BufferAttribute(I, 1));
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'roadside-shadows'; mesh.frustumCulled = false; mesh.renderOrder = 0.45;   // before the river (0.5): so thin a shadow shows through the shallows and is lost in deep water, never on its surface

@@ -14,11 +14,16 @@
 export const MEETS = [
   { road: 'the gooseneck', end: 1, on: 'the south loop', sharp: 9, wide: 75, ease: 1.25 },
   { road: 'the south loop', end: 0, on: 'rim road', sharp: 14, wide: 42, ease: 1.35 },
+  // the south half of the rim loop, between walls of rock: corners a car takes slowly, as wide as the rock leaves room for
+  { road: 'the rim loop, south', end: 0, on: 'the west rim', sharp: 8, wide: 17, ease: 1.3 },
+  { road: 'the rim loop, south past the gap', end: 1, on: 'the south face', sharp: 9, wide: 11, ease: 1.3 },
+  { road: 'the loop at the edge', end: 0, on: 'the rim loop, south', sharp: 9, wide: 14, ease: 1.3 },
+  { road: 'the loop at the edge', end: 1, on: 'the rim loop, south', sharp: 9, wide: 11, ease: 1.3 },
 ];
 export const meetAt = (road, end) => MEETS.find((q) => q.road === road && q.end === (end ? 1 : 0));
 
 const INNER = 2.05, PAST = 0.9, BAND = 1.2, OVER = 0.6;                    // m: in from the edge, as deep as its wear goes, and so far past its line at the least, or the whole floor of the opening would be told it lies on the line; how far a middle line's strip goes to each side; how far the pieces lie over one another
-const STOP = { back: 3.2, deep: 0.5, off: 0.35 }, GAP = 0.45;  // m: the stop line from the other road's edge, its width, and its end from the middle; the other's middle line is out for so much of each corner
+const STOP = { back: 3.2, deep: 0.5, off: 0.35 }, GAP = 0.45;  // m: the stop line from the other road's edge, its width, and its end from the middle; the other's middle line is a broken one for so much of each corner, whatever it is before and after
 const EASY = 0.06, DASH = 9;   // m to a metre; m from one dash of a middle line to the next (roadside/ring/kept.js)
 const STONES = 1.6, SEAM = 14, ACROSS = 18, TRACK = 1.5;       // m: the stones round a corner; over how much the other road goes over to the new tar; how many points across the opening; how wide turning wheels go
 const mix = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, held = (v, a) => Math.max(-a, Math.min(a, v));
@@ -49,7 +54,9 @@ export function meetOf({ spec, road, rows, on, hostRows }) {
     return line; });
   // toward the tar: checked once, on the first point, whose way in must lead to the road's own middle
   sides.forEach((line, k) => { const at = line.find((e) => e.share > 0.4 && e.share < 0.6), heart = onHost(here.s, out * H); if ((heart[0] - at.x) * at.into[0] + (heart[1] - at.z) * at.into[1] < 0) line.forEach((e) => { if (e.row === undefined) e.into = e.into.map((v) => -v); }); corners[k].line = line; });
-  const ring = [...sides[0], ...[...sides[1]].reverse()], off = (x, z) => { let d = Infinity; for (const l of sides) for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], ux = b.x - a.x, uz = b.z - a.z, t = Math.min(1, Math.max(0, ((x - a.x) * ux + (z - a.z) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - a.x - ux * t, z - a.z - uz * t)); } return d; };
+  // the outline: down the one corner, along the other road's middle and up the other. Straight across, where that road bends, a strip of the opening lay outside it, and marker posts stood there on the tar
+  const across = []; for (let i = iHost[0]; i !== iHost[1]; i += Math.sign(iHost[1] - iHost[0])) across.push(hostRows[i]);
+  const ring = [...sides[0], ...across, ...[...sides[1]].reverse()], off = (x, z) => { let d = Infinity; for (const l of sides) for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], ux = b.x - a.x, uz = b.z - a.z, t = Math.min(1, Math.max(0, ((x - a.x) * ux + (z - a.z) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - a.x - ux * t, z - a.z - uz * t)); } return d; };
   const box = [Math.min(...ring.map((e) => e.x)), Math.max(...ring.map((e) => e.x)), Math.min(...ring.map((e) => e.z)), Math.max(...ring.map((e) => e.z))];
   const inside = (x, z, pad = 0) => { if (x < box[0] - pad || x > box[1] + pad || z < box[2] - pad || z > box[3] + pad) return false; let is = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) is = !is; } return is || (pad > 0 && off(x, z) < pad); };
   let stop = q.s; while (out * its(...onOwn(stop, 0)).v < H + STOP.back) stop += back * 0.1;
@@ -82,8 +89,8 @@ export function meetMesh({ meet, bed, host, land, edge }) {
   // each road has its own surface over its own width, to within the edge line of the corner beside it: how far it has one at a place along it, on that corner's side. At a joint the meeting is as wide as the road and no wider
   const open = (foot, sign, wide, joints, own) => (d) => { if (joints.some((s) => Math.abs(s - d) < 0.01)) return 0; let best = Infinity; for (const [k, line] of sides.entries()) { if (own && meet.corners[k].e !== sign) continue; for (let i = 0; i + 1 < line.length; i++) { const a = foot(line[i].x, line[i].z), b = foot(line[i + 1].x, line[i + 1].z); if ((a.s - d) * (b.s - d) > 0 || a.s === b.s) continue; const u = (d - a.s) / (b.s - a.s); best = Math.min(best, mix(a.v, b.v, u) * sign - wide); } } return best; };
   const deepOf = (line) => Math.max(INNER, line + PAST), DEEP = deepOf(SH), deepOwn = deepOf(sh), hostOpen = open(its, out, H, sEnds, false), ownOpen = [1, -1].map((e) => open(mine, e, h, [sOwn], true)), limit = (o, wide, deep) => wide + Math.min(0, o - deep);
-  // 2. the other road's far side, its middle line and its near side, on its own rows; the line is out for the opening
-  { const cols = [-H - edge, -H - G, -H, -H + INNER, -BAND, 0, BAND, Infinity], first = P.length / 3; for (let i = hostCut[0]; i <= hostCut[1]; i++) { const r = hostRows[i], most = limit(hostOpen(r.s), H, DEEP); for (const c of cols) { const v = Math.min(c, most) * out, x = r.x - r.tz * v, z = r.z + r.tx * v, y = host.height(r.s, held(v, H + edge)); put({ x, z, y, n: slope(x, z), v: Math.min(v * out, H - DEEP) * out, half: H, shoulder: SH, stones: G, mid: r.s > gap[0] && r.s < gap[1] ? 0 : -1, whose: 1 }); } } sheet(first, cols.length, hostCut[1] - hostCut[0] + 1); }
+  // 2. the other road's far side, its middle line and its near side, on its own rows; the line runs on past the opening, broken, so it may be crossed
+  { const cols = [-H - edge, -H - G, -H, -H + INNER, -BAND, 0, BAND, Infinity], first = P.length / 3; for (let i = hostCut[0]; i <= hostCut[1]; i++) { const r = hostRows[i], most = limit(hostOpen(r.s), H, DEEP); for (const c of cols) { const v = Math.min(c, most) * out, x = r.x - r.tz * v, z = r.z + r.tx * v, y = host.height(r.s, held(v, H + edge)); put({ x, z, y, n: slope(x, z), v: Math.min(v * out, H - DEEP) * out, half: H, shoulder: SH, stones: G, mid: r.s > gap[0] && r.s < gap[1] ? 1 : -1, whose: 1 }); } } sheet(first, cols.length, hostCut[1] - hostCut[0] + 1); }
   // 3. the road's own width, and its middle line, two lines side by side and unbroken, from the joint to where one stops
   const strip = (s0, s1, cols, how) => { const n = Math.max(1, Math.ceil(Math.abs(s1 - s0) / 2)), first = P.length / 3; for (let i = 0; i <= n; i++) for (const v of cols) { const [x, z] = onOwn(mix(s0, s1, i / n), v); put({ x, z, y: top(x, z), n: slope(x, z), v, half: h, shoulder: sh, stones: g, whose: 0, ...how }); } sheet(first, cols.length, n + 1); };
   { const n = Math.max(1, Math.ceil(Math.abs(sOwn - stop) / 2)), first = P.length / 3; for (let i = 0; i <= n; i++) { const d = mix(sOwn, stop, i / n), [right, left] = ownOpen.map((f) => limit(f(d), h, deepOwn)); for (const v of [-left, -BAND, 0, BAND, right]) { const [x, z] = onOwn(d, v); put({ x, z, y: top(x, z), n: slope(x, z), v: held(v, h - deepOwn), half: h, shoulder: sh, stones: g, whose: 0, mid: 2 }); } } sheet(first, 5, n + 1); }

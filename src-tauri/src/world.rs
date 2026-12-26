@@ -183,7 +183,7 @@ pub fn shrink_dds(b: Vec<u8>, max_side: u32) -> Vec<u8> {
 
 /// One piece of a file `readable` has passed: PIECE_MAGIC, the file's whole length, then its bytes from `from`, at most `len`, cut at the file's end.
 /// Only that range is read. `from` at the very end gives a piece with no bytes (an empty file's only one); past it is refused.
-fn read_piece(p: &Path, from: u64, len: u64) -> Result<Vec<u8>, String> {
+pub fn read_piece(p: &Path, from: u64, len: u64) -> Result<Vec<u8>, String> {
     use std::io::{Read, Seek, SeekFrom};
     if len == 0 || len > PIECE_MAX_BYTES { return Err(format!("refused: a piece of {len} bytes of {} (a piece is 1 to {PIECE_MAX_BYTES} bytes)", p.display())); }
     let why = |e: std::io::Error| format!("{}: {e}", p.display());

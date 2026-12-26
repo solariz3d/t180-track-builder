@@ -48,6 +48,8 @@ export const CAMERAS = [[-30, 560], [0, 690], [40, 300], [620, 1150]];
 // corners left out, so the sheet's outline steps: [first column, last column, own z beyond which there is nothing]
 const STEPS = [[9, 12, 455], [11, 12, 310], [-12, -11, 505], [-12, -9, -500], [-12, -12, -330], [10, 12, -540], [5, 6, -555], [-4, -3, 548]];
 
+// (most tables stand by none of these, and need no look along their length)
+const BESIDE = [...[YARD, COURT, FORECOURT].map((r) => ({ x: r.x, z: r.z, a: r.w / 2 + 1.4 + HALF, b: r.d / 2 + 1.4 + HALF })), ...CAMERAS.map(([x, z]) => ({ x, z, a: 6.5 + HALF, b: 6.5 + HALF }))];
 export const TABLES = [];
 for (const side of [-1, 1]) for (let j = 0; j < 6; j++) for (let q = 0; q < 2; q++) {
   const col = side * (2 * j + q + 1), x = side * (pairAt(j) + HALF + q * (2 * HALF + PAIR_GAP));
@@ -55,7 +57,7 @@ for (const side of [-1, 1]) for (let j = 0; j < 6; j++) for (let q = 0; q < 2; q
     if (LANES.some((l) => Math.abs(k - l) <= 1)) continue;
     const z = zAt(x, k * TABLE.pitch); if (Math.abs(z) > 570) continue;
     if (STEPS.some(([a, b, e]) => col >= a && col <= b && (e > 0 ? z > e : z < e))) continue;
-    let ok = true; for (let i = -8; i <= 8 && ok; i++) { const t = i / 8 * HALF, px = x + t, pz = z + t * A[1] / A[0]; ok = ![YARD, COURT, FORECOURT].some((r) => inRect(r, px, pz, 1.4)) && CAMERAS.every(([a, b]) => Math.hypot(px - a, pz - b) > 6.5); }
+    let ok = true; if (BESIDE.some((q) => Math.abs(x - q.x) <= q.a && Math.abs(z - q.z) <= q.b)) for (let i = -8; i <= 8 && ok; i++) { const t = i / 8 * HALF, px = x + t, pz = z + t * A[1] / A[0]; ok = ![YARD, COURT, FORECOURT].some((r) => inRect(r, px, pz, 1.4)) && CAMERAS.every(([a, b]) => Math.hypot(px - a, pz - b) > 6.5); }
     if (ok) TABLES.push({ x, z, k, col, end: q ? side : -side });
   }
 }
@@ -100,7 +102,7 @@ export const LEFT = { cone: { x: 5.2, z: 677, y: 0, r: 2.4 }, glove: { x: -2.75,
 // little higher than the last. Each stretch of row is filled from the end by the way; what the approach, the road from the gap and the line's pylons need stays bare.
 // half: m, half the way; bank: m beyond it that stay free, the road's cut bank or the approach's marker posts ----
 export const SHORT = [{ n: 26, posts: 5 }, { n: 14, posts: 3 }]; for (const s of SHORT) s.length = s.n * MODULE.step + TABLE.gap;   // the half table, and the one that fills what is left
-export const ENTRY = [{ name: 'approach', half: APPROACH.w / 2 + 0.9, bank: 3.7, p: APPROACH.p }, (() => { const r = ROADS.find((q) => q.name === 'to the solar farm'); return { name: 'road from the gap', half: r.w / 2, bank: 10.5, p: r.p.map(([x, z]) => toLocal(P, x, z)) }; })()];
+export const ENTRY = [{ name: 'approach', half: APPROACH.w / 2 + 0.9, bank: 3.7, p: APPROACH.p }, ...[['to the solar farm', 'road from the gap', 10.5], ['the east valley', 'road from the east valley', 4]].map(([road, name, bank]) => { const r = ROADS.find((q) => q.name === road); return { name, half: r.w / 2, bank, p: r.p.map(([x, z]) => toLocal(P, x, z)) }; })];
 export const offLine = (p, x, z) => { let d = Infinity; for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], u = p[i][0] - a, v = p[i][1] - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); const e = x - a - u * t, f = z - b - v * t; d = Math.min(d, e * e + f * f); } return Math.sqrt(d); };   // no Math.hypot: it is slow, and this runs some million times
 export const PYLONS = LINES.filter((l) => l.name.startsWith('solar farm')).flatMap((l) => pylons(l, { at: () => 0 }).map((q) => toLocal(P, q.x, q.z))).filter(([x, z]) => Math.abs(x) < 300 && z < 1000);
 // where the ground falls too much along a long tracker, a short one stands at the end of its place by the way, and the rest of the place stays bare: [row, own x of the long one].

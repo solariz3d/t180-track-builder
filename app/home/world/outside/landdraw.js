@@ -5,7 +5,7 @@
 //   tileShapes({ land, mouths })    all that drawTiles draws, as numbers: { tiles, blocks }. Pure, and the same at every opening (made.js)
 //   drawTiles({ land, mat, mouthMat, mouths, shapes })   { group, look(eye), whole(), dispose }       look: SOME tiles a frame, all of them once the eye has gone FAR; in an idle shot by its lens too. whole: none of a shot's is still to come. shapes: tileShapes', or it asks for them
 //   roadBed(road, { land })                      { rows, height(s, v), ... }: a road's height as it is drawn, its bridges with it
-//   joinRoads(groups)               drawRoads' groups, their lengths several to a draw afar: { steps(): makes one piece a step, look(eye), dispose }
+//   joinRoads(groups)               drawRoads' groups, all their lengths in a few pieces: { steps(): makes a little at a time, dispose }   roadPieces(lengths): which goes where, pure
 //   roadsToKeep(group), roadsKept(kept, mat)   drawRoads' group as numbers, and the group again: { beds: a Map, a road's name to its rows; lengths }
 //   drawRoads({ land, roads, mat, dress }), drawLake({ mat, lake, dam }), drawRoom({ mouth, mat })   meshes
 //   mouthsOf(areas)                 the plan's openings as sums: { local(P) nodes, inside(x, z), hole(P), sun(P, toSun), ... }
@@ -189,6 +189,7 @@ const IN = [1 / 6, 1 / 2, 5 / 6], WITHIN = IN.flatMap((u) => IN.map((v) => (u + 
 // second begins, so the grade runs through the joint.
 // A road with a lean (roadline.js) has its points where its shape turns: the middle, both edges of the tar, both edges of the stones. The tar leans or is crowned, the
 // stones fall outward from its plane on either side, and from their edge the strip runs down to the land. Its normals are read off those points
+const BESIDE = 0.4, BESIDE_TO = 3;   // m: how far under the tar the strip beside it may lie at a square end, and for how far along
 const ENDS = 8, CLOSE = 0.4;   // m
 // a line's pieces in runs of RUN, each with a circle round it, so a run that lies whole beyond the farthest the nearest can be is passed by. Kept for a line that is asked again and again (a bed's)
 const RUN = 32, runsOf = (rows) => { const out = []; for (let i = 0; i + 1 < rows.length; i += RUN) { const to = Math.min(rows.length - 1, i + RUN), m = rows[(i + to) >> 1]; let r = 0; for (let k = i; k <= to; k++) r = Math.max(r, Math.hypot(rows[k].x - m.x, rows[k].z - m.z)); out.push({ i, to, x: m.x, z: m.z, r: r + 1e-6 }); } return out; }, kept = new WeakMap(), runsKept = (rows) => { if (!kept.has(rows)) kept.set(rows, runsOf(rows)); return kept.get(rows); };
@@ -228,10 +229,11 @@ export function roadBed(road, { land, bridges = BRIDGES, roads = ROADS, plain = 
   const decks = bridges.filter((b) => b.road === road.name).map((b) => ({ ...b, rise: own ? null : [b.from, b.to].map((d) => b.deck - across(d)[MID]) }));
   const comes = (r) => !r.y && !r.closed && [r.p[0], r.p[r.p.length - 1]].some((e) => offWithin(road.p, e, road.w / 2) < road.w / 2);
   const joins = !shut ? [0, last].flatMap((i) => { const on = roads.filter((r) => r.name !== road.name && r.name !== road.into && r.into !== road.name && (own ? !comes(r) : r.y)).map((r) => ({ r, off: offWithin(r.p, [rows[i].x, rows[i].z], r.w / 2) })).filter((q) => q.off < q.r.w / 2).sort((a, b) => a.off - b.off)[0]; return on ? [{ s: rows[i].s, tar: on.r.w / 2, bed: alone(on.r) }] : []; }) : [];
+  const ledge = (d) => !!road.square && ((road.square[0] && d < BESIDE_TO) || (road.square[1] && s - d < BESIDE_TO));   // by an end cut square the ground falls to the foot of a bridge's wall: the strip beside the tar stays up, or the shelf under it would stand through it and lift the tar's edge
   const pos = new Float32Array(rows.length * nc * 3), nor = new Float32Array(rows.length * nc * 3), made = [];   // made: how far each row is the road's own shape and not the land's, 0 to 1
   rows.forEach((r, i) => { let near = null, w = 0; for (const b of decks) { const off = Math.max(b.from - r.s, r.s - b.to, 0) / EASE, k = off < 1 ? 1 - off * off * (3 - 2 * off) : 0; if (k > w) { w = k; near = b; } } made.push(w);
     r.deck = w === 1; cols.forEach((c, q) => { const v = r.deck ? Math.max(-road.w / 2, Math.min(road.w / 2, c)) : c, X = r.x - r.tz * v, Z = r.z + r.tx * v, g = land.at(X, Z); let y = g;
-      if (own) { const up = lean ? Y[i] + over(i, v) : Y[i]; y = q === 0 || q === nc - 1 ? g + (up - g) * w : up; }
+      if (own) { const up = lean ? Y[i] + over(i, v) : Y[i]; y = q === 0 || q === nc - 1 ? Math.max(g + (up - g) * w, ledge(r.s) ? up - BESIDE : -Infinity) : up; }
       else if (w === 1) y = near.deck; else if (near) { const off = Math.max(near.from - r.s, r.s - near.to), to = land.at(r.x, r.z) + near.rise[r.s < near.from ? 0 : 1]; y = g + (to - g) * (q === 0 || q === nc - 1 ? 1 - THREE.MathUtils.smoothstep(off, LEVEL, EASE) : w); }
       for (const j of joins) { if (r.deck || Math.abs(r.s - j.s) > 3 * EASE) continue; const n = nearest(j.bed.rows, X, Z, runsKept(j.bed.rows)), k = 1 - THREE.MathUtils.smoothstep(n.off - j.tar, 0, EASE); if (k) { y += (j.bed.height(n.s, Math.max(-j.tar, Math.min(j.tar, n.v))) - y) * k; made[i] = Math.max(made[i], k); } }
       pos.set([X, y, Z], 3 * (i * nc + q)); }); });
@@ -293,33 +295,46 @@ export function roadsKept({ beds, lengths }, mat) {
 }
 // a meeting's points have the lamps of the road's row they lie by, and a middle line of their own where it says so. dress(name): four numbers a row of that road; into d, four a point
 export function dressMeet({ road, on, made }, dress, d) { const list = [dress(road), dress(on)]; made.from.forEach(([k, row], i) => { d.set(list[k].subarray(4 * row, 4 * row + 4), 4 * i); if (made.middle[i] >= 0) d[4 * i] = made.middle[i]; }); }
-// ---- the roads afar: a road is cut in lengths so that what is behind the eye is not drawn, and each length is a draw. PIECE lengths of one road that follow on each other are one
-// draw while the eye is APART from all of them. The piece holds their points as they stand and the lengths become spans of it, so the card has them once, and nothing tells
-// the two apart in the picture. To be made when nothing more is written on a length: after markEnds, rankRoads and the lamps (roadside/index.js dressTar). A road's lengths all
-// have one renderOrder and the piece has it too, so who gives way at a crossing stays as it is. The mouths where
-// one road runs into another are a few triangles each and never lie on one another: all of them are one draw, near or far ----
-const PIECE = 8, APART = 500 /* m */;
+// ---- the roads joined: a road is made in lengths, and each length was a draw. All lengths of one material (tar, or earth) go into a few pieces instead, and a piece draws the stretch of itself from the
+// first of its lengths in the picture to the last, so what lies behind the eye costs little. A new road finds its own place. To be made when nothing more is written on a length: after
+// markEnds, rankRoads and the lamps (roadside/index.js dressTar).
+// WHO LIES OVER WHOM. Roads are seen through at their edges and lie on one another where they cross, and a length's renderOrder says who is painted last. Within a piece the triangles stand in that
+// order, which the card keeps. A length goes into its material's newest piece as long as that is right, and begins another where it is not: when something else is painted between the two
+// (BETWEEN), when it lies on a length of the other material whose piece comes after, or when the piece is full (16 bits name its points) ----
+const BETWEEN = [0.5, 0.9, 0.95], FULL = 65535, SQUARE = 16 /* m */, RISE = 6 /* m: the most roadLift lifts a point out here */;   // the river (riverwater.js); the shade beside the roads and under what lies about (roadside/index.js, grandstand/floor.js); the Well's small roads
+// groups' lengths, { order, group, points, position, index } each, into pieces, in steps: the last gives [{ group, order, list: numbers of the lengths }], in the order they are painted
+export function* roadPieces(lengths) {
+  const pieces = [], newest = new Map(), top = new Map(), sorted = lengths.map((_, i) => i).sort((a, b) => lengths[a].order - lengths[b].order || a - b);   // top: of each material, in each square, the last piece that lies there
+  for (const i of sorted) { const { order, group, points, position: P, index: ix } = lengths[i], squares = new Set(); if (points > FULL) throw new Error(`a road's length of ${points} points`);
+    for (let t = 0; t < ix.length; t += 3) { const a = 3 * ix[t], b = 3 * ix[t + 1], c = 3 * ix[t + 2], x1 = Math.floor(Math.max(P[a], P[b], P[c]) / SQUARE), z1 = Math.floor(Math.max(P[a + 2], P[b + 2], P[c + 2]) / SQUARE);
+      for (let x = Math.floor(Math.min(P[a], P[b], P[c]) / SQUARE); x <= x1; x++) for (let z = Math.floor(Math.min(P[a + 2], P[b + 2], P[c + 2]) / SQUARE); z <= z1; z++) squares.add((x + 4096) * 8192 + z + 4096); }
+    let least = -1; for (const [other, of] of top) if (other !== group) for (const q of squares) least = Math.max(least, of.has(q) ? of.get(q) : -1);
+    const band = BETWEEN.filter((b) => order >= b).length; let p = newest.get(group);
+    if (!p || p.band !== band || p.points + points > FULL || p.at < least) { p = { group, band, points: 0, at: pieces.length, order: order + pieces.length * 1e-6, list: [] }; pieces.push(p); newest.set(group, p); }   // (the millionths: two pieces that begin with one order are painted in their own)
+    p.list.push(i); p.points += points; if (!top.has(group)) top.set(group, new Map()); for (const q of squares) top.get(group).set(q, p.at); yield; }
+  return pieces;
+}
 export function joinRoads(groups) {
-  const runs = [], pieces = [], geos = [], at = new THREE.Vector3(0, 2, 0);
-  // a length's first shape is freed, and its arrays emptied one by one: three lets go of a shape's attributes when it is freed but not of its list of the same (a render object's
-  // vertexBuffers) until the length is next drawn, which for a road far off is never
-  const empty = (g) => { g.dispose(); for (const a of [...Object.values(g.attributes), g.index]) a.array = new a.array.constructor(0); };
-  for (const group of groups) { let run = null; const mouths = { group, name: 'desert-road-mouths', list: group.children.filter((o) => o.userData.mouth), always: true }; if (mouths.list.length) runs.push(mouths); for (const o of group.children) { if (o.userData.mouth) continue; if (!run || run.name !== o.name || run.list.length === PIECE) runs.push(run = { group, name: o.name, list: [] }); run.list.push(o); } }
-  const choose = (p) => { const far = p.always || p.box.distanceToPoint(at) > APART * (p.far ? 1 : 1.04); if (far === p.far) return; p.far = far; p.mesh.visible = far; for (const o of p.list) o.visible = !far; };
+  const geos = [], seen = new THREE.Frustum(), M = new THREE.Matrix4(), ball = new THREE.Sphere();
+  // from the first length in this camera's picture to the last. balls: four numbers a length; spans: where its triangles begin, and where the last one's end
+  const show = (g, balls, spans) => function (renderer, scene, camera) { seen.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    let from = -1, to = -1; for (let i = 0; i + 1 < spans.length; i++) { ball.center.fromArray(balls, 4 * i); ball.radius = balls[4 * i + 3]; if (seen.intersectsSphere(ball)) { if (from < 0) from = i; to = i + 1; } }
+    if (from < 0) g.setDrawRange(0, 0); else g.setDrawRange(spans[from], spans[to] - spans[from]); };
   function* steps() {
-    for (const { group, name, list, always } of runs) { if (list.length < 2) continue;
-      const [first] = list, shapes = list.map((o) => o.geometry), sum = (f) => shapes.reduce((n, q) => n + f(q), 0), points = sum((q) => q.attributes.position.count), index = new (points < 65536 ? Uint16Array : Uint32Array)(sum((q) => q.index.count)), spans = [], g = new THREE.BufferGeometry();
-      if (list.some((o) => o.renderOrder !== first.renderOrder || o.material !== first.material)) throw new Error(`road ${first.userData.road}: its lengths are not drawn alike`);
-      let v = 0, n = 0; for (const q of shapes) { const a = q.index.array; for (let i = 0; i < a.length; i++) index[n + i] = a[i] + v; spans.push([n, a.length]); n += a.length; v += q.attributes.position.count; }
-      for (const [k, { itemSize }] of Object.entries(first.geometry.attributes)) { const all = new Float32Array(points * itemSize); let o = 0; for (const q of shapes) { all.set(q.attributes[k].array, o); o += q.attributes[k].array.length; } g.setAttribute(k, new THREE.BufferAttribute(all, itemSize)); }
-      g.setIndex(new THREE.BufferAttribute(index, 1)); g.computeBoundingBox(); g.computeBoundingSphere(); geos.push(g);
-      const mesh = new THREE.Mesh(g, first.material); mesh.renderOrder = first.renderOrder; mesh.name = `${name}-far-${first.userData.row}`; mesh.userData = { road: first.userData.road }; group.add(mesh); mesh.updateMatrixWorld(true);
+    const all = groups.flatMap((group) => group.children.map((o) => ({ o, group, order: o.renderOrder, points: o.geometry.attributes.position.count, position: o.geometry.attributes.position.array, index: o.geometry.index.array })));
+    const plan = roadPieces(all); let s, k = 0; while (!(s = plan.next()).done) if (++k % 32 === 0) yield 'who lies over whom';
+    for (const [n, { group, order, points, list }] of s.value.entries()) { const some = list.map((i) => all[i].o), [first] = some, shapes = some.map((o) => o.geometry), index = new Uint16Array(shapes.reduce((c, q) => c + q.index.count, 0)), spans = [0], balls = new Float32Array(4 * some.length), g = new THREE.BufferGeometry();
+      if (some.some((o) => o.material !== first.material)) throw new Error(`road ${first.userData.road}: not of its group's material`);
+      for (const [k, { itemSize }] of Object.entries(first.geometry.attributes)) { const a = new Float32Array(points * itemSize); let o = 0; for (const q of shapes) { const b = q.attributes[k]; if (!b) throw new Error(`road ${first.userData.road}: a length beside it has no ${k}`); a.set(b.array, o); o += b.array.length; } g.setAttribute(k, new THREE.BufferAttribute(a, itemSize)); yield k; }
+      let v = 0, i = 0; shapes.forEach((q, j) => { const a = q.index.array; for (let t = 0; t < a.length; t++) index[i + t] = a[t] + v; i += a.length; v += q.attributes.position.count; spans.push(i); const { center: c, radius: r } = q.boundingSphere; balls.set([c.x, c.y, c.z, r + RISE], 4 * j); });
+      g.setIndex(new THREE.BufferAttribute(index, 1)); g.computeBoundingSphere(); g.boundingSphere.radius += RISE; geos.push(g);
+      const mesh = new THREE.Mesh(g, first.material); mesh.renderOrder = order; mesh.name = `desert-road-far-${n}`; mesh.userData = { lengths: some.length }; group.add(mesh); mesh.updateMatrixWorld(true);   // (-far-: world.js lets go of the page's copy of such a piece)
       // drawn for one frame wherever it lies: one piece a frame goes to the card, and none waits for the eye to turn to it
-      for (const o of list) o.visible = false; mesh.frustumCulled = false; yield name; mesh.frustumCulled = true;
-      list.forEach((o, i) => { const s = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) s.setAttribute(k, a); s.setIndex(g.index); s.setDrawRange(...spans[i]); s.boundingSphere = shapes[i].boundingSphere; empty(shapes[i]); o.geometry = s; geos.push(s); });
-      const p = { mesh, list, always, box: g.boundingBox, far: true }; pieces.push(p); choose(p); }
+      for (const o of some) o.visible = false; mesh.frustumCulled = false; yield mesh.name; mesh.frustumCulled = true; mesh.onBeforeRender = show(g, balls, spans);
+      // the lengths are gone, and their arrays emptied one by one: three lets go of a shape's attributes when it is freed but not of its own list of the same
+      for (const o of some) { o.removeFromParent(); o.geometry.dispose(); for (const a of [...Object.values(o.geometry.attributes), o.geometry.index]) a.array = new a.array.constructor(0); } }
   }
-  return { steps, look: (eye) => { if (at.equals(eye)) return; at.copy(eye); pieces.forEach(choose); }, dispose: () => geos.forEach((g) => g.dispose()) };
+  return { steps, dispose: () => geos.forEach((g) => g.dispose()) };
 }
 // a road's points lifted toward the eye with distance: a hand's breadth close to, a metre two kilometres off
 export const roadLift = () => { const w = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz; return positionLocal.add(vec3(0, length(w.sub(cameraPosition)).mul(0.0006).add(0.04), 0)); };

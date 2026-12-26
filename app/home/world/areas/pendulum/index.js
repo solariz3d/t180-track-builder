@@ -43,14 +43,15 @@ function hours(w, base) { const r = rnd(34); for (let i = 0; i < HOURS; i++) { c
 
 // ---- the sand ----
 const ROWS = 170;   // strokes in half a turn: half a metre apart at the bowl's edge. The true ones, 18 s apart, lie too close to be told from one another
-function sandOf(ctx, base, ground, U) { const { light } = ctx, { lit, fog, skin, shadeOf } = light, own = [];
+async function sandOf(ctx, base, ground, U) { const { light } = ctx, { lit, fog, skin, shadeOf } = light, own = [];
   // the heap in two pieces, the round of it and the way up, and past the round's edge only the way up is drawn. Every point is a hand's breadth over the land, and the last row dives under it;
   // but each is lit as the heap itself lies there, so where the sheet ends the light on it is the land's own
   const baked = ground(CREST[1], 0) > base + TOP - 1.2, h = (x, z) => base + drawn(x, z, ground(x, z) - base, baked), foot = CREST[1] + (TOP + 3.4) / SIDE, OVER = 0.07, DIVE = 0.3;
   const ring = (r0, r1, n, m, dive) => sheet(n, m, (u, v) => { const a = u * TAU, r = r0 + (r1 - r0) * v, x = r * Math.cos(a), z = r * Math.sin(a); return [x, h(x, z) + OVER * Math.min(1, Math.max(0, (r - REACH - 1) / 6)) - (dive && v === 1 ? DIVE : 0), z]; });
   const c = Math.cos(WAY), s = Math.sin(WAY), long = CREST[1] + (TOP + 2.6) / CLIMB, way = sheet(56, 28, (u, v) => { const l = foot - 3 + (long - foot + 3) * u, q = (v - 0.5) * 2 * (WIDE + 16), x = c * l - s * q, z = s * l + c * q; return [x, h(x, z) + (u === 0 ? -0.05 : OVER - 0.01) - (v === 0 || v === 1 || u === 1 ? DIVE : 0), z]; });
-  const g = mergeGeometries([ring(0.01, BOWL, 144, 30), ring(BOWL, foot, 144, 34, true), way]), pos = g.attributes.position, nor = g.attributes.normal, e = 0.4;
-  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), n = V([h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)]).normalize(); nor.setXYZ(i, n.x, n.y, n.z); }
+  await ctx.breathe(); const round = ring(0.01, BOWL, 144, 30); await ctx.breathe(); const rim = ring(BOWL, foot, 144, 34, true); await ctx.breathe();
+  const g = mergeGeometries([round, rim, way]), pos = g.attributes.position, nor = g.attributes.normal, e = 0.4;
+  for (let i = 0; i < pos.count; i++) { if (i % 1024 === 1023) await ctx.breathe(); const x = pos.getX(i), z = pos.getZ(i), n = V([h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)]).normalize(); nor.setXYZ(i, n.x, n.y, n.z); }
   const m = new THREE.MeshBasicNodeMaterial(); m.name = 'pendulum-sand'; m.setupEnvironment = () => null; m.polygonOffset = true; m.polygonOffsetFactor = -4; m.polygonOffsetUnits = -8; own.push(g, m);   // nearer than the sheets the kit lays on the land for shadows and lamps: this one has both itself
   m.colorNode = Fn(() => { const P = positionWorld, q = P.xz.sub(U.mid), r = length(q).toVar(), a = atan(q.y, q.x).toVar(), N0 = normalize(normalWorld), k = skin(P, N0, vec2(0, 0));
     // how long ago the line lay here: 0 now, 1 half a turn ago (some seventeen hours). The strokes stand side by side as ridges, closest in the middle, and the wind wears them down
@@ -90,7 +91,7 @@ export async function build(ctx, place, kit) {
     return { lamps: (lamps = LEGS.map((a) => ({ at: [(FEET - 5) * Math.cos(a), ground(FEET * Math.cos(a), FEET * Math.sin(a)) + 5, (FEET - 5) * Math.sin(a)], power: 3.4, reach: 24, colour: [1, 0.7, 0.42] }))) }; }, { name: 'pendulum', radius: 76, size: 2048 });
   if (!kit) return r;
   const S = kit.shadow({ center: [place.x, place.y + base + 3, place.z], radius: 72, size: 2048, back: 190, lamps: lamps.map((l) => ({ ...l, at: [place.x + l.at[0], place.y + l.at[1], place.z + l.at[2]] })) }), U = { S, mid: vec2(place.x, place.z), line: uniform(0), bob: uniform(new THREE.Vector3()), lamp: uniform(new THREE.Vector3()), along: uniform(new THREE.Vector3(0, 1, 0)), pivot: vec3(place.x, place.y + base + LINE, place.z) };
-  const sand = sandOf(ctx, base, made, U), bob = bobOf(ctx, kit), hang = new THREE.Group(); await ctx.breathe();
+  await ctx.breathe(); const sand = await sandOf(ctx, base, made, U); await ctx.breathe(); const bob = bobOf(ctx, kit), hang = new THREE.Group(); await ctx.breathe();
   // two wheels' tracks from the loop to the foot of the way up
   const c = Math.cos(WAY), s = Math.sin(WAY), UP = [-0.03, 0.02, 0.05, 0.03, 0.02, 0.03, 0.05, 0.02, -0.03], ruts = sandy(ctx, [-1, 1].map((k) => sheet(150, 8, (u, v) => { const l = 98 + 150 * u, q = k * 0.82 + (v - 0.5) * 0.62 + 2.2 * Math.sin(l * 0.021) * Math.sin(PI * u), x = c * l - s * q, z = s * l + c * q; return [x, made(x, z) + UP[Math.round(v * 8)] - (u > 0.985 || u < 0.015 ? 0.1 : 0), z]; })), 'pendulum-ruts');
   hang.name = 'pendulum-hang'; hang.position.set(0, base + LINE, 0); hang.rotation.order = 'YXZ'; hang.add(bob.group); hang.traverse((o) => { o.userData.swings = true; }); r.group.add(sand.mesh, ruts.mesh, hang);

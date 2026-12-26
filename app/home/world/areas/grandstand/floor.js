@@ -6,6 +6,7 @@
 //     group        the worn ground, for every distance; marks, light: what the wheels left on it, whole for near by and in as few pieces as its bends need for afar; solids(S)   what stands up, in the place's shadow S
 import { noise, plain } from './rock.js';
 import { ROWS } from './layout.js';
+import { leanAt } from '../../outside/grounds.js';
 import { Lod } from '../../kit/place.js';
 import { areaPoint } from './dress.js';
 
@@ -41,8 +42,8 @@ export async function buildFloor(ctx, place, here, G, rest = async () => {}) {
   const lying = (g, scale, k = 0.9) => { const q = a.mul(scale), c = g.at(q); return c.mul(lum(c).sub(lum(g.at(q.add(across.mul(0.018))))).mul(k).div(sun.y.max(0.25)).add(1).clamp(0.35, 1.8)); };
   const put = (g, mat, name, order = 0) => { tris += g.index.count / 3; const m = new THREE.Mesh(g, mat); m.name = name; m.renderOrder = order; m.userData.noShadow = true; owned.push(g); if (!owned.includes(mat)) owned.push(mat); return m; };
   const geom = (pos, ix, more = {}) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); for (const [k, [v, s]] of Object.entries(more)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)); g.setIndex(ix); return g; };
-  const land = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5));   // the bare land's own drifting colour (outside/desert.js)
-  const shine = (alb) => L.fog(L.lit(alb, up, P), P);
+  const land = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)).mul(leanAt(P));   // the bare land's own drifting colour (outside/desert.js)
+  const shine = (alb) => L.fog((L.onLand || L.lit)(alb, up, P), P);
 
   // ---- the worn ground: one sheet. `use` is how much a place was driven over; hard ground where it is high, thrown stones at its rim, bare land where it is low
   { const pos = [], ix = [], half = [20, 40, 60, 80, 100, 120, 140, 160, 166, 172, 178, 184, 192, 204, 230, 256, 272, 284, 294, 302, 310, 318, 326, 334, 342, 350, 358, 372, 440], xs = [...half.map((x) => -x).reverse(), 0, ...half], X = xs.length - 1;   // its points stand close where the ground is uneven, by the walls' ends and the road behind the stand, and far apart on the level
@@ -64,11 +65,11 @@ export async function buildFloor(ctx, place, here, G, rest = async () => {}) {
   await rest();
   // ---- marks on it: ribbons with uv in metres along and across, and aM = (kind, seed, strength, dark). Kinds: 0 a pair of tyres, 1 oil, 2 the gravel service road
   { const pos = [], t = [], m = [], ix = [];
-    const ribbons = [], ribbon = (p, w, lift, M, cols = 1) => { let s = 0; const base = pos.length / 3; ribbons.push({ base, rows: p.length, cols }); p.forEach((c, i) => { const q = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - q[0], b[1] - q[1]) || 1, nx = -(b[1] - q[1]) / l, nz = (b[0] - q[0]) / l; if (i) s += Math.hypot(c[0] - p[i - 1][0], c[1] - p[i - 1][1]); const end = M[0] ? 1 : Math.min(1, i / 4, (p.length - 1 - i) / 6);
-      for (let k = 0; k <= cols; k++) { const e = (k / cols - 0.5) * w, x = c[0] + nx * e, z = c[1] + nz * e; pos.push(x, here(x, z) + lift, z); t.push(s, e); m.push(M[0], M[1], M[2] * end, M[3]); if (i && k) { const v = base + i * (cols + 1) + k, r = v - cols - 1; ix.push(r - 1, r, v - 1, r, v, v - 1); } } }); };
-    ribbon(smooth(SERVICE, 5), 8.6, 0.05, [2, 0, 1, 0], 4);
-    for (const { p, w, dark = 0 } of wheels()) ribbon(p, 2.3, 0.045, [0, R() * 90, w, dark]);
-    for (let i = 0; i < 90; i++) { const c = i % 5, x = c < 2 ? between(-164, 164) : between(-230, 230), z = c < 2 ? between(170, 181) : c === 2 ? between(138, 145) : between(222, 420), r = i % 6 ? between(0.12, 0.6) : between(0.8, 2.1); ribbon([[x - r * 2, z], [x + r * 2, z]], r * 4, 0.055, [1, R() * 90, r, R()]); }
+    const ribbons = [], ribbon = async (p, w, lift, M, cols = 1) => { let s = 0; const base = pos.length / 3; ribbons.push({ base, rows: p.length, cols }); for (const [i, c] of p.entries()) { if (i % 24 === 23) await rest(); const q = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - q[0], b[1] - q[1]) || 1, nx = -(b[1] - q[1]) / l, nz = (b[0] - q[0]) / l; if (i) s += Math.hypot(c[0] - p[i - 1][0], c[1] - p[i - 1][1]); const end = M[0] ? 1 : Math.min(1, i / 4, (p.length - 1 - i) / 6);
+      for (let k = 0; k <= cols; k++) { const e = (k / cols - 0.5) * w, x = c[0] + nx * e, z = c[1] + nz * e; pos.push(x, here(x, z) + lift, z); t.push(s, e); m.push(M[0], M[1], M[2] * end, M[3]); if (i && k) { const v = base + i * (cols + 1) + k, r = v - cols - 1; ix.push(r - 1, r, v - 1, r, v, v - 1); } } } await rest(); };
+    await ribbon(smooth(SERVICE, 5), 8.6, 0.05, [2, 0, 1, 0], 4);
+    for (const { p, w, dark = 0 } of wheels()) await ribbon(p, 2.3, 0.045, [0, R() * 90, w, dark]);
+    for (let i = 0; i < 90; i++) { const c = i % 5, x = c < 2 ? between(-164, 164) : between(-230, 230), z = c < 2 ? between(170, 181) : c === 2 ? between(138, 145) : between(222, 420), r = i % 6 ? between(0.12, 0.6) : between(0.8, 2.1); await ribbon([[x - r * 2, z], [x + r * 2, z]], r * 4, 0.055, [1, R() * 90, r, R()]); }
     const M = attribute('aM', 'vec4'), s = uv().x, e = uv().y, px = fwidth(e), near = smoothstep(0.06, 0.025, fwidth(s)), sand = lying(G.sand, 0.95, 0.8), grit = lum(sand).sub(1).mul(fine(3)), tiny = n(9, 11).mul(fine(9)), small = n(1.4, 12), gone = n(1, 13, vec2(s.mul(0.045), M.y)).add(small.mul(0.35)).add(tiny.mul(0.2)).add(grit.mul(0.35));
     // a tyre: pressed flat with its blocks showing near by, a low ridge of pushed dust to each side
     const off = abs(abs(e).sub(0.8)).add(tiny.mul(0.025)).add(grit.mul(0.05)), tyre = smoothstep(float(0.125).add(px), float(0.115).sub(px.mul(0.4)), off), ridge = smoothstep(0.12, 0.15, off).mul(smoothstep(float(0.235).add(px), 0.17, off)), block = smoothstep(0.28, 0.36, abs(fract(s.div(0.11).add(off.mul(3.5))).sub(0.5)));

@@ -18,7 +18,8 @@
 
 const OUT = '/export';
 
-function createLayoutsExport({ C, layouts, shim, storage }) {
+// THE SCENE ROUND A TRACK (app/export/environmentexport.js, `scenes()`): a layout drawn in an environment somebody brought in takes it along; two layouts in the same one share its files.
+function createLayoutsExport({ C, layouts, shim, storage, scenes = null }) {
   const E = layouts.ExportError;
   const readOnly = { openDoc: (n) => storage.openDoc(n), listDocs: () => storage.listDocs() };
   async function buildOne(pick, textures, author) {
@@ -30,16 +31,19 @@ function createLayoutsExport({ C, layouts, shim, storage }) {
     let got;
     try { got = sh.buildExport({ textures }); } catch (e) { e.message = `${pick.track}: ${e.message}`; throw e; }
     // the author name, as the Export button's exporter adds it
-    try { return layouts.buildFromSegments(got.segments, got.meta, { ...got.opts, author }); } catch (e) { e.message = `${pick.track}: ${e.message}`; throw e; }
+    try { return { doc: sh.getState().history.present, b: layouts.buildFromSegments(got.segments, got.meta, { ...got.opts, author }) }; } catch (e) { e.message = `${pick.track}: ${e.message}`; throw e; }
   }
   return {
     async build(picks, { name, textures = null, author } = {}) {
       if (!Array.isArray(picks) || picks.length < 2) throw new E('TOO_FEW_LAYOUTS', 'pick at least two saved tracks: one layout each');
-      const entries = [];
-      for (const p of picks) entries.push({ layout: p.layout, name: p.name, main: p.main === true, b: await buildOne(p, textures, author) });
+      const entries = [], docs = [];
+      for (const p of picks) { const { doc, b } = await buildOne(p, textures, author); docs.push(doc); entries.push({ layout: p.layout, name: p.name, main: p.main === true, b }); }
       shim.reset();
       const result = layouts.exportBuilt(entries, { outDir: OUT, name, prune: false });   // the native side prunes: the old folder is on the disk, not here
-      return { folder: result.folder, files: shim.files(`${OUT}/${result.folder}`), result };
+      let files = shim.files(`${OUT}/${result.folder}`); const taker = typeof scenes === 'function' ? scenes() : null, known = new Map(), words = [];
+      if (taker) for (const [i, doc] of docs.entries()) { if (!doc.world) continue; const L = entries[i].layout; if (!known.has(doc.world)) { const s = await taker.prepare(doc); if (s) words.push(s.words); known.set(doc.world, s && s.went ? { s, base: `${result.folder}_${L}` } : null); }
+        const k = known.get(doc.world); if (k) files = taker.layInto(files, { kn5s: await k.s.files(k.base), models: `models_${L}.ini`, surfaces: `${L}/data/surfaces.ini` }); }
+      return { folder: result.folder, files, result, ...(words.length ? { scene: words.join(' ') } : {}) };
     },
   };
 }
@@ -62,7 +66,7 @@ async function exportLayoutsFlow({ lx, shell, ask, pickFolder, exporter, storage
   catch (e) { return say(`not exported: ${e && e.message ? e.message : e}${await exporter.removeEmptyNote(storage, t)}`); }
   const removed = w && Array.isArray(w.removed) && w.removed.length ? ` · removed ${w.removed.length} file(s) of layouts no longer in it` : '';
   const main = answer.picks.find((p) => p.main);
-  return say(`exported ${out.folder} to ${t.dir}: ${answer.picks.length} layouts (${answer.picks.map((p) => p.layout).join(', ')}), main ${main ? main.layout : '?'}${removed}${await exporter.removeEmptyNote(storage, t)}`);
+  return say(`exported ${out.folder} to ${t.dir}: ${answer.picks.length} layouts (${answer.picks.map((p) => p.layout).join(', ')}), main ${main ? main.layout : '?'}${removed}${out.scene ? ` · ${out.scene}` : ''}${await exporter.removeEmptyNote(storage, t)}`);
 }
 
 module.exports = { createLayoutsExport, exportLayoutsFlow };

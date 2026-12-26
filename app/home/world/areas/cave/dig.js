@@ -55,7 +55,7 @@ export async function furnish({ ctx, kit, g, L, S, DIM, place, h, floor, own, be
   const paint = { as: 'painted', tint: [1.18, 0.8, 0.3], rust: 0, wear: 0.55, streak: 0.9, dust: 0.75, low: [0.8, 0.5] }, paint2 = { ...paint, tint: [0.62, 0.72, 0.68] }, table = {
     hull: skin({ colour: [0.55, 0.585, 0.61], rough: 0.13, metal: 0.96 }), hullburnt: skin({ colour: [0.26, 0.22, 0.19], rough: 0.42, metal: 0.6, burn: 1.6 }), ribs: M.matte([0.2, 0.185, 0.16], { rough: 0.5, metal: 0.5, dust: 0.6 }), cells: M.matte([0.27, 0.22, 0.17], { rough: 0.8 }), core: M.matte([0.03, 0.028, 0.03], { rough: 0.6 }), glow: null, joint: M.basic({}),
     paint, paint2, steel, zinc: { as: 'painted', metal: 0.5, rust: 0, wear: 0.25, low: [0, 0] }, timber: { as: 'timber', tint: [1.3, 1.05, 0.82], low: [0, 0] }, concrete: { as: 'concrete', tint: [1.12, 1.08, 1.06], streak: 0.3, stain: 'water', wear: 0.15, scale: 0.7 },
-    canvas: M.matte([0.47, 0.39, 0.27], { rough: 0.95, twoSided: true, thin: 0.3, vary: 0.35, dust: 0.6 }), rubber: M.matte([0.028, 0.026, 0.025], { rough: 0.7, dust: 0.5 }), earth: { as: 'gravel', tint: [1.02, 0.78, 0.64], scale: 1.2 }, rock: stone,
+    canvas: M.matte([0.47, 0.39, 0.27], { rough: 0.95, twoSided: true, thin: 0.3, vary: 0.35, dust: 0.6 }), rubber: M.matte([0.028, 0.026, 0.025], { rough: 0.7, dust: 0.5 }), earth: { as: 'gravel', tint: [1.02, 0.78, 0.64], scale: 1.2, local: 1 }, rock: stone,
     lampglass: kit.glow([1, 0.86, 0.62], { power: 7, night: false }), glass: M.glass({ see: 0.55 }), mirror: M.mirror(),
   };
   // the arches' joints: some open and dark, some packed nearly full, so no two run alike. Held under the shaded concrete's own tone, or the slot's one side that faces a lamp draws a white line

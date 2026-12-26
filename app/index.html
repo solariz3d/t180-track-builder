@@ -174,12 +174,22 @@
   #preview { --preview-shift: 0px; }   /* the values strip centres on the window, the 3D picture's own centre (the camera is drawn across the whole window) */
   /* THE ENVIRONMENTS (app/core/environments.js): over the whole stage, its panels too; the rows at the left, the one pointed at fills the view */
   .env { position: absolute; inset: 0; z-index: 40; background: var(--bg) center / cover no-repeat; }
-  .env-side { position: absolute; left: 16px; top: 16px; width: 340px; max-width: calc(100% - 32px); display: grid; gap: 12px; padding: 18px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r3); }
+  .env-side { position: absolute; left: 16px; top: 16px; width: 340px; max-width: calc(100% - 32px); max-height: calc(100% - 32px); overflow-y: auto; box-sizing: border-box; display: grid; gap: 12px; padding: 18px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r3); }
   .env-side h2 { font: 600 24px/1.1 var(--display); margin: 0; }
   .env-side .env-row { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; align-items: center; height: auto; padding: 8px; text-align: left; clip-path: none; transform: none; background: var(--raise); }
-  .env-side .env-row.on { background: var(--accent-dim); border-color: var(--accent); color: var(--text); }
+  .env-item { position: relative; display: grid; } .env-side .env-item .env-row { width: 100%; }
+  .env-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0 0; } .env-item:not(.on) .env-tools { display: none; } .env-tools button { font-size: 12px; } .env-tools input { flex: 1; min-width: 0; }
+  .env-plus { width: 116px; height: 72px; display: grid; place-items: center; font: 400 24px/1 var(--body); color: var(--dim); border: 1px dashed var(--hair); border-radius: var(--r1); box-sizing: border-box; }
+  .env-side .env-row.env-add:focus { border-color: var(--accent); } .env-side .env-word { color: var(--text); }
+  .env-side .env-item.on .env-row { background: var(--accent-dim); border-color: var(--accent); color: var(--text); }
   .env-row img { width: 116px; height: 72px; object-fit: cover; display: block; border-radius: var(--r1); }
   .env-words { display: grid; gap: 3px; } .env-name { font: 600 18px/1.15 var(--display); color: var(--text); } .env-says { margin: 0; font: 400 12px/1.45 var(--body); color: var(--dim); } .env-back { justify-self: start; }
+  /* what stands in an environment (app/core/objects.js): under the view's own line */
+  .objs { position: absolute; z-index: 6; left: 262px; top: calc(var(--values-bottom, 66px) + 44px); width: 210px; display: grid; gap: 6px; justify-items: start; } .objs[hidden], .objs-list[hidden] { display: none; }
+  .objs-open { background: var(--panel); border-color: var(--hair); color: var(--text); }   /* it lies on the sky, which may be bright */
+  .objs-list { width: 100%; box-sizing: border-box; display: grid; gap: 6px; padding: 10px; max-height: 46vh; overflow-y: auto; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r2); }
+  .setting-objects canvas[aria-label="drag handles"] { visibility: hidden; }
+  .objs-item { display: grid; gap: 6px; } .objs-row { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .objs-row[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); color: var(--text); } .objs-tools { display: flex; gap: 6px; flex-wrap: wrap; } .objs-tools button { font-size: 12px; }
   .env-away { position: absolute; left: 50%; top: 100px; width: max-content; max-width: 420px; text-align: center; transform: translateX(-50%); z-index: 6; margin: 0; padding: 7px 14px; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r2); pointer-events: none; }
   #stage { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
   #preview { position: relative; min-height: 0; overflow: hidden; }
@@ -455,7 +465,7 @@
   await startCore();
 
   async function startCore() {
-    let environmentsHere = [], C, panels, shell, exporter, coreOpts, RG, authorNow = () => '';
+    let scenes = null, environmentsHere = [], C, panels, shell, exporter, coreOpts, RG, authorNow = () => '';
     try {
       // the core's modules reach tools/piecewise.cjs (its solver), whose command-line half requires fs and path: they are given
       // the exporter's in-memory node shim, so they load and nothing touches the disk (the core calls only the solver)
@@ -480,7 +490,7 @@
       // which of the marked environments are on here (src-tauri environments.json; app/core/environments.js): none, if the app cannot say. In a browser the address says it: ?here=desert, and ?world=1
       const asks = new URLSearchParams(location.search); try { const on = tauri ? await call('environments_here') : asks.getAll('here'); if (Array.isArray(on)) environmentsHere = on; } catch (e) { console.error(`the environments that are on here could not be read: ${(e && e.message) || e}`); }
       if (asks.get('world') === '1') environmentsHere = [...environmentsHere, 'desert'];
-      shell = await C.createCoreShell({ worlds: environmentsHere, storage, exporter, now: () => performance.now(), overlapRunner, closeRunner, evenRunner, world: new URLSearchParams(location.search).get('world') === '1' ? 'desert' : null });   // ?world=1: the page opens in the hub's desert at once, for the tests and the pictures; the hub itself opens ?new=1, which asks
+      shell = await C.createCoreShell({ worlds: environmentsHere, scenes: () => scenes, storage, exporter, now: () => performance.now(), overlapRunner, closeRunner, evenRunner, world: new URLSearchParams(location.search).get('world') === '1' ? 'desert' : null });   // ?world=1: the page opens in the hub's desert at once, for the tests and the pictures; the hub itself opens ?new=1, which asks
       closeDirty = () => !!shell.getState().dirty;   // the X asks to save unsaved work (closeAsk above)
     } catch (e) { $('palette').textContent = `The equation builder could not start: ${e.message}`; return; }
     const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -563,7 +573,17 @@
       async (n) => { try { await shell.open(n); $('name').value = n; } catch (err) { status.textContent = err.message; } });
     const refreshList = () => openList.refresh();
     // WHERE A NEW TRACK IS BUILT (app/core/environments.js): asked when the hub's Build opens the builder (?new=1) and by File, New, where there is more than one to choose from; a track that is opened or restored says itself where it lies
-    let environments = null; try { environments = (await loadCjs('app/core/environments.js', get)).mount($('stage'), window, shell, environmentsHere); } catch (e) { status.textContent = `the environments could not be shown: ${e && e.message}`; }
+    // what the app does with the files of one's own environments (src-tauri/src/environments.rs); a file comes over in parts, each headed by 8 letters and the whole length (world.rs read_piece)
+    const PART = 16 * 1048576, ownFile = async (world, file) => { let all = null, at = 0; do { const b = new Uint8Array(await call('environment_read', { world, file: file || '', from: at, len: PART })), size = Number(new DataView(b.buffer, b.byteOffset).getBigUint64(8, true)); if (!all) all = new Uint8Array(size); if (b.length === 16 && at < size) throw new Error('the file is shorter than it says'); all.set(b.subarray(16), at); at += b.length - 16; } while (at < all.length); return all; };
+    const ownStore = tauri ? { list: async () => (await call('own_environments')) || [], pick: () => call('environment_pick'), read: ownFile, keep: (world, about) => call('environment_keep', { world, about }), add: (world, file) => call('environment_add', { world, file }), write: (world, about) => call('environment_write', { world, about }), rename: (world, name) => call('environment_rename', { world, name }), remove: (world) => call('environment_remove', { world }), drop: () => call('environment_drop'),
+      tracksIn: async (world) => { let n = 0; for (const name of await storage.listDocs()) { try { if (JSON.parse(await storage.openDoc(name)).world === world) n++; } catch (e) { /* one that cannot be read lies nowhere */ } } return n; } } : null;
+    let environments = null; try { environments = await (await loadCjs('app/core/environments.js', get)).mount($('stage'), window, shell, { here: environmentsHere, store: ownStore }); } catch (e) { status.textContent = `the environments could not be shown: ${e && e.message}`; }
+    // the scene round the track goes along into Assetto Corsa (app/export/environmentexport.js). If it cannot load, a track in one is exported without it, and the line says so
+    try {
+      const SX = await loadCjs('app/export/environmentexport.js', get), E = await loadCjs('src/export/environment.js', get, coreOpts), own = await loadCjs('src/export/look/own.js', get, coreOpts);
+      const piecesOf = (world) => { let asked = null; document.dispatchEvent(new CustomEvent('t180:environment-request', { detail: { world, reply: (p) => { asked = p; } } })); return Promise.resolve(asked); };
+      scenes = SX.createSceneExport({ E, own, piecesOf, read: async (glb) => (await import(new URL('preview/ownworld.js', document.baseURI).href)).readBare(glb), say: (t) => { status.textContent = t; banner.follow(t); } });
+    } catch (e) { const why = (e && e.message) || String(e); console.error(`the scene round a track cannot be exported: ${why}`); scenes = { prepare: async (d) => (d.environment ? { went: false, words: `${d.environment.name} did not go along: ${why}`, lay: async (out) => out } : null) }; }
     $('new').onclick = () => { if (!environments || !environments.choice) { shell.newDoc(); return; } $('m-file').open = false; const d = shell.getState().history.present; environments.ask({ back: d.pieces.length > 0 || !!d.world || !!shell.getState().name }); };
     if (environments && environments.choice && new URLSearchParams(location.search).get('new') === '1') environments.ask();
     $('save').onclick = async () => { try { await shell.save($('name').value.trim(), { confirmReplace: confirmSave }); await refreshList(); } catch (e) { status.textContent = e.message; } };
@@ -591,7 +611,7 @@
       const lxShim = (await loadCjs('app/export/node-shim.js', get)).createShim();
       const layoutsSrc = await loadCjs('src/export/layouts.js', get, { builtins: lxShim.builtins, globals: { Buffer: lxShim.Buffer } });
       const LX = await loadCjs('app/menubar/layoutsexport.js', get), LD = await loadCjs('app/menubar/layoutsdialog.js', get);
-      const lx = LX.createLayoutsExport({ C, layouts: layoutsSrc, shim: lxShim, storage });
+      const lx = LX.createLayoutsExport({ C, layouts: layoutsSrc, shim: lxShim, storage, scenes: () => scenes });
       const pickLayoutsFolder = async (title) => (await call('test_export_folder')) || call('plugin:dialog|open', { options: { directory: true, multiple: false, title } });
       $('exportlayouts').onclick = async () => {
         try { await LX.exportLayoutsFlow({ lx, shell, ask: (tracks) => LD.askLayouts(document, { tracks }), pickFolder: pickLayoutsFolder, exporter, storage, say: (t) => { status.textContent = t; banner.follow(t); }, textures: textureSet, author: authorNow() }); }

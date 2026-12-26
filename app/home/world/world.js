@@ -37,6 +37,7 @@
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { uniform } from '../../vendor/three/build/three.tsl.js';
 import { makeScenePass } from './scenepass.js';   // the pass the world is drawn in, and its attachments
+import { createReplay } from './replay.js';   // what has not changed is not worked out again to be drawn
 import { createHeld } from './held.js';   // the standing world painted once and held while the eye is still
 import { time as shaderTime, lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
 import * as og from './themes/og.js';   // L353: the showroom ring, the default world
@@ -536,12 +537,12 @@ class T180World extends HTMLElement {
     let show = null;   // what a running car shows (below)
     let shot = false;   // an idle shot had the camera this frame (the frame record)
     const quiet = W.rest = createRest({ scene });
-    const tick = (dt) => {
+    const tick = (dt, gap = dt) => {
       W.frames++; W.dt = dt; clock.tick(dt); quiet.step();
       const home = orb.step(dt); if (home !== null) goNow(home);   // the orbit reached home: the waiting car change goes now
       theme.tick(dt);
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
-      const now = performance.now(); tables.step(dt, now, walk.on());   // (while he walks the car and its deck stand still)
+      const now = performance.now(); tables.step(gap, now, walk.on());   // by the clock, so no stop makes them stick (loop.js) (while he walks the car and its deck stand still)
       theme.place();
       const orbit = orb.angle();
       if (orbit) {   // the hub camera turned round the chosen car's vertical axis, its look with it: the car and the world stay put
@@ -596,6 +597,7 @@ class T180World extends HTMLElement {
     pp.outputNode = theme.post(scenePass);
     const held = W.solar && W.backend === 'webgpu' && theme.samples > 1 ? createHeld({ renderer, scene, camera, pass: scenePass, lives: () => slots.map((sl) => sl.sg), time: shaderTime }) : null;
     if (held) { const again = setInterval(() => held.look(), 1000); this._cleanup.push(() => clearInterval(again), () => held.dispose()); } W.held = held;   // for the measuring surface; look: the card's memory given back while nothing is held
+    const replay = W.solar && W.backend === 'webgpu' ? createReplay({ renderer, scene, camera, pass: scenePass }) : null; if (replay) this._cleanup.push(() => replay.dispose()); W.replay = replay;
     const size = () => {
       const w = Math.max(1, this.clientWidth), h = Math.max(1, this.clientHeight);
       const f = fit(renderer, { dpr: window.devicePixelRatio, w, h });   // L325: the display's ratio, capped; SSR's half rule on real rows (pixels.js)
@@ -816,7 +818,7 @@ class T180World extends HTMLElement {
       for (const mesh of [...(sl.reach || []), ...(sl.placed ? sl.placed.children : [])]) { const b = baseOf(mesh); if (b !== carDark) other.add(new THREE.Mesh(mesh.geometry, lit ? unlit(b) : b)); } }
     scene.add(other); const unculled = []; scene.traverse((o) => { if (o.frustumCulled) unculled.push(o); });
     unculled.forEach((o) => { o.frustumCulled = false; });
-    try { await this._step('compile', () => scenePass.compileAsync(renderer)); } finally { other.removeFromParent(); unculled.forEach((o) => { o.frustumCulled = true; }); }
+    try { await this._step('compile', async () => { await scenePass.compileAsync(renderer); await theme.ahead; }); } finally { other.removeFromParent(); unculled.forEach((o) => { o.frustumCulled = true; }); }
     // L361 three (his 01:49, "yes patch it"): the first frame rehearsed first (vendored three, PATCHES.md patch 1), so the post chain's pipelines (SSR, copy, blur,
     // the output pass: E's whole lap, 147 ms in this frame cold; their compileAsync built other descriptors) are built async, as this frame asks for them
     await this._step('first frame', async () => { await renderer.rehearseAsync(render); render(); await done(); });
@@ -851,9 +853,9 @@ class T180World extends HTMLElement {
     W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS;   // shown from here on: short slices (COMPILE_SHOWN_MS)
       Promise.resolve(this.invoke('hub_is_drawn')).catch((e) => console.warn(`the program was not told that the hub is drawn: ${(e && e.message) || e}`)); });   // this start's browser switches did their work (src-tauri/src/store.rs)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
-      frame: (dt) => { record.beat(document.timeline.currentTime);
+      frame: (dt, gap) => { record.beat(document.timeline.currentTime);
         if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) {
-          const t0 = performance.now(); tick(dt); const t1 = performance.now(); render(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
+          const t0 = performance.now(); tick(dt, gap); const t1 = performance.now(); render(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
           if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
     this._stopLoop = () => loop.stop();
     this.show(this._shown); loop.start();

@@ -8,7 +8,7 @@
 //   await lightsOf(ctx, kit, L, E, Q) -> { S, tar, group, tick(eye), dispose(), stats }
 //     S          { at, lampsOn }: give it where the kit takes a shadow, as its `shadow`: whatever wears it is lit by the lamps, and costs no draw
 //     tar        the same for the tar itself (laid.js), whose driven part gives back SHEEN times as much; its line, kerb and verge do not
-//     group      what glows (one draw), its glare (one), the light on the open ground (one for each square of LAND.tile that has any)
+//     group      what glows (one draw) and its glare (one). The open ground takes the lamps itself (outside/yard.js)
 //
 // WHERE is asked of the lap and of edge.js, never written down here: move the line and the lamps move with it. No wall and no rock on either side: no lamp there.
 // HOW A SURFACE KNOWS ITS LAMPS. A picture of the ground, CELL metres to a point, holds the numbers of the three lamps that matter most there; a second one holds where each lamp is. So a point on the tar
@@ -22,7 +22,7 @@ const HARD = 18, HARDER = 25, HAIRPIN = 30, EARLY = 70, OUT = 34, APART = 38, LE
 const BACK = 1.3, DEEP = 16, ROCK = { reach: 14, over: 26, up: 5.2, each: 55, least: 60 };   // m: a mast behind the wall; the most room before it, or its light falls short; how near rock counts, and how near on the side across from it, which may lean back; how high a lamp hangs on it, how far apart they hang, the least way between two walls
 const MAST = { h: 10, reach: 36, k: 0.7 }, SMALL = { h: 2.1, reach: 9, k: 0.5 };   // h: at this distance, straight under it, the light is k
 const WARM = [1, 0.88, 0.70], BULB = [1, 0.70, 0.40], GREEN = [0.06, 1, 0.24], CELL = 6;
-const LAND = { step: 2.5, tile: 800, reach: 1300, wide: 34, sand: [0.45, 0.25, 0.145], rock: [0.2, 0.09, 0.05] }, SHEEN = 4;   // m; the colours the light falls on; how much more of it a driver gets back from tar than its dull colour says, for he sees it nearly edge on
+const SHEEN = 4;   // how much more of it a driver gets back from tar than its dull colour says, for he sees it nearly edge on
 const fin = Number.isFinite;
 
 export async function lampsOf(Q, E, at, rest = async () => {}) {
@@ -64,8 +64,8 @@ export async function lampsOf(Q, E, at, rest = async () => {}) {
 }
 
 export async function lightsOf(ctx, kit, L, E, Q, rest = pace(ctx.breathe)) {
-  const { THREE, TSL } = ctx, { Fn, If, float, int, ivec2, vec3, vec4, attribute, positionLocal, positionWorld, normalWorld, cameraPosition, modelWorldMatrix, normalize, dot, length, smoothstep, textureLoad, uv, fract, mix } = TSL;
-  const light = kit.light, { lamps } = L, group = new THREE.Group(), own = [], squares = [], stats = { masts: L.masts.length, brackets: L.brackets.length, lamps: lamps.length, tris: 0, draws: 0, shown: 0 }; group.name = 'circuit-lights';
+  const { THREE, TSL } = ctx, { Fn, If, float, int, ivec2, vec3, vec4, attribute, positionWorld, cameraPosition, dot, length, smoothstep, textureLoad, uv, fract, mix } = TSL;
+  const light = kit.light, { lamps } = L, group = new THREE.Group(), own = [], stats = { masts: L.masts.length, brackets: L.brackets.length, lamps: lamps.length, tris: 0, draws: 0, shown: 0 }; group.name = 'circuit-lights';
   const reachOf = (l) => (l.small ? SMALL : MAST).reach;
   // the two pictures
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const l of lamps) { const r = reachOf(l) + 2 * CELL; x0 = Math.min(x0, l.x - r); x1 = Math.max(x1, l.x + r); z0 = Math.min(z0, l.z - r); z1 = Math.max(z1, l.z + r); }
@@ -102,26 +102,9 @@ export async function lightsOf(ctx, kit, L, E, Q, rest = pace(ctx.breathe)) {
     add(shape([['position', h.position, 3], ['corner', h.corner, 2], ['power', h.power, 1], ['aTint', tint, 3]], h.index), haze, 'glare', 5).frustumCulled = false;
   }
 
-  // THE OPEN GROUND, ADDED over the land and hidden by whatever lies on it (the tar, the gravel, the service road take the light themselves). The land's points stand 2.5, 5, 10 or 20 m apart on one grid,
-  // each square split the same way, so squares of 2.5 m split so lie in its very triangles and cut into nothing
-  const G = LAND.step, covered = new Set(), found = new Set(), bags = new Map(), name = (i, j) => (i + 4096) * 8192 + j + 4096;
-  for (let i = 0; i + 1 < Q.p.length; i++) { if (i % 128 === 0) await rest(); const [ax, az] = Q.p[i], [bx, bz] = Q.p[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, r = Q.w[i] / 2 - 2; if (ctx.land.at(ax, az) < Q.y[i] - 3) continue; for (let u = 0; u < l; u += 1.2) for (let v = -r; v <= r; v += 1.2) covered.add(name(Math.floor((ax + ((bx - ax) * u - (bz - az) * v) / l) / G), Math.floor((az + ((bz - az) * u + (bx - ax) * v) / l) / G))); }
-  for (const l of lamps) { const r = l.small ? SMALL.reach : LAND.wide; await rest(); for (let j = Math.floor((l.z - r) / G); j <= Math.floor((l.z + r) / G); j++) for (let i = Math.floor((l.x - r) / G); i <= Math.floor((l.x + r) / G); i++) {
-    const x = (i + 0.5) * G, z = (j + 0.5) * G, k = name(i, j); if (found.has(k) || covered.has(k) || Math.hypot(x - l.x, z - l.z) > r) continue; const y = ctx.land.at(x, z); if (y > l.y + 6 || y < l.y - 26) continue; found.add(k);
-    const key = `${Math.floor(x / LAND.tile)},${Math.floor(z / LAND.tile)}`; if (!bags.has(key)) bags.set(key, { p: [], n: [], ix: [], made: new Map() }); const B = bags.get(key);
-    const G2 = G / 2, h = (a, b) => ctx.land.at(a * G2, b * G2);
-    // counted in half squares: where the land is finer than 2.5 m (the Needle) its points between do not lie on the square, and the light takes them too, or it stands off the rock in wedges
-    const point = (a, b) => { const q = (a + 16384) * 32768 + b + 16384; if (!B.made.has(q)) { B.made.set(q, B.p.length / 3); B.p.push(a * G2, h(a, b), b * G2); B.n.push(...ctx.land.normalAt(a * G2, b * G2, G)); } return B.made.get(q); };
-    const square = (a, b, w) => { const A = point(a, b), C = point(a + w, b), D = point(a, b + w), F = point(a + w, b + w); B.ix.push(A, D, C, C, D, F); };
-    const a = 2 * i, b = 2 * j, hA = h(a, b), hC = h(a + 2, b), hD = h(a, b + 2), hF = h(a + 2, b + 2), off = Math.max(Math.abs(h(a + 1, b) - (hA + hC) / 2), Math.abs(h(a, b + 1) - (hA + hD) / 2), Math.abs(h(a + 2, b + 1) - (hC + hF) / 2), Math.abs(h(a + 1, b + 2) - (hD + hF) / 2), Math.abs(h(a + 1, b + 1) - (hC + hD) / 2));
-    if (off > 0.05) for (const [u, w] of [[0, 0], [1, 0], [0, 1], [1, 1]]) square(a + u, b + w, 1); else square(a, b, 2); } }
-  if (bags.size) { const m = basic('light-on-land', { ...adds, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    // lifted with the distance, for far land is drawn in fewer points, and always less than the tar is (laid.js), so it never comes out over a road
-    m.positionNode = positionLocal.add(vec3(0, length(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition)).sub(60).max(0).mul(0.0005).add(0.03), 0));
-    m.colorNode = Fn(() => sum(positionWorld, normalize(normalWorld)).mul(mix(vec3(...LAND.rock), vec3(...LAND.sand), smoothstep(0.3, 1, normalize(normalWorld).y))).mul(clearAir()))();
-    for (const [key, b] of bags) { const g = shape([['position', b.p, 3], ['normal', b.n, 3]], b.ix), o = add(g, m, `light-on-land-${key}`, 2), s = g.boundingSphere; squares.push({ o, x: s.center.x, y: s.center.y, z: s.center.z, r: s.radius }); await rest(); } }
-  stats.ground = { tris: squares.reduce((a, q) => a + q.o.geometry.index.count / 3, 0), draws: squares.length };
+  // THE OPEN GROUND asks for the lamps itself (outside/yard.js)
+  if (light.yard && lamps.length) own.push({ dispose: light.yard.add(lamps.map((l) => { const k = l.small ? SMALL : MAST; return { at: [l.x, l.y, l.z], reach: k.reach, colour: l.small ? BULB : WARM, power: k.k, tall: k.h }; })) });
   return { S, tar, group, stats,
-    tick(eye) { const dark = light.U.night.value > 0.35; group.visible = dark; if (!dark) { stats.shown = 0; return; } let n = 0; for (const q of squares) { q.o.visible = Math.hypot(eye.x - q.x, eye.y - q.y, eye.z - q.z) - q.r < LAND.reach; if (q.o.visible) n++; } stats.shown = n; },
+    tick() { group.visible = light.U.night.value > 0.35; stats.shown = group.visible ? stats.draws : 0; },
     dispose() { for (const q of own) q.dispose(); } };
 }

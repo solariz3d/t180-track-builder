@@ -4,7 +4,7 @@
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { ROADS, BAY } from '../../outside/network.js';
 import { toLocal, toWorld } from '../plan.js';
-import { Works, dress } from '../stops/parts.js';
+import { Works, dressSoon } from '../stops/parts.js';
 
 const RAISE = 0.0006, LIFT = 0.04, VERGE = 1.6, LEAST = 3, WITHIN = 90, IN = 1, STONE = 0.95, WALL = [0.42, 0.24], THICK = 0.5, FOOT = 0.35;   // the roads are lifted toward the eye by so much a metre (landdraw.js roadLift), and this with them; m: the ground past the tar that is the road's own; no gravel where the ground is not this much wider, or so far from the place itself: the road's hairpins are widened too; the wall's middle in from the level ground's edge; a stone's length, the heights of its two courses, how thick, how deep it stands
 const some = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
@@ -28,8 +28,8 @@ export async function build(ctx, place, kit) {
   for (let i = 0; i < count; i++) { const q = on(first + (i + 0.5) * BAY[0]), c = Math.cos(q.turn), s = Math.sin(q.turn), way = Math.sign((mid[0] - q.x) * s + (mid[1] - q.z) * c), e = THICK / 2 + 0.75; w.box('timber', 2.5, 0.19, 0.2, q.x + way * s * e, q.y - 0.03, q.z + way * c * e, { ry: q.turn + 0.03 * (some(i * 13) - 0.5) }); }
   await ctx.breathe();
 
-  const top = toWorld(place, 0, 8), S = kit.shadow({ center: [top[0], place.y + 1, top[1]], radius: 60, size: 2048, lamps: [] }), own = [], away = dress(w, kit, S, { far: true, name: 'lookout' }); own.push(...away.own); await ctx.breathe();
-  const near = async () => { S.hold = true; const n = dress(w, kit, S, { name: 'lookout' }), g = n.group; own.push(...n.own); await ctx.breathe();   // on hold till it stands (kit/index.js ready), and its shadow is taken at its own height, not where tick has lifted it to
+  const top = toWorld(place, 0, 8), S = kit.shadow({ center: [top[0], place.y + 1, top[1]], radius: 60, size: 2048, lamps: [] }), own = [], away = await dressSoon(ctx.breathe, w, kit, S, { far: true, name: 'lookout' }); own.push(...away.own); await ctx.breathe();
+  const near = async () => { S.hold = true; const n = await dressSoon(ctx.breathe, w, kit, S, { name: 'lookout' }), g = n.group; own.push(...n.own); await ctx.breathe();   // on hold till it stands (kit/index.js ready), and its shadow is taken at its own height, not where tick has lifted it to
     g.visible = false; group.position.y = place.y; group.add(g); for (const o of S.later || []) S.add(o); S.later = null; S.hold = false; await kit.ready(); return g; };
   const eye = new THREE.Vector3(), tick = (dt, { camera }) => { eye.setFromMatrixPosition(camera.matrixWorld); const d = Math.max(0, Math.hypot(eye.x - top[0], eye.y - place.y, eye.z - top[1]) - 45), y = place.y + Math.min(1.2, RAISE * d); if (Math.abs(y - group.position.y) > 0.01) { group.position.y = y; group.updateMatrixWorld(true); } };
   return { group, far: away.group, near, footprints: [{ x: 0, z: 8, r: 44 }], tick, dispose() { own.forEach((o) => o.dispose()); }, stats: { stones: Math.round(L / STONE) * 2, bays: count } };

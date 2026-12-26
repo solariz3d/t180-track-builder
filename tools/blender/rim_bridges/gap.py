@@ -441,7 +441,7 @@ def standing(sx, lite):
     shelf = min(-FALL * (end + way * s) for s in (1.5, 2.1)) + SHELF
     f, w, b = end + way * 3.6, end - way * .05, end - way * 3
     bottom = shelf - 3
-    outline = [(f, bottom), (f, shelf), (w, shelf), (w, road - .02), (b, road - .02), (b, bottom)]
+    outline = [(f, bottom), (f, shelf), (w, shelf), (w, -FALL * w - .04), (b, -FALL * b - .04), (b, bottom)]   # its top falls as the tar on it does, or it stands out of the tar at the low end
     out.append(('abutment', loft([[V((x, y, z)) for x, z in outline] for y in (-7.4, 7.4)], 'concrete', 0 if lite else .05)))
     for e in (-1, 1): out.append(('abutment', block(*sorted((w + way * G, f)), *sorted((e * 5.95, e * 7.4)), shelf + G, road + .6, 'concrete', 0 if lite else .05)))
     seats.append(('end', *sorted((f, b)), 7.4, bottom))

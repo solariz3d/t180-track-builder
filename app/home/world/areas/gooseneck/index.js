@@ -5,7 +5,7 @@ import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { ISLAND } from '../../outside/gooseneck_line.js';
 import { yawOf, toWorld, toLocal } from '../plan.js';
-import { Works, dress } from '../stops/parts.js';
+import { Works, dressSoon } from '../stops/parts.js';
 import { meshMaterial } from '../lines/index.js';
 import { gate } from './gate.js';
 import { boat } from './boat.js';
@@ -23,10 +23,10 @@ function wire(ctx, lines, high) {
 export async function build(ctx, place, kit) {
   const group = new THREE.Group(), it = MAKE[place.name], feet = [{ x: 0, z: 0, r: place.footprint.r }]; if (!kit) return { group, footprints: [], dispose() {} };
   const ground = ctx.land.local(place), tape = ctx.tapes ? await ctx.tapes.open(`place-${place.name}`, [import.meta.url]) : null, big = new Works({ tape }), small = new Works({ tape }), world = ([x, y, z]) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; };
-  const made = it.make(big, small, { ground, local: (q) => toLocal(place, ...q), island: ISLAND }); big.tape = small.tape = null; if (tape) tape.end(ctx.breathe); await ctx.breathe();
-  const S = kit.shadow({ center: world([0, it.high, 0]), radius: it.radius, size: 2048, lamps: made.lamps.map((l) => ({ ...l, at: world(l.at), colour: l.colour || [1, 0.78, 0.5] })) }), own = [], away = dress(big, kit, S, { far: true, name: it.name }); own.push(...away.own); await ctx.breathe();
+  const made = await it.make(big, small, { rest: ctx.breathe, ground, local: (q) => toLocal(place, ...q), island: ISLAND }); big.tape = small.tape = null; if (tape) tape.end(ctx.breathe); await ctx.breathe();
+  const S = kit.shadow({ center: world([0, it.high, 0]), radius: it.radius, size: 2048, lamps: made.lamps.map((l) => ({ ...l, at: world(l.at), colour: l.colour || [1, 0.78, 0.5] })) }), own = [], away = await dressSoon(ctx.breathe, big, kit, S, { far: true, name: it.name }); own.push(...away.own); await ctx.breathe();
   const near = async () => { S.hold = true; const g = new THREE.Group();   // on hold till it stands (kit/index.js ready), and its shadow is taken at its own height, not where tick has lifted it to
-    for (const [w, name] of [[big, it.name], [small, `${it.name}-small`]]) { const n = dress(w, kit, S, { name }); own.push(...n.own); g.add(n.group); await ctx.breathe(); }
+    for (const [w, name] of [[big, it.name], [small, `${it.name}-small`]]) { const n = await dressSoon(ctx.breathe, w, kit, S, { name }); own.push(...n.own); g.add(n.group); await ctx.breathe(); }
     if (made.wires) { const m = wire(ctx, made.wires, made.high); own.push(m.geometry, m.material); g.add(m); }
     const back = new THREE.Group(), at = (x, z) => ctx.land.at(x, z); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); g.add(back); back.add(S.ground(at, kit.light), S.pools(at, kit.light));
     g.visible = false; group.position.y = place.y; group.add(g); for (const o of S.later || []) S.add(o); S.later = null; S.hold = false; await kit.ready(); return g; };

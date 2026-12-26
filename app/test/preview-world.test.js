@@ -71,8 +71,9 @@ test('File, New asks again, and Esc leaves the open track as it was', { skip }, 
   assert.equal(await ev("document.querySelector('#new').click(); return !!document.querySelector('.env .env-back');"), true);
   assert.deepEqual(await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return [!!document.querySelector('.env'), ${pieces}];`), [false, '1']);
 });
+// AMENDED: in the app everybody may bring an environment in, so the list stands there with that row; what was asked, that the desert is not on, is asked as before
 test('an app that answers nothing about its environments has none turned on', { skip }, async () => {
   const { identifier } = (await send('Page.addScriptToEvaluateOnNewDocument', { source: "window.__TAURI__ = { core: { invoke: async (c) => (c.startsWith('list_') ? [] : null) } };" })).result;
   await open('?new=1'); await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-  assert.equal(await ev("return !!document.querySelector('.env');"), false);
+  assert.deepEqual(await ev("return [...document.querySelectorAll('.env .env-name')].map((e) => e.textContent);"), ['Empty', 'Add environment']);
 });
