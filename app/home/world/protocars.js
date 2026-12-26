@@ -13,7 +13,7 @@
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { Fn, uv, vec2, vec3, float, abs, max, min, length, smoothstep, uniform } from '../../vendor/three/build/three.tsl.js';
 
-const SHARP = { NEAR: 45, GONE: 90 }, ROUND = 5, SPECK = 3, SHADE = { out: 0.55, dark: 0.86, up: 0.012 };   // m: where a car takes its full pictures and gives them back; a car's reach round its middle; points long, under which nobody sees it come; the dark under it
+const SHARP = { NEAR: 45, GONE: 90 }, ROUND = 5, SPECK = 3, SHADE = { out: 0.55, dark: 0.92, up: 0.012 };   // m: where a car takes its full pictures and gives them back; a car's reach round its middle; points long, under which nobody sees it come; the dark under it
 
 // how far the car's lowest tyre reaches under its group's own zero: 0 where the tyres are its lowest part, more where something hangs lower
 export const sinkOf = (corners, base) => { const low = (corners || []).map((c) => c && c.wheel).filter((w) => w && w.r > 0.1).map((w) => w.o[1] - w.r + base); return low.length === 4 ? Math.max(-0.2, Math.min(0.2, Math.min(...low))) : 0; };
@@ -26,7 +26,7 @@ export function createProtoCars({ renderer, scene, camera, list, model, skin, fu
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shades = [];
   // the dark a car lies in: whole under it, gone a hand's breadth past it
   const shadeFor = (size) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), all = uniform(new THREE.Vector2(size.wid + 2 * SHADE.out, size.len + 2 * SHADE.out)); m.name = 'proto-shade'; m.colorNode = vec3(0);
-    m.opacityNode = Fn(() => { const q = abs(uv().sub(0.5)).mul(all).sub(all.mul(0.5).sub(SHADE.out + 0.35)), d = length(max(q, vec2(0))).add(min(max(q.x, q.y), float(0))); return smoothstep(0.35 + SHADE.out, -0.25, d).mul(SHADE.dark); })();
+    m.opacityNode = Fn(() => { const q = abs(uv().sub(0.5)).mul(all).sub(all.mul(0.5).sub(SHADE.out + 0.08)), d = length(max(q, vec2(0))).add(min(max(q.x, q.y), float(0))); return smoothstep(0.08 + SHADE.out, -0.12, d).mul(SHADE.dark); })();
     m.setupEnvironment = () => null; shades.push(m); const o = new THREE.Mesh(flat, m); o.scale.set(size.wid + 2 * SHADE.out, 1, size.len + 2 * SHADE.out); o.position.y = SHADE.up; o.name = 'proto-shade'; o.userData.noShadow = true; return o; };
   const wear = (sl, set) => { for (const mesh of sl.placed.children) { const m = set.materials[mesh.userData.mat]; if (m) mesh.material = m; meshReach(mesh, false); } };
   // a set's shaders for this car, before a frame asks for them
