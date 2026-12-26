@@ -48,6 +48,10 @@ test('every shader in the file is the plain game\'s own', () => {
   const own = new Set(['ksMultilayer', 'ksMultilayer_fresnel_nm', 'ksMultilayer_objsp', 'ksPerPixelMultiMap_NMDetail', 'ksPerPixel', 'ksPerPixelAT']), k = openLook(); for (const r of built) k.wear(r.style, r.colour); k.road('tar', { half: 4, out: 4.6 }); for (const g of 'abcd') for (const r of 'abc') k.land({ ...land(), ground: g, rock: r });
   assert.deepEqual(k.materials().map((m) => m.shader).filter((s) => !own.has(s)), []);
 });
+test('rock and far land throw their shade with both sides, the ground a car is on does not', () => {
+  const k = openLook(), l = k.land(land()), both = k.ini({}).replace(/\r/g, '').split(/^(?=\[)/m).filter((b) => /^DOUBLE_FACE_SHADOW_BIASED = 1$/m.test(b)).map((b) => /^MATERIALS = (.+)$/m.exec(b)[1]);
+  assert.deepEqual(both.sort(), [l.far, l.wall].sort());
+});
 test('what the settings name is there: each material, each picture in the file, each file beside them', () => {
   const k = openLook(); for (const r of built) k.wear(r.style, r.colour); k.road('tar', { half: 4, out: 4.6 }); for (const g of 'abcd') for (const r of 'abc') k.land({ ...land(), ground: g, rock: r });
   const ini = k.ini({ lamps: [{ at: [1, 2, 3] }] }), mats = new Set(k.materials().map((m) => m.name)), pics = new Set(k.textures().map((t) => t.name)), files = new Set(k.files().map((f) => f.name));

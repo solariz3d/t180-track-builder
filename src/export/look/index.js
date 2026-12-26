@@ -51,6 +51,8 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
     throw new Error(`look: no way to wear "${style}"`);
   }
 
+  // rock throws its shade with both its sides: from its lit side alone the shade starts a little way off the wall and a thin edge lets light through
+  const BOTH = 'DOUBLE_FACE_SHADOW_BIASED = 1\n';
   function land({ sheet, base, mask, span, gain = 1, ground: g = ground, rock: r = rock }) {
     need(base, mask); const M = SKIN.materials({ name: sheet, baseTexture: base.name, maskTexture: mask.name, span, gain }), lay = (name, m) => { mats.set(name, { ...m, name }); return name; }, scans = () => need(...M.scans);
     const four = LAYERS.map(([k, n]) => [`txDetail${k}`, `world_${n}.dds`]), mults = Object.fromEntries(LAYERS.map(([k, n]) => [`mult${k}`, 1 / SKIN.REPEAT[n]]));
@@ -65,10 +67,10 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
     if (r === 'a') { scans(); out.wall = lay(`${sheet}_rock_a`, M.floor); }
     else if (r === 'b') { const m = need(PIC.plainOf('look_rock_mask.dds', ...SIZES.map((s) => s[1])))[0], [cliff, relief] = need(...PIC.rockOf());
       out.wall = make(`${sheet}_rock_b`, 'ksMultilayer_objsp', gain, { ...Object.fromEntries(LAYERS.map(([k], i) => [`mult${k}`, [span / SIZES[i][0], span / SIZES[i][0]]])), magicMult: 1 / TONE }, [['txDiffuse', base.name], ['txMask', m], ...LAYERS.map(([k]) => [`txDetail${k}`, cliff])]);
-      say(out.wall, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${out.wall}\n${layered('ksMultilayer_objsp_nm4', [relief, relief, relief, relief])}`); }
+      say(out.wall, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${out.wall}\n${layered('ksMultilayer_objsp_nm4', [relief, relief, relief, relief])}${BOTH}`); }
     else if (r === 'c') { scans(); out.wall = lay(`${sheet}_rock_c`, M.wall); }
     else throw new Error(`look: no way "${r}" to lay the rock`);
-    out.far = lay(`${sheet}_far`, M.far); return out;
+    out.far = lay(`${sheet}_far`, M.far); say(out.far, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${out.far}\n${BOTH}`); return out;
   }
   // a road's strip is far longer than wide, so its grain needs a number for each way: the same shader as rock b
   const road = (kind, { half: h, out }) => { const [t, m] = PIC.roadOf(kind, { half: h, out }), scans = [kind === 'earth' ? 'gravel' : 'asphalt', 'sand'], four = [scans[0], scans[1], scans[1], scans[1]], name = `look_road_${kind}_${h}`; need(t, m);
