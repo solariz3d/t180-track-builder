@@ -11,12 +11,16 @@
 //     after             a Promise: nothing is read before it
 //   cars.stand(plates)  the place is in: [{ x, y, z, yaw }] in the world, y the plate's top, yaw where a nose points        cars.frame(by, unseen)  once a frame; unseen: he is where their place cannot be made out, so whatever stands may show        cars.near(i)  he is on his way to that plate: its car first, and in its full pictures        cars.dress(i, skin)  the car there in another skin        cars.whole  a Promise: all that will stand do        cars.state()        cars.dispose()
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
-import { Fn, uv, vec2, vec3, float, abs, max, min, length, smoothstep, uniform } from '../../vendor/three/build/three.tsl.js';
+import { Fn, uv, vec2, vec3, float, abs, max, min, length, smoothstep, uniform, exp } from '../../vendor/three/build/three.tsl.js';
 
-const SHARP = { NEAR: 45, GONE: 90 }, ROUND = 5, SPECK = 3, SHADE = { out: 0.55, dark: 0.92, up: 0.012 };   // m: where a car takes its full pictures and gives them back; a car's reach round its middle; points long, under which nobody sees it come; the dark under it
+const SHARP = { NEAR: 45, GONE: 90 }, ROUND = 5, SPECK = 3, SHADE = { out: 0.55, dark: 0.92, up: 0.012 }, FOOT = { wide: 0.27, long: 0.21, dark: 0.9 };   // m: where a car takes its full pictures and gives them back; a car's reach round its middle; points long, under which nobody sees it come; the dark under it, and round each tyre where it stands
 
-// how far the car's lowest tyre reaches under its group's own zero: 0 where the tyres are its lowest part, more where something hangs lower
-export const sinkOf = (corners, base) => { const low = (corners || []).map((c) => c && c.wheel).filter((w) => w && w.r > 0.1).map((w) => w.o[1] - w.r + base); return low.length === 4 ? Math.max(-0.2, Math.min(0.2, Math.min(...low))) : 0; };
+// how the car is set down so that both its axles stand: the tilt about x and the lift, in its group's own metres (pos: where the model hangs in it). A car modelled nose up would hang its front tyres in the air; one with a part lower than its tyres, all four
+export function standOf(corners, pos) {
+  const w = (corners || []).map((c) => c && c.wheel).filter((q) => q && q.r > 0.1); if (w.length !== 4) return { tilt: 0, lift: 0, feet: [] };
+  const feet = w.map((q) => ({ x: q.o[0] + pos.x, y: q.o[1] - q.r + pos.y, z: q.o[2] + pos.z })), axle = (a, b) => ({ y: Math.min(a.y, b.y), z: (a.z + b.z) / 2 }), f = axle(feet[0], feet[1]), r = axle(feet[2], feet[3]), k = (v, most) => Math.max(-most, Math.min(most, v));   // LF, RF, LR, RR
+  const tilt = Math.abs(f.z - r.z) > 0.5 ? k((f.y - r.y) / (f.z - r.z), 0.04) : 0; return { tilt, lift: k(r.z * tilt - r.y, 0.2), feet };
+}
 
 // after dark the hub keeps a third of its room's light for the cars, for its own stand under their lamps; these have a lamp over each of them too, whose light no car takes, so they keep more of it
 const LEAST = 0.95, DAY = 1.35;   // and by day they stand in the shade of a roof with no lamps lit
@@ -25,8 +29,9 @@ export function createProtoCars({ renderer, scene, camera, list, model, skin, fu
   const meshReach = (mesh, on) => { reach(mesh, on); if (!env && scene.environmentNode) env = scene.environmentNode.mul(gain); if (env) mesh.material.envNode = env; };
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shades = [];
   // the dark a car lies in: whole under it, gone a hand's breadth past it
-  const shadeFor = (size) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), all = uniform(new THREE.Vector2(size.wid + 2 * SHADE.out, size.len + 2 * SHADE.out)); m.name = 'proto-shade'; m.colorNode = vec3(0);
-    m.opacityNode = Fn(() => { const q = abs(uv().sub(0.5)).mul(all).sub(all.mul(0.5).sub(SHADE.out + 0.08)), d = length(max(q, vec2(0))).add(min(max(q.x, q.y), float(0))); return smoothstep(0.08 + SHADE.out, -0.12, d).mul(SHADE.dark); })();
+  const shadeFor = (size, feet) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), all = uniform(new THREE.Vector2(size.wid + 2 * SHADE.out, size.len + 2 * SHADE.out)); m.name = 'proto-shade'; m.colorNode = vec3(0);
+    m.opacityNode = Fn(() => { const q = abs(uv().sub(0.5)).mul(all).sub(all.mul(0.5).sub(SHADE.out + 0.08)), d = length(max(q, vec2(0))).add(min(max(q.x, q.y), float(0))); let light = float(1).sub(smoothstep(0.08 + SHADE.out, -0.12, d).mul(SHADE.dark)); const at = uv().sub(0.5).mul(all).mul(vec2(1, -1));
+      for (const f of feet) { const e = at.sub(vec2(f.x, f.z)).div(vec2(FOOT.wide, FOOT.long)); light = light.mul(float(1).sub(exp(e.dot(e).negate()).mul(FOOT.dark))); } return float(1).sub(light); })();
     m.setupEnvironment = () => null; shades.push(m); const o = new THREE.Mesh(flat, m); o.scale.set(size.wid + 2 * SHADE.out, 1, size.len + 2 * SHADE.out); o.position.y = SHADE.up; o.name = 'proto-shade'; o.userData.noShadow = true; return o; };
   const wear = (sl, set) => { for (const mesh of sl.placed.children) { const m = set.materials[mesh.userData.mat]; if (m) mesh.material = m; meshReach(mesh, false); } };
   // a set's shaders for this car, before a frame asks for them
@@ -35,9 +40,9 @@ export function createProtoCars({ renderer, scene, camera, list, model, skin, fu
   const bring = async (car, at, i) => {
     const m = await model(car.id); if (gone) return; const set = await skin(car.id, car.skin); if (gone) return; await send(set.materials); if (gone) return;
     const sg = new THREE.Group(), turn = new THREE.Group(), placed = m.group.clone(), size = { len: 2 * m.half[1], wid: 2 * m.half[0], hgt: m.high, fwd: m.fwd }; sg.position.set(at.x, at.y, at.z); sg.rotation.y = at.yaw + (m.fwd < 0 ? Math.PI : 0); sg.visible = false; sg.add(turn);
-    placed.position.y -= sinkOf(m.group.userData.assembly, m.group.position.y);
+    const set0 = standOf(m.group.userData.assembly, m.group.position); turn.rotation.x = set0.tilt; turn.position.y = set0.lift;
     const sl = { i, id: car.id, skin: car.skin, sg, turn, placed, size, far: null, set, sharp: null }; await ready(sl, set); if (gone) return;
-    wear(sl, set); turn.add(placed); const shade = shadeFor(size); sg.add(shade); const g = new THREE.Group(); g.add(shade.clone()); g.updateMatrixWorld(true); await compile(g); if (gone) return;
+    wear(sl, set); turn.add(placed); const shade = shadeFor(size, set0.feet); sg.add(shade); const g = new THREE.Group(); g.add(shade.clone()); g.updateMatrixWorld(true); await compile(g); if (gone) return;
     group.add(sg); slots.push(sl); };
   const stand = async (plates) => { if (gone || !list.length) return; await after; if (gone) return; scene.add(group);
     copies = far({ renderer, slots, camera, meshReach, lit: () => -1, compile }); if (copies) { copies.warm().catch(() => {}); copies.start(); }
