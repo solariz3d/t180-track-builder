@@ -10,7 +10,7 @@
 import { listOf } from '../../kit/index.js';
 import { Mesher } from '../aqueduct/mesh.js';
 import { leafy } from './leaves.js';
-import { thinRows, farTrees, shapeOf } from './farplants.js';
+import { thinSteps, treeSteps, shapeSteps, soon } from './farplants.js';
 
 export const SWITCH = 700, OUT = 1.06, LENS = Math.tan(45.7 / 2 * Math.PI / 180);   // m to the nearest edge; the view the metres are meant for
 export const EDGE = { x: 407, z: 300, top: 60 };
@@ -29,11 +29,11 @@ export function rowsOf(shades) { const rows = [], open = []; for (const q of [..
 export async function makeFar({ kit, TSL, S, stone, strips, green, walls, channels, places, works, lamp, rest = async () => {} }) {
   const { THREE } = kit, group = new THREE.Group(), own = []; group.name = 'farms-far';
   const bare = (geometry, material, name) => { own.push(geometry); const m = new THREE.Mesh(geometry, material); m.name = name; m.userData.noShadow = true; group.add(m); return m; };
-  { const q = thinRows(strips); bare(shapeOf(THREE, { position: q.p, normal: q.n, uv: q.u, color: q.c, ix: q.ix }, { position: 3, normal: 3, uv: 2, color: 4 }), green, 'farm-crops-far'); } await rest();
+  { const q = await soon(thinSteps(strips), rest); bare(await soon(shapeSteps(THREE, { position: q.p, normal: q.n, uv: q.u, color: q.c, ix: q.ix }, { position: 3, normal: 3, uv: 2, color: 4 }), rest), green, 'farm-crops-far'); } await rest();
 
   // the trees: the leaves' own material, told each plant's two numbers by its points
   const numbered = listOf({ palm: { places: places.palms, tile: 150 }, tree: { places: places.fruit, tile: 150 } }).rows, tones = (of, l) => { const rows = numbered.filter((r) => r.of === of); return l.map((q, i) => ({ ...q, tone: rows[i].tone })); };
-  const leaves = leafy(kit, TSL, { shadow: S, own: TSL.varying(TSL.attribute('aOwn', 'vec2')) }); own.push(leaves); bare(farTrees(THREE, { palms: tones('palm', places.palms), fruit: tones('tree', places.fruit) }), leaves, 'farm-trees-far'); await rest();
+  const leaves = leafy(kit, TSL, { shadow: S, own: TSL.varying(TSL.attribute('aOwn', 'vec2')) }); own.push(leaves); bare(await soon(treeSteps(THREE, { palms: tones('palm', places.palms), fruit: tones('tree', places.fruit) }), rest), leaves, 'farm-trees-far'); await rest();
 
   // channels: what stands up on either side of the water, which hides the rest
   const con = new Mesher(); for (const { p, half, lip, deep, top, off } of channels) { await rest(); const line = fewer(p, off), o = { g: 0.4, b: 0.25 }, small = half < 0.5 ? 1 : 0;   // a field's own channel is all but sunk in it: only its two rims

@@ -100,6 +100,8 @@ label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer;
 /* the bar's tabs and status come with the world; the name and the window's own buttons are there from the start */
 body[data-opening="true"] :is(.tabs, #status) { visibility: hidden; }
 .intro canvas { display: block; width: 100%; height: 100%; }
+.intro-name { position: absolute; left: 0; right: 0; top: calc(44% + 2.4 * min(9%, 40px) + 4px); text-align: center; font: 600 24px/24px var(--display); letter-spacing: 6px; color: var(--text); white-space: pre; will-change: opacity; }
+.intro-name b { font-weight: inherit; color: var(--dim); }
 .intro .ink { position: absolute; visibility: hidden; font-family: var(--display); }
 .intro .ink.bg { color: var(--bg); } .intro .ink.text { color: var(--text); } .intro .ink.dim { color: var(--dim); } .intro .ink.accent { color: var(--accent); }
 

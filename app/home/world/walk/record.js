@@ -12,7 +12,7 @@
 //     end()                      the last line, and nothing after it
 //
 // ONE LINE, ONE STATE: a line ends when the focus, the walk, the idle shot or the screen changes, and after `every` ms. Its fields: at (s since the hub
-// opened), s (how long), front, foot, shot, screen, step (ms, that screen's own), n (frames), steps (how many frames took 1, 2, 3, 4, 5 and more steps),
+// opened), s (how long), front, foot, shot, screen, step (ms, that screen's own), n (frames), moved (the share of them in which the eye was somewhere else than in the one before), steps (how many frames took 1, 2, 3, 4, 5 and more steps),
 // median, longest, late (ms by which frames ran over two steps, a sum for each 10 s), smooth (no 10 s with more than LATE_MAX late; no frame over five
 // steps), name (the idle shot; each has a line of its own), draws and tris (the mean of its frames) and drawsMost and trisMost (the fullest frame's),
 // long (the longest frames of more than two steps, longest first), jumps (on foot: the eye went further or less far than its speed, cm).
@@ -36,7 +36,7 @@ const round = (x, d = 1) => { const k = 10 ** d; return Math.round(x * k) / k; }
 
 // one set of counts
 function makeSet(windows) {
-  return { open: false, from: 0, to: 0, front: false, foot: false, shot: false, name: '', draws: 0, tris: 0, drawsMost: 0, trisMost: 0, screen: '', n: 0, longest: 0, bins: new Uint32Array(BINS + 1), late: new Float64Array(windows),
+  return { open: false, from: 0, to: 0, moved: 0, front: false, foot: false, shot: false, name: '', draws: 0, tris: 0, drawsMost: 0, trisMost: 0, screen: '', n: 0, longest: 0, bins: new Uint32Array(BINS + 1), late: new Float64Array(windows),
     kept: 0, gap: new Float64Array(KEEP), at: new Float64Array(KEEP), walked: new Float64Array(KEEP), tick: new Float32Array(KEEP), render: new Float32Array(KEEP), held: new Float32Array(KEEP), shaders: new Int32Array(KEEP), places: new Uint8Array(KEEP),
     evN: new Uint8Array(KEEP), evKind: new Uint8Array(KEEP * EVENTS), evMs: new Float32Array(KEEP * EVENTS), evMb: new Float32Array(KEEP * EVENTS), evCar: new Int16Array(KEEP * EVENTS),
     jumps: 0, jumpAt: new Float64Array(JUMPS), jumpCm: new Float32Array(JUMPS), jumpGap: new Float32Array(JUMPS) };
@@ -67,7 +67,7 @@ export function createRecord({ write, now, schedule = (f) => setTimeout(f, 0), e
 
   // ---- a line ----
   function start(t, shot, name) {
-    const s = set; s.open = true; s.from = s.to = t; s.front = front; s.foot = foot; s.shot = shot; s.name = name; s.draws = s.tris = s.drawsMost = s.trisMost = 0; s.screen = where; s.n = s.kept = s.jumps = 0; s.longest = 0; s.bins.fill(0); s.late.fill(0);
+    const s = set; s.open = true; s.from = s.to = t; s.front = front; s.foot = foot; s.shot = shot; s.name = name; s.draws = s.tris = s.drawsMost = s.trisMost = 0; s.screen = where; s.n = s.kept = s.jumps = s.moved = 0; s.longest = 0; s.bins.fill(0); s.late.fill(0);
   }
   const lines = []; let writing = false;
   function send() {
@@ -86,7 +86,7 @@ export function createRecord({ write, now, schedule = (f) => setTimeout(f, 0), e
     const st = screenOf(s.screen), step = st.step, steps = [0, 0, 0, 0, 0, 0]; let half = s.n / 2, median = 0;
     for (let k = 0; k <= BINS; k++) { const c = s.bins[k]; if (!c) continue; const ms = (k + 0.5) * BIN; if (half > 0) { half -= c; median = ms; } if (step) steps[Math.min(6, Math.max(1, Math.round(ms / step))) - 1] += c; }
     const order = Array.from({ length: s.kept }, (_, i) => i).sort((a, b) => s.gap[b] - s.gap[a]).slice(0, s.name ? KEEP_SHOT : KEEP), late = Array.from(s.late.subarray(0, Math.min(windows, Math.floor((s.to - s.from) / WINDOW) + 1)), (x) => round(x));
-    return { what: 'frames', time: stamp(), at: round((s.from - born) / 1000), s: round((s.to - s.from) / 1000), front: s.front, foot: s.foot, shot: s.shot, ...(s.name ? { name: s.name } : {}), screen: s.screen, step: round(step, 2), n: s.n,
+    return { what: 'frames', time: stamp(), at: round((s.from - born) / 1000), s: round((s.to - s.from) / 1000), front: s.front, foot: s.foot, shot: s.shot, ...(s.name ? { name: s.name } : {}), screen: s.screen, step: round(step, 2), n: s.n, moved: round(s.moved / s.n, 2),
       steps, median: round(median), longest: round(s.longest), draws: Math.round(s.draws / s.n), drawsMost: s.drawsMost, tris: Math.round(s.tris / s.n), trisMost: Math.round(s.trisMost), late, smooth: step ? late.every((x) => x <= LATE_MAX) && s.longest <= 5 * step : null, long: order.map((i) => longOf(s, i, step)),
       ...(s.foot ? { jumps: Array.from({ length: s.jumps }, (_, i) => ({ at: round((s.jumpAt[i] - born) / 1000, 2), cm: round(s.jumpCm[i]), ms: round(s.jumpGap[i]) })) } : {}) };
   }
@@ -129,7 +129,7 @@ export function createRecord({ write, now, schedule = (f) => setTimeout(f, 0), e
       if (!set.open) { start(fresh ? drawnBegan : t, shot, name); }
       const s = set, made = shaders < 0 ? 0 : f.shaders - shaders;
       if (gap > 0) {
-        s.n++; s.to = t; s.draws += draws; s.tris += tris; if (draws > s.drawsMost) s.drawsMost = draws; if (tris > s.trisMost) s.trisMost = tris; if (gap > s.longest) s.longest = gap; s.bins[Math.min(BINS, Math.floor(gap / BIN))]++;
+        s.n++; if (f.x !== ex || f.y !== ey || f.z !== ez) s.moved++; s.to = t; s.draws += draws; s.tris += tris; if (draws > s.drawsMost) s.drawsMost = draws; if (tris > s.trisMost) s.trisMost = tris; if (gap > s.longest) s.longest = gap; s.bins[Math.min(BINS, Math.floor(gap / BIN))]++;
         const step = scr.step, over = gap - 2 * step;
         if (step && over > 0) s.late[Math.min(windows - 1, Math.floor((t - s.from) / WINDOW))] += over;
         if (step ? over > step * 0.1 : gap > 20) keepLong(s, t, gap, Math.max(0, t - beatAt), made, f.places);

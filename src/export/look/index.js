@@ -9,7 +9,8 @@
 //     look.wear(style, colour)      -> { name, at, metres }, for a piece that says its own kind: hand at and metres to cells.js layIn
 //     look.materials() look.textures()  what was asked for so far, for scene.js. Ask when all is dressed
 //     look.ini({ lamps, sky })      the text of extension/ext_config.ini; lamps: [{ at: [x, y, z], power }]
-//     look.files()                  [{ name, data }] pictures that must lie beside ext_config.ini
+//     look.files()                  [{ name, data }] pictures, and the script of fx.js, that must lie beside ext_config.ini
+//     look.own                      { make, say, need, file }: how fx.js lays its own materials, settings and pictures into the same track
 //
 // THE WAYS, side by side in the trial (trial.js); which is best is for the eye, in the game:
 //   ground  a  ksMultilayer, the plain game's: scans from above, no relief        b  the same, its repeat hidden by the patch
@@ -18,12 +19,10 @@
 //           c  ksPerPixelMultiMap_NMDetail: one scan, one size, with relief
 // Every shader written into the kn5 is the plain game's own, so that without the patch, or where it does not know the name it is asked for, the track still loads and that plain look is what is left.
 'use strict';
-const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js');
-const TONE = SKIN.TONE, AMBIENT = 0.4, DIFFUSE = 0.5, FLAT_N = 'look_flat_n.dds', LAYERS = [['R', 'sand'], ['G', 'gravel'], ['B', 'cliff'], ['A', 'clay']], NIGHT = 'NIGHT_SMOOTH';
+const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js'), { AMBIENT, DIFFUSE, SHINE } = require('./rules.js');
+const TONE = SKIN.TONE, FLAT_N = 'look_flat_n.dds', LAYERS = [['R', 'sand'], ['G', 'gravel'], ['B', 'cliff'], ['A', 'clay']], NIGHT = 'NIGHT_SMOOTH';
 const PLACED = { rock: 'scan:cliff', tar: 'scan:asphalt', earth: 'scan:gravel' };   // a place's own rock and its bits of road are pieces like any other: the scan, in the thing's colour
 const SIZES = [[163, 60], [31, 90], [6.1, 65], [1.83, 40]];   // rock b: metres of a repeat, and its share of 255: the three the hub lays one over the other, and the scan's own
-// how a thing shines: strength, how sharp, and what it mirrors square on, at a glance and how fast it goes from one to the other
-const SHINE = { none: [0, 1, 0, 0, 1], steel: [0.12, 18, 0.01, 0.06, 5], painted: [0.18, 30, 0.02, 0.1, 5], metal: [0.5, 40, 0.12, 0.3, 3], glass: [1.5, 220, 0.05, 0.75, 5], mirror: [1.5, 400, 0.82, 0.95, 2], water: [2, 300, 0.03, 0.8, 5], marble: [0.6, 90, 0.06, 0.6, 5] };
 const EASED = 1.5;   // the ring's marble is brighter than its colour by so much in the hub, most of all in its own shade (roadside/ring/marble.js eased)
 
 function openLook({ ground = 'b', rock = 'b' } = {}) {
@@ -94,6 +93,7 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
   const lampsIni = (lamps) => (lamps.length ? `[LIGHT_SERIES_...]\nDESCRIPTION = street lamps\n${lamps.map(({ at }, i) => `POSITION_${i} = ${at.map((v) => v.toFixed(2)).join(', ')}`).join('\n')}\nDIRECTION = 0, -1, 0\nSPOT = 150\nSPOT_SHARPNESS = 0.2\nRANGE = 24\nRANGE_GRADIENT_OFFSET = 0.1\nDIFFUSE_CONCENTRATION = 0.85\nCOLOR = 1, 0.66, 0.33, 12\nFADE_AT = 700\nFADE_SMOOTH = 150\nSHADOWS = 0\nCONDITION = ${NIGHT}\n` : '');
   const ini = ({ lamps = [], bounced = false } = {}) => { for (const { at } of lamps) if (!at.every(Number.isFinite)) throw new Error('look: a lamp hangs nowhere');
     return ['; written by the track builder: how the hub\'s world looks in the game', '[INCLUDE]\nINCLUDE = common/conditions.ini, common/materials_track.ini, common/materials_pbr.ini\n', `[LIGHTING]\nBOUNCED_LIGHT_MULT = ${bounced ? '1, 1, 1, 1' : '0, 0, 0, 0'}\n`, ...says.map((s) => s[1]), lampsIni(lamps)].filter(Boolean).join('\n').replace(/\n/g, '\r\n'); };
-  return { dress, land, road, lap, leaves, wear, ini, textures, materials: () => [...mats.values()], files: () => [...files.values()], cells };
+  const file = (f) => { files.set(f.name, f); };
+  return { dress, land, road, lap, leaves, wear, ini, textures, own: { make, say, need, file }, materials: () => [...mats.values()], files: () => [...files.values()], cells };
 }
 module.exports = { openLook, layIn, kindOf, KINDS, TONE, SIZES, NIGHT };

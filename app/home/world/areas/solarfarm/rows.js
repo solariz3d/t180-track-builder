@@ -30,25 +30,25 @@ export async function makeRows({ ctx, stuff, shapes, lamps = null, covers = [] }
     g.setAttribute('uv', new THREE.Float32BufferAttribute(c.flatMap(([x, z]) => [x - x0, z - z0]), 2)); g.setIndex(up > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]); return fit(g, 1, kind === undefined ? id : kind); };
 
   // o: { n modules, gap, high: modules across (1 or 2), detail 2, 1 or 0, or -1 for the one from afar, posts: [x along the row], foot: metres from the axis down, tube: its radius }
-  const tableOf = ({ n = TABLE.n, gap = TABLE.gap, high = 1, detail, posts, foot, tube = 0.062, sides = KIND.aluminium, box: cable = false }) => {
+  const tableOf = async ({ n = TABLE.n, gap = TABLE.gap, high = 1, detail, posts, foot, tube = 0.062, sides = KIND.aluminium, box: cable = false }) => {
     const glass = [], metal = [], half = n / 2 * MODULE.step, T = MODULE.t, wide = high * MODULE.l + (high - 1) * 0.06; let id = 0;
     // from afar the glass keeps its two halves, since each has a film of dust of its own; the back is one plate, and of the edges the west one stays, where the hub is
     if (detail < 0) for (const s of [-1, 1]) for (let r = 0; r < high; r++) { const l = half + gap / 2 - 0.006, x0 = s < 0 ? -gap / 2 - half : gap / 2, z0 = -wide / 2 + r * (MODULE.l + 0.06), z1 = z0 + MODULE.l; glass.push(plate(x0 + 0.006, x0 + half - 0.006, z0, z1, LIFT, 1, id++)); if (s > 0) continue;
       metal.push(plate(-l, l, z0, z1, LIFT - T, -1, 0, KIND.back)); const b = new THREE.BoxGeometry(2 * l, T, MODULE.l); b.setIndex([...b.index.array].slice(24, 30)); metal.push(fit(b, 1, sides, M.makeTranslation(0, LIFT - T / 2 - 0.0005, (z0 + z1) / 2))); } else
-    for (const s of [-1, 1]) for (let r = 0; r < high; r++) { const x0 = s < 0 ? -gap / 2 - half : gap / 2, z0 = -wide / 2 + r * (MODULE.l + 0.06), z1 = z0 + MODULE.l; glass.push(plate(x0 + 0.006, x0 + half - 0.006, z0, z1, LIFT - (detail === 2 ? 0.002 : 0), 1, id++));
+    for (const s of [-1, 1]) for (let r = 0; r < high; r++) { await rest(); const x0 = s < 0 ? -gap / 2 - half : gap / 2, z0 = -wide / 2 + r * (MODULE.l + 0.06), z1 = z0 + MODULE.l; glass.push(plate(x0 + 0.006, x0 + half - 0.006, z0, z1, LIFT - (detail === 2 ? 0.002 : 0), 1, id++));
       metal.push(plate(x0 + 0.006, x0 + half - 0.006, z0, z1, LIFT - (detail === 2 ? 0.0075 : T), -1, 0, KIND.back));
-      if (detail === 2) for (let i = 0; i < n / 2; i++) for (const p of shapes.module.prims) metal.push(fit(p.geometry, 1, kindOf('module', p.surface), M.makeTranslation(x0 + (i + 0.5) * MODULE.step, 0, (z0 + z1) / 2)));
+      if (detail === 2) for (let i = 0; i < n / 2; i++) { if (i % 4 === 3) await rest(); for (const p of shapes.module.prims) metal.push(fit(p.geometry, 1, kindOf('module', p.surface), M.makeTranslation(x0 + (i + 0.5) * MODULE.step, 0, (z0 + z1) / 2))); }
       else { const b = new THREE.BoxGeometry(half - 0.012, T, MODULE.l), ix = [...b.index.array]; b.setIndex([...ix.slice(0, 12), ...ix.slice(24)]); metal.push(fit(b, 1, sides, M.makeTranslation(x0 + half / 2, LIFT - T / 2 - 0.0005, (z0 + z1) / 2))); } }   // the plate's four sides; its top and bottom are drawn above
     const L = half + gap / 2;
     if (detail > 0) metal.push(pipe(tube, -L - 0.12, L + 0.12, detail === 2 ? 16 : 6));
     for (const x of posts) { if (detail === 2 && tube < 0.1) { if (x === 0) put(metal, 'drive', 0, 0); else put(metal, 'post', 0, x); } else { const g = new THREE.BoxGeometry(tube < 0.1 ? 0.09 : 0.2, foot, tube < 0.1 ? 0.15 : 0.3), ix = [...g.index.array]; g.setIndex([...ix.slice(0, 12), ...ix.slice(24)]); metal.push(fit(g, 0, KIND.galvanised, M.makeTranslation(x, -foot / 2 - (detail ? 0.1 : 0.2), 0))); } }
     if (cable) { const x = posts[posts.length - 1]; if (detail === 2) put(metal, 'box', 0, x); else metal.push(box(0.6, 0.6, 0.2, x, -0.58, 0.2, 0, KIND.painted)); }   // the cable box on the last pile
-    return { glass: merge(glass), metal: merge(metal), half: L };
+    await rest(); const g = merge(glass); await rest(); return { glass: g, metal: merge(metal), half: L };
   };
   // the piles, the drive's in the middle
   const span = TABLE.length - 1.8, posts = Array.from({ length: TABLE.posts }, (_, i) => (i / (TABLE.posts - 1) - 0.5) * span);
   const table = { chord: TABLE.chord, pitch: TABLE.pitch, axis: TABLE.axis, long: TABLE.length, full: TABLE.n * MODULE.w / TABLE.length, lamps };
-  await rest(); const whole = tableOf({ detail: 2, posts, foot: 2, box: true }); await rest(); const plain = tableOf({ detail: 1, posts, foot: 1.6, box: true }), slab = tableOf({ detail: 0, posts: [], foot: 1, sides: KIND.edge }), piles = tableOf({ detail: 0, posts, foot: 1.4, sides: KIND.edge }), afar = tableOf({ detail: -1, posts: [], foot: 1, sides: KIND.edge });
+  await rest(); const whole = await tableOf({ detail: 2, posts, foot: 2, box: true }); await rest(); const plain = await tableOf({ detail: 1, posts, foot: 1.6, box: true }), slab = await tableOf({ detail: 0, posts: [], foot: 1, sides: KIND.edge }), piles = await tableOf({ detail: 0, posts, foot: 1.4, sides: KIND.edge }), afar = await tableOf({ detail: -1, posts: [], foot: 1, sides: KIND.edge });
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); geos.push(flat);
   // under a table close by: straw, and grey-green where it drips, in clumps along the two edges; a few in the aisle
   await rest(); const weeds = merge(await weedsOf(THREE, fit, rest));

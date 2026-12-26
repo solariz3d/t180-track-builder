@@ -48,6 +48,8 @@ export const CAMERAS = [[-30, 560], [0, 690], [40, 300], [620, 1150]];
 // corners left out, so the sheet's outline steps: [first column, last column, own z beyond which there is nothing]
 const STEPS = [[9, 12, 455], [11, 12, 310], [-12, -11, 505], [-12, -9, -500], [-12, -12, -330], [10, 12, -540], [5, 6, -555], [-4, -3, 548]];
 
+// (most tables stand by none of these, and need no look along their length)
+const BESIDE = [...[YARD, COURT, FORECOURT].map((r) => ({ x: r.x, z: r.z, a: r.w / 2 + 1.4 + HALF, b: r.d / 2 + 1.4 + HALF })), ...CAMERAS.map(([x, z]) => ({ x, z, a: 6.5 + HALF, b: 6.5 + HALF }))];
 export const TABLES = [];
 for (const side of [-1, 1]) for (let j = 0; j < 6; j++) for (let q = 0; q < 2; q++) {
   const col = side * (2 * j + q + 1), x = side * (pairAt(j) + HALF + q * (2 * HALF + PAIR_GAP));
@@ -55,7 +57,7 @@ for (const side of [-1, 1]) for (let j = 0; j < 6; j++) for (let q = 0; q < 2; q
     if (LANES.some((l) => Math.abs(k - l) <= 1)) continue;
     const z = zAt(x, k * TABLE.pitch); if (Math.abs(z) > 570) continue;
     if (STEPS.some(([a, b, e]) => col >= a && col <= b && (e > 0 ? z > e : z < e))) continue;
-    let ok = true; for (let i = -8; i <= 8 && ok; i++) { const t = i / 8 * HALF, px = x + t, pz = z + t * A[1] / A[0]; ok = ![YARD, COURT, FORECOURT].some((r) => inRect(r, px, pz, 1.4)) && CAMERAS.every(([a, b]) => Math.hypot(px - a, pz - b) > 6.5); }
+    let ok = true; if (BESIDE.some((q) => Math.abs(x - q.x) <= q.a && Math.abs(z - q.z) <= q.b)) for (let i = -8; i <= 8 && ok; i++) { const t = i / 8 * HALF, px = x + t, pz = z + t * A[1] / A[0]; ok = ![YARD, COURT, FORECOURT].some((r) => inRect(r, px, pz, 1.4)) && CAMERAS.every(([a, b]) => Math.hypot(px - a, pz - b) > 6.5); }
     if (ok) TABLES.push({ x, z, k, col, end: q ? side : -side });
   }
 }

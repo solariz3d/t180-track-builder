@@ -56,6 +56,7 @@ import { wildPlants, openStones } from '../hub/garden_wild.js';
 import { openStars } from './stars_draw.js';
 import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
 import { createTurns } from './turns.js';
+import { holdShaders } from './shaderhold.js';
 import { openClearing } from './clearing.js';
 import { openTapes } from '../kept/tape.js';
 import { openDust } from './dust.js';
@@ -339,13 +340,13 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // WHAT STANDS BEFORE THE HUB GOES FIRST: the roads' sides and the Ring (alongRoads) are asked for ahead of every place that waits, by themselves, and until they stand a compile takes FIRST things
   // of the places and no more, for they wait out the one under way each time they ask
   const FIRST = 2; let before = true;
-  let card = null; const line = []; let compiling = false;
+  let card = null, hold = null; const line = []; let compiling = false;
   const compileThese = (objs) => { const W = host(), eye = (W && W.camera) || camNow, cull = []; let all = objs[0]; for (const obj of objs) obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } });
     if (objs.length > 1) { all = new THREE.Group(); all.matrixWorldAutoUpdate = false; all.children = objs; }   // (a list for the compile to walk: none of them changes its parent)
-    const run = () => { if (objs.length > 1) for (const o of objs) o.updateMatrixWorld(); return card.compileAsync(all, eye, scene); }; return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
+    const run = () => { if (objs.length > 1) for (const o of objs) o.updateMatrixWorld(); return card.compileAsync(all, eye, scene); }, go = () => (W && W.inPass ? W.inPass(run) : run()); return (hold ? hold.during(go) : go()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
   const compileLine = async () => { compiling = true; try { while (line.length) { const ours = line.findIndex((q) => !q.first), some = line.splice(0, ours > 0 ? ours : ours < 0 ? SIDE : before && !rushing() ? FIRST : SIDE); try { await compileThese(some.map((q) => q.obj)); some.forEach((q) => q.yes()); } catch (e) { if (some.length === 1) some[0].no(e); else for (const q of some) await compileThese([q.obj]).then(q.yes, q.no); } } } finally { compiling = false; } };
   const compile = (obj, first = false) => (!rushing() && !compiling ? compileThese([obj]) : new Promise((yes, no) => { const at = first ? line.findIndex((q) => !q.first) : -1; line.splice(at < 0 ? line.length : at, 0, { obj, yes, no, first }); if (!compiling) compileLine(); })), compileFirst = (obj) => compile(obj, true);
-  const startAreas = async (renderer) => { const W = host(); card = renderer;
+  const startAreas = async (renderer) => { const W = host(); card = renderer; hold = holdShaders({ renderer, moving: () => !rushing() && !resting() });   // (shaderhold.js)
     // the first call comes from a render inside the hub's own opening, before the world has made drawnWhole: wait for that too, or the areas load on top of it
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
     if (gone) return; const device = renderer.backend && renderer.backend.isWebGPUBackend ? renderer.backend.device : null; if (device) shaders = shaderLine(device, atOnce);
@@ -404,7 +405,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
     plant: { x: Math.round(plant.x), z: Math.round(plant.z), r: Math.round(plant.r) }, ms: +(performance.now() - t0).toFixed(1) };
-  const dispose = () => { gone = true; if (tapes) tapes.close(); if (asked) asked.stop(); if (shaders) shaders.close(); if (loader) loader.dispose(); if (stops) stops.dispose(); if (kit) kit.dispose(); beside.dispose(); if (afar) afar.dispose(); ring.dispose(); if (sees) sees.dispose(); if (behind) behind.dispose(); scene.onBeforeRender = was; drawn.dispose(); beyond.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
+  const dispose = () => { gone = true; if (hold) hold.close(); if (tapes) tapes.close(); if (asked) asked.stop(); if (shaders) shaders.close(); if (loader) loader.dispose(); if (stops) stops.dispose(); if (kit) kit.dispose(); beside.dispose(); if (afar) afar.dispose(); ring.dispose(); if (sees) sees.dispose(); if (behind) behind.dispose(); scene.onBeforeRender = was; drawn.dispose(); beyond.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
   // the land for a small picture from inside the hub (the paint's reflection): without the stars, whose dots are sized for the window, and without the roads, what stands beside them and the river, which cannot be made out in it, so their shaders are not built
   // a second time for that. Returns what puts them back
   const plain = () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = false; stars.mesh.removeFromParent(); return () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = true; if (ownSky) group.add(stars.mesh); }; };

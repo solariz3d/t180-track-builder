@@ -16,8 +16,11 @@
 // machine that makes few frames a second is not taken for one that stops. (Moving the world by that mean itself was tried: its steps are even, and
 // its time strays twice as far from the clock's, measured in the running hub. It was taken out.)
 //
+// WHAT TURNS BY THE CLOCK: a frame is handed the whole gap beside its step, and the cars' tables turn by that (world.js). A thing that turns at one rate is followed by the eye, and is looked for where
+// it would be by now: cut short at every stop it loses that much each time, and while the places come in that is a turn that sticks.
+//
 //   const loop = createFrameLoop({ raf, caf, now, frame, alive })   raf/caf the browser's requestAnimationFrame/cancelAnimationFrame, now() in ms,
-//                                                                    frame(dt) one frame (dt in s, 0..MAX_DT), alive() false ends the loop
+//                                                                    frame(dt, gap) one frame (dt in s, 0..MAX_DT; gap: s by the clock since the one before), alive() false ends the loop
 //   loop.start()  loop.stop()  loop.show(on)  loop.state() -> { running, shown, asked, frames, lastDt }
 //   const gaps = createGap()             gaps.step(gap) -> the world's step (ms) for a frame that came gap ms after the one before it
 //   const clock = holdClock(nodeFrame)   clock.tick(dt) once a frame, before it is drawn
@@ -25,6 +28,7 @@
 'use strict';
 
 const MAX_DT = 0.1;      // s: the longest step a frame takes
+const LONGEST = 1;       // s: and the longest of the clock's own
 const USUAL_MS = 150;    // ms: about how long the usual frame is the mean over
 const GAP_WHOLE = 17;    // ms: a gap up to this always counts whole (a 60 Hz screen's own step), however short the frames were before it
 
@@ -55,9 +59,9 @@ function createFrameLoop({ raf, caf, now, frame, alive = () => true } = {}) {
   function step(t) {
     id = 0;
     if (!running || !shown || !alive()) return;
-    const dt = Math.min(MAX_DT, gaps.step(t - last) / 1000); last = t;
+    const dt = Math.min(MAX_DT, gaps.step(t - last) / 1000), before = last; last = t;
     frames++; lastDt = dt;
-    frame(dt);
+    frame(dt, Math.min(LONGEST, Math.max(0, t - before) / 1000));
     if (!id && running && shown) id = raf(step);   // (not ask(): its clock restart is for a start or a show, never between two frames)
   }
   const cancel = () => { if (id) caf(id); id = 0; };

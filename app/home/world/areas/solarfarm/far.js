@@ -60,6 +60,6 @@ export async function makeFar({ ctx, kit, rows, S, shapes, glows, drifts, rest =
   const shine = listOf({ glass: lamps, strip: PIERS.map((q) => ({ x: q.x - Math.sign(q.x) * 0.2, y: CANOPY.beam - 0.59, z: q.z })), red: masts.map((q) => ({ ...q, y: 18.05 })) });
   await rest(); group.add(await kit.joinSoon(rest, shine, { glass: { part: yard.lamp_glass, dress: () => glows.lamp }, strip: { part: partOf('strip', [{ geometry: strip, surface: 'painted' }]), dress: () => glows.lamp }, red: { part: partOf('beacon', [{ geometry: red, surface: 'painted' }]), dress: () => glows.red } }, { name: 'solarfarm-far-glow', cast: false }));
 
-  const roof = roofOf({ THREE, rows, over: overAt, detail: -1, mats: glows.roof, geos }); roof.name = 'canopy-roof-far'; group.add(roof, drifts);
+  const roof = await roofOf({ THREE, rows, over: overAt, detail: -1, mats: glows.roof, geos }); roof.name = 'canopy-roof-far'; group.add(roof, drifts);
   return { group, dispose: () => { geos.forEach((g) => g.dispose()); } };
 }

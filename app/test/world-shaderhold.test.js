@@ -1,0 +1,37 @@
+'use strict';
+// app/home/world/outside/shaderhold.js: the desert's shaders wait while the eye moves, and never for good.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const load = () => import(pathToFileURL(path.join(__dirname, '..', 'home/world/outside/shaderhold.js')).href);
+
+/** a renderer that writes a shader in stages of these lengths, on a clock of its own: a frame is 5 ms */
+function page(stages) {
+  const c = { t: 0, frames: 0, at: [], moving: true }, seen = new Map(), R = { compileYieldInterval: 1.5 };
+  R._nodes = { get: () => ({}), nodeBuilderCache: seen, getForRenderCacheKey: (ro) => ro,
+    getForRenderAsync: async (ro, turn) => { for (const ms of stages) { c.at.push(c.t); c.t += ms; await turn(); } seen.set(ro, 1); return `made ${ro}`; } };
+  c.turn = async () => { if (R.compileYieldInterval > 1) return; c.frames++; c.t += 5; };   // three's: nothing yet, as long as the slice is not used up
+  return { c, R, turn: c.turn };
+}
+
+test('while the eye moves, a stage waits as long as the last one was, SHARE times over, and never longer than MOST', async () => {
+  const { holdShaders } = await load(), { c, R, turn } = page([1, 20, 2]), hold = holdShaders({ renderer: R, moving: () => c.moving, now: () => c.t, share: 10, most: 100 });
+  assert.equal(await hold.during(() => R._nodes.getForRenderAsync('a', turn)), 'made a');
+  assert.deepEqual(c.at, [0, 11, 131]);   // 1 ms, then 10 of rest; 20 ms, then 100 of rest and not 200
+  assert.equal(R.compileYieldInterval, 1.5, 'the slice is three\'s own again');
+});
+
+test('nothing waits once the eye rests, nor what is written already, nor what is not the desert\'s', async () => {
+  const { holdShaders } = await load(), { c, R, turn } = page([20, 20]), hold = holdShaders({ renderer: R, moving: () => c.moving, now: () => c.t, share: 10, most: 100 });
+  await R._nodes.getForRenderAsync('his car', turn); assert.equal(c.frames, 0);
+  c.moving = false; await hold.during(() => R._nodes.getForRenderAsync('a', turn)); assert.equal(c.frames, 0);
+  c.moving = true; const t = c.t; await hold.during(() => R._nodes.getForRenderAsync('a', turn)); assert.equal(c.t, t + 40, 'known: at once');
+});
+
+test('closed, three writes as it did', async () => {
+  const { holdShaders } = await load(), { R } = page([1]), was = R._nodes.getForRenderAsync, hold = holdShaders({ renderer: R, moving: () => true });
+  assert.notEqual(R._nodes.getForRenderAsync, was); hold.close(); assert.equal(R._nodes.getForRenderAsync, was);
+});
+
+test('a three that writes its shaders another way is said to be one', async () => { const { holdShaders } = await load(); assert.throws(() => holdShaders({ renderer: {}, moving: () => true }), /another way/); });

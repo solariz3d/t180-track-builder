@@ -227,7 +227,7 @@ const coreChannel = (ch) => (ch === 'height' ? 'h' : ch === 'lateral' ? 'l' : ch
 const callTimers = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (t) => clearTimeout(t) };
 const exportError = (code, message) => Object.assign(new Error(message), { name: 'ExportError', code });
 
-async function createCoreShell({ storage = null, exporter = null, brushFn = typeof SC.brush === 'function' ? SC.brush : null, stretchFn = typeof SC.stretch === 'function' ? SC.stretch : null, smoothFn = typeof SC.smooth === 'function' ? SC.smooth : null, now = () => Date.now(), autosaveMs = 1500, timers = callTimers, overlapRunner = null, closeRunner = null, evenRunner = null, world = null, worlds = null } = {}) {   // world: the world new tracks are drawn in (src/core/document.js), or none. worlds: those this builder shows, or null: every one
+async function createCoreShell({ storage = null, exporter = null, brushFn = typeof SC.brush === 'function' ? SC.brush : null, stretchFn = typeof SC.stretch === 'function' ? SC.stretch : null, smoothFn = typeof SC.smooth === 'function' ? SC.smooth : null, now = () => Date.now(), autosaveMs = 1500, timers = callTimers, overlapRunner = null, closeRunner = null, evenRunner = null, world = null, worlds = null, scenes = null } = {}) {   // scenes: () => what takes the environment round the track along (app/export/environmentexport.js), or null. world: the world new tracks are drawn in (src/core/document.js), or none. worlds: those this builder shows, or null: every one
   const ok = (msg) => ({ message: msg, messageKind: 'ok' });
   // AUTOSAVE: what the last session left behind, read once at the start (the header says what happens to each kind)
   const canAutosave = !!storage && typeof storage.saveAutosave === 'function';
@@ -1686,8 +1686,11 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
     adopt: (d) => attempt(() => { D.checkDoc(d); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); }),
     /** The world the open track is shown in here: its own, or null for none, or for one that is not on in this builder (the track keeps the word all the same). */
     worldHere: () => { const w = doc().world; return w && (!worlds || worlds.includes(w)) ? w : null; },
-    /** A new track. `where`: the world it lies in (app/core/environments.js), null for plain ground; left out, the one the shell was made with. */
-    newDoc(name = 'untitled', where = world) { const d = D.createDoc(name, { world: where }); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); },
+    /** The open track's environment, after something was set down in it or taken away. No undo step: what stands there belongs to the environment, not to this track, so every step of the history lies in it. */
+    setEnvironment(world, environment) { const h = st.history, to = (d) => D.setWorld(d, world, environment); if (h.dragBase || st.brush) return set({ message: 'finish the drag first' });
+      return set({ history: Object.freeze({ past: Object.freeze(h.past.map(to)), present: to(h.present), future: Object.freeze(h.future.map(to)), dragBase: null }), dirty: true }); },
+    /** A new track. `where`: the world it lies in (app/core/environments.js), null for plain ground; left out, the one the shell was made with. `environment`: { name, sha } of one somebody brought in. */
+    newDoc(name = 'untitled', where = world, environment = null) { const d = D.createDoc(name, { world: where, environment }); return set({ history: D.createHistory(d), ...resolvedOf(d), name: null, dirty: false, lastEdited: null, message: null, exportReds: null }); },
 
     /**
      * A REAL TRACK AS A LOCAL EXAMPLE: the position fit (`tools/piecewise.cjs --write`, t180b.pieces/1) and the read it was
@@ -1723,9 +1726,11 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
      */
     async buildExportAsync(opts = {}) {
       if (!exporter) throw exportError('NO_EXPORTER', 'export is not available here');
-      const [segments, meta, o] = api.exportArgs(opts);
-      if (typeof exporter.runSegmentsAsync !== 'function') return exporter.runSegments(segments, meta, o);
-      return exporter.runSegmentsAsync(segments, meta.liftPath ? { ...meta, liftDoc: doc() } : meta, o);
+      const [segments, meta, o] = api.exportArgs(opts), drawn = doc(), taker = typeof scenes === 'function' ? scenes() : null;
+      // the environment somebody brought in goes along in files of its own; it is counted, and the count said, before the road is built. A track with none is never asked about
+      const scene = taker && drawn.world ? await taker.prepare(drawn) : null;
+      const out = typeof exporter.runSegmentsAsync !== 'function' ? exporter.runSegments(segments, meta, o) : await exporter.runSegmentsAsync(segments, meta.liftPath ? { ...meta, liftDoc: drawn } : meta, o);
+      return scene ? { ...(await scene.lay(out)), scene: scene.words } : out;
     },
     /** The export's arguments for exporter.runSegments, [segments, meta, opts], from the open track as it is now; it throws the refusals above. Nothing is written. */
     exportArgs(opts = {}) {
@@ -1769,7 +1774,7 @@ async function createCoreShell({ storage = null, exporter = null, brushFn = type
       for (const f of out.folders) await storage.writeExport(dir, f.folder, f.files);
       const shown = EW.exportWarningsWords(out.result.warnings);   // the builders' notes off the screen, the rest in words
       const w = (shown.length ? ` (${shown.length} warning${shown.length > 1 ? 's' : ''}: ${shown.join(' · ')})` : '') + await tidy();
-      return set({ ...ok(`exported ${out.folders.map((f) => f.folder).join(', ')} to ${dir}${w}`), exportReds: null, exportRefusal: null, lastExport: { dir, folders: out.folders.map((f) => f.folder) } });
+      return set({ ...ok(`exported ${out.folders.map((f) => f.folder).join(', ')} to ${dir}${w}${out.scene ? ` · ${out.scene}` : ''}`), exportReds: null, exportRefusal: null, lastExport: { dir, folders: out.folders.map((f) => f.folder) } });
       } catch (e) { await tidy(); throw e; }   // a failure nobody planned for (a write that throws): the empty folder still goes
     },
 
