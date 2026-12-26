@@ -572,6 +572,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The opening picture no longer freezes while the hub loads.** It was drawn by the same thread that builds the hub, so every long step of the load stopped it. It has a thread of its own now. `app/home/intro/worker.js`, `draw.js`.
+- **The cars turn by the clock.** While places came in, every stop of the page also took that much off the cars' turn, so it stuck. `app/home/world/loop.js`.
+- **The app's log says how the opening went.** It began only once the hub was drawn, so a freeze before that was in no log. Two lines now tell the longest stops from the page's first moment on, each with the script that ran in it, and every line of the frame record says in what share of its frames the eye moved. `app/home/opening.js`, `walk/record.js`.
 - **The solar tower's mirrors have whole joints.** Between two panes of a near mirror is an open gap of 3.5 cm. From some 20 m on it is about as wide as a point of the picture, and it broke into
   dots with the sand showing through. There the panes grow until they meet and the gap is painted, and fades as it shrinks; nearer it is open as before. The half joint at a mirror's own edge is a
   line and no longer dashes. `areas/solartower/field.js`.

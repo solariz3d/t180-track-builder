@@ -158,3 +158,10 @@ test('one clock: over uneven frames three\'s time is where the world is while th
 test('one clock: a three that keeps its clock elsewhere is refused, not left on its own time', () => {
   assert.throws(() => holdClock(undefined), /WORLD_LOOP: three keeps its clock somewhere else/);
 });
+
+test('a frame is told the whole gap beside its step, so what turns by the clock loses nothing to a stop', () => {
+  let at = 0, ask = null; const got = [], loop = createFrameLoop({ raf: (g) => { ask = g; return 1; }, caf: () => {}, now: () => at, frame: (dt, gap) => got.push([dt, gap]) });
+  loop.start(); const next = (ms) => { at += ms; const g = ask; ask = null; g(at); }; for (let i = 0; i < 100; i++) next(3); next(90);
+  const [dt, gap] = got.at(-1); assert.ok(dt < 0.02, `the world goes ${dt} s`); assert.ok(Math.abs(gap - 0.09) < 1e-9, `the clock ${gap} s`);
+  assert.ok(Math.abs(got.reduce((a, q) => a + q[1], 0) - 0.39) < 1e-9);
+});
