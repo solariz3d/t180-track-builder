@@ -33,6 +33,7 @@ export const MOUTHS = [{ road: 'the west valley', r: 12 }, { road: 'to the west 
   { road: 'the west rim', r: 12 },
   { road: 'the high canyon', r: 12 }, { road: 'to the spur road', r: 12 }, { road: 'the north-east arm', r: 12 }, { road: 'into the north canyon', r: 8 },
   ...PLANT, ...SOLAR, ...SHELF, ...SOUTH, ...FACE_MOUTHS];
+const PAST = 0.9;   // m: so far past the edge line a mouth's floor counts at the least, or all of it is told it lies on the line and is painted white
 const OVER = 1, MEET = 0.6, INNER = 2.05, PAD = 0.5, TURN = 7 * Math.PI / 180;   // m: how far a mouth lies over the other road's tar, to cover its edge line; and each corner over the road's middle, or two of them leave a wedge open where the road bends at once; in from the edge no wheel's track begins nearer than this; one row of points to so much of the corner
 
 // the nearest place on a line of { s, x, z }: metres along, metres across (+ to the side (-tz, tx)), metres off, the way it runs. Only the pieces near `by` are asked
@@ -68,7 +69,7 @@ function cornersOf(road, own, end, on, other, r) {
 }
 
 export function mouthOf({ road, bed, end, on, host, r, land, edge }) {
-  const h = road.w / 2, H = on.w / 2, g = road.gravel || 0, corners = cornersOf(road, bed.rows, end, on, host.rows, r), P = [], N = [], v = [], s = [], share = [], index = [];
+  const h = road.w / 2, H = on.w / 2, g = road.gravel || 0, deep = Math.max(INNER, PAST + (road.shoulder || 0.35), PAST + (on.shoulder || 0.35)), corners = cornersOf(road, bed.rows, end, on, host.rows, r), P = [], N = [], v = [], s = [], share = [], index = [];
   const hold = (x, a) => Math.max(-a, Math.min(a, x));
   corners.forEach(({ c, a0, sweep, kink, long, mine, its, from }) => {
     // each road's height carried straight out from its edge, and between the two the nearer edge counts for more: on either edge it is that road's own
@@ -76,9 +77,9 @@ export function mouthOf({ road, bed, end, on, host, r, land, edge }) {
     const n = Math.max(4, Math.ceil(Math.abs(sweep) / TURN)), turns = [...Array.from({ length: n + 1 }, (_, i) => sweep * i / n), kink].sort((a, b) => (a - b) * Math.sign(sweep)), first = v.length;
     for (const t of turns) { const d = [Math.cos(a0 + t), Math.sin(a0 + t)], most = long(d) - r;
       // in from the arc: the strip's outer edge, on the land; the stones' edge; the tar's; as far in as the paint and the wear at the sides go; the ray's end
-      for (const into of [-edge, -g, 0, Math.min(INNER, most), most]) { const x = c[0] + d[0] * (r + into), z = c[1] + d[1] * (r + into), out = into === -edge, y = out ? land.at(x, z) : top(x, z) + Math.min(0, into) / 10;
+      for (const into of [-edge, -g, 0, Math.min(deep, most), most]) { const x = c[0] + d[0] * (r + into), z = c[1] + d[1] * (r + into), out = into === -edge, y = out ? land.at(x, z) : top(x, z) + Math.min(0, into) / 10;
         const k = 0.5, no = out ? land.normalAt(x, z, 4) : [top(x - k, z) - top(x + k, z), 2 * k, top(x, z - k) - top(x, z + k)], l = Math.hypot(...no);
-        P.push(x, y, z); N.push(no[0] / l, no[1] / l, no[2] / l); v.push(h - Math.min(INNER, into)); s.push(mine(x, z).s); share.push(t / sweep); } }
+        P.push(x, y, z); N.push(no[0] / l, no[1] / l, no[2] / l); v.push(h - Math.min(deep, into)); s.push(mine(x, z).s); share.push(t / sweep); } }
     const w = 5; for (let i = 0; i + 1 < turns.length; i++) for (let q = 0; q + 1 < w; q++) { const a = first + i * w + q, b = a + 1, e = a + w, f = e + 1; if (sweep < 0) index.push(a, b, e, b, f, e); else index.push(a, e, b, b, e, f); }
   });
   // where the land stands over it, its points are raised by as much, as a road's are
