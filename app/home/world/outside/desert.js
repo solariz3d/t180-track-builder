@@ -361,16 +361,19 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     // the shared kit, where the hub has one
     try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze, fog, lamps: street.on, yard, breathe: frame }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
+    // where the page keeps no camera of the world's own (the builder), nobody can say what is seen: there each is shown as it is ready
+    if (W && W.camera && !rushing()) arrive = createArrivals();
+    const unseen = arrive ? (ball, show) => new Promise((yes) => { arrive.wait({ ...ball, show: () => { if (!gone) show(); yes(); } }); }) : undefined;
     // the roads' sides, and the Ring, whose green takes their lamps: before the places, or beside them. The Ring's loop is what the hub's own camera shows and needs nothing of the roads, so it is made beside them
     const besideRoads = async () => {
-    try { await beside.build({ breathe: frame, compile: compileFirst, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(() => (rushing() ? nextFrame() : turns.next())) } : {}) }); group.add(beside.group); street.fill(beside.heads); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
+    try { await beside.build({ breathe: frame, compile: compileFirst, tar: roads.children, unseen, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(() => (rushing() ? nextFrame() : turns.next())) } : {}) }); group.add(beside.group); street.fill(beside.heads); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
     // from here on nothing is written on the roads, so they go in a few pieces
     try { if (!gone) { afar = joinRoads(roads.children); for (const _ of afar.steps()) { await frame(); if (gone) return; } } } catch (e) { if (!gone) console.error(`the roads stay in their lengths: ${e && e.stack || e}`); }
     return beside.heads; };
     const alongRoads = async () => { const heads = besideRoads(); if (!besides()) await heads; if (gone) return;
     // the Ring's three cars are the player's own, handed out by the world where it has them (world.js W.carShape); what became of each is left on W.ringCars
     const cars = W && typeof W.carShape === 'function' && typeof W.carList === 'function' ? { list: W.carList(), shape: W.carShape, note: (o) => { W.ringCars = o; } } : null;
-    try { if (!gone) await ring.build({ kit, heads, light: { U, lit: litBare, fog, shadeOf: shade.of, skyOf }, compile: compileFirst, breathe: frame, clear: clearUnder, parent: group, cars }); } catch (e) { if (!gone) console.error(`the Ring is not whole: ${e && e.stack || e}`); }
+    try { if (!gone) await ring.build({ kit, heads, light: { U, lit: litBare, fog, shadeOf: shade.of, skyOf }, compile: compileFirst, breathe: frame, clear: clearUnder, parent: group, cars, unseen }); } catch (e) { if (!gone) console.error(`the Ring is not whole: ${e && e.stack || e}`); }
     await heads; };
     const along = alongRoads().finally(() => { before = false; }); if (!besides()) await along;
     if (gone) { if (kit) kit.dispose(); return; }
@@ -384,8 +387,6 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     tapes = openTapes({ files: HALVES.map((n) => new URL(`./${n}`, import.meta.url).href), code: ['./land.js', './ground.js'].map((n) => new URL(n, import.meta.url).href) });   // what the places work out is kept (kept/tape.js)
     const ctx = { tapes, THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
       light: { lit, onLand, yard, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, rooms, dropPlant, cast: shade.cast, small, hubEdge };
-    // where the page keeps no camera of the world's own (the builder), nobody can say what is seen: there each is shown as it is ready
-    if (W && W.camera && !rushing()) arrive = createArrivals();
     const next = createNext({ at: land.at, plan: { ...AREAS, ...BESIDE } }); await next.learn(ORDER, frame); if (gone) return;
     loader = loadAreas({ ctx, parent: group, compile, kit, arrive, next: (names) => next.pick(names, W && W.camera), onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
     stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, arrive, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther;

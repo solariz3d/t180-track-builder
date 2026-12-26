@@ -6,6 +6,7 @@
 //     build({ kit, light, heads, compile, breathe, clear, parent, cars })    the loop first, then the green. Each is made with frames between, its shaders built off the frame, and only then
 //                        shown. light: the desert's { U, lit, fog, shadeOf, skyOf }. heads: where the street lamps shine from, or a promise of it: only the green waits for them. clear(rec): takes the wild plants from under footprints. No kit: the loop alone
 //                        cars: { list, shape(id), note } from the world (cars.js makeCars): the three cars in the loop, cut once it stands. None given: the loop stays empty
+//                        unseen(ball, show): calls show() once the ball lies where the eye does not see it (areas/arrive.js), a promise; left out, at once
 //     look(eye)          once a frame: which of its versions is drawn
 //     place, footprints  its pools, as an area says what it stands on
 //   poolSolids(hubEdge) -> [solid]     the pool round the hub's foot, the channels beside the drive and the aqueduct's end, for the one who walks (walk/walker.js; the hub's theme hands them on). Pure
@@ -24,6 +25,9 @@ import { roundHubPlaces } from './round_hub.js';
 import { makeShadow } from '../../kit/shadow.js';
 
 const SHADE = [600, 900], GREEN = { d: 180, r: 262, away: 900 };   // m: how far from the loop its shadow is still asked for, fading between the two; the middle of the planting, out along the drive, how far its own shadow picture reaches, and from how far off its trees are the farms' far ones
+
+// the loop, and what is planted along the drive, as the eye in the hub sees them through the gate. The pool and the beds round the hub's own foot are not in either: they are on every side of him, and no turn would ever hide them
+const LOOP_SEEN = 62, GREEN_SEEN = { d: 205, r: 150 }, SEEN_NEAR = 90;   // m round the loop's middle; along the drive; and from how near it comes in at once
 
 const DRIVE_AT = { d: 262, r: 55 };   // m: the middle of the drive's own shadow picture and how far it reaches: from the loop's to the drive's far end
 
@@ -47,17 +51,18 @@ export function openRing({ land, hubEdge = 0 }) {
     try { await compile(o); } finally { for (const [q, k, was] of put) q[k] = was; } o.traverse((q) => { if (q.isLOD) q.looks = Infinity; }); };   // looks: its own way of showing both for the first few frames is not needed then
   const show = (o) => { group.add(o); settle(o); };
 
-  const build = async ({ kit = null, heads = [], light, compile = async () => {}, breathe = async () => {}, clear = async () => {}, parent, cars = null }) => {
+  const build = async ({ kit = null, heads = [], light, compile = async () => {}, breathe = async () => {}, clear = async () => {}, parent, cars = null, unseen = async (ball, now) => { now(); } }) => {
     const steps = ringSteps({ land, hubEdge }); let s; while (!(s = steps.next()).done) { await breathe(); if (gone) return; }
     if (kit) { kit.shadow(near); kit.shadow(drive); kit.shadow(wide); }
     const throws = (o) => { near.add(o); drive.add(o); if (kit) kit.ready().catch((e) => console.error(`the Ring's shadow: ${e && e.stack || e}`)); };
-    loop = makeRing({ light, land, hubEdge, arrays: s.value, cast: sees, throws }); made.push(loop); await breathe(); await ready(loop.group, compile); await clear({ place, r: { footprints } }); if (gone) return;
-    parent.add(group); freeze(group); show(loop.group); stands.value = 1;
+    loop = makeRing({ light, land, hubEdge, arrays: s.value, cast: sees, throws }); made.push(loop); await breathe(); await ready(loop.group, compile); if (gone) return; parent.add(group); freeze(group);
+    // it waits beside the rest, which goes on meanwhile. The wild plants under it go once it stands: before, they would vanish as he looks
+    unseen({ x: ax, y: 14, z: az, r: LOOP_SEEN, near: SEEN_NEAR }, () => { if (gone) return; show(loop.group); stands.value = 1; }).then(() => (gone ? null : clear({ place, r: { footprints } }))).catch((e) => { if (!gone) console.error(`the plants under the Ring stay: ${e && e.stack || e}`); });
     // the three cars are cut beside everything else and stand in the loop one by one as each is ready: nothing here waits for them
     if (cars && typeof cars.shape === 'function') { const carving = makeCars({ list: cars.list, shape: cars.shape, note: cars.note, breathe, put: (name, placed) => loop.setCar(name, placed, breathe) }); made.push(carving); carving.done.catch((e) => { if (!gone) console.error(`the Ring's cars are not all cut: ${e && e.stack || e}`); }); }
     if (!kit) return; const lamps = await heads; if (gone) return;
     const fine = (o) => { near.add(o); drive.add(o); }, shadow = { ...wide, add: (o) => { wide.add(o); fine(o); }, wide: wide.add, fine, takes: (x, z) => Math.hypot(x - ax, z - az) < 90 || Math.hypot(x - dx, z - dz) < 95 }, beds = await makeBeds({ kit, TSL, land, breathe, shadow, lamps: lamps.filter((h) => Math.hypot(h.x - gx, h.z - gz) < GREEN.r), more: [roundHubPlaces({ land, from: foot.r1 + foot.wall, fall: fallPlan(foot) })] }); if (gone) return beds.dispose(); made.push(beds);
-    const both = new THREE.Group(); both.name = 'ring-green'; both.add(beds.group); await breathe(); await kit.ready(); await ready(both, compile); if (gone) return; show(both); green = beds; };
+    const both = new THREE.Group(); both.name = 'ring-green'; both.add(beds.group); await breathe(); await kit.ready(); await ready(both, compile); if (gone) return; const [sx, sz] = frame.place(GREEN_SEEN.d, 0); unseen({ x: sx, y: 6, z: sz, r: GREEN_SEEN.r, near: SEEN_NEAR }, () => { if (gone) return; show(both); green = beds; }); };
   return { group, over, dim, build, place, footprints, look: (eye) => { if (!loop) return; loop.look(eye); if (green) { const d = Math.hypot(eye.x - gx, eye.y, eye.z - gz); away = d > GREEN.away - (away ? 20 : 0); green.away(away); } }, dispose: () => { gone = true; made.splice(0).forEach((m) => m.dispose()); group.removeFromParent(); } };
 }
 

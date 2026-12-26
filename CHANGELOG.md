@@ -9,6 +9,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The Ring before the hub, its green and what stands beside the roads no longer appear while you look at them.** They came in the moment they were made, a few seconds after the hub. Each waits now until it lies outside the picture, the roadsides a square of the land at a time. `outside/desert.js`, `roadside/index.js`, `roadside/ring/index.js`.
 - **The hub opens sooner.** The cars' shaders were asked for only once the last of the room's was made and the room's reflection taken. All are asked for at once now, and the reflection, the same picture as before, is taken last. In one pair of openings on a quiet machine: 15.7 s against 16.7 the first time, 8.7 against 10.3 the second. `themes/solar_carpark.js`, `hub/room.js`, `world.js`.
 - **What you look at comes in first.** The places round the hub came in by a fixed list, whichever way one faced. The next one made is now what shows from the hub and lies before the eye, then what the eye would turn to, then what the rock hides. `areas/whatnext.js`.
 - **What flows, steams and shines can be written for Assetto Corsa.** The desert's surfaces went over and stood still: no falling water, no jets, no current, no steam, no beams, and the wires between the masts were missing. Each has a way into the track's own files now, by the game's
