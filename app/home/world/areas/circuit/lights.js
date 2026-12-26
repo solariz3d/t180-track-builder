@@ -78,8 +78,9 @@ export async function lightsOf(ctx, kit, L, E, Q, rest = pace(ctx.breathe)) {
   const pic = (data, w, h, type) => { const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, type); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; own.push(t); return t; }, ground = pic(names, W, H, THREE.UnsignedByteType), table = pic(where, 256, 1, THREE.FloatType);
   const dusk = smoothstep(0.35, 0.8, light.U.night), clearAir = () => float(1).sub(light.haze(positionWorld));
   // the light of the lamps at P on a face that looks along N, over pi as all light here is: straight under a lamp h away it is k; nothing above the lamp's own height, nothing past its reach
-  const sum = Fn(([P, N]) => { const c = vec3(0).toVar(), g = P.xz.sub(TSL.vec2(x0, z0)).div(CELL);
-    If(light.U.night.greaterThan(0.35).and(g.x.greaterThan(0)).and(g.y.greaterThan(0)).and(g.x.lessThan(W)).and(g.y.lessThan(H)), () => { const ids = textureLoad(ground, ivec2(int(g.x), int(g.y))).mul(255).add(0.5).toVar();
+  const field = TSL.uniform(new THREE.Vector4(x0, z0, W, H));   // (handed over, not written in: the circuit and the drift track share their shaders)
+  const sum = Fn(([P, N]) => { const c = vec3(0).toVar(), g = P.xz.sub(field.xy).div(CELL);
+    If(light.U.night.greaterThan(0.35).and(g.x.greaterThan(0)).and(g.y.greaterThan(0)).and(g.x.lessThan(field.z)).and(g.y.lessThan(field.w)), () => { const ids = textureLoad(ground, ivec2(int(g.x), int(g.y))).mul(255).add(0.5).toVar();
       for (const a of ['x', 'y', 'z']) If(ids[a].greaterThan(1), () => { const l = textureLoad(table, ivec2(int(ids[a]), int(0))).toVar(), to = l.xyz.sub(P).toVar(), d = length(to).max(0.3).toVar(), dir = to.div(d), pick = (key) => mix(float(MAST[key]), float(SMALL[key]), l.w);
         c.addAssign(mix(vec3(...WARM), vec3(...BULB), l.w).mul(pick('k')).mul(pick('h').div(d).pow(2).min(1.6)).mul(dot(N, dir).mul(0.85).add(0.15).max(0)).mul(smoothstep(-0.05, 0.4, dir.y)).mul(smoothstep(pick('reach'), pick('reach').mul(0.35), d))); }); });
     return c.mul(dusk); });

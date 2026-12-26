@@ -86,7 +86,7 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
 
   // what shines of itself: a lamp's glass, a sign, a red light on a mast. night true: only after dusk
   const glow = (colour, { power = 4, night = true } = {}) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = 'kit-glow'; m.setupEnvironment = () => null; ground.push(m);
-    const on = night ? TSL.smoothstep(0.35, 0.8, light.U.night) : TSL.float(1), c = TSL.vec3(...colour); m.colorNode = c.mul(on.mul(power)).add(c.mul(TSL.vec3(light.U.oAmb)).mul(0.6)); return m; };
+    const on = night ? TSL.smoothstep(0.35, 0.8, light.U.night) : TSL.float(1), c = TSL.vec3(TSL.uniform(new THREE.Vector3(...colour))); m.colorNode = c.mul(on.mul(TSL.uniform(power))).add(c.mul(TSL.vec3(light.U.oAmb)).mul(0.6)); return m; };
 
   const shadow = (o) => { const s = o.add ? o : makeShadow(o);   // or one made before there was a kit: it joins the queue
     s.drawn = null; shadows.push(s); return s; };

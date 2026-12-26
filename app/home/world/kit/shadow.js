@@ -19,7 +19,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { bound } from './reads.js';
 import { shadowDepth, sideOf } from '../depth.js';
-const { Fn, If, float, vec2, vec3, uniform, texture, positionWorld, normalWorld, normalize, dot, smoothstep, mix, step, length, floor, fract } = TSL;
+const { Fn, If, Loop, float, uint, vec2, vec3, uniform, texture, positionWorld, normalWorld, normalize, dot, smoothstep, mix, step, length, floor, fract } = TSL;
 
 // ONE READING of a depth picture at uv: 0..1, how much of the four texels round it lies no nearer the light than z. three writes textureSampleCompare, which WGSL allows only
 // where every pixel goes the same way; a picture has one level, so the read that names it gives the same number, and may stand in a branch or a loop. z: by the camera's ordinary matrix,
@@ -73,7 +73,8 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
   const rt = new THREE.RenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, generateMipmaps: false });
   const scene = new THREE.Scene(), mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); mat.colorNode = BLACK;
   // where it lies and whether it is on: the same for every surface that reads it, so they are sent once a render and not once for each thing drawn
-  const once = (v) => uniform(v).setGroup(TSL.renderGroup), M = once(new THREE.Matrix4()), on = once(0), toSun = once(new THREE.Vector3(0, 1, 0)), texel = 2 * radius / size;
+  // (its sizes too: a number written into the text makes one more shader to build for each place, where the places could share one)
+  const once = (v, type) => uniform(v, type).setGroup(TSL.renderGroup), M = once(new THREE.Matrix4()), on = once(0), toSun = once(new THREE.Vector3(0, 1, 0)), texel = 2 * radius / size, texelOf = once(texel), sizeOf = once(size);
   let fresh = [], begun = false, gone = false;   // the pieces not in the picture yet; whether there is a picture; whether it was disposed
 
   // a shape as the shadow needs it: the same buffers, by their position and normal alone. three writes a shader for each instanced mesh whose shape names more than
@@ -92,10 +93,10 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
   // other: what is read where this picture ends, a function; so of several pictures, the finest first, a dot reads one
   const at = (P, N, other = null) => Fn(() => {
     // stepped off the surface along its normal, more where the sun grazes it, so a face does not shade itself in stripes
-    const nl = dot(N, toSun).max(0), Q = P.add(N.mul(float(1).sub(nl).mul(1.6).add(0.5).mul(texel))), k = M.mul(TSL.vec4(Q, 1)).toVar();
+    const nl = dot(N, toSun).max(0), Q = P.add(N.mul(float(1).sub(nl).mul(1.6).add(0.5).mul(texelOf))), k = M.mul(TSL.vec4(Q, 1)).toVar();
     const p = vec2(k.x.mul(0.5).add(0.5), float(0.5).sub(k.y.mul(0.5))).toVar(), z = k.z.sub(0.0004);
     const e = p.sub(0.5).abs(), inside = step(e.x.max(e.y), 0.495).mul(step(k.z, 1)).mul(step(0, k.z)), v = float(1).toVar();
-    const read = If(inside.mul(on).greaterThan(0), () => { v.assign(softDepth(depth, size, p, z)); }); if (other) read.Else(() => { v.assign(other()); });   // outside the picture, or with no sun, there is nothing to read
+    const read = If(inside.mul(on).greaterThan(0), () => { v.assign(softDepth(depth, sizeOf, p, z)); }); if (other) read.Else(() => { v.assign(other()); });   // outside the picture, or with no sun, there is nothing to read
     return v; })();
 
   const take = (renderer, clear) => { const was = renderer.getRenderTarget(), mrt = renderer.getMRT(), auto = renderer.autoClear; sideOf(renderer, depth); renderer.setRenderTarget(rt); renderer.setMRT(null); renderer.autoClear = clear;
@@ -119,34 +120,44 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
     return -eye.z > -R && (Math.abs(eye.x) + eye.z * kx) / Math.hypot(1, kx) < R && (Math.abs(eye.y) + eye.z * ky) / Math.hypot(1, ky) < R; };
 
   // the lamps: on as the sky darkens (night 0.35 to 0.8), or at any hour (always, for one under the ground: so many times its power by day, when the eye is set for the sun), falling off to nothing at their reach. land: the share of its power a lamp gives the ground, for one turned at a wall
-  const lampsOn = (P, N, U, onLand = false) => { let sum = vec3(0); if (!lamps.length) return sum; const dusk = smoothstep(0.35, 0.8, U.night);
-    for (const l of lamps) { const v = vec3(...l.at).sub(P), d = length(v), k = smoothstep(l.reach, 0, d); sum = sum.add(vec3(...(l.colour || [1, 0.72, 0.42])).mul((l.power || 1) * (onLand ? l.land ?? 1 : 1)).mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1)).mul(l.always ? mix(float(l.always), float(1), dusk) : dusk)); }
-    return sum; };
+  // They are read from a list and not written out one by one, so every place shares one shader whatever stands in it, and a list that is dark is passed over whole
+  const lists = [], lampList = (onLand) => { if (lists[+onLand]) return lists[+onLand]; const n = Math.max(1, lamps.length), a = new THREE.StorageBufferAttribute(new Float32Array(n * 8), 4);
+    lamps.forEach((l, i) => { const k = (l.power || 1) * (onLand ? l.land ?? 1 : 1); a.array.set([...l.at, l.reach, ...(l.colour || [1, 0.72, 0.42]).map((v) => v * k), l.always ? Number(l.always) : 0], i * 8); });   // (always: true counts as once its power)
+    return (lists[+onLand] = { a, of: TSL.storage(a, 'vec4', 2 * n).toReadOnly(), n: once(lamps.length, 'uint'), always: once(lamps.some((l) => l.always) ? 1 : 0) }); };
+  const lampsOn = (P, N, U, onLand = false) => { const L = lampList(onLand); return Fn(() => { const sum = vec3(0).toVar(), dusk = smoothstep(0.35, 0.8, U.night).toVar();
+    If(dusk.add(L.always).greaterThan(0), () => { Loop({ start: uint(0), end: L.n, type: 'uint', condition: '<' }, ({ i }) => {
+      const a = L.of.element(i.mul(2)).toVar(), b = L.of.element(i.mul(2).add(1)).toVar(), v = a.xyz.sub(P).toVar(), d = length(v).toVar(), k = smoothstep(a.w, 0, d).toVar();
+      sum.addAssign(b.xyz.mul(k.mul(k)).mul(dot(N, v.div(d.max(0.01))).mul(0.8).add(0.2).max(0)).div(d.mul(d).mul(0.06).add(1)).mul(mix(b.w, float(1), dusk))); }); });
+    return sum; })(); };
   const owned = [];
   // 1 on the land, 0 on a floor laid over it: skip [{ x, z, w, d, yaw }] in the world, a floor's own x turned from the world's by yaw as a foot's is (ground, below)
-  const clearOf = (P, skip) => { let k = float(1); for (const f of skip) { const q = P.xz.sub(vec2(f.x, f.z)), sa = Math.sin(f.yaw || 0), ka = Math.cos(f.yaw || 0); k = k.mul(smoothstep(-0.02, 0, q.x.mul(ka).sub(q.y.mul(sa)).abs().sub(f.w / 2).max(q.x.mul(sa).add(q.y.mul(ka)).abs().sub(f.d / 2)))); } return k; };
+  // things that lie on the land, two rows each: x, z, half their width, half their depth; the sine and cosine of their yaw, and what else is said of one. Read in a loop, as the lamps are
+  const listOf = (things, more) => { const a = new THREE.StorageBufferAttribute(new Float32Array(Math.max(1, things.length) * 8), 4), n = TSL.uniform(things.length, 'uint'), of = TSL.storage(a, 'vec4', Math.max(1, things.length) * 2).toReadOnly(); owned.push(a);
+    things.forEach((f, i) => a.array.set([f.x, f.z, (f.w || 0) / 2, (f.d || 0) / 2, Math.sin(f.yaw || 0), Math.cos(f.yaw || 0), ...more(f)], i * 8));
+    return (P, one) => Loop({ start: uint(0), end: n, type: 'uint', condition: '<' }, ({ i }) => { const r = of.element(i.mul(2)).toVar(), s = of.element(i.mul(2).add(1)).toVar(), q = P.xz.sub(r.xy).toVar(); one(q, vec2(q.x.mul(s.y).sub(q.y.mul(s.x)).abs().sub(r.z), q.x.mul(s.x).add(q.y.mul(s.y)).abs().sub(r.w)).toVar(), s); }); };
+  const clearing = (skip) => { const each = listOf(skip, () => [0, 0]); return (P) => { const k = float(1).toVar(); each(P, (q, e) => { k.mulAssign(smoothstep(-0.02, 0, e.x.max(e.y))); }); return k; }; };
   const pools = (heightAt, light, { step: cell = Math.max(0.5, radius / 48), skip = [] } = {}) => {
     const g = landPatch(heightAt, c.x, c.z, radius, cell, 0.05), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, blending: THREE.AdditiveBlending });
-    m.setupEnvironment = () => null; m.colorNode = Fn(() => { const on = lampsOn(positionWorld, normalize(normalWorld), light.U, true).mul(smoothstep(0.6, 0.85, normalize(normalWorld).y)).mul(vec3(0.6, 0.33, 0.19)).mul(float(1).sub(light.haze(positionWorld))); return skip.length ? on.mul(clearOf(positionWorld, skip)) : on; })();
+    const clearOf = clearing(skip); m.setupEnvironment = () => null; m.colorNode = Fn(() => { const on = lampsOn(positionWorld, normalize(normalWorld), light.U, true).mul(smoothstep(0.6, 0.85, normalize(normalWorld).y)).mul(vec3(0.6, 0.33, 0.19)).mul(float(1).sub(light.haze(positionWorld))); return on.mul(clearOf(positionWorld)); })();
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-lamps-on-land'; mesh.renderOrder = 2; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
   const ground = (heightAt, light, { step: cell = Math.max(0.5, radius / 48), lift = 0.04, fade = 0.8, feet = [], afar = false, skip = [] } = {}) => {
     const g = landPatch(heightAt, c.x, c.z, radius, cell, lift);
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, blending: THREE.MultiplyBlending, premultipliedAlpha: true });
+    // feet: a round one by its radius, a box by its half sides (radius 0)
+    const clearOf = clearing(skip), standing = listOf(feet, (f) => [f.r || 0, 1 / (f.reach || 0.7)]), own = TSL.uniform(new THREE.Vector4(c.x, c.z, radius, radius * fade));
     m.setupEnvironment = () => null;
     m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), U = light.U, land = light.shadeOf ? light.shadeOf(P) : vec2(1, 1);
       // what the ground keeps when its sun is taken: its sky light over all its light
       const amb = vec3(U.oAmb).mul(land.y), sunE = vec3(U.sunCol).mul(U.oSun).mul(dot(N, vec3(U.toSun)).max(0)).mul(land.x), keep = amb.div(amb.add(sunE).max(0.0001));
-      const cast = float(1).sub(at(P, N)).mul(smoothstep(radius, radius * fade, length(P.xz.sub(vec2(c.x, c.z)))));
-      if (afar) { const clear = vec3(0.44, 0.31, 0.24).mul(float(1).sub(light.haze(P))), air = light.fog(vec3(0), P); return mix(vec3(1), amb.mul(clear).add(air).div(amb.add(sunE).mul(clear).add(air).max(0.0001)), skip.length ? cast.mul(clearOf(P, skip)) : cast); }   // (the sunlit rock's own colour, about)
+      const cast = float(1).sub(at(P, N)).mul(smoothstep(own.z, own.w, length(P.xz.sub(own.xy))));
+      if (afar) { const clear = vec3(0.44, 0.31, 0.24).mul(float(1).sub(light.haze(P))), air = light.fog(vec3(0), P); return mix(vec3(1), amb.mul(clear).add(air).div(amb.add(sunE).mul(clear).add(air).max(0.0001)), cast.mul(clearOf(P))); }   // (the sunlit rock's own colour, about)
       const off = cast.mul(float(1).sub(light.haze(P)));
       // where a piece meets the ground the sky is half hidden: feet [{ x, z, r }] round, or [{ x, z, w, d, yaw }] a box
-      let open = float(1); for (const f of feet) { const q = P.xz.sub(vec2(f.x, f.z)); let d;
-        if (f.r) d = length(q).sub(f.r); else { const s = Math.sin(f.yaw || 0), k = Math.cos(f.yaw || 0), e = vec2(q.x.mul(k).sub(q.y.mul(s)).abs().sub(f.w / 2), q.x.mul(s).add(q.y.mul(k)).abs().sub(f.d / 2)); d = length(e.max(0)); }
-        open = open.mul(float(1).sub(TSL.exp(d.max(0).mul(-1 / (f.reach || 0.7))).mul(0.5))); }
-      const dark = mix(vec3(1), keep, off).mul(mix(float(1), open, float(1).sub(light.haze(P)))); return skip.length ? mix(vec3(1), dark, clearOf(P, skip)) : dark; })();
+      const open = float(1).toVar(); standing(P, (q, e, s) => { const d = TSL.select(s.z.greaterThan(0), length(q).sub(s.z), length(e.max(0))); open.mulAssign(float(1).sub(TSL.exp(d.max(0).mul(s.w.negate())).mul(0.5))); });
+      const dark = mix(vec3(1), keep, off).mul(mix(float(1), open, float(1).sub(light.haze(P)))); return mix(vec3(1), dark, clearOf(P)); })();
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-shadow-on-land'; mesh.renderOrder = 1; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
-  const dispose = () => { gone = true; rt.dispose(); depth.dispose(); mat.dispose(); bare.forEach((b) => b.dispose()); owned.forEach((o) => o.dispose()); };
+  const dispose = () => { gone = true; lists.forEach((l) => l.a.dispose()); rt.dispose(); depth.dispose(); mat.dispose(); bare.forEach((b) => b.dispose()); owned.forEach((o) => o.dispose()); };
   return { add, at, draw, drawNew, fresh: () => fresh.length > 0, seen, ground, pools, lampsOn, lamps, dispose, center: c, radius, texel, bytes: size * size * 5 };
 }

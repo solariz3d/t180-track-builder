@@ -91,6 +91,7 @@ Old pipework reads best as `steel: { as: 'painted', rust: 0.6, tint: [0.72, 0.66
 - A shadow reaches only as far as its `radius`. At low sun a tall piece throws one several times its height: take the radius for that, or accept that it fades out.
 - For its first four frames a piece shows both versions, so both are compiled behind the intro and the switch does not stutter.
 - Do not make a new material per piece: the same name and options give the same material.
+- In a material of your own, a number that is not the same in all of its kind goes in by `TSL.uniform()` (or an attribute, or a list on the card, as `surface.js` and the lamps in `shadow.js` do), never as a plain number: one written into the text makes one more shader to build, 0.1 to 1 s each while the places come in. Read a picture behind a branch only where the branch goes the same way for the whole draw. `test/hub-shader-kinds.test.js`.
 - A plant never has a far shape that takes over in one frame. Give it `thin`; a plant drawn by your own code takes `leafed()` and `thinLeaves()` from `green.js` (the desert's bushes and the tower's field grass do).
 - A crown that thins shows its wood at every distance. A far trunk made to stand under a far crown (no limbs) must not take over beneath it: give the wood no `far`, or let its limbs thin (`userData.wood`).
 - A pipeline takes eight vertex buffers. A leafed shape keeps a vertex's every number in one, and its places are one more; count yours before adding an attribute.

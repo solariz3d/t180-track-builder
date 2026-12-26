@@ -9,7 +9,8 @@
 //
 // A copy is made from the car as it stands in its slot, after the hub is whole and one car at a time: its pictures are drawn small on the card and read back (the page's
 // own bytes of them are let go once the card has them, letgo.js), and a worker gathers the shape (farcars_cut.js). Nothing of a car is written anywhere. Until its copy
-// is ready, or if it cannot be made, a car is drawn whole, as before. A car that changes its version or its skin is drawn whole again at once, and copied anew.
+// is ready, or if it cannot be made, a car is drawn whole, as before. Every copy is the same material and the same kind of shape, so their shaders are asked for once, as soon
+// as copies are made at all: a compile for each car waited its turn behind the places outside, one after another, and the last copy came most of a minute after the picture. A car that changes its version or its skin is drawn whole again at once, and copied anew.
 //
 //   const far = createFarCars({ renderer, slots, camera, meshReach, lit, compile, mirror, layer, tall, hidden, note })
 //     meshReach, lit    the world's light on a car's mesh, and the slot that has it (world.js). compile(object) -> Promise, for the scene's pass
@@ -61,6 +62,13 @@ export function createFarCars({ renderer, slots, camera, meshReach, lit, compile
   const hide = (sl) => { const yes = on && !!sl.placed && hidden(sl); if (yes === left.has(sl) && (!yes || left.get(sl) === sl.placed)) return yes;
     if (yes) left.set(sl, sl.placed); else left.delete(sl); if (sl.placed) for (const m of sl.placed.children) if (yes) m.layers.disable(0); else m.layers.enable(0); return yes; };
 
+  // both forms' shaders, for the scene's pass and for the mirror, on a shape of no size laid out as cut's are; kept, so they stay on the card while no copy is about. One that failed is asked for again by the next car
+  const bare = new THREE.BufferGeometry(); for (const [name, n] of [['position', 3], ['normal', 3], ['aColor', 3], ['aSurface', 4]]) bare.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * n), n)); bare.setIndex(new THREE.BufferAttribute(new Uint32Array([0, 1, 2]), 1));
+  let shaders = null; const shadersIn = () => shaders || (shaders = (async () => {
+    const mesh = new THREE.Mesh(bare, mat); meshReach(mesh, false); const forms = [mat, mesh.material], g = new THREE.Group();
+    for (const f of forms) { const q = new THREE.Mesh(bare, f); q.frustumCulled = false; g.add(q); } g.updateMatrixWorld(true);
+    await compile(g); return mirror && mirror.make ? mirror.make(forms.map((f) => [bare, f])) : false; })().catch((e) => { shaders = null; throw e; }));
+
   const drop = (sl) => { const c = copies.get(sl); if (!c) return; copies.delete(sl); c.mesh.removeFromParent(); c.mesh.geometry.dispose(); c.placed.visible = true; sl.far = null; };
   const make = async (sl) => {
     const t0 = performance.now(), placed = sl.placed, skin = sl.skin, ask = { placed, skin }, still = () => !gone && same(ask, sl);
@@ -75,10 +83,8 @@ export function createFarCars({ renderer, slots, camera, meshReach, lit, compile
     const s = await cut({ groups, pictures }); if (!still()) return;
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(s.position, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(s.normal, 3));
     geo.setAttribute('aColor', new THREE.BufferAttribute(s.color, 3)); geo.setAttribute('aSurface', new THREE.BufferAttribute(s.surface, 4)); geo.setIndex(new THREE.BufferAttribute(s.index, 1)); geo.computeBoundingSphere();
-    // both its forms made ready for the scene's pass and for the mirror before any frame draws it
-    const mesh = new THREE.Mesh(geo, mat); mesh.name = 'car-far'; mesh.position.copy(placed.position); meshReach(mesh, false); const forms = [mat, mesh.material];
-    const g = new THREE.Group(); for (const f of forms) { const q = new THREE.Mesh(geo, f); q.frustumCulled = false; g.add(q); } g.updateMatrixWorld(true);
-    await compile(g); const mirrored = mirror && mirror.make ? await mirror.make(forms.map((f) => [geo, f])) : false;
+    const mesh = new THREE.Mesh(geo, mat); mesh.name = 'car-far'; mesh.position.copy(placed.position); 
+    let mirrored; try { mirrored = await shadersIn(); } catch (e) { geo.dispose(); throw e; }   // before any frame draws it
     if (!still()) { geo.dispose(); return; }
     if (mirrored) mesh.layers.enable(layer);
     meshReach(mesh, sl.i === lit()); mesh.visible = false; sl.turn.add(mesh); sl.far = mesh;
@@ -94,7 +100,7 @@ export function createFarCars({ renderer, slots, camera, meshReach, lit, compile
 
   return {
     warm() { return small(blank); },
-    start() { started = true; },
+    start() { started = true; shadersIn().catch(() => {}); },   // (a fault is told by the car that waits for them)
     frame(by = camera) {
       const px = renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(by.projectionMatrix.elements[5]);
       const eye = by.position.toArray();
@@ -109,6 +115,6 @@ export function createFarCars({ renderer, slots, camera, meshReach, lit, compile
     },
     on(yes) { if (yes !== undefined) on = !!yes; return on; },
     state: () => ({ on, made: copies.size, shown: [...copies.values()].filter((c) => c.shown).length, mirrored: [...copies.values()].filter((c) => c.flat).length, failed: failed.size, hidden: [...left.keys()].map((sl) => sl.i), cars: [...copies].map(([sl, c]) => ({ i: sl.i, shown: c.shown, mirrored: c.flat, tris: c.tris, was: c.was, cell: +c.cell.toFixed(3), ms: c.ms, bytes: c.bytes })) }),
-    dispose() { gone = true; for (const sl of [...copies.keys()]) drop(sl); if (worker) worker.terminate(); target.dispose(); blank.dispose(); quadMat.dispose(); mat.dispose(); },
+    dispose() { gone = true; for (const sl of [...copies.keys()]) drop(sl); if (worker) worker.terminate(); target.dispose(); blank.dispose(); bare.dispose(); quadMat.dispose(); mat.dispose(); },
   };
 }

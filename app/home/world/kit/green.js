@@ -84,7 +84,7 @@ const placed = (s, full) => { const q = attribute('aLeafIn', 'vec4'), p = thinne
 export const thinLeaves = (full = FULL) => Fn(() => placed(seatOfLeaf().toVar(), full))();
 // the same for a plant that is not drawn at all past `reach` metres (its owner puts it away there): over the last seventh of the reach every piece of it draws
 // into its own middle, so none comes or goes in one frame. This is the end of a plant's reach, not the rule
-export const thinLeavesTo = (reach, full = FULL) => Fn(() => { const s = seatOfLeaf().toVar(), k = smoothstep(reach, reach * 0.86, length(modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.sub(cameraPosition)));
+export const thinLeavesTo = (reach, full = FULL) => Fn(() => { const s = seatOfLeaf().toVar(), end = TSL.uniform(reach), k = smoothstep(end, end.mul(0.86), length(modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.sub(cameraPosition)));
   return s.xyz.add(placed(s, full).sub(s.xyz).mul(k)); })();
 export const leavesAt = (g, d, full = FULL) => g.userData.wood + countAt(g.userData.leaves, d, full);
 

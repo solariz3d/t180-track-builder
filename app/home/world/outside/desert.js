@@ -323,12 +323,15 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // compile, SIDE things of it, so the slow ones of many places are built side by side. If such a one fails, each is tried alone, so only the place at fault is left out
   const besides = () => rushing() || frame.spell() === Infinity || idling();   // whether work out here may run beside other work: not while it is he who moves
   const SIDE = 6;   // things in one compile: all of them are shown only when the slowest is done, so with many more he would see nothing for half a minute and then everything
+  // WHAT STANDS BEFORE THE HUB GOES FIRST: the roads' sides and the Ring (alongRoads) are asked for ahead of every place that waits, by themselves, and until they stand a compile takes FIRST things
+  // of the places and no more, for they wait out the one under way each time they ask
+  const FIRST = 2; let before = true;
   let card = null; const line = []; let compiling = false;
   const compileThese = (objs) => { const W = host(), eye = (W && W.camera) || camNow, cull = []; let all = objs[0]; for (const obj of objs) obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } });
     if (objs.length > 1) { all = new THREE.Group(); all.matrixWorldAutoUpdate = false; all.children = objs; }   // (a list for the compile to walk: none of them changes its parent)
     const run = () => { if (objs.length > 1) for (const o of objs) o.updateMatrixWorld(); return card.compileAsync(all, eye, scene); }; return (W && W.inPass ? W.inPass(run) : run()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
-  const compileLine = async () => { compiling = true; try { while (line.length) { const some = line.splice(0, SIDE); try { await compileThese(some.map((q) => q.obj)); some.forEach((q) => q.yes()); } catch (e) { if (some.length === 1) some[0].no(e); else for (const q of some) await compileThese([q.obj]).then(q.yes, q.no); } } } finally { compiling = false; } };
-  const compile = (obj) => (!rushing() && !compiling ? compileThese([obj]) : new Promise((yes, no) => { line.push({ obj, yes, no }); if (!compiling) compileLine(); }));
+  const compileLine = async () => { compiling = true; try { while (line.length) { const ours = line.findIndex((q) => !q.first), some = line.splice(0, ours > 0 ? ours : ours < 0 ? SIDE : before && !rushing() ? FIRST : SIDE); try { await compileThese(some.map((q) => q.obj)); some.forEach((q) => q.yes()); } catch (e) { if (some.length === 1) some[0].no(e); else for (const q of some) await compileThese([q.obj]).then(q.yes, q.no); } } } finally { compiling = false; } };
+  const compile = (obj, first = false) => (!rushing() && !compiling ? compileThese([obj]) : new Promise((yes, no) => { const at = first ? line.findIndex((q) => !q.first) : -1; line.splice(at < 0 ? line.length : at, 0, { obj, yes, no, first }); if (!compiling) compileLine(); })), compileFirst = (obj) => compile(obj, true);
   const startAreas = async (renderer) => { const W = host(); card = renderer;
     // the first call comes from a render inside the hub's own opening, before the world has made drawnWhole: wait for that too, or the areas load on top of it
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
@@ -336,16 +339,18 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     // the shared kit, where the hub has one
     try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze, breathe: frame }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
-    // the roads' sides, and the Ring that takes their lamps: before the places, or flat out beside them
-    const alongRoads = async () => {
-    try { await beside.build({ breathe: frame, compile, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(nextFrame) } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
+    // the roads' sides, and the Ring, whose green takes their lamps: before the places, or beside them. The Ring's loop is what the hub's own camera shows and needs nothing of the roads, so it is made beside them
+    const besideRoads = async () => {
+    try { await beside.build({ breathe: frame, compile: compileFirst, tar: roads.children, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(nextFrame) } : {}) }); group.add(beside.group); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
     // from here on nothing is written on the roads, so afar they go in fewer draws
     try { if (!gone) { afar = joinRoads(roads.children); for (const _ of afar.steps()) { await frame(); if (gone) return; } } } catch (e) { if (!gone) console.error(`the roads stay in their lengths: ${e && e.stack || e}`); }
+    return beside.heads; };
+    const alongRoads = async () => { const heads = besideRoads(); if (!besides()) await heads; if (gone) return;
     // the Ring's three cars are the player's own, handed out by the world where it has them (world.js W.carShape); what became of each is left on W.ringCars
     const cars = W && typeof W.carShape === 'function' && typeof W.carList === 'function' ? { list: W.carList(), shape: W.carShape, note: (o) => { W.ringCars = o; } } : null;
-    try { if (!gone) await ring.build({ kit, heads: beside.heads, light: { U, lit: litBare, fog, shadeOf: shade.of, skyOf }, compile, breathe: frame, clear: clearUnder, parent: group, cars }); } catch (e) { if (!gone) console.error(`the Ring is not whole: ${e && e.stack || e}`); }
-    };
-    const along = alongRoads(); if (!besides()) await along;
+    try { if (!gone) await ring.build({ kit, heads, light: { U, lit: litBare, fog, shadeOf: shade.of, skyOf }, compile: compileFirst, breathe: frame, clear: clearUnder, parent: group, cars }); } catch (e) { if (!gone) console.error(`the Ring is not whole: ${e && e.stack || e}`); }
+    await heads; };
+    const along = alongRoads().finally(() => { before = false; }); if (!besides()) await along;
     if (gone) { if (kit) kit.dispose(); return; }
     const farLand = async () => {
     try { await compile(beyond.mesh); if (!gone) ground.add(beyond.mesh); } catch (e) { if (!gone) console.error(`the desert past the land is not drawn: ${e && e.stack || e}`); }

@@ -4,7 +4,7 @@
 //     over(shadeOf, U)   the land's shade with the loop's shadow in it, (P) -> vec2(sun, sky), for everything that stands in the open: road, sand, plants, rails. The loop and its
 //                        water work out their own, so build() is given the shade without it
 //     build({ kit, light, heads, compile, breathe, clear, parent, cars })    the loop first, then the green. Each is made with frames between, its shaders built off the frame, and only then
-//                        shown. light: the desert's { U, lit, fog, shadeOf, skyOf }. heads: where the street lamps shine from. clear(rec): takes the wild plants from under footprints. No kit: the loop alone
+//                        shown. light: the desert's { U, lit, fog, shadeOf, skyOf }. heads: where the street lamps shine from, or a promise of it: only the green waits for them. clear(rec): takes the wild plants from under footprints. No kit: the loop alone
 //                        cars: { list, shape(id), note } from the world (cars.js makeCars): the three cars in the loop, cut once it stands. None given: the loop stays empty
 //     look(eye)          once a frame: which of its versions is drawn
 //     place, footprints  its pools, as an area says what it stands on
@@ -55,8 +55,8 @@ export function openRing({ land, hubEdge = 0 }) {
     parent.add(group); freeze(group); show(loop.group); stands.value = 1;
     // the three cars are cut beside everything else and stand in the loop one by one as each is ready: nothing here waits for them
     if (cars && typeof cars.shape === 'function') { const carving = makeCars({ list: cars.list, shape: cars.shape, note: cars.note, breathe, put: (name, placed) => loop.setCar(name, placed, breathe) }); made.push(carving); carving.done.catch((e) => { if (!gone) console.error(`the Ring's cars are not all cut: ${e && e.stack || e}`); }); }
-    if (!kit) return;
-    const fine = (o) => { near.add(o); drive.add(o); }, shadow = { ...wide, add: (o) => { wide.add(o); fine(o); }, wide: wide.add, fine, takes: (x, z) => Math.hypot(x - ax, z - az) < 90 || Math.hypot(x - dx, z - dz) < 95 }, beds = await makeBeds({ kit, TSL, land, breathe, shadow, lamps: heads.filter((h) => Math.hypot(h.x - gx, h.z - gz) < GREEN.r), more: [roundHubPlaces({ land, from: foot.r1 + foot.wall, fall: fallPlan(foot) })] }); if (gone) return beds.dispose(); made.push(beds);
+    if (!kit) return; const lamps = await heads; if (gone) return;
+    const fine = (o) => { near.add(o); drive.add(o); }, shadow = { ...wide, add: (o) => { wide.add(o); fine(o); }, wide: wide.add, fine, takes: (x, z) => Math.hypot(x - ax, z - az) < 90 || Math.hypot(x - dx, z - dz) < 95 }, beds = await makeBeds({ kit, TSL, land, breathe, shadow, lamps: lamps.filter((h) => Math.hypot(h.x - gx, h.z - gz) < GREEN.r), more: [roundHubPlaces({ land, from: foot.r1 + foot.wall, fall: fallPlan(foot) })] }); if (gone) return beds.dispose(); made.push(beds);
     const both = new THREE.Group(); both.name = 'ring-green'; both.add(beds.group); await breathe(); await kit.ready(); await ready(both, compile); if (gone) return; show(both); green = beds; };
   return { group, over, dim, build, place, footprints, look: (eye) => { if (!loop) return; loop.look(eye); if (green) { const d = Math.hypot(eye.x - gx, eye.y, eye.z - gz); away = d > GREEN.away - (away ? 20 : 0); green.away(away); } }, dispose: () => { gone = true; made.splice(0).forEach((m) => m.dispose()); group.removeFromParent(); } };
 }
