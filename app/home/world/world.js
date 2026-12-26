@@ -73,6 +73,7 @@ import { MIRROR, topsTall } from './themes/og.js';
 import { H as TOP_Y, R as TOP_R } from './ringlayout.js';
 import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
+import { createRest } from './rest.js';   // and the largest groups of them, with a watch that nothing in them moves
 
 const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, watchRatio } = window.T180WorldPixels;
 const { createIdle, isInput } = window.T180IdleCam, { createOrbit } = window.T180Orbit, { createNoclip } = window.T180Noclip;
@@ -528,8 +529,9 @@ class T180World extends HTMLElement {
     W.frames = 0;   // frames ticked: what runs once a frame (the places' clock, outside/desert.js) goes by this, not by time
     let show = null;   // what a running car shows (below)
     let shot = false;   // an idle shot had the camera this frame (the frame record)
+    const quiet = W.rest = createRest({ scene });
     const tick = (dt) => {
-      W.frames++; W.dt = dt; clock.tick(dt);
+      W.frames++; W.dt = dt; clock.tick(dt); quiet.step();
       const home = orb.step(dt); if (home !== null) goNow(home);   // the orbit reached home: the waiting car change goes now
       theme.tick(dt);
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
@@ -857,7 +859,7 @@ class T180World extends HTMLElement {
     W.restDone = Promise.resolve();   // every car stands already
     // the hub's own groups never move once the load is whole (found in flight, with the clock run through a day): three's walk passes them by.
     // The cars' groups, the lights and the camera are left to it
-    const opened = () => { for (const c of scene.children) if (/^hub-/.test(c.name)) freeze(c); whole = true; if (farCars) farCars.start(); const t = setTimeout(drawnDone, 1000); this._cleanup.push(() => clearTimeout(t)); };
+    const opened = () => { for (const c of scene.children) if (/^hub-/.test(c.name)) freeze(c); quiet.begin(); whole = true; if (farCars) farCars.start(); const t = setTimeout(drawnDone, 1000); this._cleanup.push(() => clearTimeout(t)); };
     const loadCap = setTimeout(() => opened(), WHOLE_CAP_MS); this._cleanup.push(() => clearTimeout(loadCap));
     Promise.all([W.restDone, W.sharpDone, W.looksWarm].map((p) => Promise.resolve(p).catch(() => null))).then(() => { clearTimeout(loadCap); W.wholeMs = +(performance.now() - T0).toFixed(1); opened(); });
 
