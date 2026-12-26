@@ -125,7 +125,7 @@ export function drawTiles({ land, mat, mouthMat, mouths, shapes = tileShapes({ l
     const meshes = idx.map((ix, n) => {
       // drawn after every solid thing that stands on it (those are 0): ground a building hides is then never worked out. What lies on the land is see-through and
       // comes in the later pass whatever this is; keep it under 0.3, the lowest of those
-      const o = new THREE.Mesh(made ? made(ix) : NONE, open ? mouthMat : mat); o.position.set(t.x0, 0, t.z0); o.renderOrder = LAND_ORDER; o.name = `desert-land-${t.x0}_${t.z0}-${n}`; o.visible = false; group.add(o);
+      const o = new THREE.Mesh(made ? made(ix) : NONE, open ? mouthMat : mat); o.position.set(t.x0, 0, t.z0); o.renderOrder = LAND_ORDER; o.name = `desert-land-${t.x0}_${t.z0}-${n}`; o.userData.lies = [t.x0, t.z0, t.x0 + t.size, t.z0 + t.size]; o.visible = false; group.add(o);
       o.raycast = rayOn(land, t);
       return o; });
     list.push({ t, meshes, at: -1, whole, walled, last, lo: own.lo, hi: own.hi, block: null }); });
@@ -133,13 +133,14 @@ export function drawTiles({ land, mat, mouthMat, mouths, shapes = tileShapes({ l
     const b = { list: of.map((i) => list[i]), mesh: null, on: false, stale: false, spans, boxes: null, runs: [] }, all = new THREE.Box3(), boxes = b.list.map((l, i) => { const at = boxOf(l.t, shapes.tiles[of[i]]).translate(new THREE.Vector3(l.t.x0 - x0, 0, l.t.z0 - z0)); all.union(at); return at; }); b.boxes = boxes; every.push(b);
     const pos = new THREE.BufferAttribute(P, 3), nor = new THREE.BufferAttribute(N, 4, true), cov = new THREE.BufferAttribute(C, 4, true), dress = (q, box, tris) => { q.setAttribute('position', pos); q.setAttribute('aNor', nor); q.setAttribute('aCover', cov); q.setIndex(new THREE.BufferAttribute(tris, 1)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); geos.add(q); return q; };
     b.list.forEach((l, i) => { const o = l.meshes[l.last]; o.geometry = dress(new THREE.BufferGeometry(), boxes[i], index.subarray(spans[i][0], spans[i][0] + spans[i][1])); o.position.set(x0, 0, z0); l.block = b; l.bare = true; for (const q of l.meshes) q.geometry = o.geometry; });   // (stand-ins, never shown: bring)
-    const far = b.mesh = new THREE.Mesh(dress(new THREE.BufferGeometry(), all, index), mat); far.position.set(x0, 0, z0); far.renderOrder = LAND_ORDER; far.name = `desert-land-far-${x0}_${z0}-${NEAR_K.length - 1}`; far.visible = false; group.add(far);
+    const far = b.mesh = new THREE.Mesh(dress(new THREE.BufferGeometry(), all, index), mat); far.position.set(x0, 0, z0); far.renderOrder = LAND_ORDER; far.name = `desert-land-far-${x0}_${z0}-${NEAR_K.length - 1}`; far.userData.lies = [x0 + all.min.x, z0 + all.min.z, x0 + all.max.x, z0 + all.max.z];   // lies: the square of the ground a piece is, in the world. Its shape does not tell: a joined tile wears a stand-in in its block's own metres (outside/behind.js)
+    far.visible = false; group.add(far);
     far.raycast = rayOnAll(b.list); }
   // a joined tile's own points, for its finer versions
   const bring = (l) => { l.bare = false; const m = land.meshOf(l.t), made = dressed(m.position, m.normal, m.cover, boxOf(l.t, m)); for (let n = 0; n < l.last; n++) l.meshes[n].geometry = made(idx[n]); };
   // the runs' meshes are kept and used again: a run is only its span and its bounds, and no shape or triangle goes to the card for it
   const runOf = (b) => { const { geometry: from, position } = b.mesh, g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(from.attributes)) g.setAttribute(k, a); g.setIndex(from.index); g.boundingBox = new THREE.Box3(); g.boundingSphere = new THREE.Sphere(); geos.add(g);
-    const o = new THREE.Mesh(g, mat); o.position.copy(position); o.renderOrder = LAND_ORDER; o.name = `desert-land-run-${position.x}_${position.z}`; group.add(o); o.updateMatrixWorld(true); return o; };
+    const o = new THREE.Mesh(g, mat); o.position.copy(position); o.renderOrder = LAND_ORDER; o.name = `desert-land-run-${position.x}_${position.z}`; o.userData.lies = b.mesh.userData.lies; group.add(o); o.updateMatrixWorld(true); return o; };
   let single = false;
   const joinRuns = (b) => { let n = 0, from = -1; const { list: of, spans, boxes, runs } = b;
     const end = (to) => { if (from >= 0 && to - from > 1) { const o = runs[n] || (runs[n] = runOf(b)), g = o.geometry, part = of.slice(from, to); n++; g.setDrawRange(spans[from][0], spans[to - 1][0] + spans[to - 1][1] - spans[from][0]);
