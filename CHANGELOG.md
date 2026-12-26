@@ -238,6 +238,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub opens two to three seconds sooner, and the places outside in half the time.** The browser under the program keeps built shaders from one opening to the next, but only 6 MB of them, and the hub needs three times that: each opening built them all again.
+  The program asks for 128 MB now. The switch for it puts the drawing inside the browser's own process, so every start with it is on trial: one that does not reach the hub makes the next go without, by itself, and after a fault of the graphics the
+  program starts again and draws the hub, where before the hub stayed dark until it was closed. The slowest frames may be a third of a millisecond longer. `src-tauri/src/store.rs`.
 - **The hub compiles its room once when it opens.** The picture of the room that the cars' paint mirrors was drawn into a target of its own, so every material of the room was compiled for it and then a second time for the
   scene. It is drawn as the scene is now, and the opening asks for 165 shaders where it asked for 257. `app/home/world/hub/room.js`, `app/home/world/scenepass.js`.
 - **The first opening of a new version waits less for its desert, and the places outside are there sooner.** Every version that touches the land works its desert out afresh, and must, or an old one could lie under new roads: two
