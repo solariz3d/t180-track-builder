@@ -9,7 +9,7 @@ import { ROW, BUILT, onLot } from './fronts.js';
 import { bar } from './street.js';
 
 const RED = 'tubecoral/red', none = { at(x, y, z, turn, fn) { fn(); return this; } };
-const pane = (w, s, x, y, z, a, b, ry = 0) => w.put(s, new THREE.PlaneGeometry(a, b).rotateY(ry).translate(x, y + b / 2, z)), roof = (w, s, W, D, y, z) => w.put(s, new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2).translate(0, y, z));
+const pane = (w, s, x, y, z, a, b, ry = 0) => w.put(s, () => new THREE.PlaneGeometry(a, b).rotateY(ry).translate(x, y + b / 2, z)), roof = (w, s, W, D, y, z) => w.put(s, () => new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2).translate(0, y, z));
 // [roof, top of the front, depth]
 const SIZE = { block: [8.4, 9.35, 26], bays: [8.2, 9.2, 27], arches: [5.2, 6.4, 24], boards: [3.9, 6.1, 18], plain: [4.6, 5.9, 22], hall: [7, 8.2, 32] };
 function front(w, kind, W, o) {

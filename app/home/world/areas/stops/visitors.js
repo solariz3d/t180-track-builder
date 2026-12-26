@@ -22,7 +22,7 @@ const MORE = { W: [4.6, [[[0, 6], [1.15, 0], [2.3, 4], [3.45, 0], [4.6, 6]]]], K
 function letters(text, h) { const k = h / 6, out = []; let x = 0; for (const c of text) { const m = MORE[c], g = m ? { wide: m[0] * k, lines: m[1].map((l) => l.map(([a, b]) => [(a - m[0] / 2) * k, b * k])) } : strokes(c, h); for (const l of g.lines) out.push(l.map(([a, b]) => [x + g.wide / 2 + a, b])); x += g.wide + 1.9 * k; } const wide = x - 1.9 * k; return { wide, lines: out.map((l) => l.map(([a, b]) => [a - wide / 2, b])) }; }
 const strips = (text, h, f) => { for (const l of letters(text, h).lines) for (let i = 0; i + 1 < l.length; i++) f(l[i], l[i + 1], i); };
 // a painted word: x is its middle, y its foot, z the face it lies on
-const word = (w, s, text, h, x, y, z, { t = h * 0.17, d = 0.03 } = {}) => strips(text, h, ([a, b], [c, e], i) => w.put(s, new THREE.BoxGeometry(Math.hypot(c - a, e - b) + t * 0.75, t, d + 0.002 * (i % 2)).rotateZ(Math.atan2(e - b, c - a)).translate(x + (a + c) / 2, y + (b + e) / 2, z + d / 2)));
+const word = (w, s, text, h, x, y, z, { t = h * 0.17, d = 0.03 } = {}) => strips(text, h, ([a, b], [c, e], i) => w.put(s, () => new THREE.BoxGeometry(Math.hypot(c - a, e - b) + t * 0.75, t, d + 0.002 * (i % 2)).rotateZ(Math.atan2(e - b, c - a)).translate(x + (a + c) / 2, y + (b + e) / 2, z + d / 2)));
 const bent = (w, s, text, h, x, y, z, r = h * 0.032) => strips(text, h, ([a, b], [c, e]) => w.tube(s, [[x + a, y + b, z], [x + c, y + e, z]], r, 5));
 
 // ---- shapes ----
@@ -32,16 +32,16 @@ const egg = (rx, ry, rz, e = 1, chin = 0, seg = 24) => { const g = new THREE.Sph
 // a blow: what lies within r of a point goes in by deep
 const dented = (g, [x, y, z], r, [dx, dy, dz]) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const q = Math.hypot(p.getX(i) - x, p.getY(i) - y, p.getZ(i) - z) / r, k = q < 1 ? (Math.cos(q * PI) + 1) / 2 : 0; p.setXYZ(i, p.getX(i) + dx * k, p.getY(i) + dy * k, p.getZ(i) + dz * k); } g.computeVertexNormals(); return g; };
 const round = (x0, x1, z0, z1, r, n = 6) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([p, q], c) => Array.from({ length: n + 1 }, (_, i) => { const t = (c + i / n) * PI / 2; return [(x0 + x1) / 2 + p * ((x1 - x0) / 2 - r) + r * Math.cos(t), (z0 + z1) / 2 + q * ((z1 - z0) / 2 - r) + r * Math.sin(t)]; }));
-const cord = (w, s, pts, r, n = 10) => w.put(s, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), n, r, 5));
-const wheel = (w, s, R, r, x, y, z, { rx = 0, ry = 0, seg = 16 } = {}) => w.put(s, new THREE.TorusGeometry(R, r, 6, seg).rotateX(rx).rotateY(ry).translate(x, y, z));
+const cord = (w, s, pts, r, n = 10) => w.put(s, () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), n, r, 5));
+const wheel = (w, s, R, r, x, y, z, { rx = 0, ry = 0, seg = 16 } = {}) => w.put(s, () => new THREE.TorusGeometry(R, r, 6, seg).rotateX(rx).rotateY(ry).translate(x, y, z));
 // a saucer's outline from the middle of the belly, out round the rim and up to the dome, for one 13 m from the middle to the rim
 const HULL = [[0.02, -1.06], [3.35, -1.06], [3.6, -1.24], [4.3, -1.24], [4.6, -1.02], [6, -0.84], [7.5, -0.6], [9, -0.32], [10.5, -0.02], [11.8, 0.26], [12.7, 0.5], [13, 0.66], [13.04, 0.8], [12.9, 0.95], [11.9, 1.18], [10.4, 1.5], [8.8, 1.86], [7.2, 2.24], [6, 2.58], [5.2, 2.92], [4.8, 3.02], [4.5, 3.22]];
 
-export function make(w, ground) {
+export async function make(w, ground, rest = () => {}) {
   // what is made here goes to one of three heaps: for both versions, for the near one, for the far one
-  const kinds = () => ({ paint: [], glow: [], hull: [], dome: [], wall: [] }), both = kinds(), mine = kinds(), lite = kinds(), f = new Works({ tape: w.tape }), l = new Works({ tape: w.tape }); let phase = -1, dim = 1;
+  const kinds = () => ({ paint: [], glow: [], hull: [], dome: [], wall: [] }), both = kinds(), mine = kinds(), lite = kinds(), f = new Works({ tape: w.tape, line: w.line }), l = new Works({ tape: w.tape, line: w.line }); let phase = -1, dim = 1;
   const keep = (W, list, given, more) => { const make = () => { let g = typeof given === 'function' ? given() : given; if (g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && !(k in more)) g.deleteAttribute(k); g.applyMatrix4(W.m); const n = g.attributes.position.count;
-    for (const [k, v] of Object.entries(more)) if (v) { const a = new Float32Array(n * v.length); for (let i = 0; i < n; i++) a.set(v, i * v.length); g.setAttribute(k, new THREE.BufferAttribute(a, v.length)); } return g; }; list.push(W.tape ? W.tape.shape(make) : make()); return W; };
+    for (const [k, v] of Object.entries(more)) if (v) { const a = new Float32Array(n * v.length); for (let i = 0; i < n; i++) a.set(v, i * v.length); g.setAttribute(k, new THREE.BufferAttribute(a, v.length)); } return g; }; return W.work(() => list.push(W.tape ? W.tape.shape(make) : make())); };
   for (const [W, heap] of [[w, both], [f, mine], [l, lite]]) { const base = W.put.bind(W); W.put = (s, g) => (PAINT[s] ? keep(W, heap.paint, g, { aTone: PAINT[s], aSky: [W.sky] }) : GLOW[s] ? keep(W, heap.glow, g, { aLamp: [...GLOW[s].slice(0, 3).map((c) => c * GLOW[s][3] * dim), phase] }) : base(s, g)); }
   const running = (p, fn) => { phase = p; fn(); phase = -1; }, inB = (fn) => w.at(...B, 0, () => f.at(...B, 0, () => l.at(...B, 0, fn)));
 
@@ -53,6 +53,7 @@ export function make(w, ground) {
   // (the ways themselves are roads: hub/roads_joins.js)
   for (const k of sides) { w.at(k * M, 0.062, 22, k > 0 ? 0 : PI, () => { w.box('white', 0.22, 0.012, 2.4, 0, 0, 0.6); w.plan('white', [[-0.7, -0.6], [0.7, -0.6], [0, -2.0]], 0.012); }); }
 
+  await rest();
   // ---- the building. Its front is z = 0, 23.4 m long: the shop, the open bay, the shut one. Walls are 0.3 thick and go 0.65 m past the roof ----
   const L0 = -12.4, R0 = 11, D = 9, TOP = 4.95, wall = (x0, x1, y0, y1) => w.box('mint', x1 - x0, y1 - y0, 0.3, (x0 + x1) / 2, y0, -0.15);
   inB(() => { wall(L0, -11.9, 0, TOP); wall(-11.9, -6.2, 0, 0.75); wall(-11.9, -4.9, 2.95, TOP); wall(-4.9, 0, 0, TOP); wall(0, 4.6, 3.55, TOP); wall(4.6, 5.8, 0, TOP); wall(5.8, 10.4, 3.55, TOP); wall(10.4, R0, 0, TOP);
@@ -95,12 +96,14 @@ export function make(w, ground) {
   f.at(-16.4, 0, -2.2, 0.35, () => { f.box('concrete', 1.2, 0.2, 1.2, 0, 0, 0); for (const a of sides) for (const b of sides) f.box('chrome', 0.07, 2.15, 0.07, a * 0.46, 0.2, b * 0.46); for (const [x, z, r] of [[0, -0.46, 0], [-0.46, 0, PI / 2], [0.46, 0, PI / 2]]) { f.box('green', 0.88, 0.62, 0.03, x, 0.24, z, { ry: r }); f.box('chrome', 0.88, 0.04, 0.05, x, 1.3, z, { ry: r }); } f.box('green', 1.06, 0.36, 1.06, 0, 2.32, 0); f.box('cream', 1.14, 0.06, 1.14, 0, 2.68, 0); for (const [x, z, r] of [[0, 0, 0], [0, 0, PI / 2], [0, 0, -PI / 2]]) f.at(0, 0, 0, r, () => { f.box('tubewhite/cream', 0.9, 0.24, 0.01, x, 2.38, 0.535 + z); word(f, 'black', 'PHONE', 0.13, 0, 2.435, 0.541, { d: 0.012 }); });
     f.box('ceiling', 0.4, 0.02, 0.4, 0, 2.3, 0); f.box('black', 0.3, 0.5, 0.18, 0, 1.25, -0.33); f.cyl('chrome', 0.07, 0.07, 0.02, 0.03, 1.55, -0.23, { axis: 'z', seg: 12 }); f.tube('black', [[-0.19, 1.42, -0.2], [-0.19, 1.66, -0.2]], 0.03, 6); f.box('timber', 0.7, 0.04, 0.3, 0, 1.1, -0.3); });
 
+  await rest();
   // ---- the canopy: flat, on two posts, two islands in a line under it ----
   const [CX, CZ] = CAN, UP = 4.5; w.box('cream', 14, 0.5, 7.4, CX, UP, CZ); w.box('mint', 14.06, 0.18, 7.46, CX, UP + 0.16, CZ); w.box('white', 14.2, 0.07, 7.6, CX, UP + 0.5, CZ); w.plate('white', [[CX - 6.9, UP - 0.02, CZ - 3.6], [CX + 6.9, UP - 0.02, CZ - 3.6], [CX + 6.9, UP - 0.02, CZ + 3.6], [CX - 6.9, UP - 0.02, CZ + 3.6]], 0.03, 'soffit');
   for (const k of sides) { const x = CX + k * 3.7; island(w, 5.6, x, CZ); w.box('white', 0.34, UP - 0.1, 0.34, x, 0.1, CZ); w.box('green', 0.4, 0.85, 0.4, x, 0.2, CZ); for (const q of sides) pump(f, x + q * 1.45, CZ, q > 0 ? 'redgloss' : 'tealgloss'); f.at(x, 1.35, CZ, 0, () => { for (const r of [0, PI]) f.at(0, 0, 0, r, () => { f.box('cream', 0.5, 0.36, 0.03, 0, 0, 0.18); word(f, 'red', 'GAS', 0.18, 0, 0.09, 0.195, { d: 0.012 }); }); f.box('grey', 0.3, 0.16, 0.12, 0, -0.55, 0.23); f.cyl('mustard', 0.14, 0.1, 0.26, 0.42, -1.13, 0.1, { seg: 10 }); });
     for (const q of sides) l.box('pale', 0.9, 1.7, 0.55, x + q * 1.45, 0.3, CZ); }
   for (const z of [-2.3, 0, 2.3]) for (const x of [-4.5, 0, 4.5]) { f.box('white', 3.7, 0.09, 0.3, CX + x, UP - 0.145, CZ + z); for (const q of sides) f.cyl('tubewhite', 0.028, 0.028, 3.5, CX + x, UP - 0.175, CZ + z + q * 0.075, { axis: 'x', seg: 6 }); } for (const z of [-2.3, 0, 2.3]) l.box('lwhite', 12.4, 0.05, 0.2, CX, UP - 0.35, CZ + z);
 
+  await rest();
   // ---- the roof: the sign on its frame, the plant, and a deck to sit on after dark ----
   inB(() => { const n = 7; for (let i = 0; i < n; i++) { const x = -11.4 + i * 9.9 / (n - 1); w.box('grey', 0.09, 3.6, 0.09, x, 4.3, -1.3); f.tube('grey', [[x, 7.2, -1.35], [x, 4.3, -3.4]], 0.035, 5); } w.box('green', 11, 1.2, 0.12, -6.45, 7.1, -1.2); for (const y of [7.03, 8.27]) w.box('cream', 11.1, 0.08, 0.2, -6.45, y, -1.2); });
   inB(() => { word(f, 'cream', 'VISITORS WELCOME', 0.74, -6.45, 7.33, -1.14, { t: 0.14 }); bent(f, 'lgreen', 'VISITORS WELCOME', 0.74, -6.45, 7.33, -1.085, 0.022); f.box('grey', 1.7, 0.95, 1.4, -3.4, 4.3, -5.4); f.box('black', 1.3, 0.6, 0.04, -3.4, 4.45, -4.69); for (const [x, z, h] of [[-9, -6, 0.8], [-0.6, -5, 1.1], [1.6, -6.8, 0.7]]) { f.cyl('grey', 0.09, 0.09, h, x, 4.3, z, { seg: 8 }); f.cyl('grey', 0.17, 0.05, 0.14, x, 4.3 + h, z, { seg: 8 }); } });
@@ -112,6 +115,7 @@ export function make(w, ground) {
     const post = [[-2.55, 1.4], [2.55, 1.4], [2.55, -1.4], [-2.55, -1.4]]; for (const [x, z] of post) f.cyl('white', 0.03, 0.03, 2.5, x, -0.3, z, { seg: 7 });
     post.forEach(([x0, z0], i) => { const [x1, z1] = post[(i + 1) % 4], n = i % 2 ? 6 : 11, at = (t) => [x0 + (x1 - x0) * t, 2.18 - (i % 2 ? 0.2 : 0.42) * 4 * t * (1 - t), z0 + (z1 - z0) * t]; f.tube('black', Array.from({ length: 7 }, (_, j) => at(j / 6)), 0.01, 4); for (let j = 1; j < n; j++) { const p = at(j / n); f.ball('bulb', 0.045, p[0], p[1] - 0.07, p[2], 0); } }); }));
 
+  await rest();
   // ---- the open bay: what came in to be looked at. The lift holds it by the middle; its hatch hangs open under it ----
   const LIFT = [2.4, 2.42, -4.4], TIP = { rx: -0.1, rz: 0.05 }, R = 2.2; f.sky = 0.4; l.sky = 0.4;
   const saucer = (W, heap, seg, rows, n) => { const k = R / 13, tall = k * 1.35, at = [0]; for (let i = 1; i < HULL.length; i++) at.push(at[i - 1] + Math.hypot(HULL[i][0] - HULL[i - 1][0], HULL[i][1] - HULL[i - 1][1])); const row = HULL.map((_, i) => i).filter((i) => !rows || rows.includes(i)), g = new THREE.LatheGeometry(row.map((i) => new THREE.Vector2(HULL[i][0] * k, HULL[i][1] * tall)), seg), a = new Float32Array((seg + 1) * row.length * 3);
@@ -131,12 +135,14 @@ export function make(w, ground) {
     for (const z of [-2.2, -6.6]) f.at(2.45, 3.5, z, 0, () => { f.cyl('black', 0.012, 0.012, 0.5, 0, 0.12, 0, { seg: 5 }); f.cyl('green', 0.3, 0.07, 0.17, 0, 0, 0, { seg: 18, open: false }); f.ball('bulb', 0.07, 0, -0.02, 0, 1); }); });
   inB(() => l.at(...LIFT, TIP, () => { saucer(l, lite, 20, [0, 3, 4, 7, 10, 12, 14, 16, 18, 21], 9); l.box('lhatch', 0.84, 0.05, 0.66, 0.35, -0.3, 1.3); })); f.sky = 1; l.sky = 1;
 
+  await rest();
   // ---- parked by the wall: three places and somebody's old pickup ----
   w.bays(3, B[0] + MURAL.x0 + 0.1, B[2] + 0.9, 5.4, 2.85); pickup(f, B[0] + MURAL.x0 + 7.2, B[2] + 3.6, 0.05); w.bays(6, 25.2, -26.6, 5.6, 2.9);
   inB(() => { const e = MURAL.x0 + MURAL.w; for (const x of [-0.24, 0.24]) f.tube('timber', [[e - 0.75 + x, 0.05, 0.75], [e - 0.75 + x, 3.5, -0.25]], 0.03, 5); for (let i = 0; i < 10; i++) f.box('timber', 0.46, 0.035, 0.05, e - 0.75, 0.32 + i * 0.32, 0.66 - i * 0.093); for (const [x, z, s] of [[-1.5, 0.45, 'pine'], [-1.18, 0.62, 'eye'], [-1.45, 0.86, 'pale']]) { f.cyl('chrome', 0.11, 0.11, 0.22, e + x, 0.06, z, { seg: 12 }); f.cyl(s, 0.1, 0.1, 0.01, e + x, 0.275, z, { seg: 12 }); }
     // two shaded lamps on bent pipes over the painting
     for (const x of [2.4, 6.4]) f.at(MURAL.x0 + x, MURAL.h, -0.35, 0, () => { f.tube('white', [[0, 0.05, 0], [0, 0.5, 0.15], [0, 0.62, 0.55], [0, 0.5, 0.95]], 0.025, 6); f.at(0, 0.42, 1.0, { rx: 0.35 }, () => { f.cyl('green', 0.22, 0.06, 0.16, 0, 0, 0, { seg: 16 }); f.ball('bulb', 0.055, 0, 0, 0, 1); }); }); });
 
+  await rest();
   // ---- by the road: a bed of gravel with the sign, the cow on her plinth and whoever has stopped for her ----
   const BED = round(-21.5, -5, 18.8, 27.4, 3); w.plan('concrete', BED, 0.2, 0.04); w.plan('gravel', round(-21.25, -5.25, 19.05, 27.15, 2.8), 0.03, 0.23);
   w.at(...SIGN, () => { w.cyl('concrete', 0.8, 0.75, 0.35, 0, 0.2, 0, { seg: 16 }); w.cyl('white', 0.24, 0.2, 10.5, 0, 0.4, 0, { seg: 12 }); w.box('green', 8.8, 2.1, 0.56, 0, 8.3, 0); w.box('cream', 5.7, 2.05, 0.56, 0, 5.75, 0); w.box('red', 2.7, 1.0, 0.56, 0, 4.55, 0);
@@ -153,6 +159,7 @@ export function make(w, ground) {
   f.at(-7.75, 0.25, 19.7, -0.9, () => { grey(f, { hands: [[-0.1, 1.42, 0.36], [0.1, 1.42, 0.36]] }); f.box('rubber', 0.2, 0.13, 0.1, 0, 1.4, 0.4); f.cyl('silver', 0.05, 0.05, 0.1, 0, 1.46, 0.5, { axis: 'z' }); f.tube('rubber', [[0.12, 1.05, 0.1], [-0.2, 0.72, 0.06]], 0.012, 5); f.tube('rubber', [[0.1, 1.05, -0.1], [-0.2, 0.72, -0.06]], 0.012, 5); f.box('coral', 0.12, 0.24, 0.3, -0.24, 0.5, 0); });
   for (const [x, z, k] of [[-19.4, 21.0, 0.8], [-18.6, 25.6, 0.65], [-8.4, 25.9, 0.75], [-14.2, 19.9, 0.6], [-6.4, 23.2, 0.55]]) agave(f, x, 0.24, z, k); for (let i = 0; i < 11; i++) { const s = 0.16 + 0.12 * Math.abs(Math.sin(i * 3.7)); f.put('sandstone', new THREE.IcosahedronGeometry(1, 1).scale(s * 1.3, s * 0.8, s).rotateY(i * 1.7).translate(-20.4 + (i * 6.13) % 14.4, 0.3, 19.8 + (i * 3.71) % 6.6)); }
 
+  await rest();
   // ---- a board at the far corner, for a school nobody has seen ----
   const board = (W, off) => { W.at(37.5, 0, -23.5, -0.3, () => { word(W, W === f ? 'red' : 'pine', 'LEARN', 1.0, -2.0, 4.75, off, { t: 0.2 }); word(W, W === f ? 'red' : 'pine', 'TO FLY', 1.0, -1.75, 3.15, off, { t: 0.2 }); }); }; w.at(37.5, 0, -23.5, -0.3, () => { for (const x of [-3.6, 0, 3.6]) w.box('timber', 0.22, 3.2, 0.22, x, -0.5, -0.18); w.box('timber', 9.6, 4.2, 0.12, 0, 2.5, -0.06); w.box('cream', 9.2, 3.8, 0.06, 0, 2.7, 0.03); }); board(f, 0.06); board(l, 0.4);
   f.at(37.5, 0, -23.5, -0.3, () => { f.at(3.05, 4.75, 0.06, { rz: 0.3 }, () => { f.put('green', egg(0.62, 0.55, 0.02, 1, 0, 16).translate(0, 0.2, 0)); f.put('grey', egg(1.35, 0.32, 0.03, 1, 0, 20)); for (let i = 0; i < 4; i++) f.cyl('red', 0.07, 0.07, 0.03, -0.75 + i * 0.5, -0.03, 0.03, { axis: 'z', seg: 10 }); }); for (const [x, y] of [[2.0, 3.75], [2.35, 3.5], [2.6, 3.2]]) f.box('grey', 0.34, 0.06, 0.02, x, y, 0.07, { rz: 0.9 }); });

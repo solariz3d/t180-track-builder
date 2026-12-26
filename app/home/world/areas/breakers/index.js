@@ -77,4 +77,4 @@ async function yard(w, ground, place, rest = () => {}) { for (const put of [cran
   return { lamps: [{ at: at(14.6, 16.6, 0.6), power: 24, reach: 34, colour: [1, 0.86, 0.62] }, { at: at(37, 3.4, 41), power: 1.7, reach: 11, colour: [1, 0.84, 0.6] }, { at: at(o.x - 1, 2.3, o.z + 2.4), power: 0.9, reach: 8 }] }; }
 
 export { yard };
-export const build = (ctx, place, kit) => raise(ctx, place, kit, (w, g, p) => yard(w, g, p, ctx.breathe), { name: 'breakers', radius: 62, size: 1024 });
+export const build = (ctx, place, kit) => raise(ctx, place, kit, yard, { name: 'breakers', radius: 62, size: 1024 });
