@@ -44,7 +44,7 @@ test('the rock is open inside a mouth\'s arch and shut over it, beside it and be
 
 test('a place that works its shape out beside the page gets the answer in node: asked before it listens, or by itself', async () => {
   const run = (code, ask) => new Promise((yes, no) => { const w = new PageWorker('data:text/javascript,' + encodeURIComponent(code)); w.onmessage = (e) => { w.terminate(); yes(e.data); }; w.onerror = (e) => { w.terminate(); no(e); }; if (ask !== undefined) w.postMessage(ask); });
-  assert.equal(await run('self.onmessage = (e) => self.postMessage(e.data * 2);', 21), 42); assert.equal(await run('self.postMessage("done");'), 'done'); await assert.rejects(run('throw new Error("broke");'), /broke/); });
+  assert.equal(await run('await new Promise((r) => setTimeout(r, 150)); self.onmessage = (e) => self.postMessage(e.data * 2);', 21), 42); assert.equal(await run('self.postMessage("done");'), 'done'); await assert.rejects(run('throw new Error("broke");'), /broke/); });
 
 test('water is told by its name, a shader\'s own colour before a guess, and what nobody named stays unknown', () => { const of = (place, o, m = '') => named(place, { name: o }, { name: m });
-  assert.ok(of('', 'desert-river-3').water); assert.ok(!of('hub', 'soil').water); assert.match(of('hub', '', 'soil').from, /materials\.js/); assert.match(of('cinema', 'cinema-canvas').from, /guess/); assert.equal(of('x', 'zzz'), null); });
+  assert.ok(of('', 'desert-river-3').water); assert.ok(!of('hub', 'soil').water); assert.match(of('hub', '', 'soil').from, /materials\.js/); assert.match(of('hub', 'steel frame of a wall').from, /materials\.js/, 'both a colour and a guess fit it'); assert.match(of('cinema', 'cinema-canvas').from, /guess/); assert.equal(of('x', 'zzz'), null); });
