@@ -16,6 +16,9 @@ export const wornAs = (m, base) => { if (!base.worn) throw new Error(`kit: ${bas
 const bare = new WeakSet(), asked = (material, get) => { if (material && material.worn) return get(material.worn); if (material && !bare.has(material)) { bare.add(material); console.error(`kit: the material "${material.name || material.type}" is drawn by a kit surface's graph and wears none of its numbers: give it wornAs(it, that surface) (kit/worn.js)`); } return undefined; };
 export const ofWorn = (first, type, get) => TSL.uniform(first, type).onObjectUpdate(({ material }) => asked(material, get));
 
+// is a shadow read from the list? Only while its readings are the kit's own: a place may put other lamps in their stead, on the shadow or on a copy of it, and then what wears it has a graph of its own
+export const listed = (S) => !!S && Number.isInteger(S.row) && !!S.plain && S.at === S.plain.at && S.lampsOn === S.plain.lampsOn;
+
 // ROW vec4 for a place: 0-3 the matrix to its picture; 4 toward the sun (xyz) and whether it is on; 5 a texel in metres, the picture's size, how many lamps, whether one of them burns by day; then two for each lamp
 export const ROW = 30, PLACES = 128;
 export function openShadowRows({ readAt, readLamps }) {
@@ -24,9 +27,9 @@ export function openShadowRows({ readAt, readLamps }) {
   // many samples as the window has, and the shader is written without its sampler
   const none = new THREE.DepthTexture(1, 1, THREE.FloatType); none.compareFunction = THREE.LessEqualCompare; none.magFilter = none.minFilter = THREE.LinearFilter; const target = new THREE.RenderTarget(1, 1, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: none, generateMipmaps: false });
   // S: what shadow.js tells of a place: { depth, rows() -> its ROW * 4 numbers, onRows(f) }. Its row, or null when the list is full: such a place keeps a graph of its own
-  const enter = (S) => { if (used === PLACES) return null; const row = used++, put = () => { a.array.set(S.rows(), row * ROW * 4); a.addUpdateRange(row * ROW * 4, ROW * 4); a.needsUpdate = true; }; S.onRows(put); put(); return row; };
+  const enter = (S) => { if (used === PLACES) return (S.row = null); const row = used++, put = () => { a.array.set(S.rows(), row * ROW * 4); a.addUpdateRange(row * ROW * 4, ROW * 4); a.needsUpdate = true; }; S.onRows(put); put(); S.plain = { at: S.at, lampsOn: S.lampsOn }; S.row = row; return row; };
   const make = () => { const base = TSL.texture(none), row = ofWorn(0, 'uint', (w) => { if (!w.shadow) return undefined; base.value = w.shadow.depth; return w.shadowRow * ROW; }), at = (i) => of.element(row.add(i));
     return { at: (P, N) => readAt(P, N, () => { const sun = at(4).toVar(), size = at(5).toVar(); return { toSun: sun.xyz, on: sun.w, texel: size.x, size: size.y, M: TSL.mat4(at(0), at(1), at(2), at(3)), picture: base }; }),
       lampsOn: (P, N, U) => readLamps(P, N, U, () => { const size = at(5).toVar(); return { n: size.z.toUint(), always: size.w, lamp: (i) => at(i.add(6)) }; }) }; };
-  return { enter, reader: () => (reader ||= make()), dispose: () => { a.dispose(); target.dispose(); none.dispose(); }, none };
+  return { enter, reader: () => (reader ||= make()), dispose: () => { a.dispose(); target.dispose(); none.dispose(); }, none, numbers: a.array };
 }

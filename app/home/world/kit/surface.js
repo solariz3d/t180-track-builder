@@ -14,7 +14,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../ddstex.js';
 import { thinLeaves, FULL } from './green.js';
 import { toneOf, handedOver } from './pack.js';
-import { ofWorn, wornBy } from './worn.js';
+import { ofWorn, wornBy, listed } from './worn.js';
 const { Fn, If, float, vec2, vec3, texture, attribute, uv, positionWorld, positionGeometry, normalWorld, normalize, cross, dot, sign, smoothstep, mix, dFdx, dFdy, inverseSqrt, sqrt, max, length, hash, instanceIndex, mx_noise_float } = TSL;
 
 export const NAMES = ['sandstone', 'sand', 'gravel', 'clay', 'concrete', 'steel', 'painted', 'asphalt', 'adobe', 'timber'];
@@ -96,8 +96,9 @@ function numbers() {
 export function makeSurfaces({ base, table, light, shadows = null }) {
   const pics = new Map(), mats = new Map(), waits = [], came = [], rows = numbers(), graphs = new Map(); let bytes = 0;
   // a graph made once for all that ask for the same: what: all that its text depends on. A place whose shadow is in no list has graphs of its own
-  const shared = (what, shadow, make) => { const of = shadow && !Number.isInteger(shadow.row) ? shadow : null, key = JSON.stringify([what, !!shadow]); if (!graphs.has(of)) graphs.set(of, new Map()); const have = graphs.get(of); if (!have.has(key)) have.set(key, make(shadow && !of ? shadows.reader() : shadow)); return have.get(key); };
-  const wearing = (m, rowsOf, shadow) => wornBy(m, { rows: rowsOf, ...(shadow && Number.isInteger(shadow.row) ? { shadow, shadowRow: shadow.row } : {}) });
+  const shared = (what, shadow, make) => { const of = shadow && !listed(shadow) ? shadow : null, key = JSON.stringify([what, !!shadow]); if (!graphs.has(of)) graphs.set(of, new Map()); const have = graphs.get(of); if (!have.has(key)) have.set(key, make(shadow && !of ? shadows.reader() : shadow)); return have.get(key); };
+  // a place may add its lamps after it asked for its shadow: they are read again as each surface is made
+  const wearing = (m, rowsOf, shadow) => { if (listed(shadow)) shadow.tell(); return wornBy(m, { rows: rowsOf, ...(listed(shadow) ? { shadow, shadowRow: shadow.row } : {}) }); };
   const pic = (name) => {
     if (pics.has(name)) return pics.get(name);
     const c = pending(true, new Uint8Array(16), BC.bc7), n = pending(false, new Uint8Array(16), BC.bc3), e = { c, n }; pics.set(name, e);

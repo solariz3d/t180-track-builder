@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), path 
 const at = (f) => import(url.pathToFileURL(path.join(__dirname, '../home/world', f)).href);
 const open = async () => { const THREE = await at('../../vendor/three/build/three.webgpu.js'), [S, W, L, Sh] = await Promise.all(['surface', 'worn', 'light', 'shadow'].map((f) => at(`kit/${f}.js`))), rows = W.openShadowRows({ readAt: Sh.readAt, readLamps: Sh.readLamps });
   const table = JSON.parse(fs.readFileSync(path.join(__dirname, '../home/world/assets/kit/surfaces.json'), 'utf8')), was = globalThis.fetch; globalThis.fetch = () => new Promise(() => {});
-  const s = S.makeSurfaces({ base: 'http://x/', table, light: L.makeLight({ toSun: new THREE.Vector3(0, 1, 0) }), shadows: rows }), place = (x, lamps = []) => { const q = Sh.makeShadow({ center: [x, 0, 0], radius: 20 + x, lamps }); q.row = rows.enter(q); return q; };
+  const s = S.makeSurfaces({ base: 'http://x/', table, light: L.makeLight({ toSun: new THREE.Vector3(0, 1, 0) }), shadows: rows }), place = (x, lamps = []) => { const q = Sh.makeShadow({ center: [x, 0, 0], radius: 20 + x, lamps }); rows.enter(q); return q; };
   return { THREE, W, Sh, s, place, rows, close: () => { globalThis.fetch = was; } }; };
 
 test('two places and any two looks of one surface share a graph; another surface, the far one and one with no shadow do not', async () => {
@@ -31,4 +31,11 @@ test('no two places\' shadow pictures carry one number, and the stand-in is of t
 test('a material that borrows a surface\'s colour wears what it wears, and one that forgot says so once', async () => {
   const { W, THREE, s, close } = await open(), was = console.error, said = []; console.error = (m) => said.push(m); try { const base = s.surface('steel', {}), mine = W.wornAs(new THREE.MeshBasicNodeMaterial(), base), u = W.ofWorn(0, 'uint', (w) => w.rows[0]); assert.deepEqual(mine.worn.rows, base.worn.rows); assert.throws(() => W.wornAs(mine, new THREE.MeshBasicNodeMaterial()), /wears nothing/);
     const lost = new THREE.MeshBasicNodeMaterial(); lost.name = 'the doors'; u.update({ material: mine }); assert.equal(said.length, 0); u.update({ material: lost }); u.update({ material: lost }); assert.equal(said.length, 1); assert.match(said[0], /the doors/); } finally { console.error = was; close(); }
+});
+test('lamps a place adds after it asked for its shadow light what is made from then on', async () => {
+  const { W, s, place, rows, close } = await open(); try { const lamps = [], S = place(1, lamps), at = (S.row * W.ROW + 5) * 4 + 2; const list = rows.numbers; assert.equal(list[at], 0); lamps.push({ at: [1, 2, 3], reach: 9 }); s.surface('painted', { shadow: S }); assert.equal(list[at], 1); assert.deepEqual(Array.from(list.slice(at + 2, at + 6)), [1, 2, 3, 9]); } finally { close(); }
+});
+test('a place that puts lamps of its own in the shadow\'s stead keeps them, on the shadow or on a copy of it', async () => {
+  const { s, place, close } = await open(); try { const S = place(1), T = place(2), one = s.surface('painted', { shadow: S }).customProgramCacheKey(), mine = s.surface('painted', { shadow: { ...S, lampsOn: () => 0 } }); assert.notEqual(mine.customProgramCacheKey(), one); assert.equal(mine.worn.shadow, undefined);
+    T.lampsOn = () => 0; assert.notEqual(s.surface('painted', { shadow: T }).customProgramCacheKey(), one); } finally { close(); }
 });

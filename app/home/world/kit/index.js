@@ -93,7 +93,7 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
     wornBy(m, { colour: new THREE.Vector3(...colour), power }); m.colorNode = glows[+!!night]; return m; };
 
   const shadow = (o) => { const s = o.add ? o : makeShadow(o);   // or one made before there was a kit: it joins the queue
-    s.drawn = null; shadows.push(s); if (s.rows && s.row === undefined) { sideOf(renderer, s.depth); s.row = shadowRows.enter(s); } return s; };
+    s.drawn = null; shadows.push(s); if (s.rows && s.row === undefined) { sideOf(renderer, s.depth); shadowRows.enter(s); } return s; };
   // THE PICTURES ARE TAKEN A STEP A FRAME, one queue for all the places: a whole one where the sun has moved, else a slice of what is new in one. Nothing that is
   // in a picture already is drawn again because another place came in. ready() resolves when none is left
   let closed = false, busy = null;
