@@ -41,6 +41,7 @@ mod profiles;
 mod store;
 mod card;
 mod skin;
+mod content;
 
 const TRACK_EXT: &str = "t180track";
 const LIBRARY_FILE: &str = "library.t180lib";
@@ -1012,6 +1013,7 @@ pub fn run() {
             world::world_car, world::world_read,
             card::card_memory,
             skin::skin_look, skin::skin_save, skin::skin_kept, skin::skin_layers,
+            content::content_list, content::content_car, content::content_track, content::content_picture,
             music::music_folder, music::music_pick,
             replays::replays_list, replays::replay_play, replays::replay_keep, replays::replay_rename, replays::replay_delete, replays::replay_show, profiles::profiles_list, profiles::profiles_save, profiles::profiles_load
         ])

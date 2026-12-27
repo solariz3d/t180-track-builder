@@ -19,7 +19,7 @@
 //     active        () -> bool, whether Drive is the page shown (Ctrl+G presses DRIVE only then); by default body[data-tab="drive"]
 //     backdrop      optional (look) -> picture URL or null: the placeholder's full-bleed picture for the look worn (<html data-theme>, 'sigil' when none),
 //                   asked again when the look changes; the pictures are the world's (A's), so this folder ships none
-//   mode.session    the session (session.js); mode.drive() presses DRIVE; mode.unmount() takes the mode out and stops its timers
+//   mode.session    the session (session.js); mode.drive() presses DRIVE, drive(over) with a car or a track of its own in the place of the chosen one; mode.unmount() takes the mode out and stops its timers
 // THE ROUND-2 STATES (L320; brief t180_home_launcher.md, "draw the missing states (CM or AC not found, first run)"): Content Manager not found is drawn
 // as a state BEFORE DRIVE (home_scan's cm_found), with a field for the path to Content Manager.exe (launch.rs set_cm_path, remembered); the first run
 // (home.state.firstRun: nothing saved yet) is a welcome in the result's place, off the centre, until "Got it".
@@ -420,12 +420,12 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     if (home.state.launch.status !== 'waiting') return;
     pollTimer = setInterval(async () => { const s = await home.poll(); if (s.status !== 'waiting') { clearInterval(pollTimer); pollTimer = null; } }, POLL_MS);
   }
-  async function drive() {
+  async function drive(over = null) {
     if (driving || home.blocked()) return;
     driving = true; paintDrive(); if (walker && walker.engineOff) walker.engineOff();
     try {
-      if (!fxOn() || typeof fx.lights !== 'function') { await session.drive(); return; }
-      const handed = session.drive();
+      if (!fxOn() || typeof fx.lights !== 'function') { await session.drive(over); return; }
+      const handed = session.drive(over);
       await fx.lights();
       const s = await handed;
       watchResult();
@@ -433,7 +433,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       else if (typeof fx.lightsOff === 'function') fx.lightsOff();
     } finally { driving = false; paint(); watchResult(); }
   }
-  $('drive').onclick = drive;
+  $('drive').onclick = () => drive();
   const onKey = (e) => { if (e.ctrlKey && (e.key === 'g' || e.key === 'G') && isActive()) { e.preventDefault(); drive(); } };
   doc.addEventListener('keydown', onKey);
 

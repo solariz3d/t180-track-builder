@@ -1,0 +1,53 @@
+/* app/home/content/content.css: the Content page (page.js). Layout on the builder's tokens (DESIGN.md); its buttons and field are the builder's own */
+.page[data-tab="content"] { overflow: hidden; }
+#hub-content { position: relative; height: 100%; }
+.ct { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; height: 100%; }
+.ct-head { display: flex; gap: 14px; align-items: center; justify-content: space-between; }
+.ct-parts { display: flex; gap: 4px; }
+.ct-parts .mode { --slab-h: 28px; height: 28px; padding: 0 16px; flex: none; }
+.ct-find { width: 280px; max-width: 40%; }
+.ct-split { display: flex; min-height: 0; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r3); }
+.ct-side { flex: none; min-width: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.ct-list { position: relative; overflow-y: auto; overflow-x: hidden; }
+.ct-rows { position: relative; }
+.ct-row { position: absolute; left: 0; right: 0; height: 28px; padding: 0 12px; display: flex; gap: 8px; align-items: center; white-space: nowrap; cursor: default; }
+.ct-row[data-id]:hover { background: var(--hover); }
+.ct-row[aria-selected="true"], .ct-row[aria-selected="true"]:hover { background: var(--accent-dim); box-shadow: 2px 0 0 var(--accent) inset; }
+.ct-row.ct-group { align-items: end; padding-bottom: 5px; }
+.ct-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ct-bad { color: var(--warn-text); }
+.ct-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-height: 38px; padding: 4px 6px 4px 12px; border-top: 1px solid var(--line); }
+.ct-bar { flex: none; width: 9px; cursor: col-resize; touch-action: none; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
+.ct-bar:hover { background: linear-gradient(var(--accent), var(--accent)) center / 1px 100% no-repeat; }
+.ct-item { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 20px 20px; }
+.ct-title { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.ct-h { font-size: 24px; overflow-wrap: anywhere; }
+.ct-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ct-line { margin: 4px 0 0; overflow-wrap: anywhere; }
+.ct-fault { margin: 10px 0 0; }
+.ct-two { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(220px, 1fr); gap: 20px; margin-top: 14px; align-items: start; }
+.ct-pics { display: grid; gap: 10px; min-width: 0; }
+.ct-item canvas { display: block; background: var(--raise); }
+.ct-big { width: 100%; aspect-ratio: 16 / 9; }
+.ct-stack { position: relative; }
+.ct-item .ct-over { position: absolute; inset: 6%; width: 88%; height: 88%; background: none; }
+.ct-swatches { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 16px; max-height: 232px; overflow-y: auto; }
+.ct-swatch { padding: 2px; line-height: 0; }
+.ct-swatch canvas { width: 32px; height: 32px; }
+.ct-swatch[aria-pressed="true"], .ct-layout[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent) inset; }
+.ct-layouts { display: flex; flex-wrap: wrap; align-items: start; gap: 6px; }
+.ct-layout { width: 128px; padding: 4px; display: grid; gap: 4px; }
+.ct-layout canvas { width: 100%; height: 72px; background: none; }
+.ct-layout span, .ct-tile span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-text { min-width: 0; }
+.ct-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 0 0 14px; }
+.ct-facts dd { margin: 0; overflow-wrap: anywhere; }
+.ct-words { margin: 0 0 14px; white-space: pre-line; overflow-wrap: anywhere; max-width: 64ch; }
+/* the screenshots: tiles, and one of them over the page */
+.ct-shots { overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 8px; align-content: start; }
+.ct-tile { padding: 4px; display: grid; gap: 4px; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 212px auto 148px; }
+.ct-tile canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--raise); }
+.ct-viewer { position: absolute; inset: -14px -16px; z-index: 6; background: var(--bg); display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.ct-viewer canvas { width: 100%; height: 100%; min-height: 0; }
+.ct-viewbar { display: flex; gap: 12px; align-items: center; justify-content: center; padding: 8px; }
+@media (width < 1100px) { .ct-two { grid-template-columns: minmax(0, 1fr); } }

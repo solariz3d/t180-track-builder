@@ -9,6 +9,7 @@
 //
 //   toBuilder(loc)                  the hub's Build: loc.replace(BUILDER_FROM_HUB)
 //                                   ?new=1: the builder opens on the question where the new track is built (app/core/environments.js)
+//   builderWith(name)               the builder's address with one saved track opened in it (?open=), from the hub's Content page
 //
 // NO PAGE BEHIND EITHER ONE (L361): both ways REPLACE the window's page, never add one (here, and the builder's HUB slab, app/index.html), so the
 // window's history only ever holds the page on screen. A history step back (Alt+Left and the mouse's back button in WebView2, history.back())
@@ -20,6 +21,8 @@
 
 const BUILDER_FROM_HUB = '../index.html?new=1';   // app/home/index.html -> app/index.html
 const HUB_FROM_BUILDER = 'home/index.html';  // app/index.html -> app/home/index.html
+
+const builderWith = (name) => `../index.html?open=${encodeURIComponent(name)}`;
 
 function toBuilder(loc) {
   if (!loc || typeof loc.replace !== 'function') throw new Error('NAV_LOCATION: toBuilder needs the window\'s location');
@@ -34,7 +37,7 @@ function makeLeave(closer, { go, ask = () => null, save = () => true, cleanup = 
   return async () => { went = false; await handler(); return went; };
 }
 
-const api = { toBuilder, makeLeave, BUILDER_FROM_HUB, HUB_FROM_BUILDER };
+const api = { toBuilder, builderWith, makeLeave, BUILDER_FROM_HUB, HUB_FROM_BUILDER };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180Home = Object.assign(window.T180Home || {}, api);
 })();

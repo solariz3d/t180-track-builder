@@ -26,7 +26,7 @@
 //   d.extra()                  the RaceSpec fields this mode adds, for home.drive
 //   d.spec()                   home.spec() with extra() over it, or null
 //   d.grid()                   home.grid() with each AI's level as launch.rs spreads the range
-//   d.drive()                  home.drive(extra())
+//   d.drive(over)              home.drive(extra()), with a car or a track of its own laid over it where one is given
 //   d.loadStats()              home_stats for the current choice (an answer for an older choice is dropped)
 //   d.seedFromCm()             his CM's air and road temperature as the defaults, only when the hub has none saved
 //   d.preset(name) / d.applyPreset(obj) / d.savePreset(name) / d.deletePreset(name) / d.presetFile(name) / d.readPresetText(text)
@@ -152,7 +152,7 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
     let i = 0;
     return g.map((x) => (x.you ? x : { ...x, level: lv[i++] }));
   }
-  const drive = () => home.drive(extra());
+  const drive = (over = null) => home.drive({ ...extra(), ...over });
 
   // ---- the four stats (E's home_stats): a courtesy, so a failure is said, never thrown ----
   const choiceKey = () => { const c = { ...home.state.choice, ...home.driven() }; return c.car && c.track ? JSON.stringify([c.car, c.track, c.layout || '']) : null; };
