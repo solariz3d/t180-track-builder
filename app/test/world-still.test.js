@@ -23,6 +23,14 @@ test('a frozen group stands where it stood, and the walk passes it and all under
   assert.deepEqual(at(g.children[2]), [12, 0, 0]); assert.equal(before, 5); assert.equal(walked(scene), 1);
 });
 
+test('a group that sleeps while hidden is passed by with all under it, and stands right in the frame that shows it, whatever moved meanwhile', () => {
+  const { scene, g } = world(); g.children[2].matrixAutoUpdate = false; g.children[2].updateMatrix(); S.sleeps(g); frame(scene); assert.deepEqual(at(g.children[1]), [11, 0, 0]);
+  g.visible = false; assert.equal(walked(scene), 1);
+  g.children[1].position.y = 5; g.position.x = 20; frame(scene); assert.deepEqual(at(g.children[1]), [11, 0, 0]);
+  g.visible = true; frame(scene); assert.deepEqual(at(g.children[1]), [21, 5, 0]); assert.deepEqual(at(g.children[2]), [22, 0, 0]);
+  g.children[1].position.y = 6; frame(scene); assert.deepEqual(at(g.children[1]), [21, 6, 0]);
+});
+
 test('a frozen thing that is moved stays where it stood until it is told to stand, and then stands right', () => {
   const { scene, g } = world(); S.freeze(g);
   g.children[1].position.y = 5; frame(scene); assert.deepEqual(at(g.children[1]), [11, 0, 0]);

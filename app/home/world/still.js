@@ -10,6 +10,8 @@
 //   a thing ADDED under a frozen group is worked out by whoever adds it (child.updateMatrixWorld(true), as the areas' loader does); it then
 //   stands with the group. watch(root) is the guard for a holder whose children come and go: a child found new is worked out on the spot
 //   freeze(o) / thaw(o) / frozen(o)
+//   sleeps(o)    o and all under it are passed by for as long as o itself is hidden, and all of it is worked out in the first walk that finds it
+//   shown: for what may move, and so is not frozen, but is seen by nobody (the near version of a place the eye is far from)
 //   still.on(false) lets the walk through every frozen thing again (the measuring surface's switch: the same page with and without)
 const KEY = Symbol.for('t180.still');
 let live = true;
@@ -25,6 +27,11 @@ export function freeze(o) {
   work(o);
   const walk = o.updateMatrixWorld; o[KEY] = { walk, kids: o.children.length };
   o.updateMatrixWorld = function (force) { if (!live) walk.call(this, force); };
+  return o;
+}
+export function sleeps(o) {
+  const walk = o.updateMatrixWorld; let slept = false;
+  o.updateMatrixWorld = function (force) { if (live && !this.visible) { slept = true; return; } const all = force || slept; slept = false; walk.call(this, all); };
   return o;
 }
 export const stand = (o) => { work(o); return o; };   // (three's other walk, which no freeze stops)

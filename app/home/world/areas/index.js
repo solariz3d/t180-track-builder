@@ -42,7 +42,7 @@
 // AN AREA THAT FAILS (its file, its build or its compile) is left out with one console error that names it; the others and the hub carry on.
 import { AREAS, BESIDE, NAMES, yawOf } from './plan.js';
 import { STAND as RIM_BRIDGES, PLACES as RIM_PLACES } from './rim_bridges/way.js';
-import { freeze, freezeBut, stand } from '../still.js';
+import { freeze, freezeBut, sleeps, stand } from '../still.js';
 export { NAMES };
 
 const HYST = 1.08, AHEAD = 1.35;
@@ -151,7 +151,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     const p = (async () => { try { const n = await rec.r.near(); if (closed || !n) return;
         n.removeFromParent(); n.parent = rec.r.group;   // it knows its place, but the group does not hold it yet: a frame drawn while it compiles would build the rest of it at once
         await ready(rec, n); await ctx.breathe(); if (closed) return; n.visible = false; rec.r.group.add(n); rec.near = n; if (rec.r.setSun) rec.r.setSun(ctx.sun());
-        if (rec.r.tick) settle(rec, n); else stand(n); }   // under a frozen area it stands with it; in one that ticks it is frozen by the same rule as the rest
+        if (!rec.r.tick) stand(n); else if (moves[rec.name]) settle(rec, n); else sleeps(n); }   // under a frozen area it stands with it; in one that ticks it is frozen by the same rule as the rest, or sleeps while it is hidden
       catch (e) { rec.lost = true; fail(`${rec.name} (near)`, e); } finally { pending.delete(p); } })();
     pending.add(p); };
   // how an area's full version stands. null: no such area in the world; true: it is in, or the area has one version only; false: not in yet, and with

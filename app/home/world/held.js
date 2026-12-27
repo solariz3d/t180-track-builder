@@ -107,7 +107,9 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
   const tell = (o) => { const name = o.name || (o.parent && o.parent.name) || o.type; moved.add(o); if (!told.has(name)) { told.add(name); say(`${name} was taken for a thing that stands still, but it moved: it is painted in every frame from now on`); } };
 
   // the whole scene in a list, taken before the drawings are looked at, or what came in between the two would be in neither; and what is held and what is live, once every drawing is known
-  const list = () => { const own = new Set(lives()); all = []; at = 0; lamps = []; const down = (o) => { if (own.has(o)) return; if (o.isLight) lamps.push(o); all.push([o, o.visible, o.children.length, drawable(o) ? placeOf(o) : 0]); for (const c of o.children) down(c); }; down(scene);
+  // What stands under a hidden thing is left out: nobody sees it, and the frame that shows it has the hidden thing itself looked at (came), and all of this made anew. The near version of every place
+  // he has been to stands so in the scene, some 15,000 things in all by the end of a round of the map
+  const list = () => { const own = new Set(lives()); all = []; at = 0; lamps = []; const down = (o) => { if (own.has(o)) return; if (o.isLight) lamps.push(o); all.push([o, o.visible, o.children.length, drawable(o) ? placeOf(o) : 0]); if (o.visible) for (const c of o.children) down(c); }; down(scene);
     for (const g of own) g.traverse((o) => { if (o.isLight) lamps.push(o); }); };
   const came = () => { for (const a of all) if (a[0].visible !== a[1] || a[0].children.length !== a[2]) return true; return false; };   // something shows, comes in or goes
   // in steps, SORT ms of them a frame: thousands of things and the numbers they read, all in one frame, was a stop of its own once everything stood
