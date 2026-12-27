@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The places by the roads have their yards in Assetto Corsa, and a car drives on them.** The hub lays a yard as a see-through sheet over the road's edge, which in the game would have no floor and show by turns with the road. The exporter makes the two one surface: the drive-in's way in and its lanes, the stations, the motel and the visitors' stop are driven from the highway without a step, each in its own picture. `src/export/worldyard.js`.
+- **The wheel tracks at the drive-in run softly** where they turn in from the highway and between the rows, and its earth no longer ends on the tar in a straight line. `hub/roads_yards.js`.
+- **Writing the world for Assetto Corsa comes to an end again.** After the last file the program went on for ever, for the hub's page keeps a channel open. `src/export/worldwhole.js`.
 - **No roof one can drive under is open to the sky from inside.** The workshop at the end of the hidden canyon had no gables, no front beside its door and a line of light under its roof when seen from within, and the shade sails on the race circuit's plaza were seen through from below. `areas/hidden_canyon/ends.js`, `areas/circuit_pits/paddock.js`.
 - **The open desert is firm ground in Assetto Corsa, no gravel trap.** All land was the game's own SAND, which is there to stop a car, so every metre off a road dragged. It has a surface of its own now, loose but quick, with the dust and the sound it had; its figures stand in one place, `FEEL` in `src/export/desertground.js`. Roads, earth ones too, drive as before. `tools/world-ac.cjs` writes the world's `data/surfaces.ini` with it.
 - **A wheel no longer catches on paint.** The upright rim of a thin sheet on the ground was written as a wall a centimetre high; a steep face of 3 cm or less is none. `src/export/worldwrite.js`.

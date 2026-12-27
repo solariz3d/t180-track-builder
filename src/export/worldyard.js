@@ -7,7 +7,7 @@
 //   skinOf(yard)       { colour, mask }: the yard from above, DOTS to a metre, in the colours of hub/roads_surface.js; mask: red its own grain, green the sand's
 //   uvAt(yard, x, z)   where a point of the world lies on that picture
 'use strict';
-const IS = /^yard-(tar|earth)$/, DOTS = 8, MOST = 2048, LAST = 1e6;   // LAST: painted after every road
+const IS = /^yard-(tar|earth)$/, DOTS = 8, MOST = 2048, LAST = 1e6, BLEED = 6;   // LAST: painted after every road; BLEED: dots
 const DOWN = 1.4, RAISE = 0.045;   // m: roads_yards.js SPILL and RAISE: past its outline a yard goes down to the land over so far, or a wheel would meet its edge
 const KEPT = 0.72;                 // how well kept a road with lines is (worldroads.js roadSkin): a yard is so where it leaves the road
 
@@ -32,13 +32,15 @@ function skinOf({ earth, box, width: W, height: H, flat, road, wear, index }) {
   for (let t = 0; t < index.length; t += 3) { const v = [index[t], index[t + 1], index[t + 2]], [a, b, c] = v.map(at), det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (!det) continue;
     for (let y = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]))); y <= Math.min(H - 1, Math.floor(Math.max(a[1], b[1], c[1]))); y++) for (let x = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]))); x <= Math.min(W - 1, Math.floor(Math.max(a[0], b[0], c[0]))); x++) {
       const s = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det, u = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det; if (s < -1e-6 || u < -1e-6 || s + u > 1 + 1e-6) continue; const mixed = (l, w, k) => l[w * v[0] + k] * (1 - s - u) + l[w * v[1] + k] * s + l[w * v[2] + k] * u; told.set([mixed(road, 4, 0), mixed(wear, 2, 0), mixed(wear, 2, 1)], 3 * (y * W + x)); } }
+  // the picture goes on a little past the yard, or its rim is mixed with what is not there
+  for (let k = 0; k < BLEED; k++) { const was = told.slice(); for (let o = 0; o < W * H; o++) if (Number.isNaN(was[3 * o])) { const x = o % W, q = [x > 0 && o - 1, x + 1 < W && o + 1, o >= W && o - W, o + W < W * H && o + W].find((p) => p !== false && !Number.isNaN(was[3 * p])); if (q !== undefined) told.set(was.subarray(3 * q, 3 * q + 3), 3 * o); } }
   let old = Infinity, fresh = -Infinity; for (let i = 0; i < wear.length; i += 2) { old = Math.min(old, wear[i]); fresh = Math.max(fresh, wear[i]); } const half = road[2];
   const d = require('./worldskin.js').drift(), nz = (u, v, c) => { const x = ((u % 1) + 1) % 1 * 256, y = ((v % 1) + 1) % 1 * 256, i = x | 0, j = y | 0, a = x - i, b = y - j, q = (m, n) => d[4 * (((n & 255) << 8) + (m & 255)) + c] / 255; return (q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b; };
   const OLD = [[0.19, 0.158, 0.128], [0.275, 0.228, 0.18]], FRESH = [0.098, 0.106, 0.126], DUST = [0.5, 0.315, 0.205], SAND = [0.625, 0.33, 0.1875], rgba = new Uint8Array(4 * W * H), sands = new Uint8Array(W * H).fill(255), bare = SAND.map(srgb);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = y * W + x, off = told[3 * o]; if (Number.isNaN(off)) { rgba.set(bare, 4 * o); continue; }
     const px = box[0] + (x + 0.5) / DOTS, pz = box[1] + (y + 0.5) / DOTS, av = Math.abs(off), big = nz(px / 41, pz / 45, 0), mid = nz(px / 12 + 0.3, pz / 15, 1), fine = nz(px / 3, pz / 3.5, 2); let c, sand;
     if (earth) { const rut = ss(0.5, 0.12, Math.abs(av - 0.86)); c = mix(mix([0.4, 0.225, 0.135], [0.55, 0.335, 0.21], rut * 0.75 + big * 0.25), [0.415, 0.245, 0.155], (1 - rut) * mid * 0.6); sand = ss(half * 0.8, half, av + (mid - 0.5) * 1.6); }
-    else { const kept = KEPT + (fresh > old ? (told[3 * o + 1] - old) * (fresh - KEPT) / (fresh - old) : 0), blown = told[3 * o + 2]; c = mix(mix(mix(OLD[0], OLD[1], big * 0.6 + mid * 0.4), FRESH, kept), DUST, 0.05 + clamp(blown * 1.6 * ss(0.35, 0.75, mid * 0.65 + fine * 0.35))); sand = ss(half - 0.3, half + 0.1, av + (mid - 0.5) * 0.8 + (fine - 0.5) * 0.4); }
+    else { const kept = KEPT + (fresh > old ? (told[3 * o + 1] - old) * (fresh - KEPT) / (fresh - old) : 0), blown = told[3 * o + 2]; c = mix(mix(mix(OLD[0], OLD[1], big * 0.6 + mid * 0.4), FRESH, kept), DUST, 0.05 + blown * 0.5 * ss(0.3, 0.8, mid * 0.65 + fine * 0.35)); sand = ss(half - 0.3, half + 0.1, av + (mid - 0.5) * 0.8 + (fine - 0.5) * 0.4); }
     rgba.set(mix(c, SAND, sand).map(srgb), 4 * o); sands[o] = Math.round(255 * sand); }
   const w = W / 4, h = H / 4, mask = new Uint8Array(4 * w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) s += sands[(4 * y + b) * W + 4 * x + a]; s = Math.round(s / 16); mask.set([255 - s, s, 0, 0], 4 * (y * w + x)); }
   return { colour: { width: W, height: H, rgba }, mask: { width: w, height: h, rgba: mask } };
