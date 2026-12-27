@@ -20,7 +20,7 @@ const KINDS = {
 };
 const CARPAINT = ['sky', 'coral', 'cream', 'green', 'mustard', 'teal', 'brown', 'mint'];
 // ---- made in Blender ----
-export const SET = { file: 'props_cars/cars.glb', sheet: 'props_cars/cars' }, HAUL = { file: 'props_cars/haul.glb', sheet: 'props_cars/haul' };
+export const SET = { file: 'props_cars/cars.glb', sheet: 'props_cars/cars', at: 28 }, HAUL = { file: 'props_cars/haul.glb', sheet: 'props_cars/haul', at: 28 };
 const MADE = { saloon: { axles: [-1.36, 1.40], x: 0.75, r: 0.335 }, pickup: { axles: [-1.45, 1.46], x: 0.72, r: 0.36 } };
 // what is left of a car: its bonnet up, off or shut, its driver's door now and then from another in another paint, its wheels down on the rim, turned, or gone
 function made(w, { kind, paint, wheels, bonnet, glass, sunk, r }) { const K = MADE[kind], s = old(paint || CARPAINT[Math.floor(r() * CARPAINT.length)]), other = old(CARPAINT[Math.floor(r() * CARPAINT.length)]), swapped = r() < 0.34, flat = r(), steer = (r() - 0.5) * 0.7; w.at(0, (wheels ? 0 : -0.18) - sunk, 0, { rz: (r() - 0.5) * 0.05, rx: wheels ? (r() - 0.5) * 0.02 : 0 }, () => {
