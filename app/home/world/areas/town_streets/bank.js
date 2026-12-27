@@ -10,7 +10,7 @@ const PI = Math.PI, W = 16.6, D = 24, G = 4.9, TOP = 9.4;   // m: wide, deep, th
 
 // the word, its four letters as strokes on a grid of 4 by 6 (the sign maker's own letters, stops/parts.js, have no B and no K)
 const WORD = [[[[0, 0], [0, 6], [3, 6], [3.8, 5.3], [3.8, 3.8], [3, 3.1], [0, 3.1]], [[3, 3.1], [4, 2.3], [4, 0.8], [3.1, 0], [0, 0]]], [[[0, 0], [2, 6], [4, 0]], [[0.7, 2], [3.3, 2]]], [[[0, 0], [0, 6], [4, 0], [4, 6]]], [[[0, 0], [0, 6]], [[4, 6], [0, 2.4]], [[1.4, 3.6], [4, 0]]]];
-const word = (w, wears, h, x, y, z, t, d) => WORD.forEach((letter, i) => letter.forEach((l) => { for (let k = 0; k + 1 < l.length; k++) { const q = h / 6, ax = x + (l[k][0] - 11 + i * 6) * q, ay = y + l[k][1] * q, bx = x + (l[k + 1][0] - 11 + i * 6) * q, by = y + l[k + 1][1] * q; w.box(wears, Math.hypot(bx - ax, by - ay) + t * 0.9, t, d, (ax + bx) / 2, (ay + by) / 2 - t / 2, z, { rz: Math.atan2(by - ay, bx - ax) }); } }));
+const word = (w, paint, h, x, y, z, t, d, wears = `ink:${paint}`) => WORD.forEach((letter, i) => letter.forEach((l) => { for (let k = 0; k + 1 < l.length; k++) { const q = h / 6, ax = x + (l[k][0] - 11 + i * 6) * q, ay = y + l[k][1] * q, bx = x + (l[k + 1][0] - 11 + i * 6) * q, by = y + l[k + 1][1] * q; w.box(wears, Math.hypot(bx - ax, by - ay) + t * 0.9, t, d, (ax + bx) / 2, (ay + by) / 2 - t / 2, z, { rz: Math.atan2(by - ay, bx - ax) }); } }));
 
 export function bank(big, small = big) {
   const w = both(big, small), r = rng(77), dice = Array.from({ length: 60 }, () => [r() < 0.3, r()]), look = (from, more = {}) => ({ lit: (i) => dice[from + i][0], blind: (i) => (dice[from + i][1] < 0.5 ? 0 : 0.35), ...more }), h = W / 2;

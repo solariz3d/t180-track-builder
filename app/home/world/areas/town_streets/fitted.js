@@ -7,12 +7,14 @@
 import { FRONTS } from './frontpanels.js';
 import { PANELS, SIDE } from './panels.js';
 
-const IN = 1.5;
-const WALL = ['brick', 'painted', 'rock', 'redstone', 'smooth', 'paper', 'ceiling', 'tiles', 'boards', 'gravel', 'h.laps', 'h.raw', 'h.batten', 'h.tin', 'h.stucco'], BAND = { stall: 1.0667, cornice: 0.5333, soldier: 0.0889, bottles: 0.8, tins: 0.8, shoes: 0.8, hats: 1.2, tools: 2.4, music: 1.2, cups: 0.8, papers: 0.15, clothes: 2.4, jars: 0.8, goods: 0.2, canvas: 0.05, signboard: 0.05, kerb: 0.05 }, WHOLE = ['shopdoor', 'olddoor', 'curtain', 'bills'];
+const IN = 1.5, SIDEWAYS = 7;   // dots a face keeps inside its panel; sideways more on a wall, or from far the next panel's colour shows as a line at every seam (up and down a course of bricks would be lost)
+const WALL = ['ink', 'brick', 'painted', 'rock', 'redstone', 'smooth', 'paper', 'ceiling', 'tiles', 'boards', 'gravel', 'h.laps', 'h.raw', 'h.batten', 'h.tin', 'h.stucco'], BAND = { stall: 1.0667, cornice: 0.5333, soldier: 0.0889, bottles: 0.8, tins: 0.8, shoes: 0.8, hats: 1.2, tools: 2.4, music: 1.2, cups: 0.8, papers: 0.15, clothes: 2.4, jars: 0.8, goods: 0.2, canvas: 0.05, signboard: 0.05, kerb: 0.05 }, WHOLE = ['shopdoor', 'olddoor', 'curtain', 'bills'];
 const FLOORS = new Set(['walk', 'kerb', 'tiles', 'sill']);   // they have their own dirt in their pictures; elsewhere sand lies at the foot
-const table = (name) => (name.startsWith('h.') ? PANELS[name.slice(2)] : FRONTS[name]);
+// letters: the painted board's own picture by where it stands, so that two strokes that lie over each other show one and the same; the middle of its strip, clear of its edges
+const INK = [FRONTS.trim[0], FRONTS.trim[1] + 5, FRONTS.trim[2], 22, 3.2, 0.1375, 0];
+const table = (name) => (name === 'ink' ? INK : name.startsWith('h.') ? PANELS[name.slice(2)] : FRONTS[name]);
 // what the sheet's grey is times to be 1 (as fronts.py prints it)
-const GREY = { painted: 2.05, cornice: 2.12, stall: 2.2, sign: 2, signboard: 2, ceiling: 2.05, shopdoor: 2.1, olddoor: 2.1, curtain: 2.4, canvas: 1.9, trim: 1.93, iron: 2.07, 'h.laps': 2.05, 'h.batten': 2.2, 'h.tin': 2.45, 'h.stucco': 2 };
+const GREY = { painted: 2.05, cornice: 2.12, stall: 2.2, sign: 2, signboard: 2, ceiling: 2.05, shopdoor: 2.1, olddoor: 2.1, curtain: 2.4, canvas: 1.9, trim: 1.93, ink: 1.93, iron: 2.07, 'h.laps': 2.05, 'h.batten': 2.2, 'h.tin': 2.45, 'h.stucco': 2 };
 // paints, linear; none is paler than this sun leaves a colour in
 export const PAINTS = { white: [0.50, 0.47, 0.405], cream: [0.47, 0.375, 0.24], ochre: [0.42, 0.225, 0.055], brown: [0.115, 0.05, 0.027], teal: [0.032, 0.15, 0.15], mint: [0.225, 0.34, 0.275], coral: [0.42, 0.135, 0.085], mustard: [0.42, 0.25, 0.05], red: [0.30, 0.04, 0.027], green: [0.04, 0.115, 0.062], sky: [0.17, 0.29, 0.35], black: [0.025, 0.023, 0.022], grey: [0.235, 0.225, 0.205], stucco: [0.45, 0.30, 0.215], tin: [0.24, 0.085, 0.055], gold: [0.46, 0.29, 0.07], rust: [0.19, 0.085, 0.045], oxblood: [0.15, 0.042, 0.03] };
 const OLD = { brick: 'brick', oldbrick: 'brick', concrete: 'smooth', sandstone: ['rock', [1.28, 0.98, 0.78]], oldstone: 'redstone', timber: 'h.grey', straw: ['h.grey', [1.5, 1.35, 1.05]], tin: 'h.tin:tin', gravel: 'gravel', black: 'iron:black', redgloss: 'iron:red' };
@@ -40,13 +42,13 @@ function whole([a, b]) { const same = (p, q) => Math.abs(p[0] - q[0]) + Math.abs
 class Fitter {
   constructor(floor) { this.floor = floor; this.sets = Object.fromEntries(['fronts', 'homes', 'rooms'].map((k) => [k, { p: [], n: [], u: [], a: [], f: [], ix: [] }])); this.k = 0; }
   chance() { this.k = (this.k * 1.61803 + 0.3719) % 1; return this.k; }
-  lay(d, panel, poly) { const c = this.sets[d.sheet], [x, y, w, h, W, H] = table(panel), o = c.p.length / 3, k = d.painted ? GREY[panel] || 2 : 0, foot = d.sheet === 'rooms' || FLOORS.has(panel) ? -99 : this.floor(poly[0][0], poly[0][2]) + 0.16;
-    for (const q of poly) { const g = Math.max(0, q[8]); c.p.push(q[0], q[1], q[2]); c.n.push(q[3], q[4], q[5]); c.u.push((x + IN + (w - 2 * IN) * Math.min(1, Math.max(0, q[6] / W))) / SIDE, 1 - (y + IN + (h - 2 * IN) * (1 - Math.min(1, Math.max(0, q[7] / H)))) / SIDE); c.a.push(d.paint[0] * g, d.paint[1] * g, d.paint[2] * g, k); c.f.push(foot); }
+  lay(d, panel, poly) { const c = this.sets[d.sheet], ix = WALL.includes(panel) ? SIDEWAYS : IN, [x, y, w, h, W, H] = table(panel), o = c.p.length / 3, k = d.painted ? GREY[panel] || 2 : 0, foot = d.sheet === 'rooms' || FLOORS.has(panel) ? -99 : this.floor(poly[0][0], poly[0][2]) + 0.16;
+    for (const q of poly) { const g = Math.max(0, q[8]); c.p.push(q[0], q[1], q[2]); c.n.push(q[3], q[4], q[5]); c.u.push((x + ix + (w - 2 * ix) * Math.min(1, Math.max(0, q[6] / W))) / SIDE, 1 - (y + IN + (h - 2 * IN) * (1 - Math.min(1, Math.max(0, q[7] / H)))) / SIDE); c.a.push(d.paint[0] * g, d.paint[1] * g, d.paint[2] * g, k); c.f.push(foot); }
     for (let i = 2; i < poly.length; i++) c.ix.push(o, o + i - 1, o + i); }
   // poly's last three numbers: u, v in metres on endless panels, and its light
   tiles(d, panel, poly) { const [, , , , W, H, up] = table(panel); each(poly, 6, W, (a, i) => each(a, 7, H, (b, j) => this.lay(d, panel, b.map((q) => { const r = [...q], u = q[6] - i * W, v = q[7] - j * H; r[6] = i & 1 ? W - u : u; r[7] = !up && (j & 1) ? H - v : v; return r; })))); }
   shape(d, g) {
-    const P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color.array, sides = new Map(), seed = this.chance(), tone = 0.95 + 0.1 * this.chance();
+    const P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color.array, sides = new Map(), seed = this.chance(), tone = WALL.includes(d.panel) ? 1 : 0.95 + 0.1 * this.chance();
     for (let t = 0; t < P.length / 9; t++) { const i = 9 * t, e = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]], f = [P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n); if (l < 1e-9) continue; for (let k = 0; k < 3; k++) n[k] /= l;
       const key = `${Math.round(n[0] * 30)},${Math.round(n[1] * 30)},${Math.round(n[2] * 30)},${Math.round((n[0] * P[i] + n[1] * P[i + 1] + n[2] * P[i + 2]) * 40)}`; let s = sides.get(key); if (!s) sides.set(key, s = { n, tris: [] }); s.tris.push(t); }
     for (const { n, tris } of sides.values()) {

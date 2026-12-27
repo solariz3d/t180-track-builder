@@ -22,7 +22,7 @@ export function wall(w, wears, x0, x1, y0, y1, holes = [], t = 0.32) {
   w.put(wears, () => new THREE.ExtrudeGeometry(w.outline([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], cut), { depth: t, bevelEnabled: false }).translate(0, 0, -t)); }
 
 // a word in flat bars with square ends: a quarter of what the round ones cost, for letters that are seen from afar too
-const letters = (w, wears, text, h, x, y, z, t, d) => { for (const l of strokes(text, h).lines) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], [c, e] = l[i + 1]; w.box(wears, Math.hypot(c - a, e - b) + t * 0.85, t, d, x + (a + c) / 2, y + (b + e) / 2 - t / 2, z, { rz: Math.atan2(e - b, c - a) }); } };
+const letters = (w, paint, text, h, x, y, z, t, d) => { const wears = `ink:${paint}`; for (const l of strokes(text, h).lines) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], [c, e] = l[i + 1]; w.box(wears, Math.hypot(c - a, e - b) + t * 0.85, t, d, x + (a + c) / 2, y + (b + e) / 2 - t / 2, z, { rz: Math.atan2(e - b, c - a) }); } };
 const sheet = (w, wears, x, y, a, b, z) => w.put(wears, () => new THREE.PlaneGeometry(a, b).translate(x, y + b / 2, z));
 export function panes(w, holes, { lit = () => false, blind = () => 0, sash: trim = 'white', sill = 'white', deep = 0.2 } = {}) {
   holes.forEach(([x, y, a, b], i) => void blind(i) || sash(w.small, x, y, a, b, { trim, head: 'none', at: -deep - 0.05, lit: lit(i), look: i + 1.37 * holes.length, stone: sill === 'concrete' ? 'sill' : `trim:${sill}` })); }
@@ -67,7 +67,7 @@ export function hotel(big, small = big) {
 
   front(() => { const bays = [-W / 2 + 0.53, -2.35, 2.35, W / 2 - 0.53]; shown(W / 2, [...pair(-6), ...pair(0), ...pair(6)], 0, bays, 1, [-6, 6]);
     // the door: two steps, a deep porch, a balcony of white stone over it, a lamp on either side
-    w.box('concrete', 4.2, 0.16, 1.0, 0, 0, 0.3); w.box('concrete', 3.7, 0.16, 0.7, 0, 0.16, -0.1); w.box('stall:brown', 3.65, 0.62, 0.1, 0, G - 1.15, -1.1); room(w.small, [-1.85, 0.3, -4.6, 1.85, G - 0.6, -1.2], 'papers', true, 5); pane(w.small, -1.82, 0.3, 1.82, G - 1.15, -1.12); for (const x of [-1.78, -0.9, 0, 0.9, 1.78]) w.box('brown', 0.13, G - 1.2, 0.12, x, 0.3, -1.05); w.box('brown', 3.6, 0.14, 0.12, 0, 2.55, -1.05);
+    w.box('concrete', 4.2, 0.16, 1.0, 0, 0.02, 0.3); w.box('concrete', 3.7, 0.16, 0.7, 0, 0.16, -0.1); w.box('stall:brown', 3.65, 0.62, 0.1, 0, G - 1.15, -1.1); room(w.small, [-1.85, 0.3, -4.6, 1.85, G - 0.6, -1.2], 'papers', true, 5); pane(w.small, -1.82, 0.3, 1.82, G - 1.15, -1.12); for (const x of [-1.78, -0.9, 0, 0.9, 1.78]) w.box('brown', 0.13, G - 1.2, 0.12, x, 0.3, -1.05); w.box('brown', 3.6, 0.14, 0.12, 0, 2.55, -1.05);
     for (const k of [-1, 1]) w.box('brick', 0.1, G - 0.55, 0.9, k * 1.86, 0, -0.65);
     w.box('white', 5.4, 0.2, 1.35, 0, G + 0.1, 0.62); w.box('white', 5.4, 0.16, 0.2, 0, G + 0.95, 1.18); for (const k of [-1, 1]) { w.box('white', 0.34, 0.95, 0.34, k * 2.53, G + 0.3, 1.15); w.box('white', 0.2, 0.16, 1.1, k * 2.58, G + 0.95, 0.6); } w.fine(() => { for (let i = 0; i < 15; i++) w.box('white', 0.13, 0.65, 0.13, -2.1 + i * 0.3, G + 0.3, 1.18); });
     for (const k of [-1, 1]) { w.box('black', 0.08, 0.08, 0.4, k * 2.35, 3.0, 0.28); w.ball('globe', 0.2, k * 2.35, 2.85, 0.52, 2); }
