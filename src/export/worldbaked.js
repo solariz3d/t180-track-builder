@@ -67,25 +67,26 @@ function picturesOf(sheet) {
   for (let i = 0; i < 4 * n; i += 4) { const c = [linear(C.rgba[i]), linear(C.rgba[i + 1]), linear(C.rgba[i + 2])], p = N.rgba[i] / 255, g = greyOf(...c); if (p > 0.9) { painted++; hue += (Math.max(...c) - Math.min(...c)) / (g + 0.001); }
     const grey = stored(g), less = HALF / (1 - p + p * HALF / LIFT); for (let k = 0; k < 3; k++) { const own = C.rgba[i + k] / 255; base[i + k] = byte((own + (grey - own) * p) * less); }   // less: right for every share of paint, also where it is half worn off
     base[i + 3] = 255 - N.rgba[i]; }
-  let bare = null; if (painted && hue / painted > HUED) { bare = new Uint8Array(4 * n); for (let i = 0; i < 4 * n; i += 4) for (let k = 0; k < 3; k++) bare[i + k] = byte(C.rgba[i + k] / 255 * LIFT); }
+  // a picture whose every dot takes the copy's tone, for what has no paint: always where the sheet's own paint has a hue, else only when somebody asks (a stone in a tone of its own, a wall in the shade)
+  const own = () => { const b = new Uint8Array(4 * n); for (let i = 0; i < 4 * n; i += 4) for (let k = 0; k < 3; k++) b[i + k] = byte(C.rgba[i + k] / 255 * LIFT); return packed(`made_${sheet}_bare.dds`, { width: C.width, height: C.height, rgba: b }); }, bare = painted && hue / painted > HUED ? own() : null; let toned = bare;
   // how strongly it shines, how sharply, and what it mirrors at a glance: each a share of the most there is on the sheet, which is the material's own number (look/own.js does the same)
   const small = read(sheet, SMALLER), m = small.C.width * small.C.height, maps = new Uint8Array(4 * m), told = new Map(), of = (rough, metal) => { const k = (rough >> 2) << 8 | metal >> 2; let v = told.get(k); if (!v) { v = shineBy(Math.max(SMOOTHEST, (rough | 3) / 255), 0.04 + 0.36 * (metal >> 2) / 63); v[0] = Math.min(GLINT, v[0]); told.set(k, v); } return v; }, most = [1e-6, 1e-6, 1e-6, 1e-6, 1];
   for (let i = 0; i < 4 * m; i += 4) { const v = of(small.C.rgba[i + 3], small.N.rgba[i + 2]); for (let k = 0; k < 4; k++) most[k] = Math.max(most[k], v[k]); most[4] = v[4]; }
   for (let i = 0; i < 4 * m; i += 4) { const v = of(small.C.rgba[i + 3], small.N.rgba[i + 2]); maps[i] = byte(v[0] / most[0]); maps[i + 1] = byte(v[1] / most[1]); maps[i + 2] = byte(v[3] / most[3]); maps[i + 3] = 255; }
   const size = { width: C.width, height: C.height }, less = { width: small.C.width, height: small.C.height };
-  const out = { shine: most, painted: packed(`made_${sheet}.dds`, { ...size, rgba: base }), bare: bare && packed(`made_${sheet}_bare.dds`, { ...size, rgba: bare }), relief: plain(`made_${sheet}_n.dds`, plainNormal(small.N)), maps: packed(`made_${sheet}_maps.dds`, { ...less, rgba: maps }) };
+  const out = { shine: most, painted: packed(`made_${sheet}.dds`, { ...size, rgba: base }), bare, toned: () => (toned ||= own()), relief: plain(`made_${sheet}_n.dds`, plainNormal(small.N)), maps: packed(`made_${sheet}_maps.dds`, { ...less, rgba: maps }) };
   pics.set(sheet, out); return out;
 }
 
 // ---- the paints ----
-const SIDE = 32, DOTS = 8, WIDE = 2 * SIDE, NEAR = 3, PAINTS = 'made_paints.dds';   // SIDE x SIDE cells of DOTS dots; NEAR: of 255, how far apart two paints are before they are two
+const SIDE = 32, DOTS = 8, WIDE = 2 * SIDE, NEAR = 3, TONED = 0.15, PAINTS = 'made_paints.dds';   // TONED: so far from 1 a copy without paint has a tone of its own, which the painted picture cannot show. SIDE x SIDE cells of DOTS dots; NEAR: of 255, how far apart two paints are before they are two
 function openMade() {
   const ids = new Map(), mats = new Map(), wanted = new Map(), says = new Map(), flat = plain('made_flat_n.dds', { width: 4, height: 4, rgba: Uint8Array.from({ length: 64 }, (_, i) => [128, 128, 255, 255][i & 3]) });
   const cell = ([r, g, b, k]) => { const c = [r, g, b].map((v) => Math.min(255, NEAR * Math.round(255 * stored(hasPaint(k) ? v * k : v) * HALF / LIFT / NEAR))), key = c.join(); if (!ids.has(key)) { if (ids.size === SIDE * SIDE) throw new Error(`worldbaked: more than ${SIDE * SIDE} paints`); ids.set(key, ids.size); } const n = ids.get(key); return [n % SIDE, Math.floor(n / SIDE)]; };
   function wear(p) {
-    const { sheet, paint, lit } = p.made, S = picturesOf(sheet), bare = !hasPaint(paint[3]) && S.bare, name = `made_${sheet}${bare ? '_bare' : ''}${lit ? '_lit' : ''}`, [a, b] = cell(paint), uvs = new Float32Array(p.uvs.length);
+    const { sheet, paint, lit } = p.made, S = picturesOf(sheet), bare = !hasPaint(paint[3]) && (S.bare || (paint.slice(0, 3).some((v) => Math.abs(v - 1) > TONED) ? S.toned() : null)), name = `made_${sheet}${bare ? '_bare' : ''}${lit ? '_lit' : ''}`, [a, b] = cell(paint), uvs = new Float32Array(p.uvs.length);
     for (let i = 0; i < uvs.length; i += 2) { const u = p.uvs[i], v = p.uvs[i + 1]; if (!(u > -0.4 && u < 1.4 && v > -0.4 && v < 1.4)) throw new Error(`worldbaked: ${p.what} runs off its sheet, at ${u}, ${v}`); uvs[i] = u + 2 * a; uvs[i + 1] = v + 2 * b; }
-    if (!mats.has(name)) { const [spec, exp, square, glance, fast] = S.shine, base = bare ? S.bare : S.painted; for (const t of [base, S.relief, S.maps, flat]) wanted.set(t.name, t);
+    if (!mats.has(name)) { const [spec, exp, square, glance, fast] = S.shine, base = bare || S.painted; for (const t of [base, S.relief, S.maps, flat]) wanted.set(t.name, t);
       mats.set(name, { name, shader: 'ksPerPixelMultiMap_NMDetail', alphaBlend: 0, alphaTested: false, depthMode: 0,
         props: Object.entries({ ksAmbient: WORLD.ambient / HALF, ksDiffuse: WORLD.diffuse / HALF, ksSpecular: spec, ksSpecularEXP: exp, ksEmissive: [0, 0, 0], ksAlphaRef: 0, fresnelC: square, fresnelEXP: fast, fresnelMaxLevel: glance, isAdditive: 0, useDetail: 1, detailUVMultiplier: 1 / WIDE, shadowBiasMult: 0, detailNormalBlend: 0 }).map(([k, v]) => ({ name: k, value: [].concat(v) })),
         samplers: [['txDiffuse', base.name], ['txNormal', S.relief.name], ['txMaps', S.maps.name], ['txDetail', PAINTS], ['txNormalDetail', flat.name]].map(([k, texture], slot) => ({ name: k, slot, texture })) }); }
