@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Every front on the town's Main Street holds from the pavement.** They were plain boxes with panes painted on them. Brick, painted brick, rough stone, pressed tin, stall boards, awning cloth, doors, paving and kerb are made in Blender now and baked on one sheet, with their wear in them; windows and doors sit deep in their walls, and behind the glass stand real rooms: shelves of what the shop sells, a counter, lamps that are on after dusk, curtains upstairs. The saloon, the hotel and the bank wear the same. Rusted pickups stand in the bays in place of the plain ones. Place, size and name of every front are as they were. All of it goes to Assetto Corsa in the same pictures, the lit rooms too, which a formula never could. `app/home/world/areas/town_streets/` `fronthands.js`, `fitted.js`, `frontpanels.js`; `tools/blender/town_fronts/`; `src/export/look/panes.js`, `src/export/worldbaked.js` (`userData.lit`).
+
 - **What stands at a filling stop, and the long lorries that call there, are made in Blender.** Pumps of the seventies and an old one with its glass, an ice box, a roof of any size with its edge, ceiling, lamps and posts, sign boxes, a yard's lamp, bench, bin, pallet, packing case, bollard and bucket; two tractors by the desert's own maker, with closed, cold, tank, log and stock trailers. They were boxes in flat paint. No place stands them yet: this is the one family every stop, the motel and the race circuit take from. Each has a light shape that keeps its picture. `app/home/world/props/stop.js`, `rigs.js`; `put(w, 'pump', ...)`, and `standing()` in `props/index.js` for a place that is not made by `raise()`. 24.8 MB of files, 176 of 256 in all.
 
 ### Fixed

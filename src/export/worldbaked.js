@@ -6,7 +6,7 @@
 //                                              so the soft dark under a porch roof becomes a whole wall a little darker. at: the one matrix it stands by, in a list
 //   bakedRuns(mesh, shape, at, table, mark)    -> [{ at, pick, key, is, made: { sheet, paint } }] as worldplace.js runs: one for each paint. at: a matrix for each of the mesh's copies, null for one that is not there.
 //                                              key: its mean colour, for a world written in plain colours
-//   openMade()  -> { wear(piece), materials(), textures(), count }     wear: the piece with its uvs moved to its paint and materialKey the name of a material. All of the world's are in one file (worldwrite.js), so
+//   openMade()  -> { wear(piece), materials(), textures(), says(), count }     says: what the settings are to say of rooms lit by night (userData.lit { colour, power } on the hub's mesh). wear: the piece with its uvs moved to its paint and materialKey the name of a material. All of the world's are in one file (worldwrite.js), so
 //                                              that a sheet lies on the graphics card once and not once for each place
 //   picturesOf(sheet) -> { painted, bare, relief, maps }     what is drawn from a sheet; bare is null where the sheet's paint is grey: then the painted one serves a copy without paint too
 //   sheetOf(name)                              -> { under(uvs of a face) -> { colour: linear, painted: 0..1 } }
@@ -16,7 +16,7 @@
 // TWICE TOO DARK. The game's pictures hold no more than white, and a paint here can be brighter: base and paint are stored so much darker that base x paint is HALF of what it stands for, and the material gives it back.
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
-const { readScan, plainNormal } = require('./worldskin.js'), { decodeDds } = require('../lookmatch/dds.js'), { encodeDds } = require('../texture/dds.js'), { packDds } = require('./worldpictures.js'), { WORLD, shineBy, linear } = require('./look/rules.js');
+const { readScan, plainNormal } = require('./worldskin.js'), { decodeDds } = require('../lookmatch/dds.js'), { encodeDds } = require('../texture/dds.js'), { packDds } = require('./worldpictures.js'), { WORLD, GLOW, glowOf, shineBy, linear } = require('./look/rules.js');
 const ASSETS = path.join(__dirname, '../../app/home/world/assets'), LEVEL = 2, NAME = /^kit-baked-([a-z0-9_]+)$/;   // LEVEL: which smaller copy of a sheet is read for a face's mean colour
 const stored = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055), byte = (v) => Math.min(255, Math.max(0, Math.round(255 * v)));   // (a paint may pass white, so it is cut only as it is written)
 const isBaked = (o) => !!(o.geometry.attributes.aPaint && NAME.test(o.material.name || ''));
@@ -45,7 +45,7 @@ function bakedRuns(o, shape, at, table, mark) {
 const facesUnder = (S, shape, pick = null) => Array.from({ length: pick ? pick.length : shape.tris }, (_, i) => S.under([0, 1, 2].flatMap((k) => { const v = shape.ix[3 * (pick ? pick[i] : i) + k]; return [shape.uv[2 * v], shape.uv[2 * v + 1]]; })));
 function runOf(o, S, shape, pick, paint, at, table, mark, faces = facesUnder(S, shape, pick)) {
   const sheet = NAME.exec(o.material.name)[1], c = [0, 0, 0]; for (const f of faces) worn(f, paint).forEach((v, k) => { c[k] += v / faces.length; }); const b = c.map((v) => byte(stored(v))), key = `tinted-${b.map((v) => v.toString(16).padStart(2, '0')).join('')}${mark}`;
-  table[key] = table[key] || { colour: b.map((v) => +linear(v).toFixed(4)), from: 'the shape itself' }; return { at, pick, key, is: `baked-${sheet}`, made: { sheet, paint } };
+  table[key] = table[key] || { colour: b.map((v) => +linear(v).toFixed(4)), from: 'the shape itself' }; return { at, pick, key, is: `baked-${sheet}`, made: { sheet, paint, ...(o.userData && o.userData.lit ? { lit: o.userData.lit } : {}) } };
 }
 
 const SHADES = 1.16;   // from one brightness of a paint to the next
@@ -80,19 +80,21 @@ function picturesOf(sheet) {
 // ---- the paints ----
 const SIDE = 32, DOTS = 8, WIDE = 2 * SIDE, NEAR = 3, PAINTS = 'made_paints.dds';   // SIDE x SIDE cells of DOTS dots; NEAR: of 255, how far apart two paints are before they are two
 function openMade() {
-  const ids = new Map(), mats = new Map(), wanted = new Map(), flat = plain('made_flat_n.dds', { width: 4, height: 4, rgba: Uint8Array.from({ length: 64 }, (_, i) => [128, 128, 255, 255][i & 3]) });
+  const ids = new Map(), mats = new Map(), wanted = new Map(), says = new Map(), flat = plain('made_flat_n.dds', { width: 4, height: 4, rgba: Uint8Array.from({ length: 64 }, (_, i) => [128, 128, 255, 255][i & 3]) });
   const cell = ([r, g, b, k]) => { const c = [r, g, b].map((v) => Math.min(255, NEAR * Math.round(255 * stored(hasPaint(k) ? v * k : v) * HALF / LIFT / NEAR))), key = c.join(); if (!ids.has(key)) { if (ids.size === SIDE * SIDE) throw new Error(`worldbaked: more than ${SIDE * SIDE} paints`); ids.set(key, ids.size); } const n = ids.get(key); return [n % SIDE, Math.floor(n / SIDE)]; };
   function wear(p) {
-    const { sheet, paint } = p.made, S = picturesOf(sheet), bare = !hasPaint(paint[3]) && S.bare, name = `made_${sheet}${bare ? '_bare' : ''}`, [a, b] = cell(paint), uvs = new Float32Array(p.uvs.length);
+    const { sheet, paint, lit } = p.made, S = picturesOf(sheet), bare = !hasPaint(paint[3]) && S.bare, name = `made_${sheet}${bare ? '_bare' : ''}${lit ? '_lit' : ''}`, [a, b] = cell(paint), uvs = new Float32Array(p.uvs.length);
     for (let i = 0; i < uvs.length; i += 2) { const u = p.uvs[i], v = p.uvs[i + 1]; if (!(u > -0.4 && u < 1.4 && v > -0.4 && v < 1.4)) throw new Error(`worldbaked: ${p.what} runs off its sheet, at ${u}, ${v}`); uvs[i] = u + 2 * a; uvs[i + 1] = v + 2 * b; }
     if (!mats.has(name)) { const [spec, exp, square, glance, fast] = S.shine, base = bare ? S.bare : S.painted; for (const t of [base, S.relief, S.maps, flat]) wanted.set(t.name, t);
       mats.set(name, { name, shader: 'ksPerPixelMultiMap_NMDetail', alphaBlend: 0, alphaTested: false, depthMode: 0,
         props: Object.entries({ ksAmbient: WORLD.ambient / HALF, ksDiffuse: WORLD.diffuse / HALF, ksSpecular: spec, ksSpecularEXP: exp, ksEmissive: [0, 0, 0], ksAlphaRef: 0, fresnelC: square, fresnelEXP: fast, fresnelMaxLevel: glance, isAdditive: 0, useDetail: 1, detailUVMultiplier: 1 / WIDE, shadowBiasMult: 0, detailNormalBlend: 0 }).map(([k, v]) => ({ name: k, value: [].concat(v) })),
         samplers: [['txDiffuse', base.name], ['txNormal', S.relief.name], ['txMaps', S.maps.name], ['txDetail', PAINTS], ['txNormalDetail', flat.name]].map(([k, texture], slot) => ({ name: k, slot, texture })) }); }
+    // a room somebody lights after dusk: its own pictures shine by themselves then (its glow is its colour times a number, and that colour is stored at HALF)
+    if (lit && !says.has(name)) says.set(name, `[MATERIAL_ADJUSTMENT_...]\r\nMATERIALS = ${name}\r\nKEY_0 = ksEmissive\r\nVALUE_0 = ${lit.colour.map((v) => +glowOf(v * lit.power / HALF, GLOW.night).toFixed(3)).join(', ')}\r\nCONDITION = NIGHT_SMOOTH`);
     return { ...p, uvs, materialKey: name };
   }
   // a cell's dots reach half a sheet out to every side of the sheet in it. A v is written as 1 - v (kn5write.js), counted from the picture's top: the sheet of row n lies from -2n to 1 - 2n
   const paints = () => { const W = SIDE * DOTS, rgba = new Uint8Array(4 * W * W), round = (v) => ((v % W) + W) % W, edge = DOTS / 4; for (const [key, n] of ids) { const c = [...key.split(',').map(Number), 0], x0 = n % SIDE * DOTS - edge, y0 = -Math.floor(n / SIDE) * DOTS - edge; for (let y = 0; y < DOTS; y++) for (let x = 0; x < DOTS; x++) rgba.set(c, 4 * (round(y0 + y) * W + round(x0 + x))); } return plain(PAINTS, { width: W, height: W, rgba }); };
-  return { wear, materials: () => [...mats.values()], textures: () => [...wanted.values(), paints()], get count() { return ids.size; } };
+  return { wear, says: () => [...says.values()], materials: () => [...mats.values()], textures: () => [...wanted.values(), paints()], get count() { return ids.size; } };
 }
 module.exports = { isBaked, bakedRuns, joinedRuns, openMade, picturesOf, sheetOf, worn, HALF, WIDE };
