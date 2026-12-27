@@ -608,6 +608,7 @@ class T180World extends HTMLElement {
       if (rock) rock.step(dt);   // after the far cars: a car that wears its copy shows no other
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
       if (wind) wind.frame([camera.position.x, camera.position.y, camera.position.z]);
+      if (theme.heat) theme.heat.tick(dt, { on: home.state.heat !== false, still: this.reduce.matches });   // by the hub's clock and its own setting (hub/heat.js)
       if (show) show.tick(dt);   // after whatever moves the car's body this frame
     };
     let flying = false, nc = null, pilot = null, hand = null, rock = null, music = null, wind = null, panel = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys

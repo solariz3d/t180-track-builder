@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **In the heat of the day a fine mist drifts off the hub's roof, and far-off ground shimmers.** From 11:00 to 17:00 by the clock, nozzles on a pipe round the upper ring throw thin arcs that break up and sink with the wind, and are gone over the roof: none comes down to the floor or before a car. Low over flat ground, from 180 m on, the picture ripples as hot air makes it; what stands in front, the hub's cars and any view from high up stay as they were. One switch turns both off, Settings ▸ The hub ▸ Midday heat; where the system asks for less motion the mist hangs still and nothing shimmers. `hub/heat.js`, `hub/mist.js`, `outside/shimmer.js`.
 - **Two buildings stand out by the river roads, kin to the hub, that nobody goes in:** a crescent of planted terraces round a pool, by the road down the river, and three open vaults of concrete behind a smaller pool, by the road up it. They are cast concrete with the marks of its boards, with solar panels, water that runs and a light on by night. The desert round the hub had nothing of its kind in it. Their wear, joints and glass are in pictures of their own made in Blender, so they go into Assetto Corsa as they are. `app/home/world/areas/round/`, `tools/blender/round/round.py`.
 
 ### Fixed

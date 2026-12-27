@@ -214,7 +214,7 @@ export function createSun(ctx, S) {
     const o = new THREE.Mesh(new THREE.RingGeometry(lower.foot[1] + 0.85, r1, 160, 1).rotateX(-Math.PI / 2).translate(0, y, 0), m); o.name = 'hub-shadow-on-sand'; o.renderOrder = 1; o.userData.noShadow = true; return o; };
 
   return { toSun, sunCol, uAmb, uFill, uDay, uSunUp, sunAt, sunVis, air, openAt, skyLight, bounce, aoAt, aoMap, facing, lightOf, haze, takeDust, shade, spillOn, ringEnv, ringLit: (dark) => mix(dark, ringCol, uRing),
-    cast, start, keep, moonOn, groundShadow, clock: setClock, sunTo, rebake: () => redraw().then(() => true), info: skyInfo, bayVis: () => bayV.map((v) => +v.toFixed(2)),
+    cast, start, keep, moonOn, groundShadow, clock: setClock, now: clockNow, sunTo, rebake: () => redraw().then(() => true), info: skyInfo, bayVis: () => bayV.map((v) => +v.toFixed(2)),
     digest: () => ({ dir: uToSun.value.toArray().map((v) => +v.toFixed(5)), bayV: bayV.map((v) => +v.toFixed(4)), draws: shadow.info().draws }),
     apply: () => applySky(), follow: (d) => { desert = d; }, desertSun: () => new THREE.Vector3(...sky.toSun),
     carLight: (i) => { sun.intensity = SUN_CAR * (sun.userData.up || 0) * (0.25 + 0.75 * (bayV[i] || 0)); },
