@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The rock of the drift track's hall and spire, and the arch at the circuit's Needle, are drawn close by again.** Since posts and rails throw their thin shadows each read seventeen pictures up close, and a material may read sixteen, so the graphics card refused it and the rock was missing as soon as one came near. They stand in no thin shadow now, as the cave's rock does; their own shadows are as before. `areas/drift_hall/index.js`, `areas/circuit_needle/index.js`.
 - **The longest shaders outside the hub are built in a fraction of the time,** so the picture has less to stop for while the places come in. Nearly all of their time went into three's noise, which the card's compiler writes out in full wherever it is asked. It is asked in a shorter form now, with the same numbers, and the ragged edge of the cave's and the cliffs' mouths is worked out once and not twice for each. `app/home/world/noise_short.js`, `outside/landdraw.js` (`raggedAt`).
 - **The hub no longer opens with an error in its log.** A page that names no icon is asked for one by the browser itself, and the app answers 500 for a file it does not have. The page says now that it has none.
 - **The painted lines of the town's main street are no bumps in Assetto Corsa.** Each parking line was a bar 7 cm high that a wheel met. A wheel meets the road under it now. `src/export/worldwrite.js` `offPaint`; `tools/world-ac.cjs --world --only ground` writes what is hit by itself.
