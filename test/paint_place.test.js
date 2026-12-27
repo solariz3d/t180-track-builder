@@ -39,6 +39,18 @@ test('a design comes out at the spot of the car it was held before, the size it 
   for (const [x, y] of [[0.33, 0.5], [0.67, 0.5], [0.5, 0.2], [0.5, 0.8]]) is(car, laid, 'left', x, y, BARE);
   assert.ok(Math.abs(laid.area - 0.5) < 0.05, `${laid.area} m2`); assert.equal(laid.twice, 0);
 });
+test('its upper edge is up on the car', () => {
+  const car = setUp(), two = P.designOf({ width: 32, height: 32, rgba: new Uint8ClampedArray(32 * 32 * 4).map((_, i) => ((i >> 2) < 512 ? RED : GREEN)[i % 4]) }), laid = lay(car, two, point(car, LEFT, ONE)); is(car, laid, 'left', 0.5, 0.6, RED); is(car, laid, 'left', 0.5, 0.4, GREEN);
+});
+test('held before a side that runs away from the eye it covers what it covered on the screen', () => {
+  // from (-4.5, 3) at 45 degrees onto the wall x = -1.5, 1.8 m wide where it is hit: the lines from the eye past its ends meet the wall at z = 1.05 and z = -1.61
+  const car = setUp(), laid = lay(car, plain(RED), point(car, look([-4.5, 0.6, 3], [-1.5, 0.6, 0]), { w: 1.8, h: 0.5, reach: 3 })), at = (z) => (z + 2) / 4;
+  is(car, laid, 'left', at(0.95), 0.5, RED); is(car, laid, 'left', at(1.16), 0.5, BARE); is(car, laid, 'left', at(-1.5), 0.5, RED); is(car, laid, 'left', at(-1.72), 0.5, BARE);
+});
+test('where both of a pair on one piece of the picture are seen, the one pointed at is right', () => {
+  const half = [0.02, 0.3, 0.4, 0.8], y = 1.2, car = setUp({ without: ['top'], more: [['topright', 0, [0, y, 1], [1.5, y, 1], [1.5, y, -1], [0, y, -1], [0, 1, 0], half], ['topleft', 0, [-1.5, y, 1], [0, y, 1], [0, y, -1], [-1.5, y, -1], [0, 1, 0], [0.4, 0.3, 0.02, 0.8]]] });
+  for (const [x, colour] of [[0.1, GREEN], [-0.1, RED]]) is(car, lay(car, halves(RED, GREEN), point(car, look([x, 6, 0], [x, y, 0]), { w: 1.6, h: 0.5 })), 'top', 0.2, 0.5, colour);
+});
 test('it never goes through to the far side', () => {
   const car = setUp(), all = pictureOf(car, lay(car, plain(RED), point(car, LEFT, { ...ONE, reach: 10 })), 'one.dds'); let n = 0;
   for (let y = 0; y < SIZE; y++) for (let x = SIZE / 2; x < SIZE; x++) if (all[4 * (y * SIZE + x)] !== 90) n++; assert.equal(n, 0);

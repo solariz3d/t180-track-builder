@@ -126,6 +126,8 @@ file in both places.
 
 **`src/texmaker/`, the procedural texture maker.** Text ↔ parameters (`text.js`, `schema.js`), pixels (`make.js` `makeTexture`), starting presets (`presets.js`).
 
+**`src/paint/`, a design put on a car where it is seen.** Pure; the car is `kn5car.js` `readCar`'s. `layout.js`: `layoutOf` (all shown triangles, and which pictures take a design, by measure), `mapOf` (each dot of a picture: on the car, on it twice, beside it and whose), `sizeFor`. `place.js`: `hitOf` (the first thing a ray meets), `place`, `moved`, `turned`, `sized`, `mirrored`, `spotIn`, `edgeOn`; a placement is plain numbers in the car's metres. `lay.js`: `designOf`, `lay` (the one path, before the click and for the file: patches of the car's pictures), `over` (the picture keeps its own alpha), `ALSO`. `tree.js`: boxes round the triangles. Test: `test/paint_place.test.js`.
+
 **`src/markers/`, start, grid and pit markers.** `index.js` `placeAll`, `layout.js` (the layout in track coordinates; `lapSectors` puts a closed lap's sector gates on the nearest flat road, `gateFlatAt`), `place.js` `placeMarker`, `paint.js` `paintFor` (the visible paint), `checks.js` `checkPlaced` (including every sector gate at least half the road wide seen from above).
 
 **`src/lookmatch/`, comparing the preview's look with a reference render.** `raster.js` `renderView` (a CPU render), `metric.js` `compareImages`, `kn5scene.js` `readScene`, `dds.js` `decodeDds`, `cameras.js` `resolveView`.
