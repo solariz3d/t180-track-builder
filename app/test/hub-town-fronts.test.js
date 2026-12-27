@@ -1,0 +1,13 @@
+// hub-town-fronts.test.js: node --test app/test/hub-town-fronts.test.js. THE MAIN STREET'S FRONTS ON THEIR BAKED SHEET (app/home/world/areas/town_streets/fronts.js, fitted.js, frontpanels.js) without a page: what cannot be seen by
+// looking, that no face runs from one panel into the next and that nothing put down is left without a panel.
+'use strict';
+const test = require('node:test'), assert = require('node:assert/strict');
+const W = '../home/world/', { FRONTS } = require(W + 'areas/town_streets/frontpanels.js'), { PANELS, SIDE } = require(W + 'areas/town_streets/panels.js'), { fitted } = require(W + 'areas/town_streets/fitted.js'), S = require(W + 'areas/town_streets/street.js'), { shops } = require(W + 'areas/town_streets/fronts.js'), { left } = require(W + 'areas/town_streets/left.js'), { floor } = require(W + 'outside/town_line.js');
+const none = async () => {}, laid = (async () => { const big = new S.Town(floor, () => 0, { later: true }), small = new S.Town(floor, () => 0, { line: big.line }); S.mainStreet(big, new S.Town(floor, () => 0, { line: big.line })); S.furniture(small); await shops(big, small, none); left(small); const sets = await fitted(none, [big, small], floor); return { sets, rest: [...new Set([...big.of.keys(), ...small.of.keys()])] }; })();
+
+test('the panels of the street\'s sheet lie on it and none lies over another', () => { const all = Object.entries(FRONTS); for (const [n, [x, y, w, h]] of all) assert.ok(x >= 0 && y >= 0 && x + w <= SIDE && y + h <= SIDE, n);
+  for (const [n, a] of all) for (const [m, b] of all) if (n < m) assert.ok(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1], `${n} and ${m}`); });
+test('every face of the street lies within one panel', async () => { const { sets } = await laid; for (const [k, table] of [['fronts', FRONTS], ['rooms', FRONTS], ['homes', PANELS]]) { const { u, ix } = sets[k], boxes = Object.values(table); assert.ok(ix.length > 0, k); let out = 0;
+  for (let t = 0; t < ix.length; t += 3) { const p = [0, 1, 2].map((i) => [u[2 * ix[t + i]] * SIDE, (1 - u[2 * ix[t + i] + 1]) * SIDE]); if (!boxes.some(([x, y, w, h]) => p.every(([a, b]) => a >= x && a <= x + w && b >= y && b <= y + h))) out++; } assert.equal(out, 0, k); } });
+test('only panes, lamps, tubes and small bright things of the street are left without a panel', async () => { const { rest } = await laid; assert.deepEqual(rest.filter((s) => !/^(clearpane|tarmarks|globe|bulb|glasspane|enamel|chrome|leaf|tube\w+\/\w+)$/.test(s)), []); });
+test('a street\'s name nobody knows a paint for is refused', async () => { const w = new S.Town(floor, () => 0, {}); w.box('trim:plum', 1, 1, 1, 200, 0, 0); await assert.rejects(fitted(none, [w], floor), /no paint "plum"/); });
