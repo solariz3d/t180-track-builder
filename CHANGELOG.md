@@ -437,6 +437,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub's pictures from Blender may take 340 MB in all, where the cap was 256.** The finished places bring 175 MB of their own; each piece stood under the cap and all together stood over it. Measured on the graphics card with the hub open: 0.14 GB more than before, and 0.26 GB more after a visit to nine places. `tools/hub-assets.cjs` `CAPS`.
+- **A view along the roads is at most 12 far draws again.** With the wider roads the stone walls seen from afar had come to lie in three quarters of the map where one is enough, and 277 views took a draw or two more than they may. `roadside/index.js` `FEW`.
+
 - **The hidden airfield holds up from beside it.** Its lorries, tugs, fuel trailers and stores keep their shapes and have pictures of their own, baked in Blender: chalky paint, rust that starts at a seam, sand on every ledge, bleached canvas. They had been covered in one pattern of rust spots, like a hide. The drums and crates are the ones every other place has, and the fuel tanks run with dirt instead of breaking out in spots.
 - **Work leaves its marks on the ground** at the airfield, the nuclear plant, the solar tower and the solar farm: the dark under what is parked, oil under engines and transformers, and the ways the wheels keep to. Before, everything there stood on clean ground and seemed to float.
 - **The solar tower's pickups and its wash truck are no longer boxes on square wheels:** the pickups are the nuclear plant's own, with paint and dust, and a lorry draws the water in a tank trailer.
