@@ -1,0 +1,9 @@
+{
+  "area": "stops_build",
+  "caps": {"fileBytes":14000000,"videoBytes":14000000},
+  "files": [
+    {"file":"build.glb","source":"tools/blender/stops_build/","licence":"own","author":"T-180"},
+    {"file":"build_c.dds","source":"tools/blender/stops_build/","licence":"own","author":"T-180"},
+    {"file":"build_n.dds","source":"tools/blender/stops_build/","licence":"own","author":"T-180"}
+  ]
+}

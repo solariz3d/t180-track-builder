@@ -6,6 +6,8 @@ import { FLATS } from '../../outside/network.js';
 import { yawOf, toWorld } from '../plan.js';
 import { Works, dressSoon } from './parts.js';
 import { ROADS } from '../../outside/network.js';
+import { standing } from '../../props/index.js';
+import { marksOf } from '../../props/marks.js';
 import { YARDS, yardSoon, yardMesh } from '../../hub/roads_yards.js';
 
 const NAMED = { gaswest: 'station west', gastown: 'station town', gaseast: 'station east', motel: 'motel' };
@@ -22,18 +24,21 @@ export const ORDER = Object.keys(STOPS);
 // THE FAR VERSION of a stop with such a file is the plain set its Works keeps by itself (parts.js, NEAR AND FAR); visitors.js, which has none, chooses its own far pieces by hand.
 // Both may be async: rest(), their last argument, hands the frame back between two things put down, and nothing else may be under way then (no w.at, no w.fine).
 // make() may also return feet and live; fine: a second Works, for what only the full version has; stand(kit, S, { far }) => ({ group, own }): pieces with materials of their own, asked for once for each version
+// THINGS FROM BLENDER stand in w as they do in any place (../../props/index.js: put, stand, mark, prints), and what a stop's houses and floors are made of is build.js. w.ground(x, z) is the land there, or the top
+// of a floor() laid over it.
 // make(works, ground) puts the place down and returns { lamps: [{ at, power, reach, colour }], paved: [{ x, z, w, d }] } in its own metres: its lights, and the floors it lays over the land
 const build = (key, load, fill) => async (ctx, place, kit) => {
   const group = new THREE.Group(), feet = [{ x: 0, z: 0, w: place.w, d: place.d }]; if (!kit) return { group, footprints: [], tick: null, dispose() {} };
-  const { make } = await load(), { more } = fill ? await fill() : { more: () => ({}) }, tape = ctx.tapes ? await ctx.tapes.open(`stop-${key}`, [import.meta.url]) : null, w = new Works({ plain: !!fill, tape, later: true }), rest = () => w.settle(ctx.breathe), high = (x, z) => { const q = toWorld(place, x, z); return ctx.land.at(q[0], q[1]) - place.y; }, made = await make(w, high, rest), { lamps = [], paved = [] } = made; await rest();
+  const { make } = await load(), { more } = fill ? await fill() : { more: () => ({}) }, tape = ctx.tapes ? await ctx.tapes.open(`stop-${key}`, [import.meta.url]) : null, w = new Works({ plain: !!fill, tape, later: true }), rest = () => w.settle(ctx.breathe), high = (x, z) => { const q = toWorld(place, x, z); return ctx.land.at(q[0], q[1]) - place.y; }, made = (w.stands = [], w.floors = [], w.ground = (x, z) => { const f = w.floors.find((q) => Math.abs(x - q.x) <= q.w / 2 && Math.abs(z - q.z) <= q.d / 2); if (f) return f.y - 0.045; const q = toWorld(place, x, z); return ctx.land.floorAt(q[0], q[1]) - place.y; }, await make(w, high, rest)), { lamps = [], paved = [] } = made; await rest();
   const set = { live: made.live, ...(await more(w, high, rest)) }; await rest(); feet.push(...(made.feet || [])); lamps.push(...(set.lamps || [])); paved.push(...(set.paved || [])); feet.push(...(set.feet || [])); let move = null; w.tape = null; if (made.fine) made.fine.tape = null; if (tape) tape.end(ctx.breathe); await ctx.breathe();
   const world = (x, y, z) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; }, S = kit.shadow({ center: world(0, 4, 0), radius: Math.max(...feet.map((f) => Math.hypot(Math.abs(f.x) + f.w / 2, Math.abs(f.z) + f.d / 2))) + 4, size: 2048, lamps: lamps.map(({ at, ...l }) => ({ at: world(...at), ...l })) });
   // a yard that is one with its road (make's yard: its name there), the same from near and from afar
   const own = []; if (made.yard) { const yard = YARDS[made.yard], tar = await yardSoon({ yard, place, road: ROADS.find((r) => r.name === yard.on), land: ctx.land }, ctx.breathe);   // (in one go it held the picture up for 78 ms)
     const laid = yardMesh({ made: tar, light: ctx.light, own, name: `stop-${key}-yard` }); group.add(laid); await ctx.breathe(); }
+  const stood = w.stands.length ? await standing(w, kit, ctx.breathe) : null;
   const away = await dressSoon(ctx.breathe, w, kit, S, { far: true, name: key }); own.push(...away.own); group.add(away.group); if (made.stand) { const t = made.stand(kit, S, { far: true }); own.push(...t.own); away.group.add(t.group); } await ctx.breathe();
   const near = async () => { S.hold = true; const g = new THREE.Group(), n = await dressSoon(ctx.breathe, w, kit, S, { name: key });   // on hold till it stands (kit/index.js ready)
-    own.push(...n.own); g.add(n.group); if (made.fine) { const q = await dressSoon(ctx.breathe, made.fine, kit, S, { name: `${key}-fine` }); own.push(...q.own); g.add(q.group); } if (made.stand) { const t = made.stand(kit, S); own.push(...t.own); g.add(t.group); (S.later = S.later || []).push(t.group); } await ctx.breathe(); if (set.live) { const l = await set.live(kit, S); g.add(l.group); own.push(...(l.own || [])); move = l.tick; }
+    own.push(...n.own); g.add(n.group); if (stood) for (const q of stood.near(S, key)) { g.add(q); await ctx.breathe(); } const left = await marksOf(w, kit); if (left) { own.push(...left.own); g.add(left.mesh); await ctx.breathe(); } if (made.fine) { const q = await dressSoon(ctx.breathe, made.fine, kit, S, { name: `${key}-fine` }); own.push(...q.own); g.add(q.group); } if (made.stand) { const t = made.stand(kit, S); own.push(...t.own); g.add(t.group); (S.later = S.later || []).push(t.group); } await ctx.breathe(); if (set.live) { const l = await set.live(kit, S); g.add(l.group); own.push(...(l.own || [])); move = l.tick; }
     const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); g.add(back);
     // what is paved takes the shadow and the lamps itself, so the sheets that lay them on the land lay nothing there (skip). They lie on the land as it is: sunk under a
     // floor, a sheet goes under the land beside the floor too wherever one of its triangles crosses the floor's edge, and the light on the sand ends in steps
