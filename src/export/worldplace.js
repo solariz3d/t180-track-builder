@@ -219,7 +219,7 @@ function ribboned(g, { SCALE, IN, OPEN }, far) {
 // wood and leaf in one shape are two pieces, for only leaves move in the wind (look/wind.js): a plant's first `wood` triangles, and what the farms' own uv calls wood (areas/farms/leaves.js), for of an olive the first are its trunk alone
 function woodOf({ shape, runs, ...d }) {
   const out = [];
-  for (const r of runs) { const farm = r.key.replace(/\+.*/, '') === 'farm-leaf', isWood = (t) => t < shape.wood || (farm && shape.uv[2 * shape.ix[3 * t]] <= -1); if (!shape.wood && !farm) { out.push(r); continue; } const all = r.pick || Array.from({ length: shape.tris }, (_, t) => t), stem = all.filter(isWood); if (!stem.length) out.push(r); else { out.push({ ...r, pick: stem, wood: true }); if (stem.length < all.length) out.push({ ...r, pick: all.filter((t) => !isWood(t)) }); } }
+  for (const r of runs) { const farm = (r.is || r.key).replace(/\+.*/, '') === 'farm-leaf', isWood = (t) => t < shape.wood || (farm && shape.uv[2 * shape.ix[3 * t]] <= -1); if (!shape.wood && !farm) { out.push(r); continue; } const all = r.pick || Array.from({ length: shape.tris }, (_, t) => t), stem = all.filter(isWood); if (!stem.length) out.push(r); else { out.push({ ...r, pick: stem, wood: true }); if (stem.length < all.length) out.push({ ...r, pick: all.filter((t) => !isWood(t)) }); } }
   return { ...d, shape, runs: out };
 }
 function piecesOf(draws) {
