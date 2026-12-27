@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The hub no longer opens with an error in its log.** A page that names no icon is asked for one by the browser itself, and the app answers 500 for a file it does not have. The page says now that it has none.
 - **The painted lines of the town's main street are no bumps in Assetto Corsa.** Each parking line was a bar 7 cm high that a wheel met. A wheel meets the road under it now. `src/export/worldwrite.js` `offPaint`; `tools/world-ac.cjs --world --only ground` writes what is hit by itself.
 - **The wind pump's wheel, the wind sock and the washing no longer glow by night in Assetto Corsa.** The table took them for lamp glass. `src/export/worldfx.js`.
 - **The houses on front street stand in Assetto Corsa with their own boards, shingles, brick and glass.** One formula draws all of that in the hub, and the game cannot run it, so the houses would have been written in one plain colour. The formula is now run once while the world is written, for every dot of a picture, and each face has its own piece of it: paint has flaked on the same boards as in the hub. After dusk the same windows are lit. The trees and shrubs of their yards are cut to sprigs by the hub's own picture; they would have been solid cards. Not kept: the relief of boards and iron, which is only painted. `src/export/look/houses.js`.
