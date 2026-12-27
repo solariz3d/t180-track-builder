@@ -7,6 +7,7 @@
 //   withApron(meshes, square, down)   a road cut in squares, each square's edge inside the road closed downward
 //
 // WHO IS SEEN. Tar over earth, so that a road's line runs straight past a track; else the one the hub paints last. A road that gives way to another reaches SEEN metres on to it, over the line at its edge, and no farther (ranks.js gives).
+// Where a yard of trodden earth comes to the tar, the tar has no edge line (lineStops).
 // WHO KEEPS ITS HEIGHT. The road one drives along: the one painted first. What comes on to it is laid at its height there and goes back to its own over EASE metres. Of earth and tar the tar.
 // Then what lies under is cut away along the outline of what lies over it, and a point on another's edge becomes that one's point too, so no light comes through.
 'use strict';
@@ -14,7 +15,8 @@ const SEEN = 0.5, CLEAR = 0.9;      // m: how far a road that gives way still li
 const FINE = 1.5;                    // m
 const EASE = 8, LEVEL = 0.6;        // m: over which a height goes back to its own; what lies farther over or under is another road's bridge
 const CELL = 8, THIN = 1e-5, EPS = 1e-4;   // m, m2, m
-const PARTS = [['position', 3], ['normal', 3], ['aRoad', 4], ['aRank', 4], ['aDress', 4], ['aLift', 1]], WIDTH = 19, AT = { across: 6, half: 8, rank: 12, middle: 14 }, MISSING = { '3,2': 6, '5,0': 1 };   // a point is one row of numbers
+const PARTS = [['position', 3], ['normal', 3], ['aRoad', 4], ['aRank', 4], ['aDress', 4], ['aLift', 1]], WIDTH = 19, AT = { across: 6, along: 7, half: 8, rank: 12, middle: 14 }, MISSING = { '3,2': 6, '5,0': 1 };   // a point is one row of numbers
+const STRIP = 0.8, ASKED = 0.25;     // the share of a road's half from where on out its edge line lies (worldroads.js INSIDE); m: how close the places are at which its edge is asked for a yard
 const CIRCLES = new Set(['round the fountain', 'the round place']), DRIVE = 7, GATE = 0.04;   // m: half the drive's width (outside/network.js DRIVE.w); how much higher than the hub's lane it is laid at its first point, both lifted as worldwrite.js lifts them
 
 // a coordinate as a name: two points are one where they have the same (and 0 has one name, not two)
@@ -63,12 +65,26 @@ function shut(tris, { name, order, data }, paved) {   // rows back to a length; 
   return { name, order, data, attributes, index: Uint32Array.from(index), joined: true };
 }
 
+// TRODDEN EARTH AT A ROAD. The hub lays such a yard over the tar's edge and its line; here tar lies over earth and the line would run on across the mouth. So where the yard comes to the edge the strip with the line in it has none
+function lineStops(all) {
+  const net = squares(); let any = false; for (const l of all) if (!l.paved && l.length.data.yard) for (const t of l.tar) { net.add(t, l); any = true; } if (!any) return;
+  const roads = all.filter((l) => l.paved && !l.length.data.yard), lies = (p) => net.at(p[0], p[2]).some(({ t }) => within(t, p[0], p[2]) && Math.abs(planeAt(t, p[0], p[2]) - p[1]) < LEVEL), found = new Map();
+  for (const l of roads) for (const t of l.tar) if (net.near(t).size) for (let k = 0; k < 3; k++) for (const side of [1, -1]) { const a = t[k], b = t[(k + 1) % 3]; if ([a, b].some((q) => Math.abs(side * q[AT.across] - (q[AT.half] || 1)) > 1e-3)) continue;
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / ASKED)), id = `${side}|${l.road}`; for (let i = 0; i <= n; i++) { const p = mix(a, b, i / n); if (!lies(p)) continue; if (!found.has(id)) found.set(id, []); found.get(id).push(p[AT.along]); } }
+  // from where to where along the road
+  const mouths = new Map(); for (const [id, l] of found) { l.sort((a, b) => a - b); const out = []; for (const s of l) { const e = out[out.length - 1]; if (e && s - e[1] <= 4 * ASKED) e[1] = s; else out.push([s, s]); } mouths.set(id, out.filter(([a, b]) => b > a)); }
+  for (const l of roads) for (const side of [1, -1]) for (const [from, to] of mouths.get(`${side}|${l.road}`) || []) l.tar = l.tar.flatMap((t) => {
+    const [strip, inner] = part(t, (q) => side * q[AT.across] - STRIP * (q[AT.half] || 1)), [past, before] = part(strip, (q) => q[AT.along] - from), [mouth, after] = part(past, (q) => to - q[AT.along]); if (mouth.length < 3 || areaOf(mouth) <= THIN) return [t];
+    return [inner, before, after, mouth.map((p) => { const q = p.slice(); q[AT.rank] = 0; return q; })].flatMap((p) => p.flatMap((_, i) => (i > 1 && areaOf([p[0], p[i - 1], p[i]]) > THIN ? [[p[0], p[i - 1], p[i]]] : []))); });
+}
+
 function joined(roads) {
   const all = roads.flatMap(({ lengths }, paved) => lengths.map((length, i) => ({ length, i, paved: !!paved, road: `${paved}:${length.data.mouth ? length.name : length.data.road}`, order: length.order, ...open(length, !!paved) })));
   // the kept roads' line runs along the edge of all of them taken as one (kept.js `edge`): a circle has none where the drive comes in. And no line down its middle
   const drive = roads[1].beds && roads[1].beds.get('the drive'); if (drive) for (const l of all) if (l.paved && CIRCLES.has(l.length.data.road)) l.tar = l.tar.flatMap((t) => {
     const bare = (p) => { let d = Infinity; for (let i = 1; i < drive.x.length; i++) { const ux = drive.x[i] - drive.x[i - 1], uz = drive.z[i] - drive.z[i - 1], s = Math.max(0, Math.min(1, ((p[0] - drive.x[i - 1]) * ux + (p[2] - drive.z[i - 1]) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(p[0] - drive.x[i - 1] - s * ux, p[2] - drive.z[i - 1] - s * uz)); } return d - DRIVE; };
     return part(t, bare).flatMap((poly, inside) => poly.map((p) => { const q = p.slice(); q[AT.rank] = inside ? 0 : q[AT.rank]; q[AT.middle] = 0; return q; }).flatMap((_, i, p) => (i > 1 && areaOf([p[0], p[i - 1], p[i]]) > THIN ? [[p[0], p[i - 1], p[i]]] : []))); });
+  lineStops(all);
   // seen: from what lies under all to what lies over all. held: from who keeps its height to who takes the other's
   const seen = [...all].sort((a, b) => a.paved - b.paved || a.order - b.order || a.i - b.i), held = [...all].sort((a, b) => b.paved - a.paved || a.order - b.order || a.i - b.i), rank = new Map(seen.map((l, i) => [l, i])), met = new Map();
 
