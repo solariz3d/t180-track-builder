@@ -5,7 +5,7 @@
 'use strict';
 const { openSolids } = require('./world-solids.test.js');
 const CARS = 14, HALF = [1.1, 2.7], C = 0.25, REACH = 125, LOW = 0.35, HIGH = 1.6;   // half a car, across and along; the squares; how far round a spot is looked at; m over the ground at which a thing is in the way
-const FROM = { circuit: ['circuit_pits'], drift: ['drift_paddock'], longhaul: ['gaswest'], lastgas: ['gastown'], halo: ['gaseast'], visitors: ['visitors'], workshop: ['hidden'] };   // the places that build what stands there
+const FROM = { circuit: ['circuit_pits'], drift: ['drift_paddock'], longhaul: ['gaswest'], lastgas: ['gastown'], halo: ['gaseast'], visitors: ['visitors'], workshop: ['hidden'], store_north: ['store_north'], store_south: ['store_south'], store_east: ['store_east'], store_west: ['store_west'] };   // the places that build what stands there
 let W, P, N, T, SIZES, LAYOUT, places, PADS;
 async function open() {
   W = await openSolids(); P = await import('../home/world/areas/plan.js'); N = await import('../home/world/outside/network.js'); T = await import('../home/world/spots.js'); SIZES = await import('../home/world/hub/sizes.js'); LAYOUT = await import('../home/world/areas/circuit_pits/layout.js');
@@ -32,7 +32,6 @@ async function round(p) {
   // first the floors, no more than a kerb over the ground or the spot's own level; then what stands over them
   for (let k = 0; k < tris.length; k += 10) if (tris[k]) each(k, (i, j, y) => { if (y < (roof ? p.y : Math.max(ground(i, j), Math.min(p.y, ground(i, j) + 2.5))) + LOW && y > floor[j * n + i]) floor[j * n + i] = y; });
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const g = ground(i, j); if (g > floor[j * n + i]) floor[j * n + i] = g; if (floor[j * n + i] < -1e5) wall[j * n + i] = 1; }   // no floor at all: the roof's edge and its opening
-  if (pad) { const f = PADS[p.id]; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const [x, z] = P.toLocal(f, x0 + (i + 0.5) * C, z0 + (j + 0.5) * C); if (Math.abs(x) <= f.w / 2 && Math.abs(z) <= f.d / 2) floor[j * n + i] = Math.max(f.y, floor[j * n + i]); } }
   for (let k = 0; k < tris.length; k += 10) each(k, (i, j, y) => { const o = y - floor[j * n + i]; if (o > LOW && o < HIGH) wall[j * n + i] = 1; });
   // how far each square is from the nearest thing, by two sweeps
   const far = Float32Array.from(wall, (v) => (v ? 0 : 1e6)), g = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? 1e6 : far[j * n + i]); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) far[j * n + i] = Math.min(far[j * n + i], g(i - 1, j) + 1, g(i, j - 1) + 1, g(i - 1, j - 1) + 1.414, g(i + 1, j - 1) + 1.414); for (let j = n - 1; j >= 0; j--) for (let i = n - 1; i >= 0; i--) far[j * n + i] = Math.min(far[j * n + i], g(i + 1, j) + 1, g(i, j + 1) + 1, g(i + 1, j + 1) + 1.414, g(i - 1, j + 1) + 1.414);

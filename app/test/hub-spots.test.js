@@ -23,13 +23,14 @@ test('a spot lies in its own ring, and no ring touches a road that only goes by'
   const OWN = { hub: () => true, drift: (n) => n === 'drift track, way in', workshop: (n) => n === 'canyon, west arm' };
   for (const p of places) { assert.ok(apart(p, p.ring) < p.ring.r, `${p.id}: its car stands outside its ring`); const t = tar(p.ring.x, p.ring.z, OWN[p.id]); assert.ok(t.d > p.ring.r, `${p.id}: ${t.road} runs through its ring (${t.d.toFixed(1)} of ${p.ring.r} m)`); }
 });
-test('each new store has level ground beside its road, under its floor and clear of every road, place and water', () => {
+test('each new store has level ground cut for it beside its road, clear of every other road, place and water', () => {
   assert.ok(Object.keys(PADS).length >= 3 && Object.keys(PADS).length <= 4); const river = N.RIVER.p.map((q) => [q[0], q[2]]);
   for (const [id, f] of Object.entries(PADS)) { let lo = Infinity, hi = -Infinity, road = Infinity; const R = Math.hypot(f.w, f.d) / 2;
-    for (let x = -f.w / 2; x <= f.w / 2; x += 2.5) for (let z = -f.d / 2; z <= f.d / 2; z += 2.5) { const [X, Z] = P.toWorld(f, x, z), h = W.land.at(X, Z); lo = Math.min(lo, h); hi = Math.max(hi, h); road = Math.min(road, tar(X, Z).d); }
-    assert.ok(hi <= f.y && f.y - lo < 1.1, `${id}: its floor at ${f.y}, the land under it from ${lo.toFixed(2)} to ${hi.toFixed(2)}`); assert.ok(road > 2, `${id}: ${road.toFixed(1)} m from a road's tar`);
+    // level where the store stands; along its front the road's own verge comes down to it (z over 12)
+    for (let x = -f.w / 2; x <= f.w / 2; x += 2.5) for (let z = -f.d / 2; z <= f.d / 2; z += 2.5) { const [X, Z] = P.toWorld(f, x, z), h = W.land.at(X, Z); if (z > 12) assert.ok(Math.abs(h - f.y) < 0.35, `${id}: at ${x}, ${z} the land lies ${(h - f.y).toFixed(2)} m off its ground`); else { lo = Math.min(lo, h); hi = Math.max(hi, h); } road = Math.min(road, tar(X, Z).d); }
+    assert.ok(hi - f.y < 0.06 && f.y - lo < 0.06, `${id}: its ground at ${f.y}, the land there from ${lo.toFixed(2)} to ${hi.toFixed(2)}`); assert.ok(road > 2, `${id}: ${road.toFixed(1)} m from a road's tar`);
     const row = N.ROADS.map((r) => r.p.map((q, i) => [Math.hypot(q[0] - f.x, q[1] - f.z), r.y ? r.y[i] : W.land.at(...q)])).flat().sort((a, b) => a[0] - b[0])[0]; assert.ok(Math.abs(row[1] - f.y) < 0.6, `${id}: its floor at ${f.y}, the road at ${row[1].toFixed(2)}`);
-    for (const p of [...Object.values(P.AREAS), ...Object.values(P.BESIDE), ...N.FLATS.map((q) => ({ ...q, footprint: { w: q.w, d: q.d } }))]) if (p.footprint && (p.footprint.r || 0) < 3000) assert.ok(P.outside(p.footprint, ...P.toLocal(p, f.x, f.z)) > R, `${id} stands in ${p.name}`);
+    for (const p of [...Object.values(P.AREAS), ...Object.values(P.BESIDE), ...N.FLATS.map((q) => ({ ...q, footprint: { w: q.w, d: q.d } }))]) if (p.name !== id && p.name !== id.replace('_', ' ') && p.footprint && (p.footprint.r || 0) < 3000) assert.ok(P.outside(p.footprint, ...P.toLocal(p, f.x, f.z)) > R, `${id} stands in ${p.name}`);
     assert.ok(river.every((q) => Math.hypot(q[0] - f.x, q[1] - f.z) > R + 30), `${id} stands in the river`); }
 });
 test('no store is seen from another: rock stands between them', () => {

@@ -1,0 +1,9 @@
+{
+  "area": "props_eco",
+  "caps": {"fileBytes":14000000,"videoBytes":14000000},
+  "files": [
+    {"file":"eco.glb","source":"tools/blender/props_eco/","licence":"own","author":"T-180"},
+    {"file":"eco_c.dds","source":"tools/blender/props_eco/","licence":"own","author":"T-180"},
+    {"file":"eco_n.dds","source":"tools/blender/props_eco/","licence":"own","author":"T-180"}
+  ]
+}

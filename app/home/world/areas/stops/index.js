@@ -9,6 +9,7 @@ import { ROADS } from '../../outside/network.js';
 import { standing } from '../../props/index.js';
 import { marksOf } from '../../props/marks.js';
 import { YARDS, yardSoon, yardMesh } from '../../hub/roads_yards.js';
+import { PLACES as STORES, MODULES as STORE_MODULES } from '../stores/index.js';
 
 const NAMED = { gaswest: 'station west', gastown: 'station town', gaseast: 'station east', motel: 'motel' };
 export const STOPS = Object.fromEntries(Object.entries(NAMED).map(([key, name]) => { const f = FLATS.find((q) => q.name === name); if (!f) throw new Error(`the network has no flat ground called "${name}"`);
@@ -16,6 +17,7 @@ export const STOPS = Object.fromEntries(Object.entries(NAMED).map(([key, name]) 
 // VISITORS, on the narrow way between the rim road and the cave: level ground close beside that road (0.44 m of rise in 90 x 60 m). The network has no flat of its own for it yet: this row
 // stands until the roads are laid anew and the ground is cut for it, and then it goes into NAMED with the rest. Its floor is thick enough to stand on the sand as it lies
 STOPS.visitors = { x: 1375, z: -1794, y: 5.05, heading: -116.5, w: 90, d: 60, footprint: { w: 90, d: 60, cx: 0, cz: 0 }, swap: 420 };
+Object.assign(STOPS, STORES);   // the four green stores are places of the same kind, built by a folder of their own (../stores)
 export const ORDER = Object.keys(STOPS);
 
 // WHAT STANDS ROUND A STOP is a file of its own beside it (west_more.js and so on): more(works, ground) puts it down in the same metres, on the court or past its edge, and returns
@@ -48,4 +50,4 @@ const build = (key, load, fill) => async (ctx, place, kit) => {
   return { group, far: away.group, near, footprints: feet, tick: set.live ? (dt) => { if (move) move(dt); } : null, dispose() { own.forEach((o) => o.dispose()); }, stats: { tris: Math.round([...w.of.values(), ...(made.fine ? made.fine.of.values() : [])].flat().reduce((s, q) => s + q.attributes.position.count / 3, 0)) } };
 };
 export const MODULES = Object.fromEntries(Object.entries({ gaswest: [() => import('./west.js'), () => import('./west_more.js')], gastown: [() => import('./town.js'), () => import('./town_more.js')],
-  gaseast: [() => import('./east.js'), () => import('./east_more.js')], motel: [() => import('./motel.js'), () => import('./motel_more.js')], visitors: [() => import('./visitors.js')] }).map(([k, [load, fill]]) => [k, async () => ({ build: build(k, load, fill) })]));
+  gaseast: [() => import('./east.js'), () => import('./east_more.js')], motel: [() => import('./motel.js'), () => import('./motel_more.js')], visitors: [() => import('./visitors.js')] }).map(([k, [load, fill]]) => [k, async () => ({ build: build(k, load, fill) })]).concat(Object.entries(STORE_MODULES)));

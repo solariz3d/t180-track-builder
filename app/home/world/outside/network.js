@@ -37,6 +37,7 @@ import { townRoads, roadNorth, SITE } from './town_line.js';
 import { MESA, PARK, mountainLine } from './mountain_line.js';
 import { onLine } from './mountain_on_line.js';
 import { gooseneckRoads, GOOSE_FLATS } from './gooseneck_line.js';
+import { storeFlats } from './stores_line.js';
 import { ROCKFALL, rockfallAt, westLine } from './westrim_line.js';
 import { EASTFALL, eastfallAt, eastLine } from './eastrim_line.js';
 import { eastlinkLine } from './eastlink_line.js';
@@ -234,6 +235,9 @@ const road = (name) => ROADS.find((r) => r.name === name);
 const OWN = { 'the south loop': 39.6 };   // areas/loop_bridge: half its span and the 3.6 m its deck runs on over each abutment
 export const BRIDGES = ROADS.flatMap((R) => { const len = runs(R.p); return crossings(R.p, water).map((c) => { const half = (RIVER.half[c.j] + 9) / Math.max(0.45, c.sin), L = len[len.length - 1];
   return { road: R.name, over: 'river', at: c.at, from: Math.max(0, R.name === 'the drive' ? c.s - REACH : c.s - half), to: Math.min(L, R.name === 'the drive' ? c.s + REACH : c.s + half), deck: R.y ? mix(R.y[c.i - 1], R.y[c.i], 0.5) : mix(RIVER.p[c.j - 1][1], RIVER.p[c.j][1], 0.5) + (c.t < 2700 ? 4.2 : 6.4), ...(OWN[R.name] && { own: OWN[R.name] }) }; }); });
+
+// the four green stores' ground lies beside roads, which are laid by now
+FLATS.push(...storeFlats(ROADS, runs));
 
 // ---- the ditches: beside a river road, each running a few hundred metres and then out to the water, so none has to fall further than the ground can give ----
 export const DITCHES = ROADS.filter((R) => R.ditch).flatMap((R) => {
