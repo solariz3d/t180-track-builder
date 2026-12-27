@@ -25,7 +25,7 @@ const SHOWN = { well: 1000 };   // m: a place the hub draws no farther than this
 const FARTHER = { from: 2500, fifth: 0.8, least: 5000 }, LIGHT = 40000;
 function farther(steps) {
   const last = steps[steps.length - 1]; if (last.to !== FAR_END || last.from >= FARTHER.from) return steps; const pieces = last.pieces.map((p) => coarser(p)).filter(Boolean), was = count(last.pieces), is = count(pieces);
-  return is > FARTHER.fifth * was || was - is < FARTHER.least ? steps : [...steps.slice(0, -1), { ...last, to: FARTHER.from }, { ...last, pieces, from: FARTHER.from, shadows: false }];
+  return is > FARTHER.fifth * was || was - is < FARTHER.least ? steps : [...steps.slice(0, -1), { ...last, to: FARTHER.from }, { ...last, pieces, from: FARTHER.from, shadows: false, cell: last.wider || last.cell }];
 }
 // a place wider than BIG is cut in squares, or its full version would stay, all of it, until the eye is that far from its middle and more
 const widthOf = (l) => { const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (const { positions: P } of l) for (let i = 0; i < P.length; i += 3) for (const [k, c] of [[0, 0], [1, 2]]) { if (P[i + c] < lo[k]) lo[k] = P[i + c]; if (P[i + c] > hi[k]) hi[k] = P[i + c]; } return Math.max(hi[0] - lo[0], hi[1] - lo[1]); }, wideOf = (l) => widthOf(l) > BIG;
@@ -90,11 +90,12 @@ function gardenSteps(whole, at) { return [{ pieces: whole.filter(isLeaf), from: 
 // for the shadows and the reflections, from where the hub shows a third of it
 const MIDDLE = { at: [120, 300], share: 0.75, least: 100000 };
 function middlesOf(near, at, swap) { const out = []; let last = count(near); for (const from of MIDDLE.at) { if (swap && from > 0.8 * swap) break; const pieces = at(from), n = count(pieces); if (n && n <= MIDDLE.share * last && last - n >= MIDDLE.least) { out.push({ from, pieces }); last = n; } } return out; }
-// the steps of one place. A wide one lies in SMALL squares, each counted from its own nearest edge; a narrow one is counted from its middle, so half its width is added
+// the steps of one place. A wide one lies in SMALL squares, each counted from its own nearest edge; a narrow one is counted from its middle, so half its width is added.
+// Small squares stay until the larger one over them is there, and both are drawn meanwhile: so the far version lies in SQUARE ones there, and only its last copy in `wider` ones
 function placeSteps({ near, middles, far, swap, end, cell, farCell }) {
   const last = far ? [{ pieces: far, cell: farCell, from: swap, to: end, shadows: 'light' }] : []; if (!middles.length) return [{ pieces: near, cell, from: 0, to: far ? swap : end, shadows: true }, ...last];
   const wide = widthOf(near), cut = wide > SQUARE ? SMALL : undefined, own = middles.map(({ from, pieces }) => ({ pieces, cell: cut, edge: !!cut, from: cut ? from : Math.ceil(from + wide * Math.SQRT1_2), shadows: true })).filter((s) => !far || s.from + (cut ? SMALL * Math.SQRT1_2 : 0) < swap), all = [{ pieces: near, cell: own.length ? cut : cell, from: 0, shadows: true }, ...own];
-  return [...all.map((s, i) => ({ ...s, to: i + 1 < all.length ? all[i + 1].from : far ? swap : end })), ...last];
+  return [...all.map((s, i) => ({ ...s, to: i + 1 < all.length ? all[i + 1].from : far ? swap : end })), ...last.map((s) => (own.length && farCell > SQUARE ? { ...s, cell: SQUARE, wider: farCell } : s))];
 }
 
 async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new Map(), only = null, dress = null }) {
