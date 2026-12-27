@@ -10,11 +10,12 @@ import { hubSizes } from './hub/sizes.js';
 import { roofPlan } from './hub/roof_plan.js';
 
 export const CAR = { w: 2.67, l: 6.67 }, AIR = 1;
+const OUT = 0.4;   // m: the bays have posts at their heads, and a T-180 fills a bay: the cars beside the main spot stand this much nearer the lane
 const HUB = 12;   // of the open roof's outer bays: enough for a group to start together, and more than half of the bays stay free to park in
 // [m along the spot's nose, m across it (+ is a quarter turn on, from +x toward +z)]; all face as the spot does. Behind one another by 15 m: whoever stands there can pull out round the one before
 const BY = {
   circuit: [[0, -4.5], [-15, 0], [-15, -4.5], [-30, 0], [-30, -4.5], [-45, 0], [-45, -4.5]],   // the pit lane, in two rows
-  drift: [[-15, 0], [0, 10], [-15, 10]],      // the lanes on both sides of a row of parked cars
+  drift: [[-15, 0], [2, 10.5], [-13, 10.5]],      // the lanes on both sides of a row of parked cars
   longhaul: [[0, 5], [0, 10], [0, 15]], lastgas: [[0, -5], [0, 5], [0, 10]], visitors: [[0, -10], [0, -5], [0, 5]],
   halo: [[0, 5], [-15, 0], [-15, 5]],
   workshop: [[3, 7], [18, 7]],
@@ -25,7 +26,7 @@ const turned = (h) => ((h + 180) % 360 + 360) % 360 - 180;
 // the bays beside the main spot, one to each side in turn: they are turned about the hub's middle
 function hubPits(p, cars) {
   const row = roofPlan(hubSizes(cars)).rows[0], all = Math.min(HUB, row.open.length), out = [];
-  for (let i = 0; i < all; i++) { const k = (i % 2 ? 1 : -1) * Math.ceil(i / 2), a = k * row.da, c = Math.cos(a), s = Math.sin(a); out.push({ x: p.x * c - p.z * s, z: p.x * s + p.z * c, heading: turned(p.heading + a * 180 / Math.PI) }); }
+  for (let i = 0; i < all; i++) { const k = (i % 2 ? 1 : -1) * Math.ceil(i / 2), a = k * row.da, r = k ? 1 - OUT / Math.hypot(p.x, p.z) : 1, c = Math.cos(a) * r, s = Math.sin(a) * r; out.push({ x: p.x * c - p.z * s, z: p.x * s + p.z * c, heading: turned(p.heading + a * 180 / Math.PI) }); }
   return out;
 }
 export function pitsOf(cars) {

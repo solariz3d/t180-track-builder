@@ -48,14 +48,14 @@ async function reach(p) {
   for (let h = 0; h < q.length; h++) { const i = q[h] % R.n, j = (q[h] - i) / R.n, x = R.x0 + (i + 0.5) * C, z = R.z0 + (j + 0.5) * C; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = R.at(x + u * C, z + v * C); if (!free(k) || R.clearAt(x + u * C, z + v * C) < HALF[0] + 0.15 || Math.abs(R.floorAt(x + u * C, z + v * C) - R.floorAt(x, z)) > 0.3) continue; seen[k] = 1; q.push(k); } }
   const r = { has: (x, z) => { const k = R.at(x, z); return k >= 0 && !!seen[k]; } }; ways.set(p.id, r); return r;
 }
-// everything that is wrong with a spot, in words
-async function faults(p) {
-  const R = await round(p), out = [], [c, s] = dir(p.heading), pt = (along, across) => [p.x + c * along - s * across, p.z + s * along + c * across], under = []; let least = Infinity;
-  for (let a = -HALF[1]; a <= HALF[1] + 1e-9; a += HALF[1] / 6) for (let b = -HALF[0]; b <= HALF[0] + 1e-9; b += HALF[0] / 3) { const q = pt(a, b); under.push(R.floorAt(...q)); least = Math.min(least, R.clearAt(...q)); }
-  const lo = Math.min(...under), hi = Math.max(...under); if (hi - lo > 0.2) out.push(`not level: ${(hi - lo).toFixed(2)} m under one car`); if (Math.abs((hi + lo) / 2 - p.y) > 0.2) out.push(`not on the floor: y ${p.y.toFixed(2)}, the floor lies at ${((hi + lo) / 2).toFixed(2)}`);
-  if (least < 0.5) out.push(`not clear: something stands ${least.toFixed(2)} m from the car`);
-  const road = tar(p.x, p.z); if (p.id !== 'hub' && road.d < HALF[1] + 0.5) out.push(`in the road: ${road.road} is ${road.d.toFixed(1)} m off`);
-  for (let a = HALF[1]; a <= 12; a += 0.5) if (R.clearAt(...pt(a, 0)) < HALF[0] + 0.1) { out.push(`its nose looks at something ${a.toFixed(1)} m ahead`); break; }
+// everything that is wrong with a spot, in words. half: half the car, across and along; air: m that must be free round it
+async function faults(p, half = HALF, air = 0.5) {
+  const R = await round(p), out = [], [c, s] = dir(p.heading), pt = (along, across) => [p.x + c * along - s * across, p.z + s * along + c * across], under = []; let least = Infinity, road = { d: Infinity };
+  for (let a = -half[1]; a <= half[1] + 1e-9; a += half[1] / 6) for (let b = -half[0]; b <= half[0] + 1e-9; b += half[0] / 3) { const q = pt(a, b); under.push(R.floorAt(...q)); if (p.id !== 'hub') { const t = tar(...q); if (t.d < road.d) road = t; } least = Math.min(least, R.clearAt(...q)); }
+  const lo = Math.min(...under), hi = Math.max(...under); if (hi - lo > 0.2 * half[1] / HALF[1]) out.push(`not level: ${(hi - lo).toFixed(2)} m under one car`); if (Math.abs((hi + lo) / 2 - p.y) > 0.2) out.push(`not on the floor: y ${p.y.toFixed(2)}, the floor lies at ${((hi + lo) / 2).toFixed(2)}`);
+  if (least < air) out.push(`not clear: something stands ${least.toFixed(2)} m from the car`);
+  if (road.d < 0.1) out.push(`in the road: ${road.road} is ${road.d.toFixed(1)} m off`);
+  for (let a = half[1]; a <= 12; a += 0.5) if (R.clearAt(...pt(a, 0)) < half[0] + 0.1) { out.push(`its nose looks at something ${a.toFixed(1)} m ahead`); break; }
   if (!(await reach(p)).has(p.x, p.z)) out.push('no way out to a road'); return out;
 }
 
@@ -63,7 +63,7 @@ async function faults(p) {
 async function picture(file, only) {
   const { encodePng } = require('../../src/export/trackfiles.js'), { placesOf } = await import('../home/world/spots.js'), { pitsOf, CAR } = await import('../home/world/pits.js'); await open(); const S = 60, D = 6, n = S * D, GAP = 6, COLS = 4, all = placesOf(CARS).filter((p) => !only || only.includes(p.id)), w = COLS * (n + GAP) - GAP, h = Math.ceil(all.length / COLS) * (n + GAP) - GAP, px = Buffer.alloc(w * h * 4, 255), cars = pitsOf(CARS);
   for (const [k, p] of all.entries()) {
-    const own = cars.filter((c) => c.place === p.id), mx = own.reduce((t, c) => t + c.x, 0) / own.length, mz = own.reduce((t, c) => t + c.z, 0) / own.length, R = await round(p), W1 = await reach(p), ox = (k % COLS) * (n + GAP), oy = Math.floor(k / COLS) * (n + GAP), drawn = []; for (const c of own) drawn.push({ ...c, bad: (await faults({ ...c, id: p.id })).length > 0, d: dir(c.heading) });
+    const own = cars.filter((c) => c.place === p.id), mx = own.reduce((t, c) => t + c.x, 0) / own.length, mz = own.reduce((t, c) => t + c.z, 0) / own.length, R = await round(p), W1 = await reach(p), ox = (k % COLS) * (n + GAP), oy = Math.floor(k / COLS) * (n + GAP), drawn = []; for (const c of own) drawn.push({ ...c, bad: (await faults({ ...c, id: p.id }, [CAR.w / 2, CAR.l / 2], 0.25)).length > 0, d: dir(c.heading) });
     const tars = new Map(), onTar = (x, z) => { const k = `${Math.floor(x)},${Math.floor(z)}`; if (!tars.has(k)) tars.set(k, tar(x, z).d < 0); return tars.get(k); };   // (a metre at a time: every road is asked)
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = mx - S / 2 + (i + 0.5) / D, z = mz - S / 2 + (j + 0.5) / D, y = R.floorAt(x, z), clear = R.clearAt(x, z); let c = clear === 0 ? [205, 150, 60] : !W1.has(x, z) ? [70, 90, 130] : p.id !== 'hub' && onTar(x, z) ? [120, 120, 120] : [60, 60, 58].map((v) => v + Math.max(-30, Math.min(40, 25 * (y - p.y))));
       for (const q of drawn) { const u = (x - q.x) * q.d[0] + (z - q.z) * q.d[1], v = -(x - q.x) * q.d[1] + (z - q.z) * q.d[0]; if (Math.abs(u) < CAR.l / 2 && Math.abs(v) < CAR.w / 2) c = u > CAR.l / 2 - 1 ? [255, 255, 255] : q.bad ? [230, 40, 40] : [60, 200, 90]; } px.set(c, 4 * ((oy + j) * w + ox + i)); }
