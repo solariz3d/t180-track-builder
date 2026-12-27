@@ -6,6 +6,7 @@
 //                               What no row takes, and what the table would leave behind, wears its plain colour and is named in dress.said. Only what CLEAR names is left out, and named too
 //     dress.landScene(name, meshes, sheet, pictures, sceneOf)     the land: meshes with `skin` 'floor' | 'wall' | 'far', on paintSheet's two pictures
 //     dress.shade(meshes)       remembers how much sky each point of them sees. A mesh that comes in past the reach of the game's shadows is held to the full sun there (look/light.js dark); one that says `far` itself (worldland.js) so far held, 0 to 1
+//     dress.same(x, z)         whether a point there carries the same soft dark near and far (worldpoints.js joined)
 //     dress.ini(lamps)  dress.vao()     the text of extension/ext_config.ini and the bytes of the .vao-patch, of all that was written
 //     dress.said                { kinds: Map(what it is -> { style, triangles, row }) }
 //   paintSheet(land, S, k, dots, light) -> { base, mask }: a sheet of the land painted, the light the rock throws back laid into it
@@ -131,7 +132,9 @@ function openDress({ light, small = null }) {
 
   function shade(meshes) { for (const m of meshes) { if (m.renderable === false) continue; const P = m.positions, n = P.length / 3, far = m.far === undefined ? Number(m.lodIn >= FAR_FROM) : m.far, open_ = new Float32Array(n); for (let i = 0; i < n; i++) { const p = [P[3 * i], P[3 * i + 1], P[3 * i + 2]]; open_[i] = far < 1 ? light.dark(p, false) * (1 - far) + (far > 0 ? light.dark(p, true) * far : 0) : light.dark(p, true); } dark.push({ name: m.name, positions: { 0: P[0], 1: P[1], 2: P[2], length: P.length }, open: open_ }); } }   // (of the points only the first is written: the rest is not kept)
   const ini = (lamps = []) => { if (!head) throw new Error('worldlook: nothing was dressed'); const lit = openLook().ini({ lamps }).split(/\r\n(?=\[)/).filter((p) => /^\[LIGHT_SERIES/.test(p)); return [head.trim(), ...sections.keys(), ...lit.map((p) => p.trim())].join('\r\n\r\n') + '\r\n'; };
-  return { open, landScene, shade, ini, vao: () => writeVao(dark), said };
+  // whether the soft dark of a point there is the same near and far
+  const same = (x, z) => light.dark([x, 0, z], false) === light.dark([x, 0, z], true);
+  return { open, landScene, shade, same, ini, vao: () => writeVao(dark), said };
 }
 
 module.exports = { openDress, paintSheet, inMetres, sizeOf, styleOf, rocky, MORE, FAR_FROM };

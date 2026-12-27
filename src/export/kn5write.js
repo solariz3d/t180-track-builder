@@ -128,4 +128,4 @@ function writeKn5(scene) {
   return out.done();
 }
 
-module.exports = { writeKn5 };
+module.exports = { writeKn5, tangents };

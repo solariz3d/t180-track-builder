@@ -17,7 +17,7 @@
 // Every number it prints about a file is read back out of that file, not remembered from writing it. It writes only into --out, and no file that is there already
 // unless --again is said.
 const fs = require('node:fs'), path = require('node:path'), { spawn } = require('node:child_process');
-const { writeKn5 } = require('../src/export/kn5write.js'), { encodeDds } = require('../src/texture/dds.js'), { readKn5 } = require('./kn5.cjs'), { checkMarkers } = require('../src/export/markers.js'), { modelsIni, surfacesIni } = require('../src/export/trackfiles.js'), { withDesert } = require('../src/export/desertground.js'), { withDirt } = require('../src/export/dirtroad.js');
+const { writeKn5 } = require('../src/export/kn5write.js'), { encodeDds } = require('../src/texture/dds.js'), { packDds } = require('../src/texture/bc7.js'), POINTS = require('../src/export/worldpoints.js'), { readKn5 } = require('./kn5.cjs'), { checkMarkers } = require('../src/export/markers.js'), { modelsIni, surfacesIni } = require('../src/export/trackfiles.js'), { withDesert } = require('../src/export/desertground.js'), { withDirt } = require('../src/export/dirtroad.js');
 const LAND = require('../src/export/worldland.js'), SKIN = require('../src/export/worldskin.js'), PLACE = require('../src/export/worldplace.js'), WHOLE = require('../src/export/worldwhole.js'), WRITE = require('../src/export/worldwrite.js'), DRESS = require('../src/export/worldlook.js'), HIDE = require('../src/export/worldhide.js'), { openLight } = require('../src/export/look/light.js');
 const HOME = path.join(__dirname, '../app/home/world/outside'), I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], LIMIT = 32768, FAR_END = 20000, GREY = [0.35, 0.33, 0.31];
 const PLAIN_AT = [1500, 1500], BUTTE = 1;   // where the plain tile is taken, m; which of land.js BUTTES
@@ -31,11 +31,18 @@ async function openLand(open = null) {
 const tileAt = (land, x, z) => land.tiles.find((t) => x >= t.x0 && x < t.x0 + t.size && z >= t.z0 && z < t.z0 + t.size);
 const triangles = (list) => list.reduce((s, m) => s + m.indices.length / 3, 0);
 
+// WHAT LIES ON THE GRAPHICS CARD IS KEPT SMALL: no point twice, and a wide picture in blocks where that takes no more than OFF of 255 from it. A normal map never (its three numbers go their own ways); a picture the
+// settings lay on afterwards (worldlook.js finish) comes in as it is. SMOOTH: the shaders with no normal map, which never ask for a tangent
+const SMOOTH = new Set(['ksPerPixel', 'ksPerPixelAT', 'ksMultilayer']), WIDE = 1024, OFF = 1.5, packs = new Map();
+function light(t) {
+  if (/_n\.dds$/.test(t.name) || t.data.length < 128 || t.data.readUInt32LE(16) < WIDE || t.data.toString('latin1', 84, 88) === 'DX10') return t; const had = packs.get(t.name); if (had && had.of.equals(t.data)) return had.is;
+  const { bytes } = packDds(t.data, { most: OFF }), is = bytes ? { ...t, data: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length) } : t; packs.set(t.name, { of: t.data, is }); return is;
+}
 // a scene from meshes that name their material; what no mesh wears is left out
 function sceneOf(name, meshes, materials, textures) {
   const worn = materials.filter((m) => meshes.some((q) => q.material === m.name)), wanted = new Set(worn.flatMap((m) => m.samplers.map((s) => s.texture)));
-  const children = meshes.map((q) => { const k = worn.findIndex((m) => m.name === q.material); if (k < 0) throw new Error(`world-ac: ${q.name} wears ${q.material}, which is not made`); const { skin, sheet, join, ...m } = q; return { ...m, material: k }; });
-  return { textures: textures.filter((t) => wanted.has(t.name)), materials: worn, root: { type: 'dummy', name, matrix: I, children } };
+  const children = meshes.map((q) => { const k = worn.findIndex((m) => m.name === q.material); if (k < 0) throw new Error(`world-ac: ${q.name} wears ${q.material}, which is not made`); const { skin, sheet, join, ...m } = q; return POINTS.alike({ ...m, material: k }, { relief: !SMOOTH.has(worn[k].shader) }); });
+  return { textures: textures.filter((t) => wanted.has(t.name)).map(light), materials: worn, root: { type: 'dummy', name, matrix: I, children } };
 }
 
 function landScene(land, S, tile, name, dots) {

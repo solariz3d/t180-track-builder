@@ -10,7 +10,7 @@
 // program with a window makes, so the list is not the quicker way.
 // WHAT IS DRIVEN ON. Of all that is hit, a face that looks up is road (1ROAD_), or a dirt road (1DIRT_, dirtroad.js) if it is made of earth, and any other is a wall (1WALL_). Leaves are never hit.
 'use strict';
-const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { kindOf } = require('./look/table.js'), { KEY: DIRT } = require('./dirtroad.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js');
+const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), POINTS = require('./worldpoints.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { kindOf } = require('./look/table.js'), { KEY: DIRT } = require('./dirtroad.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js');
 
 // the roads made one surface where they meet (worldjoins.js), once for a world
 const HIT = require('./worldhit.js'), JOINS = require('./worldjoins.js'), roadsOf = (w) => w.joined || (w.joined = JOINS.joined(w.roads));
@@ -34,7 +34,7 @@ const liftOf = (p, by) => (p.sheet ? by + 0.01 * Math.max(0, Math.min(4, p.order
 const middle = (m) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], P = m.positions; for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; } return lo.map((v, k) => (v + hi[k]) / 2); };
 
 // steps: [{ pieces, cell, from, to, shadows, apron }], fine to coarse; shadows 'light': a landmark's far copy goes on throwing the shade its full one threw, if it comes in inside the reach of the game's shadows and is LIGHT triangles at most; apron: how far down a square's edge goes where the same thing goes on in the next (worldjoins.js withApron); a coarser step's squares hold whole squares of the finer. -> meshes that name their distances
-function stepped(name, steps, { palette, bothSides, wear = null }) {
+function stepped(name, steps, { palette, bothSides, wear = null, same = undefined }) {
   const made = steps.map((s, i) => { const pieces = s.pieces.map((p) => bothSides({ ...lifted(p, i ? LIFT.far : LIFT.near), clear: false, materialKey: p.materialKey.replace('+clear', '') })).flatMap((p) => (wear ? wear(p) : [p]));
     const cut = PLACE.meshesOf(pieces, { limit: LIMIT - 2, cell: s.cell || Infinity, palette }); return (s.apron ? JOINS.withApron(cut, (m) => m.what.replace(/^.* at /, ''), s.apron) : cut).map((m, k) => { const at = / at (-?\d+),(-?\d+)$/.exec(m.what); return { name: `${name}_${i}_${k}`, material: wear || m.materialKey === 'road' ? m.materialKey : 'colours', positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, lodIn: s.from, lodOut: s.to, castShadows: !!s.shadows, square: at ? [+at[1], +at[2]] : [0, 0], cell: s.cell || Infinity }; }); });
   steps.forEach((s, i) => { if (s.shadows === 'light') { const casts = s.from < LAND.REACH && count(made[i]) <= LIGHT; for (const m of made[i]) m.castShadows = casts; } });
@@ -43,7 +43,8 @@ function stepped(name, steps, { palette, bothSides, wear = null }) {
     for (const own of squares.values()) { if (new Set(own.map((q) => q[0])).size < 2) continue; const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (const [i, k] of own) { const P = made[i][k].positions; for (let v = 0; v < P.length; v++) { const c = v % 3; if (P[v] < lo[c]) lo[c] = P[v]; if (P[v] > hi[c]) hi[c] = P[v]; } } for (const [i, k] of own) made[i][k] = LAND.pinned(made[i][k], [...lo, ...hi]); } }
   for (let i = 0; i + 1 < made.length; i++) { const by = new Map(), key = (a, b) => `${a},${b}`; for (const c of made[i + 1]) { const k = key(...c.square); if (!by.has(k)) by.set(k, []); by.get(k).push({ c, p: middle(c) }); }
     for (const f of made[i]) { const k = f.cell === Infinity || made[i + 1][0] === undefined || made[i + 1][0].cell === Infinity ? '0,0' : key(...f.square.map((v) => Math.floor(v * f.cell / made[i + 1][0].cell))), p = middle(f); for (const q of by.get(k) || []) f.lodOut = Math.max(f.lodOut, Math.min(FAR_END, Math.ceil(q.c.lodIn + Math.hypot(...p.map((v, n) => v - q.p[n]))))); } }
-  return made.flat().map(({ square, cell, ...m }) => ({ type: 'mesh', visible: true, transparent: false, renderable: true, ...m }));
+  // (last, for a mesh that stays for two copies has the distances of both)
+  return POINTS.joined(made, { same }).map(({ square, cell, ...m }) => ({ type: 'mesh', visible: true, transparent: false, renderable: true, ...m }));
 }
 
 // what the reader says of a key; else the middle colour of its kind in the look's table; else null
@@ -51,7 +52,7 @@ function colourOf(k, table) { const t = table[k] || table[`${k}+clear`]; if (t &
 
 // one file: groups of steps, one picture of plain colours for all of it, and the roads' picture where a road is in it
 function fileOf(file, groups, table, { sceneOf, bothSides, dress }) {
-  if (dress) { const own = dress.open(file), wear = (p) => own.wear(p, (k) => (colourOf(k, table) || { colour: GREY }).colour), meshes = groups.flatMap((g) => stepped(g.name, g.steps, { bothSides, wear })); return meshes.length ? { file, scene: own.scene(meshes, sceneOf) } : null; }
+  if (dress) { const own = dress.open(file), wear = (p) => own.wear(p, (k) => (colourOf(k, table) || { colour: GREY }).colour), meshes = groups.flatMap((g) => stepped(g.name, g.steps, { bothSides, wear, same: dress.same })); return meshes.length ? { file, scene: own.scene(meshes, sceneOf) } : null; }
   const keys = new Set(groups.flatMap((g) => g.steps.flatMap((s) => s.pieces.map((p) => p.materialKey.replace('+clear', ''))))), known = {}; for (const k of keys) if (k !== 'road') { known[k] = colourOf(k, table) || { colour: GREY, from: 'not known' }; }
   const palette = PLACE.paletteOf(known), meshes = groups.flatMap((g) => stepped(g.name, g.steps, { palette, bothSides })); if (!meshes.length) return null;
   const colours = `${file}_colours.dds`, lines = 'world_road.dds', pic = new Uint8Array(palette.size ** 2 * 4); for (let i = 0; i < palette.size ** 2; i++) pic.set([palette.pixels[3 * i], palette.pixels[3 * i + 1], palette.pixels[3 * i + 2], 0], 4 * i);
