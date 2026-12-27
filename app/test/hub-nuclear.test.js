@@ -62,3 +62,10 @@ test('the shade on the land from afar lies where the near one does, nowhere deep
   const { W, near, far } = await open(), V = new W.THREE.Vector3(), low = (root) => { let worst = Infinity, n = 0; root.traverse((o) => { if (o.name !== 'kit-shadow-on-land') return; const p = o.geometry.attributes.position, x = o.geometry.index, C = new W.THREE.Vector3(); for (let t = 0; t < x.count; t += 3) { V.set(0, 0, 0); for (const q of [0, 1, 2]) V.add(C.fromBufferAttribute(p, x.getX(t + q))); V.divideScalar(3).applyMatrix4(o.matrixWorld); worst = Math.min(worst, V.y - W.land.at(V.x, V.z)); n++; } }); return { worst, n }; };
   const a = low(near), b = low(far); assert.ok(b.n > 1000 && b.n < a.n / 4, `${b.n} of ${a.n} triangles`); assert.ok(b.worst > a.worst - 0.02, `${b.worst.toFixed(2)} m, near to ${a.worst.toFixed(2)}`);
 });
+
+test('the ramp from the gate meets the road outside with no step, and lies over the sand', async () => {
+  const [N, { layLine }] = await Promise.all(['outside/network.js', 'roadside/lay.js'].map((f) => import('../home/world/' + f))), land = require('./landfile.js').openedLand(), line = layLine(N.ROADS.find((r) => r.name === 'to the nuclear plant'), { land, roads: N.ROADS, bridges: N.BRIDGES, river: N.RIVER }), { x, from: [z0, , y0], to: [z1, , y1] } = L.APPROACH, LIFT = 0.04;   // m: how far the hub lays a road over the land
+  const top = (z) => place.y + y0 + (y1 - y0) * (z - z0) / (z1 - z0), road = (z) => { const [a, b] = P.toWorld(place, x, z); return line.stations.reduce((m, s) => (Math.hypot(s.x - a, s.z - b) < Math.hypot(m.x - a, m.z - b) ? s : m)).y + LIFT; };
+  for (const z of [628.2, 629, 630, z1]) assert.ok(Math.abs(top(z) - road(z)) < 0.04, `at ${z}: ramp ${top(z).toFixed(3)}, road ${road(z).toFixed(3)}`);
+  for (let z = z0 + 1; z < 628; z++) for (const s of [-3.5, 0, 3.5]) { const h = land.at(...P.toWorld(place, x + s, z)); assert.ok(top(z) > h + 0.02, `at ${z}, ${s} across: ramp ${top(z).toFixed(3)}, sand ${h.toFixed(3)}`); }
+});

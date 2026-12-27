@@ -39,7 +39,7 @@ export const PAVING = [
 ];
 
 // from there the tar goes down to the road outside and in to its width: from [z, half its width, its top, its edge line off the middle] to the same
-export const APPROACH = { x: -30, from: [616, 6, 0.18, 5.4], to: [630.6, 4.03, -0.07, 3.73] };   // (at 628, where the road ends, as wide and as high as that; its own end lies buried under the road, or a lamp shines on it and it is a red line across)
+export const APPROACH = { x: -30, from: [616, 6, 0.18, 5.4], to: [630.6, 4.03, -0.22, 3.73] };   // (at 628, where the road ends, as wide and as high as that; its own end lies buried under the road, or a lamp shines on it and it is a red line across)
 
 // the height of the paving at a place: the last laid there
 export const topAt = (x, z) => PAVING.reduce((y, [, xa, xb, za, zb, top]) => (x >= xa && x <= xb && z >= za && z <= zb ? top : y), 0);

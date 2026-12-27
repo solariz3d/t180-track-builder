@@ -91,4 +91,5 @@ const SWEPT = [105, 200], LEFT = 0.2;   // m from the place: all of it swept, no
 export function sweptBy(flats) { const l = flats.filter((f) => YARDS[f.name]); return (name, x, z) => l.reduce((k, f) => (YARDS[f.name].on === name ? Math.min(k, LEFT + (1 - LEFT) * ease(SWEPT[0], SWEPT[1], Math.hypot(x - f.x, z - f.z))) : k), 1); }
 // for what stands beside the roads: is there a yard's tar? flats: the network's, by name
 const asked = new WeakMap();
-export function yardAt(flats) { if (!asked.has(flats)) asked.set(flats, flats.filter((f) => YARDS[f.name])); const l = asked.get(flats); return (x, z) => { let best = -Infinity; for (const f of l) { if (Math.hypot(x - f.x, z - f.z) > 130) continue; const [a, b] = toLocal(f, x, z); best = Math.max(best, within(YARDS[f.name], a, b)); } return best; }; }
+const REACH = 150;   // m: past the far end of the longest mouth there is, the drive-in's at 139
+export function yardAt(flats) { if (!asked.has(flats)) asked.set(flats, flats.filter((f) => YARDS[f.name])); const l = asked.get(flats); return (x, z) => { let best = -Infinity; for (const f of l) { if (Math.hypot(x - f.x, z - f.z) > REACH) continue; const [a, b] = toLocal(f, x, z); best = Math.max(best, within(YARDS[f.name], a, b)); } return best; }; }
