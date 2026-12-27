@@ -14,12 +14,16 @@
 const fs = require('node:fs'), path = require('node:path');
 const PLACE = require('./worldplace.js'), YARD = require('./worldyard.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD);
 
+const CHANNELS = { on: false, open: [] };
 // what a page has and node has not. A drawing made on a canvas comes out empty: only shapes and colours are read here
 function page() {
   const pen = () => new Proxy({ measureText: () => ({ width: 10 }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(4 * w * h), width: w, height: h }) }, { get: (o, k) => (k in o ? o[k] : () => pen()), set: () => true });
   const canvas = (width = 1, height = 1) => ({ width, height, style: {}, getContext: pen });
   if (!globalThis.document) globalThis.document = { visibilityState: 'visible', querySelector: () => null, createElement: () => canvas() };
   if (!globalThis.Worker) globalThis.Worker = PageWorker;
+  // a channel somebody listens on keeps node going for ever, and a page never closes one (pageturn.js): close lets go of them, and the next world takes hold again
+  for (const c of CHANNELS.open) c.port1.ref();
+  if (!CHANNELS.on) { CHANNELS.on = true; const Own = globalThis.MessageChannel; globalThis.MessageChannel = class { constructor() { const c = new Own(); CHANNELS.open.push(c); return c; } }; }
   if (!globalThis.OffscreenCanvas) globalThis.OffscreenCanvas = class { constructor(w, h) { Object.assign(this, canvas(w, h)); } };
 }
 
@@ -95,7 +99,7 @@ async function openWhole({ say = () => {} } = {}) {
   const W = { ...W0, told, named, yards: true, sun: () => ({ dir: toSun.clone(), el: DESERT.TODS.noon.el, night: 0 }) };
   const own = new Set(places.map((p) => p.group)), rest = [...group.children.filter((o) => !own.has(o)), ...scene.children.filter((o) => o !== group)];
   // everything the world still keeps going is let go, or node would never end
-  const close = () => { desert.dispose(); hub.dispose(); for (const w of PageWorker.all) w.terminate(); PageWorker.all.clear(); };
+  const close = () => { desert.dispose(); hub.dispose(); for (const w of PageWorker.all) w.terminate(); PageWorker.all.clear(); for (const c of CHANNELS.open) c.port1.unref(); };
   const N = HUB.carsLast(), hall = { sizes: SIZES.hubSizes(N), layout: RING, plainCar: PLAIN.plainCar, THREE }, loop = { spots: CARS, placeCar: LOOP.placeCar, plainCar: PLAIN.plainCar, kinds: { mach6: KIND.red, typea: KIND.blue, grx: KIND.gold } };   // kinds: roadside/ring/cars.js PLAIN
   // a place's yard is one with the roads
   const roads = first.kept.roads.map((r, paved) => ({ ...r, lengths: [...r.lengths, ...yards.filter((y) => y.earth !== !!paved).map((y) => y.length)] }));
