@@ -1,0 +1,9 @@
+{
+  "area": "props_stop",
+  "caps": {"fileBytes":14000000,"videoBytes":14000000},
+  "files": [
+    {"file":"stop.glb","source":"tools/blender/props_stop/","licence":"own","author":"T-180"},
+    {"file":"stop_c.dds","source":"tools/blender/props_stop/","licence":"own","author":"T-180"},
+    {"file":"stop_n.dds","source":"tools/blender/props_stop/","licence":"own","author":"T-180"}
+  ]
+}
