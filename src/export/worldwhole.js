@@ -12,7 +12,7 @@
 //     rest      [object]     all else that hangs in the desert or beside it, for the caller to say where each one goes
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
-const PLACE = require('./worldplace.js'), YARD = require('./worldyard.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD);
+const PLACE = require('./worldplace.js'), YARD = require('./worldyard.js'), UNDER = require('./worldland.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD);
 
 const CHANNELS = { on: false, open: [] };
 // what a page has and node has not. A drawing made on a canvas comes out empty: only shapes and colours are read here
@@ -93,7 +93,7 @@ async function openWhole({ say = () => {} } = {}) {
     if (!p.sides) p.swap = p.place.swap || 0; }
   say('every place has been seen near and far');
 
-  const yards = YARD.yardsOf(places); say(`${yards.length} yards lie at the roads: ${yards.map((y) => y.name).join(', ')}`);
+  const yards = YARD.yardsOf(places, land); UNDER.underYards(yards.flatMap(({ length: { attributes: { position: [P] } } }) => Array.from({ length: P.length / 3 * 2 }, (_, i) => P[3 * (i >> 1) + (i % 2 ? 2 : 0)]))); say(`${yards.length} yards lie at the roads: ${yards.map((y) => y.name).join(', ')}`);
   const kits = PLACE.looksOf(), told = (m) => { const names = (m.name || '').startsWith('kit-') ? m.name.slice(4).replace(/-far$/, '').split('-') : [m.name || 'kit'], c = coloursOf(m) || (names.every((n) => kits[n]) ? names.map((n) => kits[n]) : null); if (!c) return null;   // (a copy of a kit's material has no row of its own: then the surface's own colour)
     return { name: names[0], as: names[0], o: { colour: c[0] }, skins: c, surfaces: c.map((_, i) => names[i] || names[0]) }; };
   const W = { ...W0, told, named, yards: true, sun: () => ({ dir: toSun.clone(), el: DESERT.TODS.noon.el, night: 0 }) };
