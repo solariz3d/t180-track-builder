@@ -22,7 +22,7 @@ function alike(m, { relief = false } = {}) {
   return { ...m, positions: pick(m.positions, 3), normals: pick(m.normals, 3), uvs: pick(m.uvs, 2), indices: m.indices.map((q) => to[q]) };
 }
 
-const LEAST = 900, LIMIT = 32766;   // points: a mesh more to draw is worth it from 40 kB on; what one may hold, two short for its box (worldland.js pinned)
+const LEAST = 4000, LIMIT = 32766;   // points: a mesh more to draw is worth it from 176 kB on (of the world's joined meshes a fifth held less, 7 MB in all); what one may hold, two short for its box (worldland.js pinned)
 const boxOf = ({ positions: P }) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; } return [...lo, ...hi]; };
 const corners = (m, t) => [m.indices[t], m.indices[t + 1], m.indices[t + 2]], faceless = ([a, b, c]) => a === b || b === c || a === c;
 // a mesh of these triangles, each [mesh, where in its indices]
