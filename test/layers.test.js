@@ -245,6 +245,12 @@ test('made: cut out of its base and laid over the same colour, one layer looks a
   for (const t of [STRIPES, { ...GRADIENT, base: '#203040' }]) near(L.pixelsOf(L.add(L.add(L.createDoc({ width: 64, height: 48 }), { type: 'fill', colour: '#203040' }), { type: 'made', cut: true, texture: t })), T.makeTexture(t, 64, 48).rgba, 2, t.name);
   refused(() => L.add(L.createDoc({ width: 9, height: 9 }), { type: 'made', cut: true, texture: { texmaker: 1, name: 'none' } }), 'BAD_PARAM', 'cut out of no layer');
 });
+test('made: every kind of the maker can be cut out, and laid over its base looks as the maker makes it', () => {
+  for (const type of Object.keys(T.LAYERS)) {
+    const t = { texmaker: 1, name: type, base: '#203040', layers: [{ type, ...(type === 'panels' ? { tone: 0 } : {}) }] }, blend = type === 'glow' ? 'add' : { over: 'normal' }[T.normalize(t).layers[0].blend] || T.normalize(t).layers[0].blend;
+    near(L.pixelsOf(L.add(L.add(L.createDoc({ width: 64, height: 48 }), { type: 'fill', colour: '#203040' }), { type: 'made', cut: true, blend, texture: t })), T.makeTexture(t, 64, 48).rgba, 2, type);
+  }
+});
 test('picture: put down as it is, it is itself; turned a quarter, its pixels are turned', () => {
   const p = noise(20, 12, 9); for (let i = 3; i < p.length; i += 4) p[i] = 255; const d = L.add(L.createDoc({ width: 40, height: 40 }), { type: 'picture', picture: { width: 20, height: 12, rgba: p } });
   same(L.pixelsOf(d, { x0: 10, y0: 14, x1: 30, y1: 26 }), p, 'as it is'); const q = L.change(d, 'L1', { place: { angle: 90 } }); assert.deepEqual(px(q, 25, 10), [...p.subarray(0, 4)], 'the upper left corner is now the upper right'); assert.equal(px(q, 26, 10)[3], 0);

@@ -90,8 +90,13 @@ function madeOf(l, doc) {
   else {
     // `cut`: laid over nothing, in its own colour with no alpha, a layer leaves that colour and its own amount in the alpha. A gradient has many
     // colours: over clear black they come out times their alpha, and are divided by it again; its amount is put on after, to keep all 8 bits.
+    // A glow is light and has no blend: made over black it is just what it adds, whole wherever there is any (lay it with `add`). Taken times an alpha, light that
+    // is brighter than white in the middle would come out too dim.
     const t = JSON.parse(l.texture), one = t.layers[0], many = one.type === 'gradient', amount = many ? one.amount : 1;
-    b = maker.makeTexture({ ...t, base: many ? '#00000000' : `${one.colour.slice(0, 7)}00`, layers: [{ ...one, blend: 'over', ...(many ? { amount: 1 } : {}) }] }, doc.width, doc.height).rgba;
+    if (one.type === 'glow') {
+      b = maker.makeTexture({ ...t, base: '#000000ff' }, doc.width, doc.height).rgba;
+      for (let i = 0; i < b.length; i += 4) b[i + 3] = b[i] || b[i + 1] || b[i + 2] ? 255 : 0;
+    } else b = maker.makeTexture({ ...t, base: many ? '#00000000' : `${one.colour.slice(0, 7)}00`, layers: [{ ...one, blend: 'over', ...(many ? { amount: 1 } : {}) }] }, doc.width, doc.height).rgba;
     if (many) for (let i = 0; i < b.length; i += 4) { const a = b[i + 3]; if (a) { for (let j = 0; j < 3; j++) b[i + j] = Math.min(255, Math.round((b[i + j] * 255) / a)); b[i + 3] = Math.round(a * amount); } }
   }
   made.set(key, b);
