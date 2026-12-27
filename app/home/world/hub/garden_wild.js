@@ -32,7 +32,8 @@ import { rng, tilesOf } from '../outside/scatter.js';
 import { rocksOf, laysOf, SMALL } from '../outside/rocks.js';
 import { matrixOf } from '../kit/list.js';
 import { grainOf } from '../kit/surface.js';
-import { leafed, plantsOf, thinLeaves, leavesAt, FULL } from '../kit/green.js';
+import { leafed, plantsOf, thinLeaves, blownLeaves, leavesAt, FULL } from '../kit/green.js';
+import { blows } from '../kit/wind.js';
 import { sites, atlas, scrubShape, joshuaShape, rockShape } from './garden_wild_grow.js';
 const { Fn, float, vec2, vec3, uv, texture, attribute, positionWorld, positionLocal, positionGeometry, cameraPosition, normalWorld, normalLocal, normalWorldGeometry, transformNormal, referenceAttribute, normalize, dot, abs, length, smoothstep, mix, pow, select } = TSL;
 
@@ -102,7 +103,7 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   // The near ones are left to three: a dozen meshes, whose lists are sent anew every few metres the eye moves. Taken this way too, frames of 50 to 80 ms came back
   // each time one flew low past a place; why the card minds is not known, only that it does
   const stood = (m) => { const rest = m.setupPosition; m.setupPosition = (builder) => { const M = referenceAttribute('instanceMatrix', 'mat4'); positionLocal.assign(M.mul(positionLocal).xyz); normalLocal.assign(transformNormal(normalLocal, M)); return rest.call(m, { object: {}, geometry: builder.geometry }); }; };
-  const grown = (m, near) => { if (!near) stood(m); m.alphaToCoverage = true; m.positionNode = Fn(() => select(near ? off.greaterThanEqual(GREEN) : off.lessThan(GREEN), vec3(0, -1e5, 0), thinLeaves()))(); return float(1); };
+  const grown = (m, near) => { if (!near) stood(m); m.alphaToCoverage = true; m.positionNode = Fn(() => select(near ? off.greaterThanEqual(GREEN) : off.lessThan(GREEN), vec3(0, -1e5, 0), near ? blownLeaves(1, { far: GREEN * 0.9 }) : thinLeaves()))(); return float(1); };   // (the near ones go with the wind, and have come to rest before their tile takes over)
 
   // ---- leaf, twig and blade: cut from the picture, lit as one round bush, darker inside, warm where the sun comes through ----
   const leafMat = (near) => { const m = basic(), k = grown(m, near), q = uv(), solid = q.x.lessThan(0); m.side = THREE.DoubleSide; m.name = near ? 'wild-green-near' : 'wild-green-far';
@@ -184,7 +185,7 @@ export function wildPlants({ seed = 51, keep = 90, list, stands, land, yAt, ligh
   for (const e of near) { let most = 1; const { span } = e, full = [...e.by].map(([c, l]) => [Math.round(c / 100003), c - 100003 * Math.round(c / 100003), l.length]), n = new Map(full.map(([i, j, q]) => [key(i, j), q]));
     for (const [i, j] of full) { let q = 0; for (let a = -span; a <= span; a++) for (let b = -span; b <= span; b++) q += n.get(key(i + a, j + b)) || 0; most = Math.max(most, q); }
     const g = e.k.green ? sharing(e.shape) : e.shape; geos.push(g); e.cap = most; e.seat = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); g.setAttribute('aSeat', e.seat); if (e.k.green) { e.plants = plantsOf(most); e.plants.on(g); } if (e.k.mat === stone) { e.lie = new THREE.InstancedBufferAttribute(new Float32Array(most * 4).fill(1), 4); g.setAttribute('aFoot', e.lie); }
-    e.im = new THREE.InstancedMesh(g, e.k.mat[1], most); e.im.instanceMatrix.array.fill(0); e.next = new Float32Array(most * 16); e.im.count = 1; e.im.frustumCulled = false; e.im.name = `wild-near-${e.k.name}`; group.add(e.im); }
+    e.im = new THREE.InstancedMesh(g, e.k.mat[1], most); e.im.instanceMatrix.array.fill(0); e.next = new Float32Array(most * 16); e.im.count = 1; e.im.frustumCulled = false; e.im.name = `wild-near-${e.k.name}`; if (e.k.green) e.im.userData.blows = blows(() => e.seat.array.subarray(0, e.im.count * 4), { far: GREEN * 0.9 }); group.add(e.im); }
 
   // ---- their shade on the sand: a sheet from each foot away from the sun, ragged as the bush is, laid on by multiplying so the sand's own grain stays ----
   const large = (e, r) => r.h > 0.7 && (e.k.mat === stone || e.k.name === 'creosote'), total = near.reduce((n, e) => n + e.cap + e.rows.filter((r) => large(e, r)).length, 0), sheet = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), size = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), lean = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), foot = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4), spread = new THREE.InstancedBufferAttribute(new Float32Array(total * 4), 4); geos.push(sheet);

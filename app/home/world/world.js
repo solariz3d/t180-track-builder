@@ -65,6 +65,7 @@ import { hiddenBy } from './hub/hidden.js';   // which cars stand behind the bui
 import { makePanel } from './sound/panel.js';   // start, rev and the rev counter of the chosen car, in Drive's Car block
 import { makeMusic } from './sound/music.js';   // the player's own music, from the hub's speakers
 import { hubSizes } from './hub/sizes.js';
+import * as air from './kit/wind.js';   // the wind that moves what grows, and that the ear hears
 import { makeWind } from './sound/wind.js';   // the desert's own sound: a wind by day, another by night
 import { openCame, visitor, here } from './areas/well/came.js';   // who came through: everybody's way over the desert, kept
 import { holdEye, freeEye, eyeFor } from './choosing.js';   // the eye the near and far versions are chosen by
@@ -562,7 +563,7 @@ class T180World extends HTMLElement {
     let shot = false;   // an idle shot had the camera this frame (the frame record)
     const quiet = W.rest = createRest({ scene });
     const tick = (dt, gap = dt) => {
-      W.frames++; W.dt = dt; clock.tick(dt); quiet.step();
+      W.frames++; W.dt = dt; clock.tick(dt); air.step(dt); quiet.step();
       theme.tick(dt);
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
       const now = performance.now(); tables.step(gap, now, walk.on());   // by the clock, so no stop makes them stick (loop.js) (while he walks the car and its deck stand still)
@@ -806,9 +807,10 @@ class T180World extends HTMLElement {
         press: (what) => ({ play: home.playTunes, stop: home.stopTunes, next: home.nextTune })[what](), state: () => { const t = home.state.tunes, s = home.song(); return { on: t.on, folder: t.folder || t.status === 'unread', name: s && s.name.replace(/\.[^.]+$/, '') }; } });
       let loud = home.state.music, tunes = home.state.tunes; this._cleanup.push(() => music.dispose(), home.subscribe((st) => { if (st.music !== loud) music.volume(loud = st.music); if (st.tunes !== tunes) { tunes = st.tunes; music.tell(); } }));
       music.here(this._shown && !document.hidden); }
+    { let blown = home.state.air; const tell = (a) => air.blow(a || {}); tell(blown); air.settle(); this._cleanup.push(home.subscribe((st) => { if (st.air !== blown) tell(blown = st.air); })); }
     // the desert's wind (sound/wind.js), fetched once the world stands. Silent behind another page, in a hidden window, and from DRIVE until the race is over
     if (theme.feet) { const loudOf = (st) => (Number.isFinite(st.wind) ? st.wind : 0.5), racing = (st) => !!st.launch && (st.launch.status === 'starting' || st.launch.status === 'waiting');
-      wind = W.wind = makeWind({ S: hubSizes(N), volume: () => loudOf(home.state), day: () => (W.solar && W.solar.sky ? W.solar.sky().day : nightNow() ? 0 : 1) }); this._windHere = () => wind.here(this._shown && !document.hidden && !racing(home.state));
+      wind = W.wind = makeWind({ gust: ([x, , z]) => { const n = air.now(), f = renderer._nodes.nodeFrame; return { g: air.gustOf(x, z, f.time, n.dir), high: n.high }; }, S: hubSizes(N), volume: () => loudOf(home.state), day: () => (W.solar && W.solar.sky ? W.solar.sky().day : nightNow() ? 0 : 1) }); this._windHere = () => wind.here(this._shown && !document.hidden && !racing(home.state));
       let loud = loudOf(home.state), was = racing(home.state); this._cleanup.push(() => { this._windHere = null; wind.dispose(); }, home.subscribe((st) => { if (loudOf(st) !== loud) wind.volume(loud = loudOf(st)); if (racing(st) !== was) { was = racing(st); if (this._windHere) this._windHere(); } }));
       this._windHere(); Promise.resolve().then(() => W.restDone).catch(() => null).then(() => { if (!this._disposed) wind.start(); }); }
     // its lamps, its bangs and its turbine, by what is heard of its engine. W.rock.body(slot), where there is one, is the group that leans with its body

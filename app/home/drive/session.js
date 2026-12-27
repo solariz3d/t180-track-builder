@@ -115,8 +115,9 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
   };
   const subs = new Set();
   function write(key, v) { if (!store) return null; try { store.setItem(key, JSON.stringify(v)); return null; } catch (e) { return e && e.message ? e.message : String(e); } }
+  const tellAir = () => { if (typeof home.setAir === 'function') home.setAir({ min: state.opts.windMin, max: state.opts.windMax, from: state.opts.windDirection }); }; tellAir();   // what grows in the hub moves by the wind that is set here
   function put(patch, save = true) {
-    state = { ...state, ...patch };
+    state = { ...state, ...patch }; if (patch.opts) tellAir();
     if (save) write(STORE_KEY, state.opts);
     for (const fn of [...subs]) fn(state);
     return state;

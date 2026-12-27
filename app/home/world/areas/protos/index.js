@@ -10,7 +10,7 @@ import { partOf } from '../../kit/index.js';
 import { leafedSoon } from '../../kit/green.js';
 import { heightsAhead } from '../../kit/shadow.js';
 import { pace } from '../aqueduct/mesh.js';
-import { stand, clump } from '../../roadside/ring/beds.js';
+import { stand, clump, feet, hung } from '../../roadside/ring/beds.js';
 import { grower, place as onRing } from '../../hub/garden_leaf.js';
 import { protosPlan, place as inWorld, BAY_R, R } from './plan.js';
 import { nameBoards } from './names.js';
@@ -57,11 +57,11 @@ function* green(P) {
 // places in the world. free(a): how far round from the way in; the pool round the hub's foot lies on that side
 function foot(P, land) {
   let s = 0x51ed; const R0 = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, out = { palm: [], tree: [], shrub: [], grass: [] }, wet = P.foot.r1 + P.foot.wall;
-  const put = (kind, a, r, scale, y = null) => { const [x, z] = inWorld(P, r * Math.cos(a), r * Math.sin(a)); if (y === null && (Math.hypot(x, z) < wet + 1.2 || r < R + 0.9)) return; out[kind].push({ x, y: y === null ? land.at(x, z) : y, z, yaw: R0() * TAU, scale, tone: kind === 'palm' ? [0.86 + 0.14 * R0(), 0] : [R0(), R0()] }); };
+  const put = (kind, a, r, scale, y = null) => { const [x, z] = inWorld(P, r * Math.cos(a), r * Math.sin(a)); if (y === null && (Math.hypot(x, z) < wet + 1.2 || r < R + 0.9)) return; out[kind].push({ x, y: y === null ? land.at(x, z) : y, z, yaw: R0() * TAU, scale, tone: kind === 'palm' ? [0.86 + 0.14 * R0(), hung(x, z)] : [R0(), R0()] }); };
   const N = 13; for (let i = 0; i < N; i++) { const a = -2.25 + 4.5 * i / (N - 1); if (i % 4 !== 2) put('palm', a, R + 3.4 + R0() * 0.6, 0.8 + R0() * 0.26); }
   const along = R + 1.2; for (let q = -2.35 * along; q < 2.35 * along; q += 4 + R0() * 7) clump(R0, (kind, t, r, k) => put(kind, t / along, r, k), [q, along + 1.6 + R0() * 2.2], { shrubs: 6 + Math.floor(R0() * 4), grass: 4, wide: 3.2 });
   const { gap, n, under } = ROOF, bed = BEDS.out; for (let i = 2; i < n - 1; i += 2) { const a = Math.PI + TAU * (i + 0.3 * (R0() - 0.5)) / n; if (Math.abs(a - Math.PI) > gap + 0.1) put('tree', a, (bed.r0 + bed.r1) / 2, 0.46 + R0() * 0.16, P.top + under + bed.y - 0.03); }   // small olives in the roof's outer bed
-  return out;
+  const [mx, mz] = inWorld(P, 0, 0); return feet(out, land, (x, z) => Math.hypot(x, z) > wet + 1.2 && Math.hypot(x - mx, z - mz) > R + 0.9);
 }
 
 export async function build(ctx, _, kit) {

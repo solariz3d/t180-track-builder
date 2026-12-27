@@ -321,6 +321,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The palms are date palms.** The trunk was a smooth pole with a few thorns on it, and one saw through the crown. It is covered now with the short stubs of old fronds, in their spiral, dark between them, each lip torn along its fibre; the crown is fuller and stands up more, its green greyer, with a few dead fronds
+  under it. Every palm at the hub, the drive and the round place behind the hub stands in a dark planted bed that thins out into the sand, with green at its foot; the low shrubs hold their outer sprigs up; and the three far from any water have made way for olives. A near palm has some 10,560 triangles; one farther off has no more than before, and its rows of stubs are drawn on it. `areas/farms/plants.js`, `areas/farms/leaves.js`, `roadside/ring/beds.js`, `round_hub.js`, `areas/protos/index.js`.
+- **The wind moves the trees, the shrubs and the hanging green.** Everything that grows stood as still as a picture. Gusts now cross the land, each plant bends as one comes to it, at a beat of its own: trunks hardly, limbs slowly, leaves quick and small, and what hangs swings along its wall. The Wind set in the drive's conditions moves them, and Calm still stirs a little; the desert wind swells with the same gusts. The crowns of near palms go with it too; far plants stand. `kit/wind.js`, `hub/garden_leaf.js`, `kit/green.js`, `roadside/ring/beds.js`, `held.js`.
 - **Every other stop along the roads has a yard of its own shape too, one piece with the road.** They lay on a rectangle of tar with two straight strips to the highway, all alike, and a car crossed sand to get in.
   The motel's court runs out wide to the road behind a thin strip of sand;
   the drive-in cinema, which no road reached, is a fan of trodden earth behind one way that parts in two, with a worn lane behind each row of banks;

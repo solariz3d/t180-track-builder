@@ -16,6 +16,7 @@
 //                                  plants already drawn: data.needsUpdate = true, or the card keeps the old ones
 //   seatOfLeaf()                   TSL: a leaf's middle in the mesh's own frame, and its rank: what thin.js's thinned() asks for
 //   thinLeaves(full)               TSL, a material's positionNode for such a plant
+//   blownLeaves(tall, { full, far })   the same, moved by the wind (wind.js): tall, metres, how high the shape stands at size 1. The mesh may be moved, not turned
 //   thinLeavesTo(reach, full)      the same for a plant that ends at `reach` metres: there it has drawn into the ground
 //   leavesAt(geometry, d, full)    how many of its triangles to draw when the nearest plant stands d metres off
 //   manyLeafed(geometry, material, matrices, { name, full })   an InstancedMesh of the plant at each matrix. The material must carry thinLeaves(full).
@@ -27,6 +28,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { FULL, LEAST, countAt, thinned } from './thin.js';
 import { rowsOf, bound } from './reads.js';
+import { sway, flutter } from './wind.js';
 export { FULL };
 
 const { Fn, attribute, vec3, vec4, select, smoothstep, length, positionLocal, normalLocal, transformNormal, referenceAttribute, modelWorldMatrix, cameraPosition } = TSL, made = new WeakMap(), COLUMNS = ['aPlantX', 'aPlantY', 'aPlantZ'], MORE = 8;
@@ -88,6 +90,9 @@ export const seatOfLeaf = () => { const a = attribute('aLeafAt', 'vec4'); return
 const placed = (s, full) => { const q = attribute('aLeafIn', 'vec4'), p = thinned(s, full).toVar(), grew = length(p.sub(s.xyz)).div(length(positionLocal.sub(s.xyz)).max(1e-6));
   return select(s.w.lessThan(0), positionLocal, p.add(turned(q.xyz).mul(q.w.mul(grew.sub(1)).clamp(0, 1)))); };
 export const thinLeaves = (full = FULL) => Fn(() => placed(seatOfLeaf().toVar(), full))();
+export const blownLeaves = (tall, { full = FULL, far = Infinity } = {}) => Fn(() => { const s = seatOfLeaf().toVar(), at = placed(s, full).toVar(), foot = modelWorldMatrix.mul(vec4(axis('aPlantX').w, axis('aPlantY').w, axis('aPlantZ').w, 1)).xyz, root = vec4(foot, length(axis('aPlantY').xyz).mul(tall)).toVar();
+  const wood = s.w.lessThan(0), P = modelWorldMatrix.mul(vec4(select(wood, at, s.xyz), 1)).xyz.toVar();   // a leaf goes as one, by where its middle is; wood by each of its points
+  return at.add(sway(P, root, far)).add(select(wood, vec3(0), normalLocal.normalize().mul(positionLocal.y.sub(s.y)).mul(0.55).mul(flutter(P, s.w, far)))); })();
 // the same for a plant that is not drawn at all past `reach` metres (its owner puts it away there): over the last seventh of the reach every piece of it draws
 // into its own middle, so none comes or goes in one frame. This is the end of a plant's reach, not the rule
 export const thinLeavesTo = (reach, full = FULL) => Fn(() => { const s = seatOfLeaf().toVar(), end = TSL.uniform(reach), k = smoothstep(end, end.mul(0.86), length(modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.sub(cameraPosition)));
