@@ -24,12 +24,9 @@ import { yardAt } from './roads_yards.js';
 export { openRoads } from './roads_surface.js';
 
 const own = (name, pts) => pts.map(([x, z]) => toWorld(A[name], x, z));
-const VISITORS = FLATS.find((f) => f.name === 'visitors');
 export const JOINS = [
   // the ground before the solar tower's gate is worn where trucks wait, on both sides of its way out and never over the tar
   { name: 'before the tower gate', w: 11, kind: 'dirt', p: curve(own('solartower', [[60, 1476], [30, 1481], [13, 1482]]), 4) },
-  // the two ways in to the filling station on the narrow way, from that road's middle to the kerb of its court
-  ...[-31, 31].map((x, k) => ({ name: `visitors, ${k ? 'second' : 'first'} way in`, w: 9, kind: 'paved', dark: true, runsOn: true, p: [45.7, 42, 39, 36, 33, 28.8].map((z) => toWorld(VISITORS, x, z)) })),
   { name: 'before the tower gate, past it', w: 11, kind: 'dirt', p: curve(own('solartower', [[-13, 1481], [-22, 1478], [-34, 1464], [-30, 1448]]), 4) },
 ];
 
@@ -37,7 +34,6 @@ export const MOUTHS = [{ road: 'the west valley', r: 12 }, { road: 'to the west 
   { road: 'the north-east road', r: 12 }, { road: 'to the north rim', r: 12 }, { road: 'the spur road', r: 8 }, { road: 'the north descent', r: 8 },
   { road: 'the west rim', r: 12 },
   { road: 'the high canyon', r: 12 }, { road: 'to the spur road', r: 12 }, { road: 'the north-east arm', r: 12 }, { road: 'into the north canyon', r: 8 },
-  { road: 'visitors, first way in', r: 5 }, { road: 'visitors, second way in', r: 5 },
   ...PLANT, ...SOLAR, ...SHELF, ...SOUTH, ...FACE_MOUTHS];
 const PAST = 0.9;   // m: so far past the edge line a mouth's floor counts at the least, or all of it is told it lies on the line and is painted white
 const overOf = (on) => PAST + (on.shoulder || 0.35), MEET = 0.6, EASY = 0.06, INNER = 2.05, PAD = 0.5, TURN = 7 * Math.PI / 180;   // m: how far a mouth lies over the other road's tar: past its edge line, wherever that road has it, or the line runs on across the opening; and each corner over the road's middle, or two of them leave a wedge open where the road bends at once; in from the edge no wheel's track begins nearer than this; one row of points to so much of the corner

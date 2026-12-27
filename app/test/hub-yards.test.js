@@ -26,7 +26,7 @@ test('a car drives from either mouth of HALO to the pumps on tar', () => { for (
 test('a wall across a mouth of HALO is found', () => assert.equal(drives('station east', [43, 50], [13, 1], (x, z) => z > 39 && z < 41), false));
 test('between the mouths of HALO lies sand, with its sign in it', () => { const f = flatOf('station east'), at = Y.yardAt(N.FLATS); for (const q of [[0, 40], [15, 30], [-15, 30], [25, 22.6]]) assert.ok(at(...P.toWorld(f, ...q)) < 0, `tar at ${q}`); });
 // each place: from where on its mouths, to what a car comes for, in the place's own metres
-const WAYS = { motel: [[[50, 66], [-45, 64]], [0, 0]], 'station west': [[[-10, 54]], [30, 0]], 'drive-in': [[[10, -110]], [0, 0]] };
+const WAYS = { motel: [[[50, 66], [-45, 64]], [0, 0]], 'station west': [[[-10, 54]], [30, 0]], visitors: [[[31, 36], [-31, 36]], [0, 20]], 'drive-in': [[[10, -110]], [0, 0]] };
 for (const [name, [starts, to]] of Object.entries(WAYS)) test(`a car drives from the road to the middle of the ${name} without crossing sand`, () => { assert.ok(mouths(name).some((l) => l >= 9), `${mouths(name)}`); for (const q of starts) assert.ok(drives(name, q, to), `from ${q}`); });
 test('one drives in to the drive-in by either arm of its way, and with both shut by none', () => { const shut = (right, left) => (x, z) => z > -80 && z < -70 && ((x > 0 && right) || (x < 0 && left)); assert.ok(drives('drive-in', [10, -110], [0, 0], shut(true, false))); assert.ok(drives('drive-in', [10, -110], [0, 0], shut(false, true))); assert.equal(drives('drive-in', [10, -110], [0, 0], shut(true, true)), false); });
 test('far from every yard there is none', () => assert.equal(Y.yardAt(N.FLATS)(5000, 5000), -Infinity));
