@@ -33,8 +33,8 @@ function openLook({ ground = 'b', rock = 'b', sand = 'blown' } = {}) {
   const make = (name, shader, gain, props, samplers, more = {}) => { if (!mats.has(name)) mats.set(name, { name, shader, alphaBlend: 0, alphaTested: false, depthMode: 0, props: Object.entries({ ksAmbient: WORLD.ambient * gain, ksDiffuse: WORLD.diffuse * gain, ksSpecular: 0, ksSpecularEXP: 1, ksEmissive: [0, 0, 0], ksAlphaRef: 0, ...props }).map(([k, v]) => ({ name: k, value: [].concat(v) })), samplers: samplers.map(([k, texture, slot], i) => ({ name: k, slot: slot === undefined ? i : slot, texture })), ...more }); return name; };
   const say = (what, text) => { if (!says.some((s) => s[0] === what)) says.push([what, text]); };
   // the one shader of all that is built: a colour, a scan over it, its relief, its shine
-  const many = (name, base, scan, shine, detail = MULT, gain = 1) => { const [spec, exp, c, most, e] = SHINE[shine], [d, n] = scan ? need(...PIC.scanOf(scan)) : [half(), flat()];
-    return make(name, 'ksPerPixelMultiMap_NMDetail', gain / TONE, { ksSpecular: spec, ksSpecularEXP: exp, fresnelC: c, fresnelEXP: e, fresnelMaxLevel: most, isAdditive: 0, useDetail: 1, detailUVMultiplier: detail, shadowBiasMult: 0, detailNormalBlend: scan ? 1 : 0 }, [['txDiffuse', base], ['txNormal', flat()], ['txMaps', white()], ['txDetail', d], ['txNormalDetail', n]]); };
+  const many = (name, base, scan, shine, detail = MULT, gain = 1, more = {}) => { const [spec, exp, c, most, e] = SHINE[shine], [d, n] = scan ? need(...PIC.scanOf(scan)) : [half(), flat()];
+    return make(name, 'ksPerPixelMultiMap_NMDetail', gain / TONE, { ksSpecular: spec, ksSpecularEXP: exp, fresnelC: c, fresnelEXP: e, fresnelMaxLevel: most, isAdditive: 0, useDetail: 1, detailUVMultiplier: detail, shadowBiasMult: 0, detailNormalBlend: scan ? 1 : 0 }, [['txDiffuse', base], ['txNormal', flat()], ['txMaps', white()], ['txDetail', d], ['txNormalDetail', n]], more); };
 
   const layered = (shader, four) => `SHADER = ${shader}\n${LAYERS.map(([k], n) => `RESOURCE_${n} = txNormal${k}\nRESOURCE_TEXTURE_${n} = ${/\.dds$/.test(four[n]) ? four[n] : need(PIC.scanOf(four[n])[1])[0]}`).join('\n')}\nFILL_MISSING_TEXTURES = 1\n${LAYERS.map(([k]) => `PROP_... = tilingFix${k}, 1\n`).join('')}`;
 
@@ -103,6 +103,6 @@ function openLook({ ground = 'b', rock = 'b', sand = 'blown' } = {}) {
   const ini = ({ lamps = [], bounced = false } = {}) => { for (const { at } of lamps) if (!at.every(Number.isFinite)) throw new Error('look: a lamp hangs nowhere');
     return ['; written by the track builder: how the hub\'s world looks in the game', '[INCLUDE]\nINCLUDE = common/conditions.ini, common/materials_track.ini, common/materials_pbr.ini\n', `[LIGHTING]\nBOUNCED_LIGHT_MULT = ${bounced ? '1, 1, 1, 1' : '0, 0, 0, 0'}\n`, ...says.map((s) => s[1]), lampsIni(lamps)].filter(Boolean).join('\n').replace(/\n/g, '\r\n'); };
   const file = (f) => { files.set(f.name, f); };
-  return { dress, land, road, lap, yard, leaves, wear, ini, textures, own: { make, say, need, file }, TONE, materials: () => [...mats.values()], files: () => [...files.values()], cells };
+  return { dress, land, road, lap, yard, leaves, wear, ini, textures, own: { make, say, need, file, many }, TONE, materials: () => [...mats.values()], files: () => [...files.values()], cells };
 }
 module.exports = { openLook, layIn, kindOf, KINDS, TONE, SIZES, NIGHT };

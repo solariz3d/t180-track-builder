@@ -7,14 +7,14 @@ const srgb = (v) => { const c = Math.min(1, Math.max(0, v)); return Math.round(2
 const hash = (i, j, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
 // a smooth noise, -1 to 1, of nu by nv lumps in the picture: it repeats after exactly one picture both ways
 function noise(u, v, nu, nv, seed) { const x = u * nu, y = v * nv, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, f = a * a * (3 - 2 * a), g = b * b * (3 - 2 * b), at = (p, q) => hash(((p % nu) + nu) % nu, ((q % nv) + nv) % nv, seed); return mix(mix(at(i, j), at(i + 1, j), f), mix(at(i, j + 1), at(i + 1, j + 1), f), g); }
-const PERIOD = { threads: 2, steps: 8 / 1.5, rope: 1, flecks: 24, white: 24, clock: 20, clockside: 20, steam: 24, churn: 3, rings: 4 }, ACROSS = { steps: 8, flecks: 32, white: 32 };
+const PERIOD = { threads: 2, steps: 8 / 1.5, rope: 1, flecks: 24, lace: 24, white: 24, clock: 20, clockside: 20, steam: 24, churn: 3, rings: 4 }, ACROSS = { steps: 8, flecks: 32, lace: 32, white: 32 };
 
 const kept = new Map(), VEIL = {}, draw = (name, W, H, f) => { const both = () => { if (!kept.has(name)) { const rgba = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const [r, g, b, a] = f((x + 0.5) / W, 1 - (y + 0.5) / H); rgba.set([srgb(r), srgb(g), srgb(b), Math.round(255 * Math.min(1, Math.max(0, a)))], 4 * (y * W + x)); } const flat = new Uint8Array(rgba.length); for (let i = 0; i < flat.length; i += 4) flat.set([128, 128, 255, rgba[i + 3]], i);
   kept.set(name, [['', rgba], ['_n', flat]].map(([end, of]) => ({ name: `fx_${name}${end}.dds`, data: Buffer.from(encodeDds({ width: W, height: H, rgba: of })) }))); } return kept.get(name); }; VEIL[name] = () => both()[1]; return () => both()[0]; };
 const thread = (q, k) => Math.max(0, 1 - Math.abs(q) * k);
-// the river from above: threads where two noises pass through nought, as riverwater.js has them. need: how much of it must come together before it is white
-const SILT = [0.1, 0.125, 0.125];   // the hub's is a brown one, under a mirrored sky; the game lays no sky over a see-through sheet, so here the two are one grey
-const river = (need) => (u, v) => { const seam = noise(u, v, 11, 2, 3) * 0.6, swirl = noise(u, v, 13, 10, 5) * 0.6 + seam * 0.4, wave = noise(u, v, 51, 35, 7) * 0.6, ripple = noise(u, v, 128, 96, 11) * 0.6, lace = thread(swirl + wave * 0.35, 3.2) * 0.55 + thread(wave + ripple * 0.5, 3.4) * 0.42 + ripple * 0.42 + seam * 0.25, foam = ss(need, need + 0.34, lace), silt = ss(-0.12, 0.5, swirl + seam * 0.5 + wave * 0.45) * 0.22; return [...mix3(SILT, [0.84, 0.88, 0.87], foam / Math.max(1e-6, Math.max(foam, silt))), Math.max(foam * 0.92, silt)]; };
+// the river from above: threads where two noises pass through nought, as riverwater.js has them. need: how much of it must come together before it is white; most: how much a thread hides
+const SILT = [0.061, 0.049, 0.029];   // the hub's brown clouds, as much darker as fx.js WHITE lights this picture up. The sky they lie under is the water's own, which the game mirrors
+const river = (need, most) => (u, v) => { const seam = noise(u, v, 11, 2, 3) * 0.6, swirl = noise(u, v, 13, 10, 5) * 0.6 + seam * 0.4, wave = noise(u, v, 51, 35, 7) * 0.6, ripple = noise(u, v, 128, 96, 11) * 0.6, lace = thread(swirl + wave * 0.35, 3.2) * 0.55 + thread(wave + ripple * 0.5, 3.4) * 0.42 + ripple * 0.42 + seam * 0.25, foam = ss(need, need + 0.34, lace), silt = ss(-0.12, 0.5, swirl + seam * 0.5 + wave * 0.45) * 0.2, white = foam * most; return [...mix3(SILT, [0.84, 0.88, 0.87], white / Math.max(1e-6, white, silt)), Math.max(white, silt)]; };
 // light in the air is ADDED to what is behind it. Some ways of adding multiply by the alpha and some do not: the root of the wanted light stands in both, so either way it thins out to nothing
 const lightOf = (k) => { const r = Math.sqrt(Math.min(1, Math.max(0, k))); return [r, r, r, r]; };
 
@@ -26,7 +26,7 @@ const PICTURE = {
   steps: draw('steps', 512, 512, (u, v) => { const k = ss(-0.15, 0.9, noise(u, v, 18, 4, 1) * 0.7 + noise(u, v, 56, 13, 5) * 0.42 + 0.34); return [...mix3([0.07, 0.13, 0.12], [0.8, 0.84, 0.84], k), k * 0.45 + 0.5]; }),
   // a jet: a torn white rope and the drops round it
   rope: draw('rope', 128, 512, (u, v) => { const x = Math.abs(2 * u - 1), lump = noise(u, v, 5, 9, 2) * 0.16 + noise(u, v, 11, 31, 3) * 0.1, core = ss(0.46, 0.16, x + lump) * (0.72 + 0.28 * noise(u, v, 13, 40, 6)), drops = ss(0.42, 0.72, noise(u, v, 18, 72, 8)) * ss(1, 0.35, x) * 0.8; return [0.9, 0.94, 0.95, Math.max(core, drops)]; }),
-  flecks: draw('flecks', 1024, 512, river(0.86)), white: draw('white', 1024, 512, river(0.5)),
+  flecks: draw('flecks', 1024, 512, river(0.92, 0.42)), lace: draw('lace', 1024, 512, river(0.72, 0.68)), white: draw('white', 1024, 512, river(0.5, 0.92)),
   // steam: soft rags, nothing at the card's two sides
   steam: draw('steam', 256, 512, (u, v) => { const rag = noise(u, v, 3, 5, 2) * 0.55 + noise(u, v, 7, 11, 5) * 0.3 + noise(u, v, 17, 27, 9) * 0.15; return [0.82, 0.82, 0.82, ss(0, 0.42, u) * ss(1, 0.58, u) * ss(-0.45, 0.6, rag) * 0.07]; }),
   // a wire, WIRE of its card wide. The smaller sizes of the picture are its mean, so far off it is as faint as it is thin
