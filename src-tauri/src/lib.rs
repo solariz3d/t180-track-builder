@@ -40,6 +40,7 @@ mod replays;
 mod profiles;
 mod store;
 mod card;
+mod skin;
 
 const TRACK_EXT: &str = "t180track";
 const LIBRARY_FILE: &str = "library.t180lib";
@@ -441,6 +442,9 @@ pub struct FilesHead {
     pub folder: String,
     #[serde(default)]
     pub fbx: bool,
+    /// skin_save: the skin the new one is made from
+    #[serde(default)]
+    pub from: String,
     files: Vec<FileLen>,
 }
 
@@ -1007,6 +1011,7 @@ pub fn run() {
             settings::settings_read, settings::settings_write, settings::settings_cm_values, settings::settings_open_cm,
             world::world_car, world::world_read,
             card::card_memory,
+            skin::skin_look, skin::skin_save, skin::skin_kept, skin::skin_layers,
             music::music_folder, music::music_pick,
             replays::replays_list, replays::replay_play, replays::replay_keep, replays::replay_rename, replays::replay_delete, replays::replay_show, profiles::profiles_list, profiles::profiles_save, profiles::profiles_load
         ])
