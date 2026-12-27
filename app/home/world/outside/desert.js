@@ -350,7 +350,10 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // built side by side hardly two were
   const FEW = Math.max(1, Math.min(4, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) / 4))); let shaders = null;
   const MANY = Math.max(FEW, Math.min(16, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) / 2)));   // flat out: half the PC's processors, and no more than three asks for
-  const idling = () => { const W = host(); return !!(W && ((W.idle && W.idle.state().state === 'run') || (W.looking && W.looking()))); }, atOnce = () => (flight() ? 0 : rushing() ? MANY : resting() ? FEW : Math.max(1, FEW - 1));
+  const idling = () => { const W = host(); return !!(W && ((W.idle && W.idle.state().state === 'run') || (W.looking && W.looking()))); }, atOnce = () => (flight() ? 0 : rushing() ? MANY : turning() && !awaited() ? 1 : resting() ? FEW : Math.max(1, FEW - 1));
+  // ONE WHILE SOMETHING TURNS BEFORE THE EYE. A shader being built holds up the browser's own threads, with nothing of the page's to show for it: on a busy PC a frame over 25 ms came fourteen times as often beside one as with none.
+  // Side by side they come no more often but longer (over 50 ms: 14 with FEW, 5 with one, in as many seconds), and each takes nearly twice as long. But a place he has asked to be taken to is waited for
+  const awaited = () => bound !== null && !!loader && !loader.stands(bound);
   // SHADERS TOGETHER. One compile runs at a time (three keeps its state in one field), and each waits for its slowest shader. Flat out, what is asked for while one runs goes into the next as one
   // compile, SIDE things of it, so the slow ones of many places are built side by side. If such a one fails, each is tried alone, so only the place at fault is left out
   const besides = () => rushing() || resting() || idling();   // whether work out here may run beside other work: not while it is he who moves
