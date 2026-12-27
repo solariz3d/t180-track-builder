@@ -74,6 +74,18 @@ export function makeSkin({ pics }) {
       If(cover.x.greaterThan(0.4).and(dCam.lessThan(160)), () => { const crackle = abs(mx_noise_float(vec3(q.mul(0.55), 41))).min(abs(mx_noise_float(vec3(q.mul(0.42).add(9), 43)))); crack.assign(smoothstep(0.045, 0.0, crackle).mul(smoothstep(160, 25, dCam)).mul(smoothstep(0.4, 0.65, cover.x)).mul(0.3)); });   // ground dug for a road is pale by a third at most (tools/hub-land.cjs) and has no cracks
       const clay = mix(vec3(0.67, 0.515, 0.385), vec3(0.76, 0.635, 0.505), smoothstep(0.2, 0.8, a.a)).mul(float(1).add(grit.mul(0.5)).sub(crack)).toVar();
       return { s1c, s1s, g1c, g1s, grit, clay }; };
+    // WHAT THE WIND DID. Loose sand lies in long tongues down the wind, with hard ground between. On it run ripples a hand apart, and low waves two or three metres long, gentle
+    // on the wind's side and steep on the lee. Only the light on them is worked out, no ground is moved, and each size goes where a dot of the screen grows too wide for it
+    const blown = () => { const lies = float(0).toVar(), lean = vec2(0).toVar(), tone = float(0).toVar(), fine = float(0).toVar(), dot1 = length(qx).max(length(qy)).toVar();
+      If(dCam.lessThan(1200), () => { const t = nzg(on((v) => vec2(v.x.mul(0.45).add(v.y.mul(0.89)).div(138), v.x.mul(0.89).sub(v.y.mul(0.45)).div(45)))), keep = float(1).sub(stones).mul(float(1).sub(cover.x)).mul(float(1).sub(cover.y)).mul(float(1).sub(placed.hard));
+        lies.assign(smoothstep(0.34, 0.62, t.r.mul(0.45).add(t.b.mul(0.25)).add(a.a.mul(0.30))).mul(smoothstep(1200, 500, dCam)).mul(keep)); });
+      // one run of waves: which way it goes (d), how long a wave is (m), how high, and how it wanders (bend: in waves). Its slope is that of the straight run: the bend's own share is left out
+      const run = (d, m, high, bend, k) => { const f = TSL.fract(q.x.mul(d[0]).add(q.y.mul(d[1])).div(m).add(bend)).toVar(), up = f.lessThan(0.72), s = select(up, sin(f.mul(Math.PI / 0.72)).mul(0.5 / 0.72), sin(f.sub(0.72).mul(Math.PI / 0.28)).mul(-0.5 / 0.28)).mul(Math.PI * high / m).mul(k), h = select(up, TSL.cos(f.mul(Math.PI / 0.72)).mul(-0.5), TSL.cos(f.sub(0.72).mul(Math.PI / 0.28)).mul(0.5));
+        lean.addAssign(vec2(s.mul(-d[0]), s.mul(d[1]))); tone.addAssign(h.mul(k)); };
+      const broad = smoothstep(1.6, 0.4, dot1).mul(lies).toVar(); fine.assign(smoothstep(0.09, 0.025, dot1).mul(lies));
+      If(broad.greaterThan(0), () => { run([0.55, 0.83], 2.6, 0.09, nzg(on((v) => v.div(vec2(70, 109)))).r.mul(2.6), broad); });
+      If(fine.greaterThan(0), () => { const w = nzg(on((v) => v.div(vec2(9.5, 15)))).toVar(); run([0.42, 0.91], 0.15, 0.012, w.g.mul(3.4).add(w.b.mul(1.1)), fine.mul(smoothstep(0.22, 0.66, w.a.mul(0.5).add(w.b.mul(0.5))).mul(0.8).add(0.2))); });   // here strong, there nearly gone: a real ripple runs a metre or two and breaks off
+      return { lies, lean, tone, fine }; };
     const sandOf = ({ s1c, s1s, g1c, g1s, grit, clay }) => { const s2c = vec3(1).toVar(), s2s = vec2(0).toVar(), n0 = float(0).toVar(), far = float(0).toVar(), tiny = smoothstep(4200, 1500, dCam), mid = about(b.g).mul(0.09).mul(smoothstep(420, 40, dCam));
       If(wide.lessThan(1), () => { n0.assign(mx_noise_float(vec3(q.mul(0.004), 1)).mul(0.5).add(0.5)); });
       If(wide.greaterThan(0), () => { far.assign(farOf()); });
@@ -82,11 +94,12 @@ export function makeSkin({ pics }) {
       let sand = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), n).mul(about(a.r).mul(0.05).mul(tiny).add(about(nzg(on((v) => vec2(v.y, v.x).div(1730), 0.2)).g).mul(0.08).mul(float(1).sub(wide))).add(about(b.r).mul(0.05).mul(tiny)).add(1));
       sand = sand.mul(ease(s2c, smoothstep(900, 120, dCam).mul(0.55))).mul(mix(ease(s1c, near.mul(0.7)), ease(g1c, 0.9).mul(vec3(0.92, 0.84, 0.79)), stones));
       sand = placed(sand);
+      const wind = blown(); sand = sand.mul(mix(float(1), float(1.05), wind.lies)).mul(wind.tone.mul(0.12).add(1));   // loose sand is paler than the hard ground, and a hollow darker than a crest
       // the dry lake's clay; and moist soil, darker
       sand = mix(sand, clay.mul(mix(placed.whole, vec3(1), smoothstep(0.4, 0.65, cover.x))), cover.x);   // ground dug for a road is the place's own, only paler
       sand = mix(sand, vec3(0.19, 0.115, 0.065).mul(float(1).add(mid.mul(2)).add(grit)), cover.y.mul(0.8));
       // what the eye reads as sand is mostly its slopes: ripples and small stones near, long low waves farther off. In a scan, up the picture is -z
-      const sl = mix(s1s.mul(0.42), g1s.mul(0.8), stones).mul(near).add(vec2(s2s.y.negate(), s2s.x).mul(0.38).mul(smoothstep(520, 90, dCam))).mul(float(1).sub(cover.x.mul(0.75)));
+      const sl = mix(s1s.mul(0.42).mul(float(1).sub(wind.fine.mul(0.62))), g1s.mul(0.8), stones).mul(near).add(vec2(s2s.y.negate(), s2s.x).mul(0.38).mul(smoothstep(520, 90, dCam))).mul(float(1).sub(cover.x.mul(0.75))).add(wind.lean);
       return { sand, Ns: normalize(Ng.add(vec3(sl.x, 0, sl.y.negate()))) }; };
     if (level) { place(); const k = sandOf(shared()); return { alb: k.sand, N: k.Ns, ao: float(1), dCam }; }
 
