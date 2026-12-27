@@ -51,3 +51,11 @@ test('a desert plant is whole only near the eye, and from there on never fuller 
   const { PLANT } = require('../src/export/worldwrite.js'), { shareAt } = await import('../app/home/world/kit/thin.js'), one = PLANT.map((s, i) => ({ ...s, pieces: [sheet(1900, 4000, i)], shadows: i === 0 })), made = stepped('W', one, { palette: { size: 8, pixels: new Uint8Array(192), at: { k: [0.5, 0.5] } }, bothSides: (p) => p });
   const first = made.filter((m) => /^W_0/.test(m.name)); assert.ok(Math.max(...first.map((m) => m.lodOut)) <= 300, `whole to ${Math.max(...first.map((m) => m.lodOut))} m`); assert.ok(made.every((m) => m.castShadows === /^W_0/.test(m.name)));
   PLANT.forEach((s, i) => { if (!i) return; const from = Math.min(...made.filter((m) => m.name.startsWith(`W_${i}_`)).map((m) => m.lodIn)), hub = shareAt(from), ours = shareAt(s.d); assert.ok(ours <= hub * 1.05 && ours >= hub / 3, `step ${i}, from ${from} m: ${ours.toFixed(3)} of the leaves, the hub ${hub.toFixed(3)}`); }); });
+
+test('a sheet on the ground lies in a middle version where it lies near by, and is lifted for afar only', () => {
+  const ground = { ...sheet(400, 2000, 0), sheet: true, order: 0 }, lighter = { ...sheet(400, 200, 1), sheet: true, order: 0 }, far = { ...sheet(400, 8, 2), sheet: true, order: 0 };
+  const steps = placeSteps({ near: [ground], middles: [{ from: 300, pieces: [lighter] }], far: [far], swap: 900, end: 20000, farCell: 960 }); assert.equal(steps.length, 3);
+  const faced = (m) => { const P = m.positions, I = m.indices, out = []; for (let t = 0; t < I.length; t += 3) if (new Set([0, 1, 2].map((k) => [0, 1, 2].map((c) => P[3 * I[t + k] + c]).join())).size === 3) out.push(P[3 * I[t] + 1]); return out; };   // (what pins a piece's box has no face)
+  const high = (i) => Math.max(...stepped('P', steps, { palette: { size: 8, pixels: new Uint8Array(192), at: { k: [0.5, 0.5] } }, bothSides: (p) => p }).filter((m) => m.name.startsWith(`P_${i}_`)).flatMap(faced));
+  const own = (p) => Math.max(...Array.from(p.positions).filter((_, k) => k % 3 === 1)); assert.ok(Math.abs(high(1) - own(lighter) - (high(0) - own(ground))) < 1e-3, `near ${high(0) - own(ground)}, middle ${high(1) - own(lighter)}`); assert.ok(high(2) - own(far) > 0.4, `far ${high(2) - own(far)}`);
+});
