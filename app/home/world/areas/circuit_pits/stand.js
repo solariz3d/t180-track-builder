@@ -89,7 +89,8 @@ function* seats() { // the seats, in four depths under the roof: the further bac
 
 async function backAndRoof(w, rest) { const doors = GATES.map(aisle);
   // the back: a tall painted wall with ledges and rows of high windows, the gallery along its top
-  gated(w, 'bone', S.x0, S.x1, TOP, 0.3, S.z1 + 0.15, doors); gated(w, 'brick', S.x0, S.x1, 1.1, 0.04, S.z1 - 0.02, doors);
+  gated(w, 'bone', S.x0 + 0.3, S.x1 - 0.3, TOP - 0.02, 0.3, S.z1 + 0.13, doors);   // (between the two ends, two centimetres out from them and under the last step: nowhere in one plane with them)
+  gated(w, 'brick', S.x0, S.x1, 1.1, 0.04, S.z1 - 0.02, doors);
   for (const y of [3.2, 6.9]) w.box('concrete', LONG, 0.28, 0.35, MID, y, S.z1 - 0.12);
   for (let b = 0; b < BLOCKS; b++) { const x = aisle(b) + PITCH / 2; w.box('dark', 6.4, 1.3, 0.05, x, 4.5, S.z1 - 0.03); for (const i of [-1.5, -0.5, 0.5, 1.5]) w.box('roomglass', 1.45, 1.1, 0.03, x + i * 1.56, 4.6, S.z1 - 0.07); }
   await rest(); w.at(MID, 0, S.z1, PI, () => w.brush('teal', 'MAIN STAND', 2, 0, 8, 0.012, { d: 0.05 }));
@@ -190,7 +191,7 @@ async function bridge(w, rest) { const x0 = B.x - B.deck / 2, x1 = B.x + B.deck 
   for (const z of [B.z0 + 0.08, B.z1 - 0.08]) rail(w, [x0, FLOOR, z], [x1, FLOOR, z], { wears: 'teal' });
   for (const [z, e] of [[SPAN0, B.z0 + 0.4], [SPAN1, B.z1 - 0.4]]) { for (const x of [x0 + 0.5, x1 - 0.5]) { w.box('slab', 0.75, B.clear, 0.75, x, 0, z); w.box('slab', 0.5, B.clear, 0.5, x, 0, e); } w.box('slab', B.deck, 0.55, 0.8, B.x, B.clear - 0.55, z); }
   // the boards that face the cars: the word for those who come from the grid, a plain chequered one for those who look back
-  for (const s of [-1, 1]) w.at(s < 0 ? x0 - 0.2 : x1 + 0.2, B.clear + 0.1, 0, s * PI / 2, () => { w.box('cream', 14, 2.3, 0.1); w.box('seat1', 14, 0.16, 0.12, 0, 0, 0); w.box('seat1', 14, 0.16, 0.12, 0, 2.14, 0); if (s < 0) w.brush('dark', 'START', 1.35, 0, 0.47, 0.06, { d: 0.03 });
+  for (const s of [-1, 1]) w.at(s < 0 ? x0 - 0.2 : x1 + 0.2, B.clear + 0.1, 0, s * PI / 2, () => { w.box('cream', 14, 2.3, 0.1); w.box('seat1', 14, 0.18, 0.12, 0, -0.02, 0); w.box('seat1', 14, 0.18, 0.12, 0, 2.14, 0); if (s < 0) w.brush('dark', 'START', 1.35, 0, 0.47, 0.06, { d: 0.03 });
     const black = []; for (const e of [-1, 1]) for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2 === 0) { const a = e * 5.55 - 1.45 + i * 0.483, y = 0.17 + j * 0.49; black.push([[a, y, 0.062], [a + 0.483, y, 0.062], [a + 0.483, y + 0.49, 0.062], [a, y + 0.49, 0.062]]); } faces(w, 'dark', black); });
   await rest(); }
 // one of its four stairs: two flights with a landing between. 0 is the foot; it goes up along +x and ends at the deck's edge

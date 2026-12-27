@@ -31,7 +31,7 @@ export const YARD_LINE = [[612, 175], [618, 330], [600, 588], [365, 600], [130, 
 
 // level ground dressed: [surface, x0, x1, z0, z1, top]. A later one lies over an earlier
 export const PAVING = [
-  ['gravel', -700, 700, -425, 225, 0.10],
+  ['gravel', -700.1, 700.1, -425, 225, 0.10],   // (past the roads' ends: their end faces and its own would lie in one plane)
   ['asphalt', -700, 700, 133, 145, 0.18], ['asphalt', -36, -24, 145, 616, 0.18],                       // along the front, and the road up from the gate
   ['asphalt', -700, 700, -66, -54, 0.18], ['asphalt', -700, 700, -178, -168, 0.18],                    // under the rack, and before the fans
   ['asphalt', -700, -690, -168, 133, 0.18], ['asphalt', 520, 530, -168, 133, 0.18], ['asphalt', -704, -694, 145, 580, 0.18],

@@ -58,7 +58,7 @@ export function fallingWater({ THREE, TSL, light }, f) {
     for (const [z, y, r] of [[z0, y0, run], [z1, y1, run + L]]) for (const x of [-f.w / 2, f.w / 2]) { p.push(x, y, z); n.push(0, ny, nz); t.push(x, r); }
     idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); run += L + (drop ? 0 : 0); }
   const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geometry.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); geometry.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2)); geometry.setIndex(idx);
-  const material = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide }); material.name = 'plant-fall'; material.setupEnvironment = () => null;
+  const material = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide }); material.name = 'plant-fall'; material.userData.flows = { as: 'steps', speed: 1.5 }; material.setupEnvironment = () => null;
   const foam = Fn(() => { const q = uv(), N = normalize(normalWorld), s = q.y.sub(time.mul(1.5)), strands = mx_noise_float(vec3(q.x.mul(2.2), s.mul(0.55), 1)).add(mx_noise_float(vec3(q.x.mul(7), s.mul(1.6), 5)).mul(0.6)), falls = smoothstep(0.9, 0.35, N.y); return smoothstep(-0.15, 0.9, strands.add(falls.mul(0.3))).mul(mix(float(0.55), float(1), falls)); });
   material.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), k = foam(); return light.fog(mix(light.lit(vec3(0.07, 0.13, 0.12), N, P).add(light.skyOf(vec3(0, 1, 0)).mul(0.12)), light.lit(vec3(0.5, 0.53, 0.53), normalize(N.add(vec3(0, 0.8, 0))), P), k), P); })();
   material.opacityNode = Fn(() => foam().mul(0.45).add(0.5))();

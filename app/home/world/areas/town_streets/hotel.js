@@ -25,7 +25,7 @@ const letters = (w, wears, text, h, x, y, z, t, d) => { for (const l of strokes(
 const sheet = (w, wears, x, y, a, b, z) => w.put(wears, () => new THREE.PlaneGeometry(a, b).translate(x, y + b / 2, z));
 export function panes(w, holes, { lit = () => false, blind = () => 0, sash = 'white', sill = 'white', deep = 0.2 } = {}) {
   holes.forEach(([x, y, a, b], i) => { sheet(w, lit(i) ? 'glass' : 'glasspane', x, y, a, b, -deep);
-    w.box(sill, a + 0.3, 0.13, 0.3, x, y - 0.13, 0.03);
+    w.box(sill, a + 0.3, 0.13, 0.3, x, y - 0.115, 0.03);
     w.fine(() => { const down = blind(i); if (down) sheet(w, 'cream', x, y + b * (1 - down), a, b * down, -deep + 0.012);
       for (const k of [-1, 1]) w.box(sash, 0.09, b, 0.08, x + k * (a / 2 - 0.045), y, -deep + 0.05); for (const v of [0, b / 2 - 0.035, b - 0.09]) w.box(sash, a, 0.08, 0.08, x, y + v, -deep + 0.055); }); }); }
 
@@ -85,11 +85,11 @@ export function hotel(big, small = big) {
     for (const i of [0, 1, 2]) { const k = near(i); awning(w, (bays[k] + bays[k + 1]) / 2, G - 0.55, step - 1.3, 'tin', 'stucco'); } parapet(-h, h, [[-h, h, 1.0], [-4.2, 4.2, 1.6]]); });
 
   // the blind side, over its neighbour's roof: bare brick, an old painted sign gone pale, a few small windows
-  blind(() => { const h = D / 2, holes = floors([-side * 12.6, -side * 10]).map(([x, y, , b]) => [x, y + 0.3, 0.9, b - 0.4]); wall(w, 'brick', -h, h, -0.6, TOP + 1.5, holes); panes(w, holes, { ...look(90), sill: 'concrete' }); w.box('concrete', D, 0.12, 0.5, 0, TOP + 1.5, -0.16);
+  blind(() => { const h = D / 2, holes = floors([-side * 12.6, -side * 10]).map(([x, y, , b]) => [x, y + 0.3, 0.9, b - 0.4]); wall(w, 'brick', -h, h, -0.6, TOP + 1.5, holes); panes(w, holes, { ...look(90), sill: 'concrete' }); w.box('concrete', D + 0.04, 0.12, 0.5, 0, TOP + 1.5, -0.16);
     w.box('stucco', 13.4, 5.0, 0.02, side * 3.4, G + 1.9, 0.0); letters(w, 'brown', 'HOTEL', 2.0, side * 3.4, G + 4.3, 0.02, 0.4, 0.03); w.fine(() => letters(w, 'brown', 'ROOMS', 1.1, side * 3.4, G + 2.5, 0.02, 0.22, 0.03)); });
 
   // the back, on the lane: plain windows, a stair of iron and wood from floor to floor, the kitchen's shed, bins and barrels
-  back(() => { const h = W / 2, xs = [-6.9, -4.6, 4.2, 6.7], holes = [...floors(xs), ...[-6.9, -4.6].map((x) => [x, 1.3, 1.0, 1.6]), ...Array.from({ length: UP }, (_, f) => [0.4, G + f * F + 0.12, 1.05, 2.2])]; wall(w, 'brick', -h, h, -0.6, TOP + 1.2, holes); panes(w, holes, { ...look(130), sill: 'concrete' }); w.box('concrete', W, 0.12, 0.5, 0, TOP + 1.2, -0.16);
+  back(() => { const h = W / 2, xs = [-6.9, -4.6, 4.2, 6.7], holes = [...floors(xs), ...[-6.9, -4.6].map((x) => [x, 1.3, 1.0, 1.6]), ...Array.from({ length: UP }, (_, f) => [0.4, G + f * F + 0.12, 1.05, 2.2])]; wall(w, 'brick', -h, h, -0.6, TOP + 1.2, holes); panes(w, holes, { ...look(130), sill: 'concrete' }); w.box('concrete', W + 0.04, 0.12, 0.5, 0, TOP + 1.2, -0.16);
     for (let f = 0; f < UP; f++) { const y = G + f * F + 0.02, d = 1.7; w.box('timber', 5.4, 0.1, d, -0.6, y - 0.05, d / 2); w.fine(() => { for (const v of [0.5, 1.0]) w.box('timber', 5.4, 0.07, 0.05, -0.6, y + v, d); for (let i = 0; i <= 5; i++) w.box('timber', 0.08, 1.05, 0.08, -3.26 + i * 1.065, y, d - 0.03); });
       // down to the floor below, in the thickness of the gallery
       const n = 12, low = f ? F : G, x0 = f % 2 ? -3.0 : 1.7, run = f % 2 ? 3.6 : -3.6; w.fine(() => { for (let i = 0; i < n; i++) w.box('timber', 0.34, 0.05, 0.8, x0 + run * i / n, y - low * (i + 1) / n + 0.05, d + 0.45); }); for (const z of [d + 0.06, d + 0.85]) w.tube('timber', [[x0, y - 0.05, z], [x0 + run, y - low, z]], 0.07, 4); }

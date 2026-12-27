@@ -79,12 +79,12 @@ LANE_V.forEach((v, i) => { for (const side of [-1, 1]) for (let j = 0; j < 6; j+
   const x = side * (pairAt(j) + PAIR - 16), z = zAt(x, v + 4.7); if (Math.abs(z) > 548 || inRect(YARD, x, z, 14) || inRect(COURT, x, z, 40)) continue;
   if (STEPS.some(([a, b, e]) => side * (2 * j + 2) >= a && side * (2 * j + 2) <= b && (e > 0 ? z > e - 12 : z < e + 12))) continue;
   HUTS.push({ x, z, yaw: YAW + Math.PI, number: 0 }); } });   // its mouth looks east across the lane's road
-HUTS.sort((a, b) => b.z - a.z); HUTS.unshift({ x: -58, z: 209, yaw: Math.PI / 2 - 0.0, number: 0, court: true });
+HUTS.sort((a, b) => b.z - a.z); HUTS.unshift({ x: -58, y: 0.04, z: 209, yaw: Math.PI / 2 - 0.0, number: 0, court: true });   // y: over the gravel round it, which lies at its floor's height
 HUTS.forEach((q, i) => { q.number = i + 1; });
 
 // ---- the power yard ----
 export const CELLS = []; for (const [z, face] of [[424, -1], [427.1, 1], [441, -1], [444.1, 1], [458, -1], [461.1, 1]]) for (let i = 0; i < 9; i++) CELLS.push({ x: 27 + i * 10.6, z, yaw: face < 0 ? Math.PI : 0 });
-export const SUB = { transformers: [{ x: 104, z: 528 }, { x: 82, z: 528 }], gantries: [{ x: 104, z: 549 }, { x: 118, z: 573 }, { x: 82, z: 549 }], bus: [[82, 562], [94, 562], [106, 562], [118, 562]], house: { x: 44, z: 540, yaw: Math.PI / 2 }, mast: [[66, 572], [126, 520]] };
+export const SUB = { transformers: [{ x: 104, z: 528 }, { x: 82, z: 528 }], gantries: [{ x: 104, z: 549 }, { x: 118, z: 573 }, { x: 82, z: 549 }], bus: [[82, 562], [94, 562], [106, 562], [118, 562]], house: { x: 44, y: 0.04, z: 540, yaw: Math.PI / 2 }, mast: [[66, 572], [126, 520]] };
 
 // ---- what else stands ----
 export const ROBOTS = [{ k: 58, col: 1, end: -1, seen: true }, { k: 101, col: -1, end: 1 }, { k: 33, col: -1, end: 1 }, { k: -15, col: 1, end: -1 }]

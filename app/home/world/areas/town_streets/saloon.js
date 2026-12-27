@@ -38,7 +38,7 @@ function upstairs(b, m) {
   for (const x of FRONT.up) { const w = FRONT.wide, y = FRONT.sill, h = FRONT.head - y; sheet(b, 'roompane', x - w / 2, y, x + w / 2, FRONT.head, PANE);
     for (const s of [-1, 1]) paint(m, 'sash', 0.09, h, 0.12, x + s * (w / 2 - 0.045), y, PANE + 0.06); for (const [v, t, out] of [[0, 0.1, 0.05], [h / 2 - 0.035, 0.07, 0.07], [h - 0.09, 0.09, 0.05]]) paint(m, 'sash', w, t, 0.08, x, y + v, PANE + out);
     for (const s of [-1, 1]) paint(m, 'sash', 0.028, h, 0.035, x + s * w / 6, y, PANE + 0.025); for (const v of [0.18, 0.34, 0.67, 0.83]) paint(m, 'sash', w, 0.028, 0.035, x, y + v * h, PANE + 0.025);
-    b.box('oldstone', w + 0.36, 0.16, 0.42, x, y - 0.16, -0.04); for (const s of [-1, 1]) m.box('oldstone', 0.17, 0.12, 0.13, x + s * (w / 2 + 0.02), y - 0.28, 0.06);
+    b.box('oldstone', w + 0.36, 0.16, 0.42, x, y - 0.145, -0.04); for (const s of [-1, 1]) m.box('oldstone', 0.17, 0.12, 0.13, x + s * (w / 2 + 0.02), y - 0.28, 0.06);
     for (let i = -4; i <= 4; i++) { const stone = i % 4 === 0, lean = i * 0.075, a = x + i * (w + 0.2) / 8.4, tall = stone ? (i ? 0.44 : 0.52) : 0.38, piece = [stone ? 0.15 : 0.125, tall, stone ? 0.08 : 0.045, a + Math.sin(lean) * tall / 2, FRONT.head - 0.01, stone ? 0.035 : 0.018, { rz: -lean }]; if (stone) m.box('oldstone', ...piece); else brick(m, 0, ...piece); } }
 }
 

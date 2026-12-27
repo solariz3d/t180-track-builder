@@ -5,11 +5,13 @@
 //
 //   SCANS                      the scans, by layer: { file, normal, metres (their true size), mean (linear), licence, author, source }, from the assets' own lists
 //   REPEAT                     metres a repeat in the game, by layer
-//   skinAt({ x, y, z, n, cover, dot })     -> { base: [r, g, b] linear 0..1, mask: [sand, gravel, cliff, clay], sum 1 }. dot: metres the answer stands for
-//   bake({ width, height, at, dot, maskEvery })  -> { base, mask }, each { width, height, rgba } as src/texture/dds.js encodeDds takes them
+//   skinAt({ x, y, z, n, cover, dot })     -> { base: [r, g, b] linear 0..1, mask: [sand, gravel, cliff, clay], sum 1, shade }. dot: metres the answer stands for. shade: how light the rock's own relief leaves it there, round 1
+//   bake({ width, height, at, dot, maskEvery, gain, lit })  -> { base, mask }, each { width, height, rgba } as src/texture/dds.js encodeDds takes them
 //        at(u, v)              the place a dot shows, or null; v = 0 is the bottom of the picture. A dot without a place takes the colour of the nearest that has one
+//        lit, gain             lit(place) -> [r, g, b], what the light thrown back multiplies the colour by, with the rock's relief laid in too; the picture is then stored `gain` times dimmer, for a picture holds no more than white: at 1 the
+//                              brightest beds would all be white alike. materials' own `gain` gives it back. GAIN: enough for all the hub's noon throws back
 //        maskEvery             the mask has one dot for so many of the base's, each way (1, 2, 4)
-//   materials({ name, baseTexture, maskTexture, repeat, span, light })  -> { floor, wall, far, scans }     span: metres that u = 0..1 covers, and v
+//   materials({ name, baseTexture, maskTexture, repeat, span, light, gain })  -> { floor, wall, far, scans }     span: metres that u = 0..1 covers, and v
 //        `scans` is the same list, the same buffers, at every call: put it in a scene once
 //
 // THE GAME'S SUMS, as read (in our notes on the research, not in the source itself) from the Shaders Patch's rewrite of the game's shaders. That the plain game does
@@ -41,14 +43,14 @@ const SCANS = Object.freeze(Object.fromEntries(LAYERS.map((name) => { const dir 
   return [name, Object.freeze({ file: `${dir}/${file}`, normal: `${dir}/${name}_n.dds`, metres: table[name].size, mean: table[name].mean, licence: from.licence, author: from.author, source: from.source })]; })));
 // sand, gravel and clay at their true size; the cliff at the smallest size the hub lays it on a face
 const REPEAT = Object.freeze({ sand: SCANS.sand.metres, gravel: SCANS.gravel.metres, cliff: 6.1, clay: SCANS.clay.metres });
-const EYE = 300, DOT = 1.5625, TONE = 0.5, LIGHT = Object.freeze({ ambient: 0.4, diffuse: 0.5 });
+const EYE = 300, DOT = 1.5625, TONE = 0.5, LIGHT = Object.freeze({ ambient: 0.4, diffuse: 0.5 }), GAIN = 1.5;
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const toLinear = (s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
 const toSrgb = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 const smoothstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
-const about = (v) => (v - 0.5) * 2;
+const about = (v) => (v - 0.5) * 2, LEDGE = 0.5;
 
 // ---- the scans ----
 // BC7 as tools/blender/kit/surfaces.py writes it: every block mode 6 (two ends of four 7-bit numbers, a last bit each, a 4-bit place between them a dot)
@@ -84,6 +86,9 @@ function evenScan(img, tone = TONE) {
   }
   return { width: img.width, height: img.height, rgba, clipped };
 }
+// a scan's contrast `by` times what it is, round the same mean; and a relief's slopes. For a face that has several sizes of one scan at once: the shader takes their mean, where the hub lays one over the other
+function strong(img, by) { const n = img.width * img.height, rgba = new Uint8Array(n * 4); for (let c = 0; c < 3; c++) { let m = 0; for (let i = 0; i < n; i++) m += img.rgba[4 * i + c]; m /= n; for (let i = 0; i < n; i++) rgba[4 * i + c] = Math.max(0, Math.min(255, Math.round(m + (img.rgba[4 * i + c] - m) * by))); } return { width: img.width, height: img.height, rgba }; }
+strong.relief = (img, by) => { const rgba = new Uint8Array(img.rgba.length); for (let i = 0; i < rgba.length; i += 4) { const x = (img.rgba[i] / 127.5 - 1) * by, y = (img.rgba[i + 1] / 127.5 - 1) * by, z = Math.max(0.05, img.rgba[i + 2] / 127.5 - 1), l = Math.hypot(x, y, z); [x, y, z].forEach((v, c) => { rgba[i + c] = Math.round((v / l + 1) * 127.5); }); rgba[i + 3] = 255; } return { width: img.width, height: img.height, rgba }; };
 // the hub keeps a normal as x in alpha, y in green, y up the picture; the game's maps are plain rgb with green DOWN (the 1 - 2y in app/preview/acshaders.js, from actools)
 function plainNormal({ width, height, rgba }) {
   const out = new Uint8Array(rgba.length);
@@ -133,7 +138,9 @@ function pictures() {
   // a scan's colour over its own mean, linear, from its 128-dot size down: no picture we paint shows it finer
   const scan = (name) => { const { width, rgba } = readScan(fileOf(SCANS[name].file), 3), d = new Float32Array(width * width * 3), { mean } = SCANS[name];
     for (let i = 0; i < width * width; i++) for (let c = 0; c < 3; c++) d[3 * i + c] = toLinear(rgba[4 * i + c] / 255) / mean[c]; return down(3, 3, { s: width, d }); };
-  return pics = { noise: down(0, 4, { s: 256, d: Float32Array.from(drift(), (v) => v / 255) }), sand: scan('sand'), gravel: scan('gravel'), cliff: scan('cliff') };
+  // the cliff's slopes, across and up the picture (landskin.js slo)
+  const slopes = () => { const { width, rgba } = decodeDds(fileOf(SCANS.cliff.normal), 128), d = new Float32Array(width * width * 2); for (let i = 0; i < width * width; i++) { d[2 * i] = rgba[4 * i + 3] / 127.5 - 1; d[2 * i + 1] = rgba[4 * i + 1] / 127.5 - 1; } return down(Math.log2(1024 / width), 2, { s: width, d }); };
+  return pics = { cliffSlopes: slopes(), noise: down(0, 4, { s: 256, d: Float32Array.from(drift(), (v) => v / 255) }), sand: scan('sand'), gravel: scan('gravel'), cliff: scan('cliff') };
 }
 
 // three.js's mx_noise_float on a point of space (its mx_perlin_noise_float for a vec3)
@@ -162,7 +169,7 @@ const eased = (a, c, k) => [a[0] * (1 + (c[0] - 1) * k), a[1] * (1 + (c[1] - 1) 
 function skinAt({ x, y: Y, z, n: N, cover = [0, 0], dot = DOT }) {
   const [cx, cy] = cover, nl = Math.hypot(N[0], N[1], N[2]);
   if (![x, Y, z, cx, cy, dot].every(Number.isFinite) || !(nl > 0 && nl < Infinity) || !(dot > 0)) throw new Error('worldskin: a place needs finite numbers and a way it looks');
-  const nx = N[0] / nl, ny = N[1] / nl, nz_ = N[2] / nl, { noise, sand: SAND, gravel: GRAVEL, cliff: CLIFF } = pictures();
+  const nx = N[0] / nl, ny = N[1] / nl, nz_ = N[2] / nl, { noise, sand: SAND, gravel: GRAVEL, cliff: CLIFF, cliffSlopes: SLOPES } = pictures();
   // m: the metres one repeat covers, the shorter way: what is finer than a dot is seen as its mean
   const nz = (c, u, v, m) => read(noise, c, u, v, Math.log2(256 * dot / m)), lay = (p, u, v, m) => { const l = Math.log2(1024 * dot / m); return [read(p, 0, u, v, l), read(p, 1, u, v, l), read(p, 2, u, v, l)]; };
   const aAt = (c) => nz(c, x / 310, z / 310, 310), bAt = (c) => nz(c, x / 47 + 0.31, z / 47 + 0.31, 47), aG = aAt(1), bG = bAt(1), bB = bAt(2);
@@ -171,10 +178,10 @@ function skinAt({ x, y: Y, z, n: N, cover = [0, 0], dot = DOT }) {
   const ax = Math.abs(nx), az = Math.abs(nz_), kx = smoothstep(0.42, 0.58, ax / Math.max(ax + az, 1e-3)), along = lerp(x, z, kx);
   const wob = about(nz(0, x / 520, z / 520, 520)) * 13 + about(nz(1, x / 130 + 0.6, z / 130 + 0.6, 130)) * 3.2, y = Y - Math.sin(x / 1900 + 0.7) * 9 - Math.sin(z / 1500 - 0.4) * 7 + wob;
   const wall = (m, off) => (kx === 1 ? lay(CLIFF, z / m + off, -y / m + off, m) : kx === 0 ? lay(CLIFF, x / m + off + 0.37, -y / m + off + 0.37, m) : mix3(lay(CLIFF, x / m + off + 0.37, -y / m + off + 0.37, m), lay(CLIFF, z / m + off, -y / m + off, m), kx));
-  const w2 = wall(31, 0.57), s5 = lay(CLIFF, z / 97 + 0.41, x / 97 + 0.41, 97);
+  const w2 = wall(31, 0.57), s5 = lay(CLIFF, z / 97 + 0.41, x / 97 + 0.41, 97).map((v) => Math.min(v, 2));
   const steep = ny + about(bB) * 0.05 + (w2[0] - 1) * -0.05 * K2, flat = smoothstep(0.845, 0.925, steep + about(aAt(3)) * 0.035 - (s5[1] - 1) * 0.05), loose = smoothstep(0.62, 0.74, steep);
 
-  let rock = [0, 0, 0], ground = rock, cap = 0;
+  let rock = [0, 0, 0], ground = rock, cap = 0, shade = 1;
   if (loose < 1) {
     const bed = (c) => nz(c, y / 88, along / 2300, 88), thin = (c) => nz(c, y / 19 + 0.4, along / 640, 19), lost = (c) => nz(c, along / 410, y / 230, 230);
     const k2c = K2 * (smoothstep(0.40, 0.62, bed(2) * 0.75 + lost(2) * 0.25) * 0.55 + 0.40);
@@ -183,6 +190,10 @@ function skinAt({ x, y: Y, z, n: N, cover = [0, 0], dot = DOT }) {
     rock = eased(eased(rock, wall(163, 0.29), K3), w2, k2c);
     const run = nz(1, along / 46, Y / 620, 46) * 0.62 + nz(2, along / 13, Y / 170, 13) * 0.38, crust = smoothstep(0.50, 0.74, run + about(lost(1)) * 0.16) * smoothstep(0.75, 0.35, ny);
     rock = mix3(rock, [rock[0] * 0.40, rock[1] * 0.36, rock[2] * 0.40], crust * 0.72);
+    // what the relief does to the sky's light: none gets in under a ledge or down a crack, and what leans up sees more of it. LEDGE of it, for close by the game lays relief of its own
+    const up = (m, off) => { const l = Math.log2(1024 * dot / m), v = -y / m + off, one_ = (c, u, w) => read(SLOPES, c, u, w, l), X = kx > 0 ? [0, one_(1, z / m + off, v), one_(0, z / m + off, v)] : [0, 0, 0], Z = kx < 1 ? [one_(0, x / m + off + 0.37, v + 0.37), one_(1, x / m + off + 0.37, v + 0.37), 0] : X; return mix3(Z, X, kx); };
+    const r2 = up(31, 0.57), r3 = up(163, 0.29), lean = [nx, ny, nz_].map((v, c) => v + r2[c] * k2c * 1.2 + r3[c] * K3 * 1.1), leans = lean[1] / Math.hypot(...lean), under = lerp(smoothstep(0.35, 1, (w2[0] + w2[1] + w2[2]) * 0.33) * 0.5 + 0.5, 1, Math.max(loose, 1 - k2c));
+    shade = lerp(under * lerp(1, (1 + leans) / (1 + ny), LEDGE), 1, loose);
     if (cx > 0) rock = mix3(rock, mul3(eased([0.80, 0.72, 0.62], w2, 0.5), 1 - crust * 0.2), cx * smoothstep(0.25, 0.6, run + 0.18) * 0.86);
   }
   if (loose > 0) {
@@ -211,7 +222,7 @@ function skinAt({ x, y: Y, z, n: N, cover = [0, 0], dot = DOT }) {
   // whose grain lies here. Rubble is part gravel, part cliff; moist soil has the sand's
   const top = loose * cap, sandy = loose * (1 - cap) * flat, rub = loose * (1 - cap) * (1 - flat), wet = cy * 0.8, stones = smoothstep(0.56, 0.72, bB * 0.55 + aG * 0.45) * 0.85, dry = (1 - cx) * (1 - wet), bits = rub * (1 - cx * 0.7);
   const mask = [sandy * (dry * (1 - stones) + wet), sandy * dry * stones + bits * 0.6, 1 - loose + top + bits * 0.4, sandy * cx * (1 - wet) + rub * cx * 0.7], sum = mask[0] + mask[1] + mask[2] + mask[3];
-  return { base, mask: mask.map((v) => v / sum) };
+  return { base, mask: mask.map((v) => v / sum), shade };
 }
 
 // four shares as bytes that sum to 255: rounded down, and what is left goes to those that lost most
@@ -221,13 +232,13 @@ function shares(w, out, o) {
   while (left-- > 0) { let k = 0; for (let c = 1; c < 4; c++) if (part[c] > part[k]) k = c; out[o + k]++; part[k] = -1; }
 }
 
-function bake({ width: W, height: H, at: place, dot = DOT, maskEvery: E = 1 }) {
+function bake({ width: W, height: H, at: place, dot = DOT, maskEvery: E = 1, gain = 1, lit = null }) {
   if (![W, H, E].every((v) => Number.isInteger(v) && v > 0) || W % E || H % E) throw new Error(`worldskin: ${W} by ${H} with a mask dot for every ${E} is not a picture`);
   const n = W * H, base = new Uint8Array(n * 4), full = new Uint8Array(n * 4), from = new Int32Array(n).fill(-1), queue = new Int32Array(n); let end = 0;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const p = place((i + 0.5) / W, (j + 0.5) / H); if (!p) continue;
     const k = (H - 1 - j) * W + i, s = skinAt({ ...p, dot });   // the picture's first row is its top
-    for (let c = 0; c < 3; c++) base[4 * k + c] = Math.round(toSrgb(s.base[c]) * 255);   // alpha stays 0: that lets the detail in on a wall
+    const back = lit && lit(p); for (let c = 0; c < 3; c++) base[4 * k + c] = Math.min(255, Math.round(toSrgb(back ? s.base[c] * back[c] * s.shade : s.base[c]) / gain * 255));   // alpha stays 0: that lets the detail in on a wall
     shares(s.mask, full, 4 * k); from[k] = k; queue[end++] = k;
   }
   if (!end) throw new Error('worldskin: no dot of this picture shows any land');
@@ -240,10 +251,11 @@ function bake({ width: W, height: H, at: place, dot = DOT, maskEvery: E = 1 }) {
   return { base: { width: W, height: H, rgba: base }, mask: { width: w, height: h, rgba: mask } };
 }
 
-function materials({ name, baseTexture, maskTexture, repeat = REPEAT, span = 7680, light = LIGHT }) {
+function materials({ name, baseTexture, maskTexture, repeat = REPEAT, span = 7680, light = LIGHT, gain: G = 1 }) {
+  if (!(G > 0 && G < Infinity)) throw new Error(`worldskin: a gain of ${G}`);
   for (const l of LAYERS) if (!(repeat[l] > 0 && repeat[l] < Infinity)) throw new Error(`worldskin: ${l} needs the metres of a repeat`);
   const material = (kind, shader, gain, props, samplers) => ({ name: `${name}_${kind}`, shader, alphaBlend: 0, alphaTested: false, depthMode: 0,
-    props: Object.entries({ ksAmbient: light.ambient * gain, ksDiffuse: light.diffuse * gain, ksSpecular: 0, ksSpecularEXP: 1, ksEmissive: [0, 0, 0], ksAlphaRef: 0, ...props }).map(([k, v]) => ({ name: k, value: [].concat(v) })),
+    props: Object.entries({ ksAmbient: light.ambient * gain * G, ksDiffuse: light.diffuse * gain * G, ksSpecular: 0, ksSpecularEXP: 1, ksEmissive: [0, 0, 0], ksAlphaRef: 0, ...props }).map(([k, v]) => ({ name: k, value: [].concat(v) })),
     samplers: samplers.map(([k, texture], slot) => ({ name: k, slot, texture })) });
   const floor = material('floor', 'ksMultilayer', 1, { multR: 1 / repeat.sand, multG: 1 / repeat.gravel, multB: 1 / repeat.cliff, multA: 1 / repeat.clay, magicMult: 1 / TONE },
     [['txDiffuse', baseTexture], ['txMask', maskTexture], ['txDetailR', texName('sand')], ['txDetailG', texName('gravel')], ['txDetailB', texName('cliff')], ['txDetailA', texName('clay')]]);
@@ -252,4 +264,4 @@ function materials({ name, baseTexture, maskTexture, repeat = REPEAT, span = 768
   return { floor, wall, far: material('far', 'ksPerPixel', 1, {}, [['txDiffuse', baseTexture]]), scans: scanTextures() };
 }
 
-module.exports = { SCANS, REPEAT, LAYERS, EYE, TONE, skinAt, bake, materials, readScan, evenScan, plainNormal, drift, pictures, perlin };
+module.exports = { SCANS, REPEAT, LAYERS, EYE, TONE, GAIN, strong, skinAt, bake, materials, readScan, evenScan, plainNormal, drift, pictures, perlin };

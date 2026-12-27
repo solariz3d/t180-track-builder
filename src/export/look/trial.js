@@ -15,9 +15,10 @@ const FLAGS = { type: 'mesh', castShadows: false, visible: true, transparent: fa
 
 // a painted colour, 0 to 255, under the light thrown back. A picture holds no more than white: what would pass it is dimmed whole, or a red rock turns yellow
 function warmed(rgb, tint) { const c = rgb.map((v, i) => toLinear(v / 255) * tint[i]), most = Math.max(1, ...c); return c.map((v) => srgb(v / most)); }
-// a sheet of the land, painted for the tiles that are here, and the light the rock throws back laid into it
+// a sheet of the land, painted for the tiles that are here, and the light the rock throws back laid into it, and what its own ledges take from it, as in the whole world.
 function paint(land, tiles, S, sheet, dots, light) {
-  const { x0, z0 } = S.sheets[sheet], own = tiles.filter((t) => t.x0 + t.size > x0 && t.x0 < x0 + LAND.SPAN && t.z0 + t.size > z0 && t.z0 < z0 + LAND.SPAN / 2), at = LAND.painter(land, own, S, sheet, dots), tint = new Float32Array(dots * dots * 3).fill(1), seen = (u, v) => { const p = at(u, v); if (p) tint.set(light.bounce([p.x, p.y, p.z], p.n), 3 * ((dots - 1 - Math.floor(v * dots)) * dots + Math.floor(u * dots))); return p; };
+  const { x0, z0 } = S.sheets[sheet],
+    own = tiles.filter((t) => t.x0 + t.size > x0 && t.x0 < x0 + LAND.SPAN && t.z0 + t.size > z0 && t.z0 < z0 + LAND.SPAN / 2), at = LAND.painter(land, own, S, sheet, dots), tint = new Float32Array(dots * dots * 3).fill(1), seen = (u, v) => { const p = at(u, v); if (p) tint.set(light.bounce([p.x, p.y, p.z], p.n).map((v) => v * SKIN.skinAt({ ...p, dot: LAND.SPAN / dots }).shade), 3 * ((dots - 1 - Math.floor(v * dots)) * dots + Math.floor(u * dots))); return p; };
   const pic = SKIN.bake({ width: dots, height: dots, at: seen, dot: LAND.SPAN / dots, maskEvery: 2 }), d = pic.base.rgba; for (let i = 0; i < dots * dots; i++) d.set(warmed([d[4 * i], d[4 * i + 1], d[4 * i + 2]], tint.subarray(3 * i, 3 * i + 3)), 4 * i);
   const name = S.sheets[sheet].name, tex = (n, img) => ({ name: n, data: Buffer.from(encodeDds(img)) }); return { base: tex(`${name}.dds`, pic.base), mask: tex(`${name}_mask.dds`, pic.mask) };
 }
