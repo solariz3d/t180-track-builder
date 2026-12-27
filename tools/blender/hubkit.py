@@ -58,8 +58,14 @@ def turned(x=0.0, y=0.0, z=0.0):
 
 def mesh(verts, faces, mat, uvs=None, matrix=None, nowear=False):
     """An object from raw lists. `uvs` is one (u, v) per face corner, in face order; without it the part gets the box projection."""
+    # a face laid over another (a leaf, a sheet of tin, seen from both sides) gets points of its own: on the same points the export keeps only one of the two
+    verts, seen, own = [tuple(v) for v in verts], set(), []
+    for f in faces:
+        if frozenset(f) in seen: verts += [verts[i] for i in f]; f = tuple(range(len(verts) - len(f), len(verts)))
+        else: seen.add(frozenset(f))
+        own.append(tuple(f))
     me = bpy.data.meshes.new('part')
-    me.from_pydata([tuple(v) for v in verts], [], faces)
+    me.from_pydata(verts, [], own)
     me.materials.append(material(mat))
     ob = bpy.data.objects.new('part', me)
     bpy.context.scene.collection.objects.link(ob)

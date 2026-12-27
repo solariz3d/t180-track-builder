@@ -1,7 +1,8 @@
 // app/home/world/areas/mine/index.js: THE MINE BY THE ROAD NORTH, which is why the town is there: a frame over a shaft on the slope, a bin that filled the wagons, a narrow line down over a dry wash
 // to the dock where lorries took the ore, and on that line the last train, which never got there. Beside it the men's graves on a rise, and the tank the engine drank from, painted since.
 // The place faces north (heading 90), so its own metres are the world's, moved. AT is the plan of it; everything stands on the land as it lies. The lamp in the frame is still lit.
-import { raise, put, fence } from '../../props/index.js';
+import { raise, put, fence, rnd, mark } from '../../props/index.js';
+import { tuft } from '../../props/dry.js';
 import { lay, within, track, trestle, stop, RAIL } from './line.js';
 import { headframe, hoist, bin, gangway, heapOf, BIN, DECK, LAMP } from './pithead.js';
 import { engine, wagon, van, cart, LONG } from './train.js';
@@ -39,6 +40,10 @@ export async function make(w, g, breathe = async () => {}, at = AT) {
   // ---- the dock ----
   const d = T.at(T.L - at.dockAt), D = { x: d.x, z: d.z, turn: d.yaw + (at.dockSide < 0 ? PI : 0) }; await inside(w, g, D, async (h, y) => { const Y = await dock(w, h, d.y + RAIL - y, breathe); await breathe(); const on = (n, x, z, t, o = {}) => put(w, n, x, z, t, { y: Y - 0.02, ...o }); on('crate', 2.2, -6.6, 0.1); on('crate', 3.3, -6.7, -0.15); on('crate', 2.7, -6.6, 0.3, { up: 0.7 }); on('barrel', 4.1, -4.9, 0, { paint: 'teal' }); on('chair', 3.6, -1.6, 1.2, { paint: 'coral' }); w.at(3.1, Y, 5.4, 0.25, () => cart(w, { load: 0 })); });
   for (const z of [-7, -3, 1, 5, 9, 13]) foot(D, (DOCK.x0 + DOCK.x1) / 2, z, 3.4); putIn(D, 'lorry', 8.6, -2.5, PI, { paint: 'mustard', box: false }); await breathe();
+  // ---- what is on the ground: oil under the engine and where the carts were filled, grass at the foot of all that stands in the wind's way ----
+  { const q = rnd(31), e = T.at(at.nose - LONG.engine / 2), tufts = (f, list, s = 1) => { for (const [x, z] of list) { const [a, c] = from(f, x + (q() - 0.5) * 0.7, z + (q() - 0.5) * 0.7); tuft(w, a, c, s * (0.8 + 0.8 * q()), q() * 6.28); } }; for (const [f, x, z, n] of [[F, -1.5, 0, 2.6], [F, 1.5, 0.4, 2.2], [P, -9, 31, 1.8], [D, 8.4, -4.5, 2.2], [D, 8.9, 1.6, 1.4]]) { const [a, c] = from(f, x, z); mark(w, 'oil', a, c, n, q() * 6.28, 0.6 + 0.3 * q()); } if (T.at(at.nose).h < 1) mark(w, 'oil', e.x + Math.cos(e.yaw) * 1.4, e.z - Math.sin(e.yaw) * 1.4, 1.6, 1, 0.5);
+    tufts(P, [[-3.6, -1.6], [-3.6, 2.2], [3.7, 2.6], [3.8, -2.2], [-3.6, -10.4], [3.9, -11.9], [7, -9.6], [9.9, -8.6], [6.4, -20.6], [-6, -21.2], [7.1, 5.1], [9.6, 5.6], [-5.9, 5.1]]); tufts(F, [[-3.2, -2.1], [0.4, 2.2], [3.2, 2.3], [2.8, -2.2], [-0.3, -2.3]]); tufts(D, [[1.1, -8.8], [1.0, -4], [1.2, 1.4], [5.3, -7], [5.4, -1.2], [5.2, 4.1], [5.3, 8.9], [3, 13.2], [1.4, 8.8], [7.5, -6.2]]); tufts(at.tank, [[-1.8, -1.6], [1.7, 1.9], [2.0, -1.7], [-1.6, 1.8]], 1.2); tufts(at.graves, [[-8.2, -6.2], [-4, -6.5], [1, -6.3], [8.3, -2], [8.2, 4.5], [-8.3, 1.3], [-1.7, 6.6], [1.8, 6.5]]);
+    for (let u = 8; u < T.L - 4; u += 5 + 6 * q()) { const v = T.at(u), o = (q() < 0.5 ? -1 : 1) * (1.5 + Math.max(0, v.h) * 1.1 + q()); if (v.h < 2.4) tuft(w, v.x + Math.cos(v.yaw) * o, v.z - Math.sin(v.yaw) * o, 0.7 + 0.8 * q(), q() * 6.28); } } await breathe();
   // ---- the tank, and what else is out there ----
   put(w, 'tank', at.tank.x, at.tank.z, at.tank.turn, { picture: 'tank' }); await breathe(); putIn(at.tank, 'ladder', 3.6, 2.6, 0.4, { lean: 1.45 });
   let yard = null; await inside(w, g, at.graves, async (h) => { yard = await graves(w, h, breathe); }); await breathe(); fence(w, yard.fence.map(([x, z]) => from(at.graves, x, z)), { kind: 'rail', high: 1.05, gone: 0.1, seed: 5 }); { const [x, z, t] = yard.chair; putIn(at.graves, 'chair', x, z, t, { paint: 'sky' }); } foot(at.graves, 0, 0, 10.5);

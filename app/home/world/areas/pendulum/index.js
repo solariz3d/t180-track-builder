@@ -7,11 +7,14 @@ import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { mx_noise_float } from '../../noise_short.js';
 import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
-import { raise, rnd } from '../../props/index.js';
+import { raise, rnd, under } from '../../props/index.js';
+import { stand } from '../../props/made.js';
+import { tuft } from '../../props/dry.js';
 import { sheet, sandy } from '../old_race/sand.js';
 import { LAT } from '../../outside/stars.js';
 import { LINE, REACH, BOWL, CREST, FEET, HEAD, WAY, LEGS, HOURS, TOP, SIDE, CLIMB, WIDE, SWING, PERIOD, at, bank, drawn, BASE } from './sums.js';
 
+const SET = { file: 'props_between/between.glb', sheet: 'props_between/between', at: 60 }, one = (w, node, o) => { const was = w.foot; w.foot = -1e4; stand(w, SET, node, o); w.foot = was; };   // the clamps, boots, footings and stakes, made in Blender; no sand is blown on what hangs in the air
 const PI = Math.PI, TAU = 2 * PI, V = (a) => new THREE.Vector3(...a);
 const { Fn, float, vec2, vec3, uniform, positionWorld, cameraPosition, normalWorld, normalize, dot, cross, length, smoothstep, mix, atan, fract, floor, hash, sin, cos, exp, dFdx, dFdy, reflect, pow } = TSL;
 
@@ -28,19 +31,19 @@ function tripod(w, ground, base) {
     for (const k of [-1, 1]) mast(w, leg(0, 3 * k), leg(0.6, 1.7 * k), 0.8, 0.2); mast(w, leg(0.42), leg(0.975), 0.95, 0.24);
     // the clamps lie square to the leg and are deeper than its masts, so every pipe goes in at one end and out at the other, and none through a side; the bolts are heads on the faces, for the pipes fill the inside
     const lean = -Math.atan2(FEET - 3.4, top - g), DEEP = 2.5;
-    for (const t of [0.44, 0.585]) { const [x, y, z] = leg(t); w.at(x, y, z, { ry: -a + PI / 2, rx: lean }, () => { w.box('mustard', 6.2, 0.9, DEEP, 0, -0.45, 0); w.fine(() => { for (const k of [-1, 1]) for (const e of [-1, 1]) w.cyl('mustard', 0.34, 0.34, 0.4, k * 2.5, 0, e * (DEEP / 2 + 0.15), { axis: 'z', seg: 10 }); }); w.ball('bulb', 0.3, 0, 0, DEEP / 2 + 0.25, 1); }); }
+    for (const t of [0.44, 0.585]) { const [x, y, z] = leg(t); w.at(x, y, z, { ry: -a + PI / 2, rx: lean }, () => { one(w, 'pclamp', { seen: 'mustard' }); w.ball('bulb', 0.3, 0, 0, DEEP / 2 + 0.25, 1); }); }
     // small lights up each leg, so that it can be found by night from up on the rim, each on something: on the clamps (above), on a bar between the upper masts, on a pipe of the lower one
     // by(t, off, u, v): from the leg's line, off to the side, then u and v as mast() lays its pipes (v is out and up)
     const run = -Math.sin(lean), fall = Math.cos(lean), by = (t, off, u, v) => { const [x, y, z] = leg(t, off); return [x + s * u + c * fall * v, y + run * v, z - c * u + s * fall * v]; }, [U0, V0, U1, V1] = [Math.cos(0.5), Math.sin(0.5), Math.cos(TAU / 3 + 0.5), Math.sin(TAU / 3 + 0.5)];
     for (const t of [0.12, 0.27]) { const q = thinOf(0.8, t / 0.6), off = 3 - 1.3 * t / 0.6; w.tube('rusted', [by(t, off, U0 * q, V0 * q), by(t, -off, U1 * q, V1 * q)], 0.1, 6); w.ball('bulb', 0.3, ...by(t, 0, 0, (V0 + V1) / 2 * q + 0.35), 1); }
     { const q = thinOf(0.95, (0.78 - 0.42) / 0.555); w.ball('bulb', 0.3, ...by(0.78, 0, U0 * q, V0 * q + 0.48), 1); }
-    const tip = leg(0.965), toe = leg(1.004); w.tube('mustard', [tip, toe], 1.15, 12); w.cyl('concrete', 4.2, 3.7, 1.9, c * FEET, g - 1.2, s * FEET, { seg: 20 }); w.stood.push({ x: c * FEET, z: s * FEET, r: 5 }); }
+    const tip = leg(0.965), toe = leg(1.004); w.at((tip[0] + toe[0]) / 2, (tip[1] + toe[1]) / 2, (tip[2] + toe[2]) / 2, { ry: -a + PI / 2, rx: lean }, () => one(w, 'pboot', { size: [1, Math.hypot(...tip.map((v, i) => v - toe[i])) / 4.3, 1], seen: 'mustard' })); one(w, 'ppad', { x: c * FEET, y: g - 1.2, z: s * FEET, turn: -a, seen: 'grey' }); if (w.ground) { under(w, c * FEET, s * FEET, 0, 7.4, 7.4, 0.7); for (let i = 0; i < 7; i++) { const q = i * 0.9 + a, d = 4.3 + 0.5 * Math.abs(Math.sin(i * 7)); tuft(w, c * FEET + d * Math.cos(q), s * FEET + d * Math.sin(q), 0.9 + 0.6 * Math.abs(Math.sin(i * 3)), q); } } w.stood.push({ x: c * FEET, z: s * FEET, r: 5 }); }
   // the head: a plate, a ring under it, what the line hangs from, and a knob on top with a red light
   w.cyl('rusted', 5.4, 5.4, 1.1, 0, top - 0.4, 0, { seg: 30 }); w.cyl('mustard', 3.6, 3.1, 0.9, 0, top + 0.7, 0, { seg: 26 }); w.cyl('mustard', 0.9, 0.7, 2.2, 0, top + 1.6, 0, { seg: 16 }); w.ring('mustard', 5.45, 0.24, 0, top + 0.15, 0, { rx: PI / 2, seg: 36 });
   w.cyl('mustard', 0.5, 1.5, HEAD - LINE - 0.4, 0, base + LINE, 0, { seg: 14 }); w.ball('tubecoral', 0.9, 0, top + 4.5, 0, 1);
 }
 // a stake for each hour, on the bowl's edge: those of the small one, white heads and all
-function hours(w, base) { const r = rnd(34); for (let i = 0; i < HOURS; i++) { const a = WAY + (i + 0.5) * TAU / HOURS, R = BOWL + 0.9; w.at(R * Math.cos(a), base + bank(R, a), R * Math.sin(a), { ry: -a, rx: (r() - 0.5) * 0.07, rz: (r() - 0.5) * 0.07 }, () => { w.box('timber', 0.13, 1.7, 0.2, 0, -0.4, 0); w.box('white', 0.15, 0.34, 0.22, 0, 1.0, 0); w.box('sky', 0.155, 0.08, 0.225, 0, 0.88, 0); }); } }
+function hours(w, base) { const r = rnd(34); for (let i = 0; i < HOURS; i++) { const a = WAY + (i + 0.5) * TAU / HOURS, R = BOWL + 0.9; w.at(R * Math.cos(a), base + bank(R, a), R * Math.sin(a), { ry: -a, rx: (r() - 0.5) * 0.07, rz: (r() - 0.5) * 0.07 }, () => one(w, 'stake', { seen: 'timber' })); } }
 
 // ---- the sand ----
 const ROWS = 170;   // strokes in half a turn: half a metre apart at the bowl's edge. The true ones, 18 s apart, lie too close to be told from one another

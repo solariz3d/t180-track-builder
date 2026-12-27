@@ -3,7 +3,8 @@
 // Own +z looks at the hub: the screen's lit face is turned the other way, to the road, so that whoever drives up the loop has it before them. The painter had its back.
 // Three rows of low banks lift the cars' noses to it. In and out by one way that parts behind its mouth at the rim road (hub/roads_yards.js); between the rows and along the edges the ground is free.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
-import { raise, put, fence, painting, word, rnd, under } from '../../props/index.js';
+import { raise, put, stand, painting, word, rnd, under, mark, prints } from '../../props/index.js';
+import { tuft, litter } from '../../props/dry.js';
 import { sheet, sandy } from '../old_race/sand.js';
 import { ROADS } from '../../outside/network.js';
 import { YARDS, yardSoon, yardMesh } from '../../hub/roads_yards.js';
@@ -15,24 +16,34 @@ const rise = (u, v) => { const k = Math.min(1, (1 - Math.abs(u * 2 - 1)) * 7), s
 const heaped = (x, z) => { const a = Math.atan2(x, SCREEN.z - z) / RAD, b = Math.hypot(x, SCREEN.z - z); for (const [R, far] of ROWS) { const v = (b - R + 1.5) / 9; if (v > 0 && v < 1 && Math.abs(a) < far + 4) return Math.max(0, rise((a / (far + 4) + 1) / 2, v)); } return 0; };
 const spot = (a, r) => [r * Math.sin(a * RAD), SCREEN.z - r * Math.cos(a * RAD)], STEP = 6.6;
 
-function tower(w) { const { w: W, h: H, foot: F, z: Z } = SCREEN; w.at(0, 0, Z, PI, () => {
-  w.box('timber', W + 1.6, H + 1.4, 1.1, 0, F - 0.7, -0.72); w.box('black', W + 1.0, H + 1.0, 0.12, 0, F - 0.5, -0.1); for (let i = 0; i < 7; i++) w.box('timber', 0.35, F, 0.9, -11.4 + i * 3.8, -0.4, -0.72);
-  w.fine(() => { for (let i = 0; i < 6; i++) for (const s of [0, 1]) w.tube('timber', [[-11.4 + (i + s) * 3.8, 0.1, -0.72], [-11.4 + (i + 1 - s) * 3.8, F - 0.7, -0.72]], 0.06, 4); for (let i = 0; i < 5; i++) { const x = -12.4 + i * 6.2; w.box('old teal', 0.24, H + 1.4, 0.1, x, F - 0.7, -1.3); } });
-  for (const s of [-1, 1]) w.at(s * 13.1, 0, -0.6, 0, () => { w.tube('timber', [[s * 3.6, -0.3, 0], [-s * 0.4, F + 7.5, 0]], 0.17, 6); w.tube('timber', [[s * 2.4, F - 1, 0], [-s * 1.6, F - 1, 0]], 0.08, 5); });   // the prop goes into the screen's side, the tie from the prop to the last leg
-  painting(w, 'screen', 0, F + H / 2, -1.36, PI, 22); }); }
+// what is made in Blender after photographs (tools/blender/props_cinema/cinema.py)
+const SET = { file: 'props_cinema/cinema.glb', sheet: 'props_cinema/cinema', at: 70 }, one = (w, node, o) => stand(w, SET, node, o);
+const aloft = (w, fn) => { const was = w.foot; w.foot = -1e4; fn(); w.foot = was; };   // what hangs in the air: no sand is blown on it from its own foot up (kit/baked.js)
 
-function post(w, x, z, y, turn, r) { w.at(x, y, z, { ry: turn, rz: (r() - 0.5) * 0.14, rx: (r() - 0.5) * 0.1 }, () => { w.cyl('concrete', 0.24, 0.2, 0.18, 0, -0.04, 0, { seg: 10 }); w.cyl('old cream', 0.035, 0.035, 1.25, 0, 0, 0, { seg: 7 }); for (const s of [-1, 1]) { if (r() < 0.14) continue; w.box('zinc', 0.17, 0.24, 0.11, s * 0.13, 0.96, 0.02); w.fine(() => { for (let i = 0; i < 4; i++) w.box('black', 0.12, 0.014, 0.01, s * 0.13, 1.03 + i * 0.035, 0.08); w.tube('black', [[s * 0.13, 0.96, 0], [s * 0.1, 0.72, 0.04], [s * 0.03, 0.62, 0]], 0.008, 3); }); } w.cyl('old red', 0.1, 0.02, 0.1, 0, 1.24, 0, { seg: 8 }); }); }
+// the screen's tower: seven trestles raked back, boards behind for the painter, a side wall at each end, the black border, a walk under the painting and lamps over it. Its lit face at z 0 of its own frame
+function tower(w) { const { w: W, h: H, foot: F, z: Z } = SCREEN, low = F - 0.7, wide = W + 1.6, bay = wide / 7; w.at(0, 0, Z, PI, () => {
+  for (let i = 0; i < 7; i++) one(w, 'bent', { x: -11.4 + i * 3.8, z: -0.25, seen: 'timber' });
+  aloft(w, () => { for (let i = 0; i < 7; i++) { one(w, 'clad', { x: (i - 3) * bay, y: low, z: -1.29, turn: PI, size: [bay / 3.84, 1, 1], paint: 'old cream', seen: 'timber' }); one(w, 'walk', { x: (i - 3) * bay, y: low + 0.08, z: -1.3, turn: PI, size: [bay / 3.84, 1, 1], seen: 'timber' }); }
+  for (const s of [1, -1]) one(w, 'end', { x: s * (wide / 2 - 0.08), y: low, z: -0.66, turn: s > 0 ? 0 : PI, seen: 'timber' });
+  w.box('black', wide - 0.06, H + 1.36, 0.07, 0, low + 0.02, -0.06); w.box('timber', wide - 0.1, 0.05, 1.2, 0, low + 0.01, -0.67); w.box('zinc', wide + 0.1, 0.04, 1.36, 0, F + H + 0.69, -0.66);
+  for (let i = 0; i < 12; i++) { one(w, 'rim', { x: -11 + i * 2, y: F + H, z: 0.05 }); one(w, 'rim', { x: -11 + i * 2, y: F - 0.52, z: 0.05 }); }
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) one(w, 'rim', { x: s * W / 2, y: F + 0.92 + i * 1.84 - 0.02, z: 0.05, turn: { rz: -s * PI / 2 }, size: [0.92, 1, 1] });
+  for (const x of [-8, 0, 8]) one(w, 'flood', { x, y: F + H + 0.42, z: -1.33, turn: PI, seen: 'teal' }); });
+  painting(w, 'screen', 0, F + H / 2, -1.345, PI, 22); }); for (let i = 0; i < 7; i++) for (const z of [Z + 0.25, Z + 3.35]) under(w, -11.4 + i * 3.8, z, 0, 0.7, 0.7); }
+
+function post(w, x, z, y, turn, r) { w.at(x, y, z, { ry: turn, rz: (r() - 0.5) * 0.14, rx: (r() - 0.5) * 0.1 }, () => { one(w, 'speakerpost', { seen: 'cream' }); for (const s of [-1, 1]) if (r() > 0.14) aloft(w, () => one(w, 'speaker', { x: s * 0.15, y: 1.0, z: 0.07, turn: (r() - 0.5) * 0.3, seen: 'grey' })); }); }
 
 // where one buys something to eat, and over it the room the film comes out of
-function hut(w) { w.at(0, 0, -51, 0, () => { const W = 12, D = 6, H = 3; w.box('concrete', W + 1.2, 0.3, D + 2.4, 0, -0.14, 0.5); w.box('cream', W, H, D, 0, 0.1, 0); w.box('old teal', W + 0.06, 0.95, D + 0.06, 0, 0.1, 0); w.box('zinc', W + 1.8, 0.24, D + 2.6, 0, H + 0.1, 0.5); w.box('old coral', W + 1.9, 0.12, D + 2.7, 0, H + 0.16, 0.5);
-  w.box('glass', 6.4, 1.25, 0.05, -1.9, 1.2, D / 2 + 0.02); w.box('timber', 6.8, 0.08, 0.6, -1.9, 1.12, D / 2 + 0.3); w.fine(() => { for (let i = 0; i < 5; i++) w.box('zinc', 0.07, 1.3, 0.08, -5.1 + i * 1.6, 1.18, D / 2 + 0.05); }); w.box('old coral', 1, 2.1, 0.08, 3.1, 0.12, D / 2 + 0.03); w.cyl('zinc', 0.045, 0.045, 3, -6.2, 0.1, 4.0, { seg: 7 }); w.cyl('zinc', 0.045, 0.045, 3, 6.2, 0.1, 4.0, { seg: 7 });
-  w.box('old cream', 1.7, 1.25, 0.06, 4.8, 1.2, D / 2 + 0.05); w.fine(() => { ['POPCORN', 'COFFEE', 'ICE', 'PIE'].forEach((t, i) => word(w, 'brown', t, 0.15, 4.8, 2.14 - i * 0.27, D / 2 + 0.085)); });
-  w.at(0, H + 0.34, 0.2, 0, () => { w.box('cream', 4, 2.3, 3.2, 0, 0, 0); w.box('zinc', 4.4, 0.14, 3.7, 0, 2.3, 0.1); w.box('black', 0.62, 0.42, 0.04, -0.7, 1.25, 1.61); w.box('black', 0.62, 0.42, 0.04, 0.7, 1.25, 1.61); w.box('bulb', 0.3, 0.2, 0.02, -0.7, 1.36, 1.64); w.cyl('zinc', 0.16, 0.16, 1.1, 1.4, 2.4, -0.7, { seg: 9 }); }); w.fine(() => { for (let i = 0; i < 12; i++) w.box('rusted', 0.5, 0.03, 0.03, 5.2, 0.4 + i * 0.3, -D / 2 - 0.16); for (const s of [-0.25, 0.25]) w.box('rusted', 0.04, 4, 0.04, 5.2 + s, 0.1, -D / 2 - 0.16); }); });
-  put(w, 'table', -9.5, -44.5, 0.3); put(w, 'chair', -10.6, -43.6, 2.4, { paint: 'coral' }); put(w, 'barrel', 7.4, -48.6, 0, { paint: 'coral', open: true }); put(w, 'crate', 7.6, -52, 0.2); put(w, 'crate', 7.7, -53.1, 1.7, { open: true }); }
+function hut(w) { under(w, 0, -50.5, 0, 13.2, 8.4); w.at(0, 0, -51, 0, () => { one(w, 'hut', { seen: 'cream' }); w.box('bulb', 0.3, 0.2, 0.02, -0.7, 4.76, 1.625); w.afar(() => { w.box('coral', 13.9, 0.3, 8.7, 0, 3.12, 0.5); w.box('teal', 12.05, 1, 6.05, 0, 0.14, 0); w.box('black', 6.4, 1.2, 0.05, -1.9, 1.2, 3.02); }); });
+  put(w, 'table', -9.5, -44.5, 0.3); put(w, 'chair', -10.6, -43.6, 2.4, { paint: 'coral' }); put(w, 'bin', 5.2, -45.4, 0.2, { paint: 'coral' }); put(w, 'barrel', 7.4, -48.6, 0, { paint: 'coral', open: true }); put(w, 'crate', 7.6, -52, 0.2); put(w, 'crate', 7.7, -53.1, 1.7, { open: true }); put(w, 'bench', -9.6, -48.6, PI / 2, { paint: 'teal' }); }
 
-// the sign by the road: two posts behind it, and everything it shows hung on their front, level with its top
-function board(w, x, z, ground) { w.at(x, ground(x, z), z, PI, () => { for (const s of [-3.6, 3.6]) w.box('old teal', 0.34, 9, 0.34, s, -0.4, -0.26); w.box('old teal', 9.4, 2, 0.3, 0, 6.6, 0.06); w.box('old coral', 9.7, 0.16, 0.34, 0, 8.6, 0.1); w.box('old coral', 9.7, 0.16, 0.34, 0, 6.46, 0.1); w.sign('cream', 'tubegold', 'MOONRISE', 1.08, 0, 7.06, 0.22);
-  w.box('old cream', 7, 2.3, 0.25, 0, 3.7, 0.035); w.fine(() => { for (let i = 0; i < 4; i++) w.box('zinc', 7, 0.03, 0.03, 0, 3.86 + i * 0.68, 0.17); }); word(w, 'black', 'TONIGHT', 0.52, -0.9, 5.2, 0.17, 0.1); word(w, 'black', 'THE ROAD HO E', 0.52, 0, 4.12, 0.17, 0.1); w.at(2.0, 0.02, 0.6, { rx: -1.5, rz: 0.4 }, () => word(w, 'black', 'M', 0.52, 0, 0, 0, 0.1)); }); (w.stood ||= []).push({ x, z, r: 5 }); }
+// the sign by the road: its name in tubes of light toward the road, painted on its other side
+function board(w, x, z, ground) { w.at(x, ground(x, z), z, PI, () => { one(w, 'sign', { paint: '', seen: 'cream' }); w.sign('cream', 'tubegold', 'MOONRISE', 1.08, 0, 7.06, 0.185); one(w, 'letter_m', { x: 2.0, y: 0.05, z: 0.9, turn: { rx: -1.5, rz: 0.4 } }); w.afar(() => w.box('teal', 9.5, 2.1, 0.42, 0, 6.55, 0)); }); for (const s of [-3.6, 3.6]) under(w, x + s, z, 0, 0.9, 0.9); (w.stood ||= []).push({ x, z, r: 5 }); }
+
+// the board fence along a line of points: bays of 2.4 m, each square to the ground it stands on; some have gone
+function boards(w, pts, { gone, seed, paint }) { const r = rnd(seed), G = w.ground; for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = pts[i], [c, d] = pts[i + 1], L = Math.hypot(c - a, d - b), n = Math.round(L / 2.4), at = (t) => [a + (c - a) * t, b + (d - b) * t];
+  for (let k = 0; k < n; k++) { const lost = r() < gone, [x, z] = at((k + 0.5) / n), [x0, z0] = at(k / n), [x1, z1] = at((k + 1) / n), y0 = G(x0, z0), y1 = G(x1, z1), ry = -Math.atan2(d - b, c - a); (w.stood ||= []).push({ x, z, r: 0.9 }); if (lost) { if (r() < 0.75) one(w, 'fence_b', { x: x + 0.5, y: (y0 + y1) / 2 + 0.05, z: z + 0.4, turn: { ry: ry + (r() - 0.5) * 0.3, rx: -1.5, rz: 0 }, size: [L / n / 2.4, 1, 1], paint, seen: 'teal' }); continue; } one(w, r() < 0.62 ? 'fence_a' : 'fence_b', { x, y: (y0 + y1) / 2, z, turn: { ry, rz: Math.atan2(y1 - y0, L / n), rx: (r() - 0.5) * 0.05 }, size: [L / n / 2.4, 1, 1], paint, seen: 'teal' }); under(w, x, z, ry, L / n, 0.05, 0.6);
+    if (r() < 0.5) { const [u, v] = at((k + r()) / n); tuft(w, u, v, 0.8 + r() * 0.7, r() * 6.28); } } } }
 
 // THE FILM: a road by night from behind a bonnet, a car ahead of it that is never caught. Drawn here, in light alone; by day it is a white board that has seen some weather
 function film(ctx) { const { TSL, light } = ctx, { Fn, float, vec3, uv, time, sin, abs, fract, floor, step, smoothstep, mix, hash, length, vec2, positionWorld, normalWorld, normalize, mx_noise_float } = TSL, m = new THREE.MeshBasicNodeMaterial(); m.name = 'cinema-film'; m.setupEnvironment = () => null;
@@ -59,7 +70,12 @@ export async function build(ctx, place, kit) { const banks = [];
     const s = Math.sin(pa * RAD), c = Math.cos(pa * RAD); for (const k of [-0.6, 0.5]) put(w, 'chair', px - s * 3.6 + c * k, pz + c * 3.6 + s * k, -pa * RAD, { paint: k < 0 ? 'green' : 'mustard', up: 0.35, tilt: false });
     // the one who still runs it
     put(w, 'caravan', -55, 22, 2.3, { paint: 'coral', lit: true, awning: true }); put(w, 'table', -52.4, 17.4, 0.7); put(w, 'chair', -51, 18.4, 0.9, { paint: 'teal' }); put(w, 'barrel', -58.8, 19, 0, { paint: 'teal' }); put(w, 'barrel', -59.4, 19.8, 0, { paint: 'mustard' }); put(w, 'crate', -57.6, 26, 0.5); put(w, 'planks', -61, 25, 1.1);
-    fence(w, [[-72, -8], [-71, 24], [-60, 46], [-40, 56]], { kind: 'boards', high: 1.9, gone: 0.16, seed: 4, paint: 'teal' }); fence(w, [[72, -8], [71, 24], [60, 46], [40, 56]], { kind: 'boards', high: 1.9, gone: 0.26, seed: 9, paint: 'teal' });
+    boards(w, [[-72, -8], [-71, 24], [-60, 46], [-40, 56]], { gone: 0.05, seed: 4, paint: 'old teal' }); boards(w, [[72, -8], [71, 24], [60, 46], [40, 56]], { gone: 0.09, seed: 9, paint: 'old teal' });
+    // what the years of cars left: oil where an engine stood, on its bank; sand trodden before the hatch; grass and paper at the foot of whatever stops the wind
+    w.ground = (X, Z) => ground(X, Z) + heaped(X, Z); for (const [R, far] of ROWS) { const n = Math.round(2 * far * RAD * R / STEP); for (let i = 0; i < n; i++) { if (q() < 0.35) continue; const [x, z] = spot(-far + 2 * far * (i + 0.5) / n + (q() - 0.5), R + 3.4 + q()); mark(w, q() < 0.6 ? 'drips' : 'oil', x, z, 0.9 + q() * 1.1, q() * 6.28, 0.5 + q() * 0.4); } } w.ground = ground;
+    mark(w, 'oil', 8.8, -50.6, 1.9, 1.1, 0.8); mark(w, 'drips', -2.6, -45.6, 1.5, 0.4, 0.6); mark(w, 'drips', -0.4, -45.2, 1.2, 2.4, 0.5); prints(w, [[30, -62], [18, -54], [10, -43], [-2, -38], [-20, -36]], 0.7);
+    for (const [x, z, t, s] of [[-7.3, -48.6, 0.4, 1], [6.7, -46.9, 2.1, 1.1], [3.6, -45.6, 4.4, 0.9], [-8.9, -45.2, 1.3, 1], [8.7, -52.4, 5.2, 1.1], [-0.6, -44.6, 3, 0.8]]) litter(w, x, z, t, s);
+    for (let i = 0; i < 26; i++) { const side = i % 4, t = q(); const [x, z] = side === 0 ? [-6.75 - q() * 0.25, -54.6 + t * 8] : side === 1 ? [6.75 + q() * 0.25, -54.6 + t * 8] : side === 2 ? [-6.4 + t * 12.8, -54.85 - q() * 0.3] : [-12 + t * 24, SCREEN.z + 0.7 + q() * 2.6]; tuft(w, x, z, 0.7 + q() * 0.8, q() * 6.28); }
     return { heaped, lamps: [{ at: [0, 9, 33], power: 9, reach: 46, colour: [1, 0.94, 0.82] }, { at: [0, 6.5, 55], power: 9, reach: 24, colour: [1, 0.8, 0.55] }, { at: [-2, 2.8, -46], power: 4, reach: 13 }, { at: [-52.5, 2.1, 20], power: 2.4, reach: 9 }] }; }, { name: 'cinema', radius: 86, size: 1024, step: 1.5 });
   if (kit) { const f = film(ctx), s = sandy(ctx, banks, 'cinema'), yard = YARDS['drive-in'], laid = [], ground = yardMesh({ made: await yardSoon({ yard, place, road: ROADS.find((q) => q.name === yard.on), land: ctx.land }, ctx.breathe), light: ctx.light, own: laid, name: 'cinema-yard' }), off = r.dispose, n = (s.mesh.geometry.index.count + ground.geometry.index.count) / 3 + 2; r.group.add(f.mesh, ground, s.mesh); r.stats.tris += n; r.stats.farTris += n; r.dispose = () => { off(); [...f.own, ...s.own, ...laid].forEach((o) => o.dispose()); }; for (const [R, far] of ROWS) for (let a = -far; a <= far; a += 7) { const [x, z] = spot(a, R + 3); r.footprints.push({ x, z, r: 5.5 }); } }
   return r; }

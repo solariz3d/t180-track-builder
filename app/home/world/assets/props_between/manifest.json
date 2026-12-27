@@ -1,0 +1,9 @@
+{
+  "area": "props_between",
+  "caps": {"fileBytes":16000000,"videoBytes":16000000},
+  "files": [
+    {"file":"between.glb","source":"tools/blender/props_between/","licence":"own","author":"T-180"},
+    {"file":"between_c.dds","source":"tools/blender/props_between/","licence":"own","author":"T-180"},
+    {"file":"between_n.dds","source":"tools/blender/props_between/","licence":"own","author":"T-180"}
+  ]
+}
