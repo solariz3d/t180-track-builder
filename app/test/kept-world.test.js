@@ -57,7 +57,7 @@ test('one byte changed in any source of the real desert is another desert', asyn
   const files = new Map(), from = url.pathToFileURL(path.join(W, 'outside/made_worker.js')).href, read = async (u) => { if (!files.has(u)) { const p = url.fileURLToPath(u); files.set(u, fs.existsSync(p) ? new Uint8Array(fs.readFileSync(p)) : null); } return files.get(u); };
   const key = await keyOf({ code: [from], get: read }), all = [...files.keys()].filter((u) => files.get(u)); assert.ok(all.length > 50, `${all.length} files`); assert.ok(all.some((u) => u.endsWith('/landdraw.js')));
   for (const f of all) assert.notEqual(await keyOf({ code: [from], get: async (u) => { const b = await read(u); return u === f ? Uint8Array.from([...b, 32]) : b; } }), key, f);
-  // code a worker is given by its address is no import, and the key would not see it. And in the built app a worker started by a worker never runs: the page starts them all
+  // code a worker is given by its address is no import, and the key would not see it. And the built app does not answer a worker that asks for another worker's file: the page starts them all
   for (const u of all) assert.doesNotMatch(new TextDecoder().decode(files.get(u)), /new Worker\(/, u);
 });
 test('an import is found however it is written', () => assert.deepEqual(importsOf("import a from './a.js';import'./b.js';export*from\"../c.js\";\nimport {\n  d,\n} from './d.js'; await import( './e.js' ); import three from 'three';"), ['./a.js', './b.js', '../c.js', './d.js', './e.js']));

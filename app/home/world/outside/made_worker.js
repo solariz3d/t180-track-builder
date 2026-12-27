@@ -5,8 +5,8 @@
 //   { next: true }                          -> { bags }, the next part: all of it at once, over 300 MB in tens of thousands of arrays, held the page up for half a second
 //   anything that fails                     -> { fault: message }, and the page does its own sums
 //   { half: port }                         a second worker of this same file (so all it reads is in the key already): on the port it is asked { ask, buf } -> { bytes }, made.js wildOf packed, or { fault }
-// Where nothing is kept the first part is worked out by two, a half each. This worker says { beside: port } and the PAGE starts the second one and hands it the port: in the built app a worker that a worker
-// starts never runs. { alone: why } from the page: it did not start, and both halves are made here
+// Where nothing is kept the first part is worked out by two, a half each. This worker says { beside: port } and the PAGE starts the second one and hands it the port: the built app does not answer a worker
+// that asks for another worker's file (ERR_ABORTED; a fetch of the same file is answered). { alone: why } from the page: it did not start, and both halves are made here
 // By the time `sides` is told, all there is to keep is on the disk: the page may end this at any time after
 import { pack, unpack } from '../kept/pack.js';
 import { openStore } from '../kept/store.js';
