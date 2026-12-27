@@ -30,7 +30,7 @@
 
 const fs = require('node:fs'), path = require('node:path');
 const { encodeDds } = require('../texture/dds.js');
-const { decodeDds } = require('../lookmatch/dds.js');
+const { decodeDds } = require('../lookmatch/dds.js'), { looseAt } = require('./look/ripples.js');
 
 const ASSETS = path.join(__dirname, '..', '..', 'app', 'home', 'world', 'assets');
 const LISTS = {
@@ -219,9 +219,10 @@ function skinAt({ x, y: Y, z, n: N, cover = [0, 0], dot = DOT }) {
   }
   const base = mix3(rock, ground, loose).map(clamp01);
 
-  // whose grain lies here. Rubble is part gravel, part cliff; moist soil has the sand's
+  // whose grain lies here. Rubble is part gravel, part cliff. The sand's scan has wind ripples in it, so it lies only where sand is loose; moist soil and the hard ground between have the gravel's, which is sand with grit
   const top = loose * cap, sandy = loose * (1 - cap) * flat, rub = loose * (1 - cap) * (1 - flat), wet = cy * 0.8, stones = smoothstep(0.56, 0.72, bB * 0.55 + aG * 0.45) * 0.85, dry = (1 - cx) * (1 - wet), bits = rub * (1 - cx * 0.7);
-  const mask = [sandy * (dry * (1 - stones) + wet), sandy * dry * stones + bits * 0.6, 1 - loose + top + bits * 0.4, sandy * cx * (1 - wet) + rub * cx * 0.7], sum = mask[0] + mask[1] + mask[2] + mask[3];
+  const loose_ = sandy * dry * (1 - stones) * looseAt(nz, x, z);
+  const mask = [loose_, sandy * (dry + wet) - loose_ + bits * 0.6, 1 - loose + top + bits * 0.4, sandy * cx * (1 - wet) + rub * cx * 0.7], sum = mask[0] + mask[1] + mask[2] + mask[3];
   return { base, mask: mask.map((v) => v / sum), shade };
 }
 

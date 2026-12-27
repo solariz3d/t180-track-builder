@@ -114,3 +114,7 @@ test('the materials pass the scene check, and lay each scan by its metres', () =
   assert.deepEqual(['multR', 'multG', 'multB', 'multA'].map((k) => num(M.floor, k)), [0.25, 0.5, 0.125, 0.2]); assert.equal(num(M.wall, 'detailUVMultiplier'), 800); assert.equal(K.materials({ name: 'b', baseTexture: 'x', maskTexture: 'y' }).scans, M.scans);
   assert.throws(() => K.materials({ name: 'b', baseTexture: 'x', maskTexture: 'y', repeat: { sand: 0, gravel: 1, cliff: 1, clay: 1 } }), /sand/);
 });
+test('the sand\'s scan, which has the wind\'s ripples in it, lies on loose sand alone: hardly on damp soil, never on a dry lake, and not everywhere', () => {
+  let full = 0, none = 0, n = 0; for (let x = -600; x <= 600; x += 40) for (let z = 400; z <= 1600; z += 40, n++) { const p = { x, y: 5, z, n: [0, 1, 0] }, r = K.skinAt(p).mask[0]; full += r > 0.9; none += r < 0.05; assert.ok(K.skinAt({ ...p, cover: [0, 1] }).mask[0] <= r * 0.21); assert.ok(K.skinAt({ ...p, cover: [1, 0] }).mask[0] < 1e-9); }
+  assert.ok(full > n * 0.1 && none > n * 0.1, `${full} full and ${none} bare of ${n}`);
+});
