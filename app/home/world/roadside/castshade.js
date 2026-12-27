@@ -77,7 +77,7 @@ export function openCasts({ sun, night }) {
   const take = (renderer) => { due = false; if (gone) return; const s = sunWas; now.c.copy(eyeWas); now.s.copy(s); now.a.crossVectors(up, s); if (now.a.lengthSq() < 1e-8) now.a.set(1, 0, 0); now.a.normalize(); now.b.crossVectors(s, now.a);
     const was = renderer.getRenderTarget(), mrt = renderer.getMRT(), auto = renderer.autoClear, alpha = renderer.getClearAlpha(); renderer.getClearColor(colour); renderer.setRenderTarget(target); renderer.setMRT(null); renderer.autoClear = true; renderer.setClearColor(0x000000, 0);
     try { renderer.render(scene, camera); drawn = true; } finally { renderer.setRenderTarget(was); renderer.setMRT(mrt); renderer.autoClear = auto; renderer.setClearColor(colour, alpha); } };
-  const look = (eye, renderer) => { if (!lines || !renderer.backend.isWebGPUBackend) return; now.on = drawn ? THREE.MathUtils.smoothstep(sun.y, ...LOW) : 0; if (sun.y < LOW[0]) return;   // (the way the rows of a picture lie is WebGPU's)
+  const look = (eye, renderer) => { if (!lines || !renderer.backend || !renderer.backend.isWebGPUBackend) return; now.on = drawn ? THREE.MathUtils.smoothstep(sun.y, ...LOW) : 0; if (sun.y < LOW[0]) return;   // (the way the rows of a picture lie is WebGPU's)
     if (due || (eyeWas.distanceTo(eye) < MOVED && sunWas.dot(sun) > TURNED)) return; eyeWas.copy(eye); sunWas.copy(sun).normalize(); due = true; setTimeout(() => take(renderer), 0); };
   return { at, fill, look, whole: () => !due, dispose: () => { gone = true; target.dispose(); g.dispose(); mat.dispose(); } };
 }
