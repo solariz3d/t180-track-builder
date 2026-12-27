@@ -25,7 +25,7 @@ test('water and banks face up, or the game would not draw them', () => {
   for (const p of Object.values(RIVER.laid(mesh()))) for (let t = 0; t < p.indices.length; t += 3) { const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((j) => p.positions[3 * p.indices[t + k] + j])), up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]); assert.ok(up > 0); }
 });
 test('a mesh that carries no depth is refused aloud', () => { const m = mesh(); delete m.geometry.attributes.aWater; assert.throws(() => RIVER.laid(m), /has no aWater/); });
-test('the lake is no river', () => { assert.equal(RIVER.isRiver({ name: 'desert-lake' }), false); assert.equal(RIVER.isRiver({}), false); });
+test('the river is found in the group it stands in, and the lake is none', () => { const m = mesh(); assert.deepEqual(RIVER.meshesOf({ name: 'desert-river', children: [m] }), [m]); assert.deepEqual(RIVER.meshesOf({ name: 'desert-lake', children: [] }), []); assert.deepEqual(RIVER.meshesOf({}), []); });
 test('without the patch the river is see-through water on a shader of the plain game', () => { const k = openLook(); RIVER.wear(k, { materialKey: 'river_water' }); const m = k.materials().find((q) => q.name === 'river_water'); assert.equal(m.alphaBlend, 1); assert.equal(m.shader, 'ksPerPixelMultiMap_NMDetail'); });
 test('the patch is told of water by the key its templates know, in the settings of a whole world', () => {
   const dress = openDress({ light: { dark: () => 0.5, bounce: () => [1, 1, 1] } }), own = dress.open('rock_and_water');

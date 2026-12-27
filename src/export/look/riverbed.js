@@ -1,8 +1,8 @@
 // riverbed.js: THE RIVER'S WATER AND ITS WET BANKS, for the game. The hub draws both on one strip (outside/riverwater.js): the water, and past its edge the damp sand. Here they are two things: a see-through sheet
 // that hides its bed the more the deeper it is, and a dark film on the bank that dries outward. What runs on the water is fx.js river.
 //
-//   isRiver(object)       is this one of the hub's river meshes
-//   laid(object)          -> { water, damp }: pieces as worldplace.js has them, in the world's metres. materialKey: 'river_water' | 'river_damp'
+//   meshesOf(object)      the hub's river meshes in a thing of its scene; none: it is no river
+//   laid(mesh)            -> { water, damp }: pieces as worldplace.js has them, in the world's metres. materialKey: 'river_water' | 'river_damp'
 //   wear(look, piece)     the material is made in that look (index.js) and the piece handed back
 //   DAMP                  how far off the banks are drawn (worldwrite.js stepped), each step with its lift. IS: the names of the materials; COLOURS: what a plain world without the look paints them
 //
@@ -12,13 +12,13 @@
 const { encodeDds } = require('../../texture/dds.js'), { noise, ss, mix3 } = require('./fxpictures.js'), { srgb } = require('./rules.js');
 const DEEP = 2, LONG = 12, EDGE = 3, IS = /^river_(water|damp)$/, DAMP = [{ lift: 0.03, cell: 240, from: 0, to: 200 }, { lift: 0.3, cell: 240, from: 200, to: 900, edge: true }];   // EDGE: points of a row on each bank that lie past the water's edge. A bank's lift is what the game can still tell apart at its distance (24 bits of depth, near 0.1 m)
 const SHALLOW = [0.105, 0.080, 0.046], DARK = [0.018, 0.038, 0.031], SILT = [0.092, 0.074, 0.044], WET = [0.10, 0.052, 0.030];   // riverwater.js riverLook, as the damp sand
-const COLOURS = { river_water: { colour: mix3(DARK, SILT, 0.3), from: 'outside/riverwater.js riverLook' }, river_damp: { colour: WET, from: 'outside/riverwater.js riverLook' } };
-const isRiver = (o) => /^desert-river-\d+$/.test(o.name || '');
+const COLOURS = { river_water: { colour: mix3(DARK, SILT, 0.45), from: 'outside/riverwater.js riverLook' }, river_damp: { colour: WET, from: 'outside/riverwater.js riverLook' } };
+const meshesOf = (o) => (/^desert-river-\d+$/.test(o.name || '') ? [o] : (o.children || []).flatMap(meshesOf));
 
 const picture = (name, W, H, f) => { let kept = null; return () => { if (!kept) { const rgba = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = f((x + 0.5) / W, (y + 0.5) / H); rgba.set([srgb(c[0]), srgb(c[1]), srgb(c[2]), Math.round(255 * Math.min(1, Math.max(0, c[3])))], 4 * (y * W + x)); } kept = { name, data: Buffer.from(encodeDds({ width: W, height: H, rgba })) }; } return kept; }; };
 const PICTURE = {
   // u: the depth. As much is hidden as the hub hides: more than half where it begins, nearly all from 0.8 m on
-  water: picture('look_river.dds', 256, 16, (u) => { const d = u * DEEP; return [...mix3(mix3(SHALLOW, DARK, ss(0.15, 1.3, d)), SILT, 0.3), 0.57 + 0.4 * ss(0, 0.8, d)]; }),
+  water: picture('look_river.dds', 256, 16, (u) => { const d = u * DEEP; return [...mix3(mix3(SHALLOW, DARK, ss(0.15, 1.3, d)), SILT, 0.45), 0.57 + 0.4 * ss(0, 0.8, d)]; }),
   // u: from the water's edge out to where the bank is dry. It dries in lobes, and is gone before the film ends
   damp: picture('look_river_bank.dds', 128, 512, (u, v) => { const out = u * 3.6 + noise(u, v, 2, 5, 3) * 0.55 + noise(u, v, 5, 17, 7) * 0.35; return [...WET, 0.6 * (1 - ss(0.2, 2.9, out)) * ss(1, 0.8, u)]; }),
 };
@@ -41,4 +41,4 @@ function wear(look, p) {
   // POND: the smaller waves. The bed falls where the river breaks, and a sheet that is not level mirrors itself in dark spots without the last line but one
   say(name, `[Material_Water]\nMaterials = ${name}\nType = POND\nUseAlphaFromDiffuse = 1\nUnevenWaterFix = 1\nIS_TRANSPARENT = 1\n`); return p;
 }
-module.exports = { isRiver, laid, wear, PICTURE, DAMP, IS, COLOURS, DEEP };
+module.exports = { meshesOf, laid, wear, PICTURE, DAMP, IS, COLOURS, DEEP };
