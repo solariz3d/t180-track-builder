@@ -78,7 +78,8 @@ const goesTo = (o) => { const row = WHERE.find(([re]) => re.test(o.name || ''));
 
 const SIDE = { near: { steel: 200, lens: 200, sheet: 200, net: 150, stone: 400, concrete: 400, land: 400 }, close: 60, strewn: 200, gone: { steel: 2000, lens: 2000, sheet: 2000, land: 2000, net: 3500, stone: 5000, concrete: 5000 }, steps: (to, gone) => [{ cell: SMALL, from: 0, to, shadows: true }, { cell: SQUARE, from: to, to: gone, edge: true }] };   // m: roadside/index.js NEAR, CLOSE, STREWN and GONE
 const ROAD = [{ lift: 0.05, cell: SMALL, from: 0, to: 200 }, { lift: 0.3, cell: SMALL, from: 200, to: 900, edge: true }, { lift: 1.2, cell: SQUARE, from: 900, to: FAR_END, edge: true }];   // the hub lifts a road by 4 cm and 0.6 mm more for each metre off
-const PLANT = [{ d: 160, cell: SMALL, from: 0, to: 100 }, { d: 500, cell: SQUARE, from: 100, to: 520, edge: true }, { d: 700, cell: BIG, from: 520, to: 5000, edge: true }];   // d: as many leaves as the hub's one rule leaves at that distance (kit/thin.js)
+// d: as many leaves as the hub's one rule leaves at that distance (kit/thin.js). The second step lies in the first one's squares: in wider ones it came in at 440 m, and to there every plant had all its leaves and threw its shade, where the hub's go from 160 and 300 m
+const PLANT = [{ d: 160, cell: SMALL, from: 0, to: 100 }, { d: 330, cell: SMALL, from: 100, to: 260, edge: true }, { d: 600, cell: SQUARE, from: 260, to: 520, edge: true }, { d: 700, cell: BIG, from: 520, to: 5000, edge: true }];
 
 // THE GREEN OF WHAT IS BUILT, as the hub thins it (worldplace.js drawsOf `from`). The garden's leaves: whole to `whole` metres from the hub's middle, then as many as the hub leaves at each of `less`, the last of them for good.
 // The palms and olives round the fountain are whole only by the eye, a square at a time: from ROW.from on they are the hub's own lighter ones, which it shows from 62 m
