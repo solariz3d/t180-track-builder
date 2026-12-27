@@ -33,6 +33,12 @@ test('a heap stands each of its copies where its place is, turned with it', asyn
   const { byNode } = await at('props/made.js'), THREE = await at('../../vendor/three/build/three.webgpu.js'), { stands } = await stood('tyre', { mid: true }), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
   const [{ copies }] = byNode(stands, [[5, 1, 2], [7, 2, 3]].map((p) => new THREE.Matrix4().compose(new THREE.Vector3(...p), q, new THREE.Vector3(1, 1, 1)))); assert.equal(copies.length, 2); const p = new THREE.Vector3(0, 0.105, 0).applyMatrix4(copies[1].m); assert.ok(p.distanceTo(new THREE.Vector3(7, 2, 3)) < 1e-6);
 });
+test('a place that makes itself has its things in full near by, and light in plain paint among its far shapes', async () => {
+  const { PROPS, Works, rnd, standing } = await at('props/index.js'), THREE = await at('../../vendor/three/build/three.webgpu.js'), w = new Works({ plain: true }); w.stands = []; for (const n of ['pump', 'oldpump']) PROPS[n].make(w, { paint: 'old red', seed: 1, r: rnd(1) });
+  const shape = (name) => ({ name, tris: 100, prims: [{ surface: 'sheet', geometry: new THREE.BoxGeometry() }] }), names = ['pump', 'pump_far', 'pump_old', 'pump_old_far'], kit = { load: async () => Object.fromEntries(names.map((n) => [n, shape(n)])), baked: (part, copies, o) => { const g = new THREE.Group(); g.userData = { near: part.name, far: o.far.name, copies: copies.length }; return g; } };
+  const stood = await standing(w, kit); assert.deepEqual([...stood.near({}, 'here')].map((g) => g.userData), [{ near: 'pump', far: 'pump_far', copies: 1 }, { near: 'pump_old', far: 'pump_old_far', copies: 1 }]); assert.equal(stood.tris, 200);
+  assert.ok(w.away.has('red'), 'the old pump is plain red from afar: a stop has no "old red"'); assert.ok(w.away.has('enamel'), 'the other is white from afar, though its cap is red');
+});
 test('two places\' things from one sheet share a graph', async () => {
   const THREE = await at('../../vendor/three/build/three.webgpu.js'), [S, W, L, Sh] = await Promise.all(['surface', 'worn', 'light', 'shadow'].map((f) => at(`kit/${f}.js`))), was = globalThis.fetch; globalThis.fetch = () => new Promise(() => {});
   try { const rows = W.openShadowRows({ readAt: Sh.readAt, readLamps: Sh.readLamps }), table = JSON.parse(fs.readFileSync(path.join(WORLD, 'assets/kit/surfaces.json'), 'utf8')), s = S.makeSurfaces({ base: 'http://x/kit/', table, light: L.makeLight({ toSun: new THREE.Vector3(0, 1, 0) }), shadows: rows });

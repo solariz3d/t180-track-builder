@@ -14,6 +14,7 @@
 //   heap(w, name, [{ x, z, y, up, yaw, turn: quaternion, scale, paint }], own)   MANY copies: one draw a paint, one shape in memory, near only. For 30 and more
 //   fence(w, [[x, z], ...], { kind: 'wire' | 'rail' | 'boards' | 'tin', high, gone, seed, paint })      wires(w, [[x, z], ...], { high, arms, sag, down: [i] })
 //   stand(w, SET, node, { x, y, z, turn, size, paint })            made.js        a thing made in Blender, with pictures of its own, in the frame w is in
+//   standing(w, kit, breathe)                                     for a place that raise() does not make: what was put() or stood in its Works, below
 //   mark(w, 'oil' | 'drips', x, z, size, turn)   prints(w, [[x, z], ...])        marks.js       what things leave on the ground. put() lays the dark under what it stands there by itself
 //   painting(w, which, x, y, z, turn, wide, { round, on })        painter.js        word(w, paint, text, h, x, y, z)        PROPS: every name with its size
 //   sees(w, x, z, s)                                              how the land slopes there, for a thing of your own: { y, rx, rz } in a frame turned by s.turn
@@ -23,11 +24,13 @@ import { yawOf, toWorld, toLocal } from '../areas/plan.js';
 import { Works, dressSoon, MATT, GLOSS, PAINT, SHINY, PLAIN } from '../areas/stops/parts.js';
 import { PROPS as SMALL, rnd, old, word, ribbed } from './shapes.js';
 import { CARS } from './cars.js';
+import { STOPS } from './stop.js';
+import { HAULERS } from './rigs.js';
 import { painting, paintings, PICTURES } from './painter.js';
 import { under, mark, prints, marksOf } from './marks.js';
 import { stand, byNode, filesOf, partIn, paintOf } from './made.js';
 export { Works, stand, mark, prints, under, painting, word, ribbed, rnd, old, PICTURES };
-export const PROPS = { ...SMALL, ...CARS };
+export const PROPS = { ...SMALL, ...CARS, ...STOPS, ...HAULERS };
 
 // ---- one, and many ----
 export function sees(w, x, z, { wide = 0.6, long = 0.6, turn = 0 } = {}) { const G = w.ground || (() => 0), c = Math.cos(turn), s = Math.sin(turn), at = (a, b) => G(x + a * c + b * s, z - a * s + b * c), [l, r, b, f] = [at(-wide / 2, 0), at(wide / 2, 0), at(0, -long / 2), at(0, long / 2)];
@@ -66,8 +69,13 @@ function join(l) { let n = 0; for (const g of l) n += g.attributes.position.coun
 const colourOf = (s) => { if (!s || s === 'timber') return null; const c = aged(s)?.colour || PAINT[s] || SHINY[s]; if (!c) throw new Error(`props: a thing with pictures of its own has no paint called "${s}"`); return c; };
 const bring = async (kit, stands) => new Map(await Promise.all(filesOf(stands).map(async (f) => [f, await kit.load(f)])));
 const standAfar = (w, files) => { for (const q of w.stands) if (q.only !== 'near') { const { prims } = partIn(files.get(q.set.file), `${q.node}_far`), was = [w.m, w.sky]; w.m = q.m; w.sky = q.sky; w.afar(() => { for (const { geometry, surface } of prims) w.put(surface === 'sheet' ? q.far : surface, () => geometry.clone()); }); [w.m, w.sky] = was; } };
-const standNear = (kit, S, files, { set, node, copies }, name) => { const shapes = files.get(set.file), k = (set.k && set.k[node]) || 2, own = partIn(shapes, node), panes = own.prims.filter((p) => p.surface !== 'sheet'), stood = kit.baked(own, copies.map(({ m, paint, foot }) => ({ m, foot, paint: paintOf(colourOf(paint), k, m) })), { sheet: set.sheet, ...(set.at ? { at: set.at } : {}), far: partIn(shapes, `${node}_far`), shadow: S, name: `${name}-${node}` });
+const standNear = (kit, S, files, { set, node, copies }, name) => { const shapes = files.get(set.file), k = (set.k && set.k[node]) || 2, own = partIn(shapes, node), panes = own.prims.filter((p) => p.surface !== 'sheet'), stood = kit.baked(own, copies.map(({ m, paint, foot }) => ({ m, foot, paint: paintOf(colourOf(paint), k, m) })), { sheet: set.sheet, ...(set.at ? { at: set.at } : {}), ...(set.many ? { many: set.many } : {}), far: partIn(shapes, `${node}_far`), shadow: S, name: `${name}-${node}` });
   if (panes.length) stood.add(kit.list(listOf({ [node]: { places: copies.map((q) => q.m) } }), { [node]: { part: partOf(`${node}-panes`, panes), wear: Object.fromEntries(panes.map((p) => [p.surface, wearOf(p.surface)])) } }, { shadow: S, cast: false, name: `${name}-${node}-panes` })); return stood; };
+// THE WAY IN FOR A PLACE THAT MAKES ITSELF (the stops, the race circuit) and not by raise(). Its Works gets `w.stands = []` before anything is put down in it, `w.ground` where its floor is not at 0. Then:
+//   const stood = await standing(w, kit, breathe)            before its far version is dressed: the files, and the light shapes put among its far ones
+//   for (const g of stood.near(S, name)) near.add(g)         in its full version, once its shadow S is made: a group a node, so that one can breathe between two. stood.tris: what they come to
+export async function standing(w, kit, breathe = async () => {}) { const files = await bring(kit, w.stands); for (const q of w.stands) if (aged(q.far)) q.far = FAR[q.far] || q.far.replace(/^old /, ''); standAfar(w, files); await breathe(); const kinds = byNode(w.stands);
+  return { tris: kinds.reduce((s, q) => s + trisOf(files, q), 0), * near(S, name = 'stood') { for (const q of kinds) yield standNear(kit, S, files, q, name); } }; }
 const trisOf = (files, { set, node, copies }) => copies.length * partIn(files.get(set.file), node).tris;
 const listed = (kit, S, name, sets, places) => kit.list(listOf({ [name]: { places } }), { [name]: { part: asPart(name, sets), wear: Object.fromEntries(sets.map(([s]) => [s, wearOf(s)])) } }, { shadow: S, name });
 
