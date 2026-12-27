@@ -78,6 +78,15 @@ Old pipework reads best as `steel: { as: 'painted', rust: 0.6, tint: [0.72, 0.66
 - `<name>_still.py` is a picture for the eye and is never run by the command.
 - Give a wall enough rows (about every 0.35 m) for the masks to show.
 
+## With pictures of its own
+
+For a thing one walks up to, whose detail (seams, dents, grain, rust along an edge) would cost too many triangles: one sheet of two pictures for a whole family, and each copy in its own paint.
+
+- `kit.baked(part, copies, { sheet, far, shadow })`, `copies: [{ m: Matrix4, paint: [r, g, b, k] }]` (`baked.js`). One draw a shape; from twelve copies on they stand in squares, light past 14 m. All sheets and places share one shader text.
+- The props go by a shorter way: a thing's `make()` says `stand(w, SET, 'node', { x, y, z, turn, paint })` (`../props/made.js`), and every place that puts it down has it.
+- The sheet is baked by `hk.Sheet` and `hk.Look` in `tools/blender/hubkit.py`; `props_small/small.py` is the example. Shapes a hand's breadth and larger are modelled, the rest is in the pictures; edges are rounded there too.
+- In the file: `<name>` and `<name>_far`, nose to +z, foot at 0, uv on the sheet. The paint is never in the picture: where the sheet says paint, its colour is a grey of about 0.5 with the wear in it.
+
 ## Files, licences, caps
 
 - One folder and one `manifest.json` per area, written by the command: 5 MB of files and of video memory each (8 at most, if you raise it and say why); the kit 30; the whole 90. `node tools/hub-assets.cjs <area> --check` says where you stand.

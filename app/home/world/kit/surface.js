@@ -3,9 +3,9 @@
 //
 //   NAMES      sandstone sand gravel clay concrete steel painted asphalt adobe timber
 //   LOOK       each name's usual wear, in the same words as the options; an option given to surface() wins
-//   makeSurfaces({ base, table, light }) -> { surface(name, opts), ready(), arrived(), bytes(), dispose() }
+//   makeSurfaces({ base, table, light }) -> { surface(name, opts), baked(sheet, { shadow }), ready(), arrived(), bytes(), dispose() }
 //     surface   returns a node material at once; its pictures are fetched once and shared. The same name and options give the same material, so pieces
-//               share a pipeline. ready() resolves when every picture asked for is on hand; arrived() gives those that came since it was last asked
+//               share a pipeline. baked: the material of a thing with pictures of its own (baked.js). ready() resolves when every picture asked for is on hand; arrived() gives those that came since it was last asked
 //
 // A geometry must carry uv in METRES (v up a wall), normals, and color (r open sky 0..1, g worn edge, b stain, a 1): index.js geo() adds what is missing.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
@@ -14,9 +14,14 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import '../ddstex.js';
 import { thinLeaves, FULL } from './green.js';
 import { toneOf, handedOver } from './pack.js';
+import { coloured, footOf, anyNumber } from './baked.js';
 import { ofWorn, wornBy, listed } from './worn.js';
 import { leanAt } from '../outside/grounds.js';
 const { Fn, If, float, vec2, vec3, texture, attribute, uv, positionWorld, positionGeometry, normalWorld, normalize, cross, dot, sign, smoothstep, mix, dFdx, dFdy, inverseSqrt, sqrt, max, length, hash, instanceIndex, mx_noise_float } = TSL;
+
+// a scan's bumps (nx, ny) on a face, in the frame its picture has there, from how its uv U runs across the screen
+const leaning = (P, Ng, U, nx, ny) => { const z = sqrt(float(1).sub(nx.mul(nx).add(ny.mul(ny)).min(0.98))), p1 = dFdx(P), p2 = dFdy(P), u1 = dFdx(U), u2 = dFdy(U), s = sign(dot(cross(p1, p2), Ng)), q2 = cross(p2, Ng), q1 = cross(Ng, p1);
+  const T = q2.mul(u1.x).add(q1.mul(u2.x)).mul(s), B = q2.mul(u1.y).add(q1.mul(u2.y)).mul(s), k = inverseSqrt(max(dot(T, T), dot(B, B)).max(1e-20)); return normalize(T.mul(k).mul(nx).add(B.mul(k).mul(ny)).add(Ng.mul(z))); };
 
 export const NAMES = ['sandstone', 'sand', 'gravel', 'clay', 'concrete', 'steel', 'painted', 'asphalt', 'adobe', 'timber'];
 const DUST = [0.60, 0.36, 0.22], RUST = [0.26, 0.10, 0.045], WET = [0.42, 0.38, 0.34];   // linear: the desert's own sand, rust, and what old water leaves (a share of what is under it)
@@ -122,11 +127,7 @@ export function makeSurfaces({ base, table, light, shadows = null }) {
         const a = vec2(U.x, U.y.negate()).div(size), b = a.add(vec2(0.417, 0.183)), w = smoothstep(0.42, 0.58, nz(U.div(size.mul(3.1))).a);
         const ca = texture(t.c, a), cb = texture(t.c, b), na = texture(t.n, a), nb = texture(t.n, b), c = mix(ca, cb, w).toVar(), n4 = mix(na, nb, w).toVar();
         alb.assign(c.rgb); rough.assign(c.a);
-        const nx = n4.a.mul(2).sub(1).mul(r3.w), ny = n4.g.mul(2).sub(1).mul(r3.w), z = sqrt(float(1).sub(nx.mul(nx).add(ny.mul(ny)).min(0.98)));
-        // the scan's frame on this face, from how its metres run across the screen
-        const p1 = dFdx(P), p2 = dFdy(P), u1 = dFdx(U), u2 = dFdy(U), s = sign(dot(cross(p1, p2), Ng)), q2 = cross(p2, Ng), q1 = cross(Ng, p1);
-        const T = q2.mul(u1.x).add(q1.mul(u2.x)).mul(s), B = q2.mul(u1.y).add(q1.mul(u2.y)).mul(s), k = inverseSqrt(max(dot(T, T), dot(B, B)).max(1e-20));
-        N.assign(normalize(T.mul(k).mul(nx).add(B.mul(k).mul(ny)).add(Ng.mul(z))));
+        N.assign(leaning(P, Ng, U, n4.a.mul(2).sub(1).mul(r3.w), n4.g.mul(2).sub(1).mul(r3.w)));
       }
       // a sand apron takes the bare land's own drifting colour (outside/desert.js), so its rim does not show (0.86: the scan also mirrors a little sky, which the bare land does not)
       if (bare) { const L = mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), mx_noise_float(vec3(P.xz.mul(0.004), 1)).mul(0.5).add(0.5)).mul(leanAt(P)); alb.assign(alb.mul(r0.xyz).mul(L).mul(0.86)); } else
@@ -182,7 +183,17 @@ export function makeSurfaces({ base, table, light, shadows = null }) {
       const at = TSL.uniform(new THREE.Vector3(o.edge.x, o.edge.z, o.edge.r)); m.opacityNode = Fn(() => { const q = positionWorld.xz.sub(at.xy), n = nz(q.div(37)).r.mul(0.6).add(nz(q.div(9)).g.mul(0.4)); return smoothstep(1, 0.62, length(q).div(at.z).add(n.sub(0.5).mul(0.7))); })(); }
     have.set(key, m); return m; };
 
+  // a thing with pictures of its own: what the pictures say, in the copy's paint, and the place's own sand on what looks up and at its foot
+  const baked = (sheet, { shadow = null } = {}) => { if (!/^[a-z0-9_]+\/[a-z0-9_]+$/.test(sheet)) throw new Error(`kit: "${sheet}" is not a sheet under assets/ (<folder>/<name>)`);
+    const key = JSON.stringify(['baked', sheet]); if (!mats.has(shadow)) mats.set(shadow, new Map()); const have = mats.get(shadow); if (have.has(key)) return have.get(key);
+    const t = pic(`../${sheet}`), m = anyNumber(new THREE.MeshBasicNodeMaterial()); m.name = `kit-baked-${sheet.split('/')[1]}`; m.setupEnvironment = () => null; wearing(m, [], shadow);
+    m.colorNode = shared(['baked', sheet], shadow, (S) => Fn(() => { const P = positionWorld, Ng = normalize(normalWorld).toVar(), U = uv(), q = vec2(U.x, U.y.negate()), c = texture(t.c, q).toVar(), n = texture(t.n, q).toVar(), N = leaning(P, Ng, U, n.a.mul(2).sub(1), n.g.mul(2).sub(1)).toVar();
+      const sand = vec3(...DUST).mul(0.85).mul(leanAt(P)).toVar(), patch = texture(noise(), P.xz.div(1.1)).b.toVar(), top = smoothstep(0.65, 1, Ng.y).mul(patch.mul(0.3).add(0.12)), low = smoothstep(patch.mul(0.17).add(0.03), float(0), P.y.sub(footOf())).mul(0.6), dust = max(top, low).toVar();
+      const alb = mix(coloured(c.rgb, n.r), sand, dust), rough = mix(c.a, float(0.95), dust).clamp(0.06, 1);
+      return light.fog(light.lit({ P, N, alb, rough, metal: n.b.mul(dust.oneMinus()), shadow: S ? S.at(P, Ng) : float(1) }).add(S ? S.lampsOn(P, N, light.U).mul(alb) : vec3(0)), P); })());
+    have.set(key, m); return m; };
+
   const ready = async () => { while (waits.length) await Promise.all(waits.splice(0)); };
   const dispose = () => { rows.dispose(); for (const h of mats.values()) for (const m of h.values()) m.dispose(); for (const { c, n } of pics.values()) { c.dispose(); n.dispose(); } mats.clear(); pics.clear(); graphs.clear(); };
-  return { surface, surfaces, ready, arrived: () => came.splice(0), bytes: () => bytes, dispose };
+  return { surface, surfaces, baked, ready, arrived: () => came.splice(0), bytes: () => bytes, dispose };
 }

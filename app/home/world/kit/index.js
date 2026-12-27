@@ -6,6 +6,7 @@
 //   scene.add(kit.one(shapes.gate, { at: [x, y, z], yaw, far: shapes.gate_far, farAt: 200, shadow: S, wear: { concrete: { streak: 0.8 } } }))
 //   scene.add(kit.many(shapes.post, places, { far: shapes.post_far, farAt: 80, shadow: S }))
 //   scene.add(kit.many(shapes.bush, places, { thin: true, shadow: S }))        a plant: no far version, its leaves thin with the distance (green.js)
+//   scene.add(kit.baked(shapes.barrel, copies, { sheet: 'props_small/small', far: shapes.barrel_far, shadow: S }))        with pictures of its own, each copy in its own paint (baked.js)
 //   scene.add(kit.apron('gravel', { x, z, r: 14, heightAt }), S.ground(heightAt, kit.light, { feet: [{ x, z, r: 4.6 }] }))
 //   await kit.ready()                                       every picture in, every shadow drawn
 //   kit.setSun(v)                                           the clock moved
@@ -22,6 +23,7 @@ import { createSender } from '../upload.js';
 import { readShapes, geo, partOf, makeOne, makeFar, makeMany } from './place.js';
 import { FULL, joined } from './green.js';
 import { checked, listOf, parts } from './list.js';
+import { standBaked } from './baked.js';
 import { standRows, joining, whole, nearing, toneOf, handedOver } from './pack.js';
 export { NAMES, geo, partOf, makeOne, makeFar, makeMany, readShapes, listOf, toneOf, handedOver };
 
@@ -56,6 +58,9 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
     const leaves = thin ? { on: (s) => thin === true || thin.includes(s), dress: dressWith(shadow, wear, false, FULL), full: FULL } : null;
     const o = makeMany(part, far, places, { dress: dressWith(shadow, wear), dressFar: dressWith(shadow, wear, true), at: farAt, tile, thin: leaves }); if (leaves) o.traverse((q) => { if (q.userData.leafed) ground.push(q.userData.leafed); });
     return throwOn(o, shadow, cast); };
+
+  // a thing with pictures of its own. copies: [{ m, paint }] (baked.js)
+  const baked = (part, copies, { sheet, far = null, shadow = null, cast, ...o } = {}) => { if (!part || !part.prims) throw new Error('kit: baked() needs a part from load()'); if (!copies.length) return new THREE.Group(); const g = standBaked(part, far, copies, sheets.baked(sheet, { shadow }), o); ground.push(...g.userData.shapes); return throwOn(g, shadow, cast); };
 
   // THE READERS OF ONE LIST (list.js, pack.js). masters: { <of>: { part, ... } }, one for each master that stands in the list; what is said there goes before what is said for all
   const mastersOf = (list, masters) => { checked(list); for (const of of new Set(list.rows.map((r) => r.of))) if (!masters[of] || !masters[of].part || !masters[of].part.prims) throw new Error(`kit list: no shape for "${of}"`); return list.rows; };
@@ -116,5 +121,5 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
 
   const info = () => ({ pictureBytes: sheets.bytes(), shadowBytes: shadows.reduce((s, x) => s + x.bytes, 0), shadows: shadows.length, sunY: +light.sun.y.toFixed(4) });
   const dispose = () => { closed = true; if (sender) sender.dispose(); sheets.dispose(); shadowRows.dispose(); ground.forEach((g) => g.dispose()); shadows.forEach((s) => s.dispose()); for (const s of shapes) for (const p of Object.values(s)) p.prims.forEach((x) => x.geometry.dispose()); };
-  return { light, surface: (name, o) => sheets.surface(name, o), load, one, many, list, join, joinSoon, apron, glow, shadow, send, ready, setSun, info, dispose, THREE };
+  return { light, surface: (name, o) => sheets.surface(name, o), load, one, many, baked, list, join, joinSoon, apron, glow, shadow, send, ready, setSun, info, dispose, THREE };
 }
