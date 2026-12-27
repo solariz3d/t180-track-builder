@@ -33,4 +33,4 @@ function shineOf(rough, metal, light = 0.5) {
 }
 const srgb = (v) => { const c = clamp(v, 0, 1); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)); };
 const linear = (b) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-module.exports = { AMBIENT, DIFFUSE, WORLD, FIT, CURVE, GLOW, STREET, GLASS, LAMPS, lampOf, litBy, lift, glowOf, SHINE, shineOf, srgb, linear };
+module.exports = { AMBIENT, DIFFUSE, WORLD, FIT, CURVE, GLOW, STREET, GLASS, LAMPS, lampOf, litBy, lift, glowOf, SHINE, shineBy, shineOf, srgb, linear };
