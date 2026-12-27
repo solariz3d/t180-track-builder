@@ -10,11 +10,12 @@
 //   takeIni(text) -> text or null       null: there was no such file
 //   layFolder(from, folder) -> names    from: what writeFx (worldfx.js) wrote. What was laid in before is taken out first
 //   takeFolder(folder) -> names
+// THE PLAIN CARS of the hall and the ring (STOOD) are taken out of the world's own files in the same way, since here each is a thing by itself that can turn and make room.
 //   dry(kn5, wet, only) -> n            the triangles emptied in the bytes handed in; wet: [x, y, z, ...] the points of the hub's falling water, in the world's metres; only: a pattern the name of what they wear must fit.
 //                                       WORN has it for a file whose water hangs a hand off its stone, or the stone would go with it
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
-const SETTINGS = 'world_fx.ini', STREET = 'world_fx_street.ini', LIST = 'fx.json', STILL = 'fx_still.json', KEPT = '.still', OPEN = '; >>> what flows, steams and shines', SHUT = '; <<< what flows, steams and shines', JOINED = ' (the line before had no end)';
+const SETTINGS = 'world_fx.ini', STREET = 'world_fx_street.ini', LIST = 'fx.json', STILL = 'fx_still.json', STOOD = 'fx_stood.json', KEPT = '.still', OPEN = '; >>> what flows, steams and shines', SHUT = '; <<< what flows, steams and shines', JOINED = ' (the line before had no end)';
 
 const eol = (t) => (/\r\n/.test(t) ? '\r\n' : '\n');
 const block = (text, lines) => { const n = eol(text), open = !text || text.endsWith('\n'); return `${text}${open ? '' : n}${[`${OPEN}${open ? '' : JOINED}`, ...lines, SHUT].join(n)}${n}`; };
@@ -60,11 +61,11 @@ function takeFolder(dir) {
   for (const f of [...own.models.map((n) => path.join(dir, path.basename(n))), ...own.beside.map((n) => path.join(at.ext, path.basename(n))), at.list]) if (fs.existsSync(f)) fs.unlinkSync(f); tidy(); return own.models;
 }
 function layFolder(from, dir) {
-  const own = JSON.parse(fs.readFileSync(path.join(from, LIST), 'utf8')), still = read(path.join(from, STILL)), wet = still === null ? {} : JSON.parse(still); takeFolder(dir); const at = places(dir), models = layModels(read(at.models), own.models), ini = layIni(read(at.ini)), files = [...own.models.map((n) => [path.join(from, n), path.join(dir, n)]), ...own.beside.map((n) => [path.join(from, n), path.join(at.ext, n)])];
+  const own = JSON.parse(fs.readFileSync(path.join(from, LIST), 'utf8')), still = read(path.join(from, STILL)), wet = still === null ? {} : JSON.parse(still), cars = read(path.join(from, STOOD)), stood = cars === null ? {} : JSON.parse(cars); takeFolder(dir); const at = places(dir), models = layModels(read(at.models), own.models), ini = layIni(read(at.ini)), files = [...own.models.map((n) => [path.join(from, n), path.join(dir, n)]), ...own.beside.map((n) => [path.join(from, n), path.join(at.ext, n)])];
   for (const [a, b] of files) { if (!fs.existsSync(a)) throw new Error(`fx: ${a} is not there`); if (fs.existsSync(b)) throw new Error(`fx: the track has a ${path.basename(b)} of its own`); }   // all is asked before anything is changed
-  const dried = Object.keys(wet).filter((n) => fs.existsSync(path.join(dir, n))); for (const n of dried) if (fs.existsSync(path.join(dir, n + KEPT))) throw new Error(`fx: ${n + KEPT} is there already, and nothing says why`);
+  const dried = [...new Set([...Object.keys(wet), ...Object.keys(stood)])].filter((n) => fs.existsSync(path.join(dir, n))); for (const n of dried) if (fs.existsSync(path.join(dir, n + KEPT))) throw new Error(`fx: ${n + KEPT} is there already, and nothing says why`);
   fs.mkdirSync(at.ext, { recursive: true }); put(at.list, JSON.stringify({ ...own, dried }));   // the record first: a lay-in that is cut off can be taken out like a whole one
-  try { for (const n of dried) { const b = fs.readFileSync(path.join(dir, n)); if (!dry(b, wet[n], WORN[n])) throw new Error(`fx: no falling water was found in ${n}: it is of another world than these`); fs.writeFileSync(path.join(dir, `${n}.new`), b); } } catch (e) { takeFolder(dir); throw e; }
+  try { for (const n of dried) { const b = fs.readFileSync(path.join(dir, n)); if (wet[n] && !dry(b, wet[n], WORN[n])) throw new Error(`fx: no falling water was found in ${n}: it is of another world than these`); if (stood[n] && !dry(b, stood[n])) throw new Error(`fx: no plain car was found in ${n}: it is of another world than these`); fs.writeFileSync(path.join(dir, `${n}.new`), b); } } catch (e) { takeFolder(dir); throw e; }
   for (const n of dried) { const f = path.join(dir, n); fs.renameSync(f, f + KEPT); fs.renameSync(`${f}.new`, f); } for (const [a, b] of files) set(a, b); put(at.ini, bytes(ini)); put(at.models, bytes(models)); return own.models;
 }
-module.exports = { layModels, takeModels, layIni, takeIni, dry, layFolder, takeFolder, SETTINGS, STREET, STILL, KEPT, LIST };
+module.exports = { layModels, takeModels, layIni, takeIni, dry, layFolder, takeFolder, SETTINGS, STREET, STILL, STOOD, KEPT, LIST };

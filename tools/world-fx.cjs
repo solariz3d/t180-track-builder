@@ -13,7 +13,7 @@ async function write(out, again) {
   const t0 = Date.now(), say = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s: ${s}`), w = await require('../src/export/worldwhole.js').openWhole({ say }); for (const [name, why] of Object.entries(w.failed)) { console.log(`NOT BUILT: ${name}: ${why}`); process.exitCode = 1; }
   const found = await FX.gather(w); w.close(); say('all of it is found'); const { files, beside, said } = FX.dressFx(found); fs.mkdirSync(out, { recursive: true });
   for (const f of files) fs.writeFileSync(path.join(out, f.name), writeKn5(f.scene)); for (const f of beside) fs.writeFileSync(path.join(out, f.name), f.data);
-  fs.writeFileSync(path.join(out, LAY.STILL), JSON.stringify(found.wet)); fs.writeFileSync(path.join(out, 'stops_fx.json'), JSON.stringify(FX.stopsOf(found), null, 1)); fs.writeFileSync(path.join(out, LAY.LIST), JSON.stringify({ models: files.map((f) => f.name), beside: beside.map((f) => f.name) }));
+  fs.writeFileSync(path.join(out, LAY.STILL), JSON.stringify(found.wet)); fs.writeFileSync(path.join(out, LAY.STOOD), JSON.stringify(found.stood)); fs.writeFileSync(path.join(out, 'stops_fx.json'), JSON.stringify(FX.stopsOf(found), null, 1)); fs.writeFileSync(path.join(out, LAY.LIST), JSON.stringify({ models: files.map((f) => f.name), beside: beside.map((f) => f.name) }));
   for (const [kind, s] of said) console.log(`${kind.padEnd(9)} ${String(s.things).padStart(5)} of them, ${s.meshes} meshes, ${s.triangles} triangles`);
   console.log(`NOT TAKEN, ${found.left.length}:`); for (const q of found.left) console.log(`   ${q.what}: ${q.why}, ${q.n}`); if (found.left.some((q) => q.why === FX.UNSAID)) process.exitCode = 1;
 }
