@@ -11,10 +11,11 @@
 //   rockMean                  the rock's own mean colour, linear, for what must match it
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { mx_noise_float } from '../noise_short.js';
 import { fetchDds } from '../kit/surface.js';
 import { patternsAt } from './grounds.js';
 import { openGrounds } from './grounds_ask.js';
-const { float, vec2, vec3, vec4, cross, dFdx, dFdy, select, If, positionView, cameraWorldMatrix, texture, cameraPosition, normalize, dot, abs, length, smoothstep, mix, pow, sin, mx_noise_float } = TSL;
+const { float, vec2, vec3, vec4, cross, dFdx, dFdy, select, If, positionView, cameraWorldMatrix, texture, cameraPosition, normalize, dot, abs, length, smoothstep, mix, pow, sin } = TSL;
 
 const ASSETS = new URL('../assets/', import.meta.url), SCANS = { cliff: 'ground/', sand: 'kit/', gravel: 'kit/' };
 export const rockMean = [0.50, 0.215, 0.12];

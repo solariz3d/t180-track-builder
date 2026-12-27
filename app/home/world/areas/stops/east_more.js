@@ -3,6 +3,7 @@
 // All of it stands on the court. Free for cars: 10 m along the front, 8 between the counter and the pumps, 6 behind the rings, and the whole inside of their bend.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
+import { mx_noise_float } from '../../noise_short.js';
 import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 
 const TAU = Math.PI * 2, circle = (r, n = 64) => Array.from({ length: n }, (_, i) => [r * Math.cos(i * TAU / n), r * Math.sin(i * TAU / n)]);
@@ -98,7 +99,7 @@ export async function more(w, ground, rest = () => {}) {
 // mirrored in the wet floor, and what they and the small lamps throw on the tar (a place holds no more lamps than twelve, and these are all taken)
 const WHITE = [1, 0.9, 0.72], TEAL = [0.02, 0.9, 0.75];
 async function alive(kit, S) {
-  const { light } = kit, { Fn, float, vec3, vec4, attribute, positionWorld, positionGeometry, cameraPosition, modelWorldMatrixInverse, normalWorld, normalize, reflect, smoothstep, varying, sin, abs, exp, pow, dot, mix, fract, step, atan, time, mx_noise_float } = TSL;
+  const { light } = kit, { Fn, float, vec3, vec4, attribute, positionWorld, positionGeometry, cameraPosition, modelWorldMatrixInverse, normalWorld, normalize, reflect, smoothstep, varying, sin, abs, exp, pow, dot, mix, fract, step, atan, time } = TSL;
   const group = new THREE.Group(), own = [], night = smoothstep(0.35, 0.8, light.U.night), clear = () => float(1).sub(light.haze(positionWorld)), run = (k) => pow(sin(k.mul(0.7).sub(time.mul(2.2))).mul(0.5).add(0.5), float(5));
   const wear = (name, colour, o) => { const m = new THREE.MeshBasicNodeMaterial(o); m.name = `halo-${name}`; m.setupEnvironment = () => null; m.colorNode = Fn(colour)(); own.push(m); return m; }, adds = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
   const show = (g, m, order = 0) => { const o = new THREE.Mesh(g, m); o.name = m.name; o.renderOrder = order; o.userData.noShadow = true; if (!own.includes(g)) own.push(g); group.add(o); return o; };

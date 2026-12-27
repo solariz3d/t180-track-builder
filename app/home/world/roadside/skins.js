@@ -11,6 +11,7 @@
 //     facing    what the lamps' light on the flat road is to be multiplied by for this face: nothing on one that looks away, more on a pole's own top
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { mx_noise_float } from '../noise_short.js';
 import { scan, noisePicture } from '../hub/scans.js';
 import { airNodes } from '../outside/sky.js';
 import { sheet as signSheet, SHINE } from './signs.js';
@@ -49,7 +50,7 @@ export function openSkins({ basic, light: { U, lit, fog, shadeOf }, place, pics 
   // a dark line where x passes 0, w metres wide, softened over a pixel and gone when it is far thinner than one
   const line = (x, w) => { const f = fwidth(x).add(0.002); return smoothstep(f.add(w), f.mul(0.3).add(w * 0.4), abs(x)).mul(float(w).div(f).mul(1.6).min(1)); };
   // the land's sand, and where it lies: the same tongues down the wind that lie on the road (hub/roads_surface.js), so they run on into the gutter
-  const sandy = (P) => { const q = P.xz, n = TSL.mx_noise_float(vec3(q.mul(0.004), 1)).mul(0.5).add(0.5), s = land(pics.sand, q.div(3)); return { c: mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), n).mul(leanAt(P)).mul(ease(s.c, 0.8)), s: s.s }; };
+  const sandy = (P) => { const q = P.xz, n = mx_noise_float(vec3(q.mul(0.004), 1)).mul(0.5).add(0.5), s = land(pics.sand, q.div(3)); return { c: mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), n).mul(leanAt(P)).mul(ease(s.c, 0.8)), s: s.s }; };
   const tongues = (P) => { const q = P.xz, run0 = q.x.mul(0.83).add(q.y.mul(0.56)), lie0 = q.y.mul(0.83).sub(q.x.mul(0.56)), drift = nz(q.div(211)).a.mul(60).add(nz(q.div(83).add(0.6)).r.mul(17)), lie = lie0.add(drift), run = run0.add(drift.mul(0.4));
     return nz(vec2(run.div(163), lie.div(71))).g.mul(0.5).add(nz(vec2(run.div(59), lie.div(18.7)).add(0.4)).b.mul(0.32)).add(nz(vec2(run.div(13.3), lie.div(4.1)).add(0.7)).r.mul(0.18)); };
   const make = (name, look) => { const m = basic(); m.name = `roadside-${name}`; m.positionNode = place; m.colorNode = Fn(() => look(positionWorld, normalize(normalWorld), uv()))(); mats[name] = m; return m; };

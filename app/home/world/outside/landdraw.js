@@ -11,6 +11,7 @@
 //   mouthsOf(areas)                 the plan's openings as sums: { local(P) nodes, inside(x, z), hole(P), sun(P, toSun), ... }
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { mx_noise_float } from '../noise_short.js';
 import * as LAND from './land.js';
 import { ROADS, BRIDGES } from './network.js';
 import { fallAt } from './roadline.js';
@@ -354,14 +355,16 @@ export function drawLake({ lake, mat }) {
 // ---- the mouths in the rock. A height file cannot hold a roof over a floor, so the land's own face is left undrawn inside the arch (hole), and a room stands
 // behind it: floor, sides, roof and back in one surface, with the shaft's sides where there is one ----
 const D2R = Math.PI / 180;
+// the arches' own edge, broken, always inside the room behind it: x how high, y how wide. One for all the mouths, for it asks only where the point lies: whoever asks several works it out once
+const torn = (P) => mx_noise_float(P.mul(0.075)).mul(0.13).add(mx_noise_float(P.mul(0.31)).mul(0.035)).add(0.89).min(0.995);
+export const raggedAt = (P) => vec2(torn(P), torn(P.zxy)).toVar();
 export function mouthsOf(areas = AREAS) {
   return Object.values(areas).filter((p) => p.opening).map((p) => {
     const o = p.opening, h = p.heading * D2R, c = Math.cos(h), s = Math.sin(h), sh = p.shaft, big = !!sh;
     const local = (P) => { const dx = P.x.sub(p.x), dz = P.z.sub(p.z); return vec3(dx.mul(s).sub(dz.mul(c)), P.y.sub(p.y), dx.mul(c).add(dz.mul(s))); };
     const turn = (d) => vec3(d.x.mul(s).sub(d.z.mul(c)), d.y, d.x.mul(c).add(d.z.mul(s)));
     const arch = (x) => { const t = abs(x).div(o.w / 2), k = max(t.sub(1 - o.arch), 0).div(o.arch); return sqrt(max(float(1).sub(k.mul(k)), 0)).mul(o.h); };
-    const ragged = (P) => TSL.mx_noise_float(P.mul(0.075)).mul(0.13).add(TSL.mx_noise_float(P.mul(0.31)).mul(0.035)).add(0.89).min(0.995);   // the arch's own edge, broken, always inside the room behind it
-    const hole = (P) => { const q = local(P); let on = q.y.greaterThan(o.through ? select(q.z.lessThan(-0.8), float(0.25), float(0.62)) : 0.25).and(q.z.lessThan(4)).and(q.z.greaterThan(-14)).and(q.y.lessThan(arch(q.x.div(ragged(P.zxy).mul(0.5).add(0.5))).mul(ragged(P))));
+    const hole = (P, ragged = raggedAt(P)) => { const q = local(P); let on = q.y.greaterThan(o.through ? select(q.z.lessThan(-0.8), float(0.25), float(0.62)) : 0.25).and(q.z.lessThan(4)).and(q.z.greaterThan(-14)).and(q.y.lessThan(arch(q.x.div(ragged.y.mul(0.5).add(0.5))).mul(ragged.x)));
       if (sh) on = on.or(length(vec2(q.x.sub(sh.x), q.z.sub(sh.z))).lessThan(sh.r).and(q.y.greaterThan(8))); return on; };
     // the room's size at a depth t (0 the mouth, 1 the back): a cave opens out behind its mouth, an alcove closes down to its back
     const size = (t) => { const end = t > 0.8 ? Math.sqrt(Math.max(0, 1 - ((t - 0.8) / 0.2) ** 2)) : 1; return o.bored ? [o.w, o.h] : big ? [o.w * (1 + 0.42 * Math.sin(Math.PI * Math.min(1, t * 1.05))) * end, o.h * (1 + 0.36 * Math.sin(Math.PI * Math.min(1, t * 1.1))) * (0.25 + 0.75 * end)] : [o.w * (1 - 0.12 * t * t) * (0.55 + 0.45 * end), o.h * (1 - 0.62 * t * t) * (0.3 + 0.7 * end)]; };

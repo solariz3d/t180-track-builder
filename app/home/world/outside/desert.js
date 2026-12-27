@@ -30,7 +30,7 @@ import * as S from './sizes.js';
 import { rng, tilesOf } from './scatter.js';
 import { createBehind } from './behind.js';   // what the rock hides from every eye in the hub
 import { createShotSees, roomOf } from './shotsees.js';   // what an idle shot never sees
-import { makeShade, drawTiles, roadsKept, joinRoads, roadLift, drawLake, drawRoom } from './landdraw.js';
+import { makeShade, drawTiles, roadsKept, joinRoads, roadLift, drawLake, drawRoom, raggedAt } from './landdraw.js';
 import { firstOf, roadsHere } from './made.js';
 import { askMade, SEED, KEEP } from './made_ask.js';
 import { groundOf, mouthsHere } from './ground.js';
@@ -67,13 +67,14 @@ import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
 import { createTurns, createStep, roomLeft } from './turns.js';
 import { afterThis } from '../pageturn.js';
 import { eyeRest, holdShaders, nextOf, SHARE } from './shaderhold.js';
+import { SHORT, mx_noise_float } from '../noise_short.js';
 import { openClearing } from './clearing.js';
 import { openTapes } from '../kept/tape.js';
 import { openDust } from './dust.js';
 import { openBeyond, clearAir, cloudShade, groundOutside } from './beyond.js';
 export { TODS, skyAt };
 const { Fn, float, vec2, vec3, uniform, positionWorld, positionWorldDirection, cameraPosition, normalize, normalWorld, normalLocal, normalGeometry, positionGeometry, dot, abs, floor, length,
-  smoothstep, mix, pow, sin, sign, texture, hash, mx_noise_float, atan, exp, max, select, attribute, step, reflect } = TSL;
+  smoothstep, mix, pow, sin, sign, texture, hash, atan, exp, max, select, attribute, step, reflect } = TSL;
 
 // the sun's travel for a height, on the room's old bearing (in through the -z side and a little the -x): for stills at a set time
 export function sunTravel(el) { const h = Math.hypot(0.41, 0.89), e = el * Math.PI / 180; return new THREE.Vector3(0.41 / h * Math.cos(e), -Math.sin(e), 0.89 / h * Math.cos(e)); }
@@ -162,7 +163,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const RAKE = 0.55, raked = (N, Ng) => { const k = mix(float(1), toSun.y.div(length(toSun.xz).max(0.05)).div(RAKE).clamp(1, 4), nK.mul(smoothstep(0.72, 0.93, Ng.y))); return normalize(vec3(N.x.mul(k), N.y, N.z.mul(k))); };
   const cover = attribute('aCover', 'vec4').xy, landColour = () => { const P = positionWorld, Ng = drawnNormal(normalize(attribute('aNor', 'vec4').xyz), attribute('aNor', 'vec4').w), k = landAlb(P, Ng, cover); const alb = pastWall(k.alb.mul(k.ao), P, Ng).toVar(); return fog(lit(alb, raked(k.N, Ng), P).add(alb.mul(yard.on(P, k.N))), P); };
   const landMat = basic(); landMat.colorNode = Fn(() => landColour())();
-  const mouthMat = basic(); mouthMat.colorNode = Fn(() => { const P = positionWorld; for (const m of mouths) TSL.Discard(m.hole(P)); return landColour(); })();
+  const mouthMat = basic(); mouthMat.colorNode = Fn(() => { const P = positionWorld; const ragged = raggedAt(P); for (const m of mouths) TSL.Discard(m.hole(P, ragged)); return landColour(); })();
   // THE LAND ONCE MORE, SMALL, for the place that keeps it (areas/well/): at (x, y, z) in the world, k of its size, cut off at `reach` metres of the large one from the middle and open inside `open`. Its colours are
   // worked out where the large one lies and as from as much farther off; its rocks' shadows are the large ones', for it is the same sun over the same shape; and over both lies the light of the place it is in
   const small = async ({ at, k, reach, open = 0, space, geometry }) => { const mid = vec3(...at), far = (P) => P.sub(mid).div(k), eye = far(cameraPosition), m = basic();
@@ -399,7 +400,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     const farther = farLand(); if (!besides()) await farther;
     if (gone) { if (kit) kit.dispose(); return; }
     tapes = openTapes({ files: HALVES.map((n) => new URL(`./${n}`, import.meta.url).href), code: ['./land.js', './ground.js'].map((n) => new URL(n, import.meta.url).href) });   // what the places work out is kept (kept/tape.js)
-    const ctx = { tapes, THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
+    const ctx = { tapes, THREE, TSL: SHORT, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
       light: { lit, onLand, yard, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: () => besides() && !trickles(), between: () => (trickles() ? new Promise((r) => setTimeout(r, BETWEEN)).then(landed) : null), side: () => (besides() && !trickles() ? SIDE : 1), alive: () => !gone, others: {}, making: (name) => { if (W) W.making = name; }, rooms, dropPlant, cast: shade.cast, small, hubEdge, hubBack };
     // only what somebody is about to see is loaded (areas/need.js), by a table of the land it was made for. Where the page keeps no camera of the world's own nobody can say what that is: all of it
     const plan = { ...AREAS, ...BESIDE, ...STOPS }, next = createNext({ at: land.at, plan }); await next.learn([...ORDER, ...STOP_ORDER], frame); if (gone) return;

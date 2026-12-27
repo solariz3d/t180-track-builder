@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The longest shaders outside the hub are built in a fraction of the time,** so the picture has less to stop for while the places come in. Nearly all of their time went into three's noise, which the card's compiler writes out in full wherever it is asked. It is asked in a shorter form now, with the same numbers, and the ragged edge of the cave's and the cliffs' mouths is worked out once and not twice for each. `app/home/world/noise_short.js`, `outside/landdraw.js` (`raggedAt`).
 - **The hub no longer opens with an error in its log.** A page that names no icon is asked for one by the browser itself, and the app answers 500 for a file it does not have. The page says now that it has none.
 - **The painted lines of the town's main street are no bumps in Assetto Corsa.** Each parking line was a bar 7 cm high that a wheel met. A wheel meets the road under it now. `src/export/worldwrite.js` `offPaint`; `tools/world-ac.cjs --world --only ground` writes what is hit by itself.
 - **The wind pump's wheel, the wind sock and the washing no longer glow by night in Assetto Corsa.** The table took them for lamp glass. `src/export/worldfx.js`.
