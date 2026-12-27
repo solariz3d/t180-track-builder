@@ -79,6 +79,9 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
 
   // a race track's tar (worldlap.js): its picture by the mesh's uv, the grain from above, for the tar is cut and its uvs run at no one size
   const lap = (t, m) => { need(t, m); return make('look_lap', 'ksMultilayer', 1, { multR: 1 / PIC.metresOf('asphalt'), multG: 1 / PIC.metresOf('sand'), multB: 1 / PIC.metresOf('sand'), multA: 1 / PIC.metresOf('sand'), magicMult: 1 / TONE }, [['txDiffuse', t.name], ['txMask', m.name], ...LAYERS.map(([k], n) => [`txDetail${k}`, need(PIC.scanOf(n ? 'sand' : 'asphalt')[0])[0]])]); };
+  // a yard (worldyard.js): its picture by the mesh's uv, the road's own grain and relief from above
+  const yard = (kind, name, t, m) => { const four = [kind === 'earth' ? 'gravel' : 'asphalt', 'sand', 'sand', 'sand']; need(t, m);
+    make(name, 'ksMultilayer', 1, { ...Object.fromEntries(LAYERS.map(([k], n) => [`mult${k}`, 1 / PIC.metresOf(four[n])])), magicMult: 1 / TONE }, [['txDiffuse', t.name], ['txMask', m.name], ...LAYERS.map(([k], n) => [`txDetail${k}`, need(PIC.scanOf(four[n])[0])[0]])]); return name; };
   // cards that are cut to a leaf's outline by the picture's holes
   const leaves = (t) => make('look_leaf_cut', 'ksPerPixelAT', lift(1.6), { ksAlphaRef: 0.5 }, [['txDiffuse', need(t)[0]]], { alphaTested: true });
 
@@ -96,6 +99,6 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
   const ini = ({ lamps = [], bounced = false } = {}) => { for (const { at } of lamps) if (!at.every(Number.isFinite)) throw new Error('look: a lamp hangs nowhere');
     return ['; written by the track builder: how the hub\'s world looks in the game', '[INCLUDE]\nINCLUDE = common/conditions.ini, common/materials_track.ini, common/materials_pbr.ini\n', `[LIGHTING]\nBOUNCED_LIGHT_MULT = ${bounced ? '1, 1, 1, 1' : '0, 0, 0, 0'}\n`, ...says.map((s) => s[1]), lampsIni(lamps)].filter(Boolean).join('\n').replace(/\n/g, '\r\n'); };
   const file = (f) => { files.set(f.name, f); };
-  return { dress, land, road, lap, leaves, wear, ini, textures, own: { make, say, need, file }, materials: () => [...mats.values()], files: () => [...files.values()], cells };
+  return { dress, land, road, lap, yard, leaves, wear, ini, textures, own: { make, say, need, file }, materials: () => [...mats.values()], files: () => [...files.values()], cells };
 }
 module.exports = { openLook, layIn, kindOf, KINDS, TONE, SIZES, NIGHT };
