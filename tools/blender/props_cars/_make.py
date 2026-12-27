@@ -65,7 +65,7 @@ def crushed(ob, name, stand, seed):
         x, y, z = v.co.x, v.co.z, -v.co.y; n = noise.noise_vector(Vector((x * 1.7 + seed, y * 1.7, z * 1.7))); m = noise.noise_vector(Vector((x * 5 + seed, y * 5, z * 5)))
         if stand >= 0:
             t = max(0, y - .68); y = min(y, .68) + t * stand + (n.z * .16 + m.z * .05) * min(1, t * 4); x += n.x * .20 * min(1, t * 3); z += n.y * .20 * min(1, t * 3)
-        else: k = min(1, max(0, y / .60)); f = noise.noise(Vector((x * .8 + seed, 0, z * 2.2))); z += .10 * f * k; x += .05 * abs(noise.noise(Vector((seed, y * 9, z * 1.3)))) * (1 if x > 0 else -1); y = .012 + .315 * (1 - (1 - k) ** 1.7) + n.z * .045 * k + m.z * .020; x = x * 1.04 + n.x * .16 * (.4 + k) + m.x * .03; z += n.y * .20 * (.3 + k) + m.y * .03
+        else: y = max(0, y - (_saloon.BODY['low'](max(-2.245, min(2.245, z))) - .29)); k = min(1, y / .60); f = noise.noise(Vector((x * .8 + seed, 0, z * 2.2))); z += .10 * f * k; x += .05 * abs(noise.noise(Vector((seed, y * 9, z * 1.3)))) * (1 if x > 0 else -1); y = .012 + .315 * (1 - (1 - k) ** 1.7) + n.z * .045 * k + m.z * .020; x = x * 1.04 + n.x * .16 * (.4 + k) + m.x * .03; z += n.y * .20 * (.3 + k) + m.y * .03
         if inside[v.index] and stand >= 0: y -= .035 * min(1, max(0, y - .60) * 6)
         v.co = (x, -z, max(0, y))
     return thinned(q, 1350) if stand < 0 else q
