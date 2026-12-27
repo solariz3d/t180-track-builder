@@ -1,6 +1,6 @@
 // export_worldbaked.test.js: node --test test/export_worldbaked.test.js. A thing with pictures of its own crosses into the game in the colours it has in the hub (src/export/worldbaked.js).
 const test = require('node:test'), assert = require('node:assert/strict');
-const { drawsOf, openWorld } = require('../src/export/worldplace.js'), { kindOf } = require('../src/export/look/table.js'), { worn, sheetOf } = require('../src/export/worldbaked.js');
+const { drawsOf, openWorld } = require('../src/export/worldplace.js'), { kindOf } = require('../src/export/look/table.js'), { worn, sheetOf } = require('../src/export/worldbaked.js'), { listen } = require('../src/export/worldwhole.js');
 
 const RED = [0.5, 0.02, 0.02, 2], TEAL = [0.02, 0.4, 0.4, 2];
 // two copies of a saloon as the hub stands them, one in each paint
@@ -15,3 +15,4 @@ test('its colours are known, and a row of the look\'s table takes it', async () 
 test('the grain lies on it in metres', async () => { const { draws } = await cars; for (const { shape: s } of draws) { let wide = 0; for (let i = 0; i < s.uv.length; i++) wide = Math.max(wide, Math.abs(s.uv[i])); assert.ok(wide > 1.2 && wide < 6, `${wide}`); } });
 test('without paint a face has the sheet\'s own colour, and paint covers only what is painted', () => { const face = { colour: [0.2, 0.1, 0.05], painted: 0 }; assert.deepEqual(worn(face, [1, 1, 1, 0]), [0.2, 0.1, 0.05]); assert.deepEqual(worn(face, RED), [0.2, 0.1, 0.05]); });
 test('a sheet that is not there is refused', () => assert.throws(() => sheetOf('nothing_like_it'), /0 sheets/));
+test('what wears none of the kit\'s scans is told to have no colour of theirs', async () => { const W = await openWorld(), coloursOf = listen(W.THREE), shapes = await W.kit.load('props_cars/cars.glb'); let asked = 0; W.kit.baked(shapes.saloon, [{ m: new W.THREE.Matrix4(), paint: RED }], { sheet: 'props_cars/cars' }).traverse((o) => { if (o.isMesh) { asked++; assert.equal(coloursOf(o.material), null); } }); assert.ok(asked); });
