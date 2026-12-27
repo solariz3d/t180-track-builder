@@ -153,5 +153,5 @@ export async function build(ctx) {
   // under 1, which the page's black would show through)
   // the cars once more, as the turntables mirror them: made before the frame is, while the room's own are still under way. Asked for after it, the hub stood ready and waited for them
   const early = () => (w.mirror ? w.mirror.warm() : null);
-  return { ...w, ahead, early, last, place, light, near, nearAt, bring, first: desert.areas.first, whole, landIn, stands, cue, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, ahead, early, last, place, light, near, nearAt, bring, first: desert.areas.first, whole, landIn, stands, cue, breathe: desert.breathe, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }

@@ -102,6 +102,7 @@ const PIECE = 2 * 1024 * 1024;      // bytes of a big car file asked for at once
 const PIECE_OPENING = 4 * PIECE;    // sees that, and each piece waits for the page to be done with what it is building: larger ones then
 export const WALK_NEAR = 16;       // m: a car he walks up to has its full pictures made ready from here, the nearest two at most
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
+const SOUND_REST = 400;       // ms he stays with a car before its sound is made ready: who leafs through them all fetches none
 const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole before the intro may let go (W.drawnWhole)
 // Three compiles in slices and waits for the next frame after each (vendor/three/PATCHES.md, patch 3). Under the intro no frame of the world is seen and the load
 // should be quick, and with three's own 8 ms a 60 Hz screen's compile stood still half of its time: longer ones there. Once the world is shown, a slice has to fit
@@ -539,7 +540,9 @@ class T180World extends HTMLElement {
     for (const k of ['pointerdown', 'pointermove', 'wheel', 'keydown']) { window.addEventListener(k, heard, heardOpts); this._cleanup.push(() => window.removeEventListener(k, heard, heardOpts)); }
     // every car change (W.go, the pick from the home state below) comes here
     let sharpDue = 0;   // a glide's neighbours still to sharpen once it lands: ticks counted since the change (L365 stage 6)
-    const quietFor = (i) => { if (hand && i !== chosen) hand.leave(); if (panel) panel.wake(); };   // another car is chosen: the one that runs goes off
+    // the sound of the car on show is made ready before he starts it: once the cars stand, while the hub's shaders are still built and the intro plays, and again once he has stayed with that car for SOUND_REST
+    let soundAt = null, carsStand = false; const soundReady = () => { clearTimeout(soundAt); if (hand && carsStand) soundAt = setTimeout(() => { if (this._disposed) return; if (W.away) W.away.then(soundReady); else hand.ready(chosen); }, SOUND_REST); }; this._cleanup.push(() => clearTimeout(soundAt));
+    const quietFor = (i) => { if (hand && i !== chosen) hand.leave(); if (panel) panel.wake(); soundReady(); };   // another car is chosen: the one that runs goes off
     const goNow = (i, there = false) => {   // there: the camera is at the car at once (he walked up to it), and its neighbours are sharpened as after a glide
       // (sharpen, once chosen is i, places the car if it was not yet, in its full pictures, while the glide runs)
       quietFor(i); if (this.reduce.matches) { chosen = i; theme.cut(i); return sharpen(); }
@@ -551,12 +554,12 @@ class T180World extends HTMLElement {
       chosen = i; const worn = sharpen(0); sharpDue = 1; return worn;
     };
     let onFoot = null;   // the car being taken on foot, while the hub's choice of it comes back through go(): { i, worn }
-    let trip = null, startTo = null, landing = null, toNovice = null;   // the flight to the protos and back (below), or toNovice, to the beginners' car: the one the camera is on or was on last; startTo: the plate asked for while the hub's camera was still on its own way; landing: a car chosen while the camera was still among the others, gone to once it is back
+    let trip = null, startTo = null;   // the camera's flight to the protos and to the beginners' car, and back (below); startTo: the plate asked for, while what stands there is still made ready
     const isAway = () => !!trip && trip.state().at !== 'hub';
     const go = (i) => {
       idle.input();   // a car chosen from anywhere ends the idle loop, and the glide starts from where its camera is
       i = ((i % N) + N) % N;
-      if (isAway()) { const at = trip.home(i); landing = at === i ? null : i; if (at !== chosen) goNow(at, true); sayProtos(); return; }   // the hub's own camera waits at that car, and the flight comes in to it
+      if (isAway()) { trip.home(i); if (i !== chosen) goNow(i, true); sayProtos(); return; }   // the hub's own camera waits at that car, and the flight comes in to it
       if (i === chosen && !theme.gliding()) return;
       quietFor(i); if (onFoot && onFoot.i === i) { onFoot.worn = goNow(i, true); return; }
       goNow(i);
@@ -579,10 +582,11 @@ class T180World extends HTMLElement {
       const now = performance.now(); tables.step(gap, now, walk.on());   // by the clock, so no stop makes them stick (loop.js) (while he walks the car and its deck stand still)
       theme.place();
       if (flying || padMoved() || (hand && hand.revving())) idle.input();   // flying is input, and so is a foot held down: no idle shot starts under either
-      if (startTo !== null && !isAway() && standsAt(startTo) && !theme.gliding()) { const k = startTo; startTo = null; trip = tripTo(k); if (trip !== toNovice && theme.bring) theme.bring('protos'); trip.to(chosen, plateOf(k)); sayProtos(); }   // from where the camera stands still, so nothing jumps, and never to an empty plate: they are read as soon as the hub is shown, long before most clicks
+      if (trip && !isAway()) { camera.getWorldDirection(fwd); trip.saw(camera.position.toArray(), fwd.toArray(), camera.fov, dt); }
+      if (startTo !== null && readyAt(startTo)) { const k = startTo; startTo = null; if (k < protos.length && theme.bring) theme.bring('protos'); trip.to(chosen, k); sayProtos(); }   // from wherever the camera is, in one movement; never to a plate whose car, in its full pictures, is not there yet: the panel says so meanwhile, and the camera goes on with what it does
       const ap = trip && trip.frame(dt);
       if (ap) { idle.input(); camera.position.set(...ap.pos); camera.lookAt(...ap.target); if (camera.fov !== ap.fov) { camera.fov = ap.fov; camera.updateProjectionMatrix(); } }
-      if (trip && trip.state().at !== awayAt) { sayProtos(); if (awayAt === 'hub' && landing !== null) { const i = landing; landing = null; go(i); } }
+      if (trip) { const at = trip.state().at; if (at !== awayAt) sayProtos(); inFlight(at === 'out' || at === 'back'); carFirst(makesReady()); }
       if (viewDue && idle.state().state === 'wait') { viewDue = false; view.open(renderer.toneMappingExposure); }   // (a run that is on its way back gets there first)
       const ip = view.on() ? view.frame(dt) : idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
       shot = !!ip; if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
@@ -592,8 +596,8 @@ class T180World extends HTMLElement {
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
       if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
-      if (noviceCars) noviceCars.frame(eyeFor(camera), true);
-      if (protoCars) protoCars.frame(eyeFor(camera), !!trip && trip !== toNovice && trip.state().at === 'out' && trip.state().hall, placeIn);
+      if (noviceCars) noviceCars.frame(eyeFor(camera), true, true, !!W.flight);
+      if (protoCars) protoCars.frame(eyeFor(camera), !!trip && trip.state().at === 'out' && trip.state().hall, placeIn, !!W.flight);
       if (rock) rock.step(dt);   // after the far cars: a car that wears its copy shows no other
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
       if (wind) wind.frame([camera.position.x, camera.position.y, camera.position.z]);
@@ -679,27 +683,34 @@ class T180World extends HTMLElement {
       skin: async (id, skin) => { if (skin) return cache.skin(id, skin + SMALL); const m = await cache.model(id); return { materials: m.materials.map((x) => pbrFor(x, m.kn5Tex)) }; }, full: (id, skin) => carReads.read('skin', id, skin), free: freeSet,
       send: async (materials) => { const pics = [...new Set(materials.flatMap((m) => [m.map, m.normalMap]))].filter((p) => p && p.image), sent = await sender.send(pics).done; if (sent.dropped) throw new Error('its pictures were let go while they were sent'); } });
     protoCars = W.protoCars = standing(protos, new Promise((r) => { protosMay = r; })); protosStand(); this._cleanup.push(() => protoCars.dispose());
-    if (W.solar && novices.length) { const q = noviceSpot(hubSizes(N)); noviceCars = W.noviceCars = standing(novices, new Promise((r) => { noviceMay = r; }), { day: 3.2 }); this._cleanup.push(() => noviceCars.dispose()); noviceCars.stand([{ x: q.x, y: q.top, z: q.z, yaw: q.yaw }]).catch((e) => console.error(`the beginners' car does not stand: ${e && e.message}`)); }
+    if (W.solar && novices.length) { const q = noviceSpot(hubSizes(N)); noviceCars = W.noviceCars = standing(novices, new Promise((r) => { noviceMay = r; }), { day: 3.2 }); this._cleanup.push(() => noviceCars.dispose()); noviceCars.near(0); noviceCars.stand([{ x: q.x, y: q.top, z: q.z, yaw: q.yaw }]).catch((e) => console.error(`the beginners' car does not stand: ${e && e.message}`)); }
     // ---- TO THE PROTOS AND BACK (areas/protos/flight.js): the page asks for plate k or for home; the hub's chosen car stays chosen all the while ----
     // world-protos says it: { n: how many there are, ready: they all stand, waiting: one is asked for and the camera is not off yet, at: 'hub' | 'out' | 'there' | 'back', k: the plate }
     let awayAt = 'hub'; const sayProtos = () => { const s = trip ? trip.state() : { at: 'hub', k: 0 }; awayAt = s.at; this.dispatchEvent(new CustomEvent('world-protos', { bubbles: true, detail: { n: trip ? protos.length : 0, ready: !!trip && protoCars.state().done, waiting: startTo !== null, at: s.at, k: s.k } })); };
     // the plates are counted through: the protos', and after them the beginners'
-    let toProtos = null; const plateOf = (k) => (k < protos.length ? k : k - protos.length), tripTo = (k) => (k < protos.length ? toProtos : toNovice), standsAt = (k) => (k < protos.length ? !!plates && protoCars.stands(plateOf(k)) : noviceCars.stands(plateOf(k)));
-    if (noviceCars) toNovice = createFlight({ S: hubSizes(N), P: beginners(hubSizes(N)), fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE });
-    if (W.solar && protos.length) { const S = hubSizes(N); trip = toProtos = W.trip = createFlight({ S, P: protosPlan({ edge: S.gate.r1, back: S.back.a, cars: protos.length }), fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE }); protoCars.near(Math.floor((protos.length - 1) / 2)); protoCars.whole.then(() => { if (!this._disposed) sayProtos(); }); }
-    this.toProto = (k) => { if (!Number.isInteger(k) || k < 0 || k >= protos.length + novices.length || !tripTo(k)) return false; if (flying) flyOff(); if (viewLine) viewOff(); landing = null; idle.input(); if (k < protos.length) { if (theme.first) theme.first('protos'); protoCars.near(k); } if (isAway() && trip === tripTo(k)) { startTo = null; trip.to(chosen, plateOf(k)); } else if (isAway()) { startTo = k; trip.home(chosen); } else startTo = k; sayProtos(); return true; };
+    const plateOf = (k) => (k < protos.length ? k : k - protos.length), readyAt = (k) => (k < protos.length ? !!plates && protoCars.ready(k) : noviceCars.ready(plateOf(k)));
+    // W.flight: null, or while the camera flies to a car or back a promise that is done when it is there. What is made in the background waits for it
+    let landed = null; const inFlight = (yes) => { if (yes === !!W.flight) return; if (yes) W.flight = new Promise((r) => { landed = r; }); else { W.flight = null; landed(); } }; W.flight = null; this._cleanup.push(() => inFlight(false));
+    let readied = null; const carFirst = (yes) => { if (yes === !!W.carFirst) return; if (yes) W.carFirst = new Promise((r) => { readied = r; }); else { W.carFirst = null; readied(); } }; W.carFirst = null; this._cleanup.push(() => carFirst(false));   // the same, while the car asked for is made ready and its place stands. Not once all cars are in and it is not among them: it will not come
+    const makesReady = () => startTo !== null && startTo < protos.length && !!plates && !readyAt(startTo) && (protoCars.stands(startTo) || !protoCars.state().done);
+    W.asked = () => startTo !== null;   // a car behind the hub or the beginners' is asked for and still made ready
+    if (W.solar && (protos.length || noviceCars)) { const S = hubSizes(N); trip = createFlight({ S, P: [...(protos.length ? [protosPlan({ edge: S.gate.r1, back: S.back.a, cars: protos.length })] : []), ...(noviceCars ? [beginners(S)] : [])], fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE });
+      W.trip = { state: () => { const s = trip.state(); return s.novice ? { ...s, at: 'hub' } : s; } };   // whether he is on his way to the place behind the hub: the beginners' car stands in the hub
+      if (protos.length) { protoCars.near(Math.floor((protos.length - 1) / 2)); protoCars.whole.then(() => { if (!this._disposed) sayProtos(); }); } }
+    this.toProto = (k) => { if (!Number.isInteger(k) || k < 0 || k >= protos.length + novices.length || !trip) return false; if (flying) flyOff(); if (viewLine) viewOff(); idle.input(); if (k < protos.length) { if (theme.first) theme.first('protos'); protoCars.near(k); } startTo = k; sayProtos(); return true; };
     this.fromProtos = () => { startTo = null; sayProtos(); if (isAway()) go(chosen); };
-    this.protosAt = () => (trip ? { n: protos.length, ready: protoCars.state().done, novice: trip === toNovice, ...trip.state() } : { n: 0, ready: false, at: 'hub', k: 0 });
+    this.protosAt = () => (trip ? { n: protos.length, ready: protoCars.state().done, ...trip.state() } : { n: 0, ready: false, at: 'hub', k: 0 });
 
     // ---- the hub's choice drives the world ----
     let skinShown = home.state.choice.skin;
     // the protos: state.proto is the one chosen in the panel, and the camera goes where it is; none chosen, it comes home
-    let protoWas = null; const followProto = (st) => { const p = st.proto || null; if (p === protoWas) return; const was = protoWas, all = [...protos, ...novices], k = p ? all.findIndex((c) => c.id === p.car) : -1; protoWas = p;
+    let protoWas = null; const followProto = (st, i) => {   // i: the car of the ring chosen with it, or -1
+      const p = st.proto || null; if (p === protoWas) return; const was = protoWas, all = [...protos, ...novices], k = p ? all.findIndex((c) => c.id === p.car) : -1; protoWas = p;
       if (k >= 0 && p.skin && p.skin !== all[k].skin) { all[k].skin = p.skin; (k < protos.length ? protoCars : noviceCars).dress(plateOf(k), p.skin); }
-      if (k < 0) this.fromProtos(); else if (!was || was.car !== p.car || !isAway()) this.toProto(k); };
+      if (k < 0) { startTo = null; sayProtos(); if (isAway() && (i < 0 || i === chosen)) go(chosen); }   // (another car of the ring: straight to that one, below)
+      else if (!was || was.car !== p.car || !isAway()) this.toProto(k); };
     this._cleanup.push(home.subscribe((st) => {   // (a rescan that finds other cars leaves the ring as it opened: it is rebuilt when the hub reopens)
-      followProto(st);
-      const i = st.choice.car ? slotOf(st.choice.car) : -1;
+      const i = st.choice.car ? slotOf(st.choice.car) : -1; followProto(st, i);
       // L361: the chosen slot wears the version picked, worn at once (in its full pictures) whether or not a glide to it starts with it
       const sl = i >= 0 ? slots[i] : null, v = sl ? variantIn(i, st.choice.car) : null;
       if (sl && v !== sl.car) { if (hand && i === chosen) hand.leave(); if (panel) panel.wake(); sl.car = v; skinShown = st.choice.skin; wear(sl, st.choice.skin, true).catch((e) => failedCar(sl, e)); if (i === chosen) return; }
@@ -808,7 +819,7 @@ class T180World extends HTMLElement {
       return PIECE_MAGIC.every((v, i) => b[i] === v) ? { total: Number(new DataView(b.buffer, b.byteOffset + 8, 8).getBigUint64(0, true)), bytes: b.subarray(16) } : { total: b.length, bytes: b.subarray(from, from + len) }; };   // (a reader that knows no pieces gives it whole)
     // what a car says of its engine: two small plain files. One the app will not hand over, or that is not there, is null, and its start is told from the rest
     const carText = (path) => this.invoke('world_read', { path }).then((b) => new TextDecoder().decode(new Uint8Array(b)), () => null), carTells = async (id) => { const [coords, words] = await Promise.all([carText(`${carDir(id)}\\extension\\car_coordinates.lua`), carText(`${carDir(id)}\\ui\\ui_car.json`)]); return { coords, words }; };
-    if (theme.feet) { hand = this._hand = makeHand({ N, read: bankPiece, tells: carTells, volume: () => home.state.sound, say: () => sayWalk(),
+    if (theme.feet) { hand = this._hand = makeHand({ N, read: bankPiece, tells: carTells, volume: () => home.state.sound, say: () => sayWalk(), breathe: theme.breathe,
       car: (i) => { const sl = slots[i], p = sl.sg.position; return { id: sl.car.id, at: [p.x, p.y, p.z], turn: sl.sg.rotation.y + sl.angle, len: sl.size ? sl.size.len : 4 }; } });
       let loud = home.state.sound; this._cleanup.push(() => hand.dispose(), home.subscribe((st) => { if (st.sound !== loud) hand.volume(loud = st.sound); })); }
     // a car's body leaned by its engine (rock.js); W.rock.body(slot) is the group whatever rides on that body is hung on. A world that dresses the cars its own way keeps them whole
@@ -857,6 +868,7 @@ class T180World extends HTMLElement {
     let loaded = 0;
     const progress = () => this.dispatchEvent(new CustomEvent('world-progress', { detail: { loaded, total: cars.length } }));
     await this._step(`cars (${N})`, async () => { await ahead; await Promise.all(outward.map((i) => place(slots[i]).then(() => { loaded++; progress(); }))); });
+    carsStand = true; soundReady();
     // compiled as the scene pass draws (its target and attachments), so the first frame builds none of the scene's pipelines (renderer.compileAsync alone
     // compiles for the canvas, a different target, and the deck's extra attachment has nowhere to go there)
     // L335: every placed car compiled, IN VIEW OR NOT. compileAsync culls like a frame (three's Renderer project(): a mesh outside the camera's frustum is

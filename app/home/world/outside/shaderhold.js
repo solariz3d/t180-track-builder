@@ -5,14 +5,20 @@
 // last one took, and never longer than MOST, so a place still comes on a long drive. THE LIGHT ONES NEVER WAIT: three goes through a material's three parts by turns (KINDS), and only the first, the
 // colour of a point, is heavy; the other two take next to nothing, and a rest before each was most of the time a place took. Once the eye rests nothing waits. What is remembered already is let through at once.
 //
-//   const held = holdShaders({ renderer, moving, now, share, most })
+//   const held = holdShaders({ renderer, moving, stop, now, share, most })
 //     moving()        does the eye move now, or something before it
+//     stop()          nothing at all is begun now, light or heavy: the camera flies. Left out: never
 //     share           a number, or a function that says it for the moment
-//     stop()          nothing at all is to be done now: the next heavy stage waits for as long as this says so. None: never
 //   await held.during(run)    only what is compiled while run()'s promise is open waits: a car he has asked for never does
 //   held.close()              three's own way again
 export const SHARE = 40, MOST = 1000, FREE = 1.5, KINDS = 3;   // times a stage's own length; ms; ms of a stage no rest follows, no more than any other piece of work puts on a frame; three's shaderStages: fragment, vertex, compute
-export function holdShaders({ renderer, moving, now = () => performance.now(), share = SHARE, most = MOST, stop = () => false }) {
+// whether the eye rests: it has stood still for `long` ms. Not counted as moving while a car is asked for and still made ready: the camera circles the one it stands at then, and what he waits for is in the same line as all the rest
+export function eyeRest({ long, now = () => performance.now() }) { let stirred = 0; return { saw(moved, asked = false) { if (moved && !asked) stirred = now(); }, still: () => now() - stirred >= long }; }
+// takes what goes into the next compile out of the line [{ first, name }]: the place he waits for by itself, else those that go first (`side` at once at the most), else `most` of the rest, in their order
+export function nextOf(line, { most, side = most, wanted = null }) {
+  const at = wanted ? line.findIndex((q) => q.name === wanted) : -1; if (at >= 0) return line.splice(at, 1);
+  const ours = line.findIndex((q) => !q.first); return line.splice(0, ours > 0 ? ours : ours < 0 ? side : most); }
+export function holdShaders({ renderer, moving, stop = () => false, now = () => performance.now(), share = SHARE, most = MOST }) {
   const nodes = renderer._nodes; if (!nodes || typeof nodes.getForRenderAsync !== 'function') throw new Error('shaderhold: this three writes its shaders another way');
   const own = Object.hasOwn(nodes, 'getForRenderAsync'), was = nodes.getForRenderAsync; let open = 0, last = -Infinity, rest = 0;
   const known = (ro) => nodes.get(ro).nodeBuilderState !== undefined || nodes.nodeBuilderCache.has(nodes.getForRenderCacheKey(ro));
