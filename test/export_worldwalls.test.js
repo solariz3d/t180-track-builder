@@ -1,0 +1,6 @@
+// export_worldwalls.test.js: node --test test/export_worldwalls.test.js. The steep faces of the land as it is shipped find room on their sheets (src/export/worldwalls.js): after a new bake the packing can fail
+// though nothing got steeper, and then no land can be painted or written. The three fullest sheets of the eight, some 65 of 100 taken; the others have a third and more to spare. Half a minute.
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const { sheetsOf, SPAN, WALL_NY } = require('../src/export/worldland.js'), { wallsOf } = require('../src/export/worldwalls.js'), HOME = path.join(__dirname, '../app/home/world/outside');
+const shipped = (async () => { const L = await import('../app/home/world/outside/land.js'), F = await import('../app/home/world/outside/landfile.js'); return Object.assign(L.parseLand(await F.openLand(F.HALVES.map((f) => fs.readFileSync(path.join(HOME, f))))), { indexFor: L.indexFor, TILE_N: L.TILE_N }); })();
+for (const k of [0, 3, 5]) test(`the cliffs of the shipped land have room on sheet ${k}`, async () => { const w = wallsOf(await shipped, { ...sheetsOf().sheets[k], wide: SPAN, deep: SPAN / 2 }, k, WALL_NY); assert.ok(w.count > 1000 && w.used > 0.6 && w.used < 1, `${w.count} pieces, ${w.used}`); });
