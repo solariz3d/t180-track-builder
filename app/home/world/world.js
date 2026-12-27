@@ -881,7 +881,7 @@ class T180World extends HTMLElement {
         const mine = painter = createPainting({ renderer, camera, slot: sl, stand: theme.standHeight, pictureOf: nameOf, reach: (x) => slotReach(x, x.i === theme.lit()), compile, canvas, reduced: () => this.reduce.matches, ended: (what) => { if (what === 'camera' && painter === mine) painter = null; } });
         mine.cutNow = () => { if (painter === mine) painter = null; mine.cut(); }; painting = mine;
         return Object.assign(mine, { car: id, skin, dir: carDir(id), listing: async () => { const l = await this.invoke('world_car', { path: carDir(id) }); files.set(id, l); return l; }, read: wholeFile,
-          leave: (to = null) => mine.end({ after: () => back(own ? was.skin : to || was.skin).catch((e) => failedCar(sl, e)) }).finally(() => { if (painting === mine) painting = null; }) });
+          leave: (to = null) => { if (to && !own) skinShown = to; return mine.end({ after: () => back(own ? was.skin : to || was.skin).catch((e) => failedCar(sl, e)) }).finally(() => { if (painting === mine) painting = null; }); } });   // (skinShown at once: the hub's own word of the new skin comes next, and dresses the car no second time)
       } catch (e) { painter = null; await back(was.skin).catch(() => null); throw e; }
     };
     let painting = null; this._cleanup.push(() => { if (painting) painting.cutNow(); });

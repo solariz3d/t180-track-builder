@@ -62,6 +62,10 @@ test('a second stroke of the brush joins the first on one layer', () => {
   const { J } = opened(), a = put(J, { spec: { kind: 'brush' } }), hit = J.hit([-6, 0.6, 1.4], [1, 0, 0]); J.put({ design: plain([0, 0, 255, 255]), spec: { kind: 'brush' }, view: { ...VIEW, eye: [-6, 0.6, 1.4] }, hit, w: 0.5, h: 0.5, onto: a.id });
   const q = picture(J, 'One.dds'); assert.equal(J.state().layers.length, 1); assert.deepEqual(points(q, HIT), [255, 0, 0, MASK]); assert.deepEqual(points(q, dot(0.85, 0.5)), [0, 0, 255, MASK]);
 });
+test('where a stroke is clear the one under it stays', () => {
+  const { J } = opened(), a = put(J, { spec: { kind: 'brush' } }), half = { width: 32, height: 32, rgba: new Uint8Array(4 * 32 * 32).map((_, i) => ((i >> 2) % 32 < 16 ? [0, 0, 0, 0] : [0, 0, 255, 255])[i % 4]) }; put(J, { design: half, spec: { kind: 'brush' }, onto: a.id });
+  const q = picture(J, 'One.dds'); assert.deepEqual(points(q, dot(0.42, 0.5)), [255, 0, 0, MASK]); assert.deepEqual(points(q, dot(0.58, 0.5)), [0, 0, 255, MASK]);
+});
 test('a click finds the design that is seen there, and none beside it', () => {
   const { J } = opened(), a = put(J), b = put(J, { w: 0.3, h: 0.3 }); assert.equal(J.pick(VIEW.eye, VIEW.forward), b.id); assert.equal(J.pick([-6, 0.6, 0.4], [1, 0, 0]), a.id); assert.equal(J.pick([-6, 0.6, 1.8], [1, 0, 0]), null);
 });

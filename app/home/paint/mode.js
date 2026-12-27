@@ -44,7 +44,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   layer.replaceChildren(pane, svg, el('div', { id: 'pt-tools' }), el('div', { id: 'pt-layers' }), el('div', { id: 'pt-foot' }, say, strip), file);
 
   // ---- what is going on ----
-  let P = null, worker = null, asks = new Map(), askId = 0, open = false, entering = null, S = null, stash = null, raf = 0;
+  let P = null, worker = null, asks = new Map(), askId = 0, open = false, entering = null, S = null, stash = null, raf = 0, going = null;
   const fresh = () => ({ car: null, from: '', takes: null, parts: [], pictures: [], state: { layers: [], base: null, parts: {}, undo: false, redo: false, dirty: false }, tool: null, held: null, sel: null, part: null, mouse: null, hit: null, far: 9, col: COLOURS[0], brushCol: COLOURS[4], brush: N.brush.size, brushMirror: false, size: N.design.size, flat: false, text: 'SPEED', number: '7', saved: null, saving: null, words: '', busy: 0 });
   const sayIt = (t) => { say.textContent = t || ''; };
   const failed = (e) => { const m = String((e && e.message) || e); log(`paint: ${e && e.stack ? e.stack : e}`); sayIt(m); };
@@ -77,7 +77,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
     return (entering = (async () => {
       try {
         const w = world(); if (!w || typeof w.paint !== 'function') throw new Error('Paint needs the hub to stand, and it does not yet');
-        P = await w.paint(); if (!open) return;
+        await going; P = await w.paint(); if (!open) { const p = P; P = null; p.leave(null).catch(() => null); return; }   // (going: the camera on its way home from the last time)
         raf = win.requestAnimationFrame(frame); const st = home.state, c = [...st.protos, ...st.novices].find((x) => x.id === P.car) || home.findCar(P.car); shownCar.textContent = c ? c.name : P.car;
         if (again && stash.car === P.car && stash.skin === P.skin) { stash = null; P.sheets(S.pictures); for (const b of S.base || []) P.ground(b); await P.ready; const r = await run('all'); await toCard(r.pieces); S.takes = S.pictures.length > 0; took(r); sayIt('Your work is as you left it.'); return; }
         if (again) { stash = null; worker.terminate(); worker = null; S = fresh(); }
@@ -186,8 +186,10 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
 
   // ---- the brush: painted on a pane of glass before the eye, and the glass laid on the car as any design is ----
   let glass = null;
+  /** The pane, made and sent to the card as the brush is taken: the first stroke would wait for it. In the page's own memory, for it is read back after every stroke. */
+  function glassReady() { if (!glass) { glass = el('canvas', { width: N.brush.side, height: N.brush.side }); glass.g = glass.getContext('2d', { willReadFrequently: true }); } const v = P.view(); D.strokeOn(glass.g, S.brushCol, 8, [9, 9], [9, 9]); P.hold(glass, 'glass', heldAt(v, add(v.eye, v.forward, 5), 1, 1, 0), 0); }
   function startStroke(p) {
-    const v = P.view(), k = N.brush.side / Math.max(v.w, v.h); if (!glass) { glass = el('canvas', { width: N.brush.side, height: N.brush.side }); glass.g = glass.getContext('2d', { willReadFrequently: true }); }   // kept in the page's own memory: it is read back after every stroke
+    const v = P.view(), k = N.brush.side / Math.max(v.w, v.h); if (!glass) glassReady();
     glass.g.clearRect(0, 0, glass.width, glass.height); const D0 = S.hit.far * dot(P.ray(...p), v.forward), h = 2 * D0 * v.t, w = h * v.w / v.h;
     stroke = { v: { ...v, eye: v.eye.slice() }, k, D: D0, w, h, r: Math.max(0.75, S.brush / h * v.h / 2 * k), colour: S.brushCol, last: p.map((x) => x * k), todo: [p], box: null, key: `glass ${win.performance.now()}` };
     stroke.p = { eye: v.eye.slice(), at: add(v.eye, v.forward, D0), right: v.right.slice(), up: v.up.slice(), toward: v.forward.slice(), w, h, reach: N.brush.reach, own: true, flat: false, flip: false, side: 0 };
@@ -205,7 +207,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   // ---- the tools, the strip under the car, the layers ----
   function tool(t) {
     if (S.saving !== null) return; S.held = null; S.sel = null; S.part = null; S.tool = S.tool === t ? null : t; sayIt(HINT[S.tool] || '');
-    if (S.tool === 'text') hold({ kind: 'text', design: 'slant', text: S.text }); else if (S.tool === 'number') hold({ kind: 'number', design: 'roundel', text: S.number }, { size: N.design.number }); else refresh();
+    if (S.tool === 'text') hold({ kind: 'text', design: 'slant', text: S.text }); else if (S.tool === 'number') hold({ kind: 'number', design: 'roundel', text: S.number }, { size: N.design.number }); else refresh(); if (S.tool === 'brush' && P) glassReady();
   }
   const row = (...k) => el('div', { className: 'pt-row' }, ...k), label = (t) => el('span', { className: 'lab', textContent: t });
   const button = (text, on, f, id) => { const b = el('button', { type: 'button', className: 'pt-btn', textContent: text,onclick: () => Promise.resolve(f()).catch(failed) }); if (id) b.id = id; if (on !== null) b.setAttribute('aria-pressed', !!on); return b; };
@@ -270,9 +272,9 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   }
   const dirty = () => open && S && S.state.dirty, question = (title, message) => (dirty() ? askChoice(doc, { title, message, cancelValue: 'cancel', buttons: ASK }) : null);
   function exit() {
-    if (!open) return; const p = P, to = S.saved; open = false; P = null; win.cancelAnimationFrame(raf); grab = press = stroke = popped = null; staged = null; wishes.clear(); drawn = layersWas = stripWas = stripFor = ''; svg.replaceChildren();
+    if (!open) return; const p = P, to = S.saved; open = false; P = null; win.cancelAnimationFrame(raf); grab = press = stroke = popped = null; staged = null; aiming = false; wishes.clear(); drawn = layersWas = stripWas = stripFor = ''; svg.replaceChildren();
     if (worker && !stash) { worker.terminate(); worker = null; asks.clear(); } canvases.clear(); delete doc.body.dataset.paint; setMode(null); win.setTimeout(() => { if (!open) { layer.hidden = true; bar.hidden = true; } }, 320);
-    if (p && !stash) { p.leave(to).catch((e) => log(`paint: the car did not go back to its bay: ${e && e.message ? e.message : e}`)); if (to) { if (home.state.proto && home.state.proto.car === p.car) home.selectProtoSkin(to); else home.selectSkin(to); } }
+    if (p && !stash) { going = p.leave(to).catch((e) => log(`paint: the car did not go back to its bay: ${e && e.message ? e.message : e}`)); if (to) { if (home.state.proto && home.state.proto.car === p.car) home.selectProtoSkin(to); else home.selectSkin(to); } }
   }
   const leaveAsked = nav.makeLeave(closer, { go: exit, save, log, ask: () => question('Save before leaving?', 'This skin has changes that are not saved. Going back to the T-180 HUB leaves Paint.') });
   let leaving = false; async function leave() { if (!open || leaving || S.saving !== null) return; leaving = true; S.held = null; refresh(); try { await leaveAsked(); } catch (e) { failed(e); } finally { leaving = false; } }
