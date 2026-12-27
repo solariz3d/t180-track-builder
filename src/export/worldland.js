@@ -2,13 +2,11 @@
 //
 //   THE SHEETS   the land is 15.36 km square. One square picture serves 7,680 m by 3,840 m of it, so 8 serve it all, and near and far wear the same one. A dot is
 //                the same number of metres everywhere on it: SPAN metres from edge to edge, both ways.
-//                The upper half (v 0.5 to 1) is the ground from above. The lower half is the steep faces, laid from the side in ROWS strips, each as high as the land:
-//                three for faces that look along z, by how far in z they stand, three for faces that look along x, two bands side by side. Faces that stand behind
-//                each other within one band share their dots.
+//                The upper half (v 0.5 to 1) is the ground from above. The lower half is the steep faces, seen from the side, each cliff on dots of its own (worldwalls.js).
 //   WHY WALLS    the game's layered ground shader lays its scans down from above by the place in the world, so on a wall they smear. Faces steeper than WALL_NY
 //                are meshes of their own, for a shader that goes by the mesh's own coordinates.
 //
-//   sheetsOf(land)                    -> { y0, rowH, sheets: [{ name, x0, z0 }] }; refuses a land higher than a strip
+//   sheetsOf(land)                    -> { sheets: [{ name, x0, z0 }] }
 //   tileMeshes(land, tile, S, opt)    -> { steps: [[mesh]], near, far, hit: mesh }, steps from the finest copy to the coarsest, near the first of them and far the last; a mesh is scene.js's, without its material:
 //                                        `skin` says 'floor' | 'wall' | 'far' | 'hit', `sheet` which, `far` how much its points are held to the full sun (stepsOf), `join` the square of so many metres joinFar joins it in, 0: none
 //                                        opt.open(x, y, z): is a place in a mouth in the rock? A face whose middle lies in one is left out, near, far and hit
@@ -21,33 +19,25 @@
 //   sealed(fine, coarse)              the fine meshes stay until every coarse one is there: the game measures to a mesh's middle, and theirs are not in one place
 //   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
 // `land` is what outside/land.js parseLand gives, with that module's indexFor and TILE_N handed in as land.indexFor, land.TILE_N (it is an ES module; this one is not).
-const { KEY } = require('./desertground.js');
-const SPAN = 7680, DEEP = 3840, HALF = 7680, ROWS = 6, WALL_NY = Math.cos(50 * Math.PI / 180), HIT_EVERY = 2, FAR_END = 20000;
-const BAND_Z = DEEP / 3, BAND_X = SPAN / 6;
+const { KEY } = require('./desertground.js'), { wallsOf } = require('./worldwalls.js');
+const SPAN = 7680, DEEP = 3840, HALF = 7680, WALL_NY = Math.cos(50 * Math.PI / 180), HIT_EVERY = 2, FAR_END = 20000;
 
-function sheetsOf(land) {
-  let lo = Infinity, hi = -Infinity;
-  for (const t of land.tiles) { const drop = 1.5 + t.step * 1.6; lo = Math.min(lo, t.lo - drop); hi = Math.max(hi, t.hi); }
-  const rowH = DEEP / ROWS;
-  if (!(hi - lo <= rowH)) throw new Error(`worldland: the land is ${(hi - lo).toFixed(1)} m from its lowest to its highest; a strip holds ${rowH.toFixed(1)}`);
+function sheetsOf() {
   const sheets = [];
   for (let z0 = -HALF; z0 < HALF; z0 += DEEP) for (let x0 = -HALF; x0 < HALF; x0 += SPAN) sheets.push({ name: `land_${sheets.length}`, x0, z0 });
-  return { y0: lo - (rowH - (hi - lo)) / 2, rowH, sheets };
+  return { sheets };
 }
 const inside = (v, n) => Math.min(n - 1, Math.max(0, Math.floor(v)));
 const sheetAt = (x, z) => inside((z + HALF) / DEEP, 4) * 2 + inside((x + HALF) / SPAN, 2);
 
-// the strip a face lies in, from the way it looks and where its middle stands: { row, u0, wide }. back: its u runs against the world's own way, so that seen from outside
-// it always runs to the right. A kn5 does not say which way round a picture lies, so on a mirrored one the relief would be inside out
-function stripOf(sh, alongZ, x, z) {
-  if (!alongZ) return { row: inside((z - sh.z0) / BAND_Z, 3), u0: 0, wide: 1 };
-  const b = inside((x - sh.x0) / BAND_X, 6); return { row: 3 + b % 3, u0: b < 3 ? 0 : 0.5, wide: 0.5 };
-}
+// where a steep face lies on its sheet. Its u runs against the world's own way where it looks back, so that seen from outside it always runs to the right: a kn5 does not say which way round a picture lies, so on a
+// mirrored one the relief would be inside out
+const wallAt = (land, sh, si, n, a, b, c) => wallsOf(land, { x0: sh.x0, z0: sh.z0, wide: SPAN, deep: DEEP }, si, WALL_NY).place(n, a, b, c);
 
 // how a triangle lies to a mouth: 0 outside it, 1 in it, else partly. Asked along its sides too: a mouth can reach in there and touch neither a corner nor the middle
 const FINE = 4, middleOf = (a, b, c) => [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3);
 function within(open, a, b, c) { let n = open(...middleOf(a, b, c)) ? 1 : 0, all = 1; for (const [p, q] of [[a, b], [b, c], [c, a]]) for (let k = 0; k < 6; k++) { all++; if (open(p[0] + (q[0] - p[0]) * k / 6, p[1] + (q[1] - p[1]) * k / 6, p[2] + (q[2] - p[2]) * k / 6)) n++; } return n === 0 ? 0 : n === all ? 1 : 0.5; }
-// every k-th point's triangles, sorted by sheet and by how they are laid. to(sheet, wall) names the mesh a triangle goes to; null leaves it out
+// every k-th point's triangles, sorted by sheet and by how they are laid. S.bare: all of them on the ground's dots, for what is never seen. to(sheet, wall) names the mesh a triangle goes to; null leaves it out
 function cut(land, t, k, S, to, skirts = true, open = null, lower = null) {   // k: or the triangles themselves
   const m = land.meshOf(t), index = typeof k === 'number' ? land.indexFor(k) : k, top = (land.TILE_N + 1) ** 2, P = m.position, N = m.normal, out = new Map();
   for (let i = 0; i < index.length; i += 3) {
@@ -65,16 +55,15 @@ function cut(land, t, k, S, to, skirts = true, open = null, lower = null) {   //
     // a skirt can hang exactly on the line between two sheets: it goes with its own tile, not with the next one
     const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n);
     if (!(l > 0)) return;
-    const in_ = skirt ? 1e-3 : 0, mx = (a[0] + b[0] + c[0]) / 3 * (1 - in_) + (t.x0 + t.size / 2) * in_, mz = (a[2] + b[2] + c[2]) / 3 * (1 - in_) + (t.z0 + t.size / 2) * in_, si = sheetAt(mx, mz), sh = S.sheets[si], wall = !skirt && n[1] / l < WALL_NY, key = to(si, wall); if (key === null) return;
-    const alongZ = Math.abs(n[0]) > Math.abs(n[2]), back = alongZ ? n[0] > 0 : n[2] < 0, st = wall ? stripOf(sh, alongZ, mx, mz) : null, side = wall ? `${si}/${st.row}/${st.u0}/${back}` : `${si}/floor`;
+    const in_ = skirt ? 1e-3 : 0, mx = (a[0] + b[0] + c[0]) / 3 * (1 - in_) + (t.x0 + t.size / 2) * in_, mz = (a[2] + b[2] + c[2]) / 3 * (1 - in_) + (t.z0 + t.size / 2) * in_, si = sheetAt(mx, mz), sh = S.sheets[si], steep = !skirt && !S.bare && n[1] / l < WALL_NY; if (to(si, steep) === null) return;
+    const st = steep ? wallAt(land, sh, si, n, a, b, c) : null, wall = !!st, key = to(si, wall), side = wall ? `${si}/${st.id}` : `${si}/floor`;
     if (!out.has(key)) out.set(key, { sheet: si, seen: new Map(), p: [], n: [], uv: [], i: [], c: [] });
     const g = out.get(key);
     const of = (A, k, j) => (shares ? shares[j][0] * A[4 * tri[0] + k] + shares[j][1] * A[4 * tri[1] + k] + shares[j][2] * A[4 * tri[2] + k] : A[4 * tri[j] + k]);
     [a, b, c].forEach((w, j) => { const q = tri[j], id = shares ? `${w.map((v) => v.toFixed(3))}|${side}` : `${q}|${side}`; let v = g.seen.get(id);
       if (v === undefined) { v = g.p.length / 3; g.seen.set(id, v); g.p.push(...w);
         const nn = [of(N, 0, j), of(N, 1, j), of(N, 2, j)], nl = Math.hypot(...nn) || 1; g.n.push(nn[0] / nl, nn[1] / nl, nn[2] / nl); g.c.push(of(m.cover, 0, j) / 255, of(m.cover, 1, j) / 255);
-        const m_ = (alongZ ? w[2] - sh.z0 : w[0] - sh.x0) / SPAN;
-        if (wall) g.uv.push(st.u0 + (back ? st.wide - m_ : m_), (st.row * S.rowH + w[1] - S.y0) / SPAN); else g.uv.push((w[0] - sh.x0) / SPAN, 0.5 + (w[2] - sh.z0) / SPAN); }
+        if (wall) { const m = st.alongZ ? w[2] : w[0]; g.uv.push(((st.back ? -m : m) + st.du) / SPAN, (w[1] + st.dv) / SPAN); } else g.uv.push((w[0] - sh.x0) / SPAN, 0.5 + (w[2] - sh.z0) / SPAN); }
       g.i.push(v); });
   }
   return out;
@@ -134,7 +123,7 @@ function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, open = 
   const box = [t.x0, t.lo - 1.5 - t.step * 1.6, t.z0, t.x0 + t.size, t.hi, t.z0 + t.size];
   const steps = stepsOf(t, reach).map((p, i) => { const more = { castShadows: p.casts, lodIn: p.from, lodOut: p.to, far: p.far, join: p.join }, near = p.skin === 'near';
     return [...cut(land, t, p.off ? thinned(land, t, p.off, p.road) : 1, S, near ? (s, wall) => `${wall ? 'wall' : 'floor'}_${s}` : (s) => `far_${s}`, true, open)].map(([key, g]) => pinned(mesh(`LAND_${name}_${key}${i ? `_${i}` : ''}`, g, key.split('_')[0], more), box)); });
-  const g = cut(land, t, HIT_EVERY, S, () => 'hit', false, open, lower).get('hit');
+  const g = cut(land, t, HIT_EVERY, { ...S, bare: true }, () => 'hit', false, open, lower).get('hit');
   return { steps, near: steps[0], far: steps[steps.length - 1], hit: mesh(`1${KEY}_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
 }
 // Two copies of one place change over at one spot only if they have one middle, and what is thinned has another: so each gets two points more, the corners of the box they share, on a triangle with no face

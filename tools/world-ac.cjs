@@ -100,7 +100,7 @@ function writeLand(land, S, { out, cell, only, again, reach = 1, also = null, dr
 // ---- the whole world ----
 // what was painted by --paint
 // how it was painted is kept beside it: with other materials the land would be another colour
-const HOW = 'how.json', HOW_NOW = JSON.stringify({ gain: SKIN.GAIN, relief: true });
+const HOW = 'how.json', HOW_NOW = JSON.stringify({ gain: SKIN.GAIN, relief: true, cliffs: 'apart' });
 function paintedAsNow(folder) { const f = path.join(folder, HOW), had = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 'nothing'; if (had !== HOW_NOW) throw new Error(`world-ac: ${folder} was painted another way (${had}, not ${HOW_NOW}); paint into a new folder`); }
 const painted = (folder, sheet) => { const of = (n) => { const f = path.join(folder, n); if (!fs.existsSync(f)) throw new Error(`world-ac: no ${f}; --paint makes it`); return { name: n, data: fs.readFileSync(f) }; }; return { base: of(`${sheet.name}.dds`), mask: of(`${sheet.name}_mask.dds`) }; };
 async function paint(folder, dots, one) {
