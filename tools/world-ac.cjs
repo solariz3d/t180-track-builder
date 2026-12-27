@@ -59,7 +59,7 @@ function landScene(land, S, tile, name, dots) {
 function bothSides(p) {
   if (!p.both) return p; const n = p.positions.length / 3, twice = (a, f = (v) => v) => { const o = new Float32Array(a.length * 2); o.set(a); for (let i = 0; i < a.length; i++) o[a.length + i] = f(a[i]); return o; }, t = p.indices.length, indices = new Uint32Array(t * 2); indices.set(p.indices);
   for (let i = 0; i < t; i += 3) { indices[t + i] = p.indices[i] + n; indices[t + i + 1] = p.indices[i + 2] + n; indices[t + i + 2] = p.indices[i + 1] + n; }
-  return { ...p, both: false, positions: twice(p.positions), normals: twice(p.normals, p.is === 'plant' ? undefined : (v) => -v), uvs: twice(p.uvs), indices, ...(p.homeL ? { homeL: twice(p.homeL), homeT: twice(p.homeT) } : {}) };
+  return { ...p, both: false, positions: twice(p.positions), normals: twice(p.normals, p.is === 'plant' || p.hue ? undefined : (v) => -v), uvs: twice(p.uvs), indices, ...(p.homeL ? { homeL: twice(p.homeL), homeT: twice(p.homeT) } : {}), ...(p.hue ? { hue: twice(p.hue) } : {}) };
 }
 // all of a place's plain colours in one small picture, so one material and as few meshes as its points allow. A material whose colour could not be read is grey here, and is named
 function placeMeshes(p) {

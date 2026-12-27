@@ -86,8 +86,8 @@ function roadPieces({ lengths }, { paved, lift = 0, dressed = false }) {
   return [...(I.length ? [{ positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(U), indices: new Uint32Array(I), materialKey: 'road', what: paved ? 'tar' : 'earth', both: false, clear: false }] : []), ...yards];
 }
 
-const SIDE = { steel: [0.36, 0.36, 0.35], concrete: [0.42, 0.39, 0.35], stone: [0.47, 0.33, 0.24], net: [0.16, 0.11, 0.08], sheet: [0.5, 0.45, 0.3], lens: [0.9, 0.85, 0.7], land: [0.5, 0.26, 0.15] };   // roadside/index.js PLAIN; land: the rock laid behind a wall
-const SIDE_LEFT = { light: 'light laid over what is there', shade: 'shade laid over what is there', halo: 'glow or vapour' }, TINTS = 8;
+const SIDE = { steel: [0.36, 0.36, 0.35], concrete: [0.42, 0.39, 0.35], stone: [0.45, 0.262, 0.175], kerb: [0.72, 0.72, 0.715], net: [0.16, 0.11, 0.08], sheet: [0.5, 0.45, 0.3], lens: [0.9, 0.85, 0.7], land: [0.5, 0.26, 0.15] };   // roadside/index.js PLAIN; land: the rock laid behind a wall; stone: a laid wall's, in the middle of its blocks' colours; kerb: the drive's, cut from the fountain's marble (roadside/skins.js)
+const SIDE_LEFT = { light: 'light laid over what is there', shade: 'shade laid over what is there', halo: 'glow or vapour' }, TINTS = 8, KERB = 4;
 const uvOf = (m, n) => { if (!m.uv || m.uv.length !== 2 * n) throw new Error('worldroads: a sign that does not say where on the sheet it is'); return Float32Array.from(m.uv); };
 function sidePieces(bags, level) {
   const pieces = [], materials = {};
@@ -95,8 +95,9 @@ function sidePieces(bags, level) {
     const print = b.mat === 'sheet' ? PRINTS.signs() : null;
     for (const m of b.list) { const n = m.position.length / 3, index = m.index ? Uint32Array.from(m.index) : Uint32Array.from({ length: m.turn }, (_, i) => i), normals = m.normal || Float32Array.from({ length: 3 * n }, (_, i) => m.aNor[4 * Math.floor(i / 3) + i % 3] / 127), by = new Map();
       // a piece's own shade: aMark's first number, how much darker it is than its kind
-      for (let t = 0; t < index.length; t += 3) { const k = m.aMark ? Math.round(TINTS * Math.max(0, Math.min(1, m.aMark[4 * index[t]]))) : 0; if (!by.has(k)) by.set(k, []); by.get(k).push(index[t], index[t + 1], index[t + 2]); }
-      for (const [k, ix] of by) { const key = `side-${b.mat}-${k}`; materials[key] = { colour: SIDE[b.mat].map((v) => +(v * (1 - k / TINTS)).toFixed(4)), from: `roadside/index.js PLAIN ${b.mat}` }; pieces.push({ positions: m.position, normals, uvs: print ? uvOf(m, n) : new Float32Array(2 * n), indices: Uint32Array.from(ix), materialKey: key, what: `roadside: ${b.mat}`, both: b.mat === 'net', clear: false, ...(print && { print }) }); } } }
+      // (its third says which of its kind's looks it has, before the point: roadside/skins.js KIND)
+      for (let t = 0; t < index.length; t += 3) { const q = 4 * index[t], k = m.aMark ? Math.round(TINTS * Math.max(0, Math.min(1, m.aMark[q]))) : 0, id = `${b.mat === 'stone' && m.aMark && Math.floor(m.aMark[q + 2]) === KERB ? 'kerb' : b.mat}-${k}`; if (!by.has(id)) by.set(id, []); by.get(id).push(index[t], index[t + 1], index[t + 2]); }
+      for (const [id, ix] of by) { const [is, k] = id.split('-'), key = `side-${id}`; materials[key] = { colour: SIDE[is].map((v) => +(v * (1 - k / TINTS)).toFixed(4)), from: `roadside/index.js PLAIN ${b.mat}` }; pieces.push({ positions: m.position, normals, uvs: print ? uvOf(m, n) : new Float32Array(2 * n), indices: Uint32Array.from(ix), materialKey: key, what: `roadside: ${b.mat}`, both: b.mat === 'net', clear: false, ...(print && { print }) }); } } }
   return { pieces, materials };
 }
 

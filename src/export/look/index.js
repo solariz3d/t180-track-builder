@@ -43,7 +43,7 @@ function openLook({ ground = 'b', rock = 'b', sand = 'blown' } = {}) {
     if (way === 'scan') return { name: many(`look_${scan}`, CELLS, scan, SHINE[scan] ? scan : 'none'), at, metres: PIC.metresOf(scan) };
     if (way === 'plain') return { name: many('look_plain', CELLS, null, 'none'), at, metres: null };
     if (['metal', 'glass', 'mirror'].includes(way)) return { name: many(`look_${way}`, CELLS, null, way), at, metres: null };
-    if (way === 'marble') return { name: many('look_marble', CELLS, null, way, MULT, EASED), at, metres: null };
+    if (way === 'marble') return { name: many('look_marble', CELLS, 'marble', way, MULT, EASED), at, metres: PIC.metresOf('marble') };
     if (way === 'leaf') return { name: make('look_leaf', 'ksPerPixel', lift(1.25), {}, [['txDiffuse', CELLS]]), at, metres: null };   // a little more than its share: light comes through a leaf
     if (way === 'glow') { const name = make('look_glow', 'ksPerPixel', 1, {}, [['txDiffuse', CELLS]]);
       say('glow', `[MATERIAL_ADJUSTMENT_...]\nMATERIALS = ${name}\nKEY_0 = ksEmissive\nVALUE_0 = ${GLASS}, ${GLASS}, ${GLASS}\nCONDITION = ${NIGHT}\n\n[Material_DistantEmissive]\nMaterials = ${name}\nDotMaxDistance = 12000\n`); return { name, at, metres: null }; }
