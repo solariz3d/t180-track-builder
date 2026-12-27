@@ -41,3 +41,9 @@ test('the share may be a function, asked after each long stage: a shorter wait w
   const held = holdShaders({ renderer, moving: () => true, now: () => now, share: () => share }), turn = async () => { now += 1; };
   for (const s of [40, 10]) { share = s; await held.during(async () => { await nodes.getForRenderAsync({}, turn); const t = now; await nodes.getForRenderAsync({}, turn); waits.push(now - t); }); }
   assert.ok(waits[0] > 350 && waits[1] < 250 && waits[1] > 60, String(waits)); });
+
+test('told to stop, no heavy stage begins until it may, though the eye rests', async () => {
+  const { holdShaders } = await load(), { c, R, turn } = page([20, 1, 1, 20]); let halt = false; const hold = holdShaders({ renderer: R, moving: () => false, now: () => c.t, stop: () => halt && c.t < 500 });
+  const going = hold.during(() => R._nodes.getForRenderAsync('a', turn)); halt = true; await going;
+  assert.deepEqual(c.at, [0, 20, 21, 502]);
+});

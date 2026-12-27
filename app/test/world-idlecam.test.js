@@ -12,7 +12,7 @@ const T = require('../home/world/idleshots.js');
 const FRAME = 1 / 60;
 const ROOMS = {}; let hubSizes, CARS;
 // what W.solar.info() gives the cameras (themes/solar_carpark.js)
-const infoOf = (S) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, gapStep: S.lower.step, trees: [1.05, 0.38, -1.64], cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
+const infoOf = (S) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, back: S.back.a, gapStep: S.lower.step, trees: [1.05, 0.38, -1.64], cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
 test.before(async () => { ({ hubSizes } = await import('../home/world/hub/sizes.js')); ROOMS[7] = infoOf(hubSizes(7));
   CARS = hubSizes(7).bays.map((bay, i) => ({ bay, nose: bay + 0.6 + i, len: 4.2 + 0.2 * i, wid: 1.9, hgt: 1.2 })); });
 const SUN = Math.atan2(-0.89, -0.41);   // the car park's sun, toward it (themes/solar_carpark.js SUN)
@@ -275,10 +275,32 @@ test('with nothing ready the shot holds its last frame, then the camera goes bac
 
 test('a car\'s nose is asked for when its shot is picked, for the moment of its cut, and not again while the shot plays', () => {
   const asks = [], cars = { ...CARS_API, at: (i, ahead) => { asks.push(ahead); return CARS[i]; } }, idle = director({ cars }); idle.start(); idle.frame(FRAME, HUB, 1);
-  const s = MADE.SHOTS[idle.state().index], n = asks.length;
+  const s = MADE.SHOTS[idle.state().index]; run(idle, 1.5); const n = asks.length;   // (by then the list is written, a shot a frame)
   assert.ok(asks.some((a) => Math.abs(a - s.dur) < 0.05), `asked for ${[...new Set(asks.map((a) => +a.toFixed(2)))]} s ahead, the shot runs ${s.dur} s`);
-  run(idle, s.dur - 1); assert.equal(asks.length, n);
+  run(idle, s.dur - 2.5); assert.equal(asks.length, n);
 });
+
+// ---- the run written ahead ----
+const shownBy = (idle, secs) => { const out = []; let was = -1; run(idle, secs, HUB, 1, (r, st) => { if (st.state === 'run' && st.picks !== was) { was = st.picks; out.push(st.name); } }); return out; };
+test('the coming shots are known from the opening on, eight of them, and come as they were told', () => {
+  for (let seed = 1; seed < 12; seed++) { const idle = director({ table: T, cars: CARS_API, seed }); run(idle, 1); const told = idle.coming(8); assert.equal(told.length, 8); assert.equal(new Set(told).size, 8); idle.start(); assert.deepEqual(shownBy(idle, 90).slice(0, 8), told, `seed ${seed}`); run(idle, 1); assert.equal(idle.coming(8).length, 8); }
+});
+test('another run at every opening', () => { const all = new Set(); for (let seed = 1; seed <= 20; seed++) { const idle = director({ table: T, cars: CARS_API, seed }); run(idle, 1); all.add(idle.coming(8).join('|')); } assert.equal(all.size, 20); });
+test('the runs written ahead show each shot as often as any other, and break no rule', () => {
+  const idle = director({ table: T, cars: CARS_API, seed: 3 }), n = new Map(); idle.start(); for (const s of shownBy(idle, 3600 * 5)) n.set(s, (n.get(s) || 0) + 1); const st = idle.state(), all = T.SHOTS.map((s) => n.get(s.name) || 0), mean = all.reduce((a, b) => a + b) / all.length;
+  assert.deepEqual([st.early, st.broken, st.swapped], [0, 0, 0]); T.SHOTS.forEach((s, i) => assert.ok(all[i] > mean * 0.6 && all[i] < mean * 1.6, `${s.name}: ${all[i]} times, the others ${mean.toFixed(1)}`));
+});
+test('another car chosen while the hub stands: the list is written again, says so once, and keeps what still fits', () => {
+  let chosen = 2, said = 0; const idle = director({ table: T, stage: { rewritten: () => said++ }, cars: { chosen: () => chosen, others: () => [0, 1, 2, 3, 4, 5, 6].filter((i) => i !== chosen), at: (i) => CARS[i] } }); run(idle, 2); const was = idle.coming(8); assert.equal(said, 0);
+  chosen = 5; run(idle, 2); const now = idle.coming(8); assert.equal(said, 1); assert.equal(now.length, 8); assert.ok(now.filter((x) => was.includes(x)).length >= 4, `kept ${now.filter((x) => was.includes(x)).length}`); idle.start(); assert.deepEqual(shownBy(idle, 40).slice(0, 4), now.slice(0, 4)); assert.equal(said, 1, 'a shot shown is no change');
+});
+test('no shot is cut to before what it shows stands; the run begins with such as do, and one passed over is still to come', () => {
+  const outer = new Set(T.SHOTS.filter((s) => s.out).map((s) => s.name)); let up = false; const idle = director({ table: T, cars: CARS_API, stage: { stands: (n) => up || !outer.has(n) } }); run(idle, 1); assert.ok(idle.coming(3).every((n) => !outer.has(n)), 'it begins inside'); assert.ok(idle.coming(8).some((n) => outer.has(n)), 'none outside is asked for'); idle.start();
+  const early = shownBy(idle, 120); assert.ok(early.length > 10); assert.deepEqual(early.filter((n) => outer.has(n)), []); assert.deepEqual([idle.state().early, idle.state().broken], [0, 0]); up = true; assert.ok(shownBy(idle, 90).some((n) => outer.has(n)), 'and never one after it');
+});
+test('the first shot of a run that need not stand yet is one with few places, where there is one', () => { const some = new Set(T.SHOTS.filter((s, i) => i % 3 === 0).map((s) => s.name)); let hits = 0; for (let seed = 1; seed <= 12; seed++) { const idle = director({ table: T, cars: CARS_API, seed, stage: { few: (n) => some.has(n) } }); run(idle, 2); if (some.has(idle.coming(4)[3])) hits++; } assert.ok(hits >= 11, `${hits} of 12`); const none = director({ table: T, cars: CARS_API, stage: { few: () => false } }); run(none, 2); assert.equal(none.coming(99).length, 60); });
+test('a run that was ended goes on with what it had not shown', () => { const idle = director({ table: T, cars: CARS_API }); idle.start(); run(idle, 20); const left = idle.coming(8); idle.input(); run(idle, T.RETURN_S + 1); const now = idle.coming(8); assert.ok(now.filter((n) => left.includes(n)).length >= 4, `kept ${now.filter((n) => left.includes(n)).length} of 8`); });
+test('the list is written a shot a frame, never all at once', () => { const idle = director({ table: T, cars: CARS_API }), n = []; for (let k = 0; k < 90; k++) { idle.frame(FRAME, HUB, 1); n.push(idle.coming(99).length); } for (let k = 1; k < n.length; k++) assert.ok(n[k] - n[k - 1] <= 1, n.join(' ')); assert.equal(n[n.length - 1], 60, 'a whole run'); });
 
 // ---- every car turns ----
 test('every car turns on evenly through every cut of an idle run, into and out of its own shots, and a car shot is placed by where its nose is at the cut', () => {

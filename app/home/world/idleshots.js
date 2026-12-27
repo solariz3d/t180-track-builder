@@ -8,7 +8,7 @@
 //
 // EDITING
 //   IDLE_S      seconds with no input before the cameras start; 0 turns them off
-//   a shot      { name, family, about, lens, dur, kind, ev, evNight, cam: [from, to], look: [from, to] } and, where it has them, out, dip, needs, least, air
+//   a shot      { name, family, about, lens, dur, kind, ev, evNight, cam: [from, to], look: [from, to] } and, where it has them, out, dip, needs, least, air, off
 //     about     one word for what it is a picture of (front, rear, side, wheel, whole, row, gate, spiral, edge, roof, hub, dam and so on), so two of a kind stay apart
 //     lens      mm on a 36 mm wide frame: one of 24, 28, 35, 40, 50, 85, 135        dur     seconds on screen
 //     kind      'wide' | 'mid' | 'close'            out     true when it looks out of the building (never two wides or two closes in a row)
@@ -18,6 +18,8 @@
 //     least     how many cars the ring must hold for it (1 if not given)
 //     air       for a shot out on the land: the metres of clear air round its camera, all the way (1 if not given). Nothing nearer is drawn, and the more there is, the finer the
 //               card can tell two things far off apart: with too little, a road and the ground under it flicker through each other
+//     off       for a shot that goes round the hub with the sun: the bearings its camera keeps out of, each [middle, degrees to either side], the middle a bearing on the map or 'back', the line of the
+//               way out at the hub's back; it stands at the nearer edge of one
 //     cam, look the point the camera moves from and to, and the point it looks at from and to, both at an even speed
 //   a point     [from, degrees, distance, height], in metres. These are measured round the middle of the room (the middle of the ramp):
 //     'room'    a bearing on the map (0 west, 90 north, -90 south)         'gate'  from the gateway's middle        'sun'  from the sun's side (the moon's by night)
@@ -48,6 +50,9 @@ const ENTRY_S = 1.5;    // s: the ease from the hub's own camera into the first 
 const RETURN_S = 0.5;   // s: any input glides back to the hub's camera in this time (and the exposure with it); the input still does what it does
 const DIP_S = 0.8;      // s: a dip through dark, half out and half in, on a cut marked dip
 const CUT_FAR = 15;     // m: a return from further than this cuts instead of gliding
+
+// what stands close round the hub: the small round place behind it, on the line of the way out at its back, which moves with the number of cars; and the end of the aqueduct
+const BESIDE = [['back', 19], [48.5, 12]];
 
 const SHOTS = [
   // ---- ONE CAR: told by the car itself, its nose and its size, so each works on any car in any bay ----
@@ -133,12 +138,12 @@ const SHOTS = [
   { name: 'its rings from above', family: 'hub', about: 'hub', lens: 28, dur: 8, kind: 'wide', ev: -1, evNight: 0.5, out: true, dip: true,
     cam: [['room', 200, 70, 150], ['room', 216, 60, 140]], look: [['room', 0, 0, 5], ['room', 0, 0, 5]] },
   { name: 'through an arch of the aqueduct', family: 'hub', about: 'aqueduct', lens: 40, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true,
-    cam: [['room', 34.7, 286, 3.4], ['room', 39.8, 280, 4.6]], look: [['room', 0, 0, 9], ['room', 0, 0, 9]] },
-  { name: 'the arches, close', family: 'hub', about: 'edge', lens: 50, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true,
+    cam: [['room', 34.7, 286, 3.4], ['room', 37.25, 283, 4]], look: [['room', 0, 0, 9], ['room', 0, 0, 9]] },
+  { name: 'the arches, close', family: 'hub', about: 'edge', lens: 50, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, off: BESIDE,
     cam: [['sun', 30, 'edge+34', 2.5], ['sun', 24, 'edge+34', 2.5]], look: [['sun', 8, 'edge+4', 5], ['sun', 2, 'edge+4', 5]] },
   { name: 'the green on its rings', family: 'hub', about: 'edge', lens: 85, dur: 8, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true,
     cam: [['room', -100, 190, 16], ['room', -94, 190, 17]], look: [['room', -97, 40, 11.5], ['room', -93, 40, 11.5]] },
-  { name: 'the sun behind its rings', family: 'hub', about: 'hub', lens: 35, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true,
+  { name: 'the sun behind its rings', family: 'hub', about: 'hub', lens: 35, dur: 8, kind: 'mid', ev: -1, evNight: 0.5, out: true, dip: true, off: BESIDE,
     cam: [['sun', 184, 122, 2.9], ['sun', 178, 118, 2.9]], look: [['room', 0, 0, 20], ['room', 0, 0, 20]] },
   { name: 'the spire over the hub', family: 'hub', about: 'butte', lens: 135, dur: 8, kind: 'close', ev: -1, evNight: 0.5, out: true, dip: true,
     cam: [['room', 97.6, 1200, 14], ['room', 96.6, 1200, 16]], look: [['room', -83, 100, 58], ['room', -83, 100, 58]] },

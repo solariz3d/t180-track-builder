@@ -28,7 +28,7 @@ export async function openStone({ ctx, kit, mouth, lean = 0.07 }) {
   const rock = (P, N, floor = false) => { const w = wall(P, N); if (floor) return w; const r = roof(P, N), k = smoothstep(0.62, 0.86, abs(N.y)); return { alb: mix(w.alb, r.alb, k).min(vec3(0.95)), N: normalize(mix(w.N, r.N, k)), ao: mix(w.ao, r.ao, k) }; };
 
   const material = ({ L, twoSided = false, floor = false, dust = 0.7, low = [1.5, 0.6], wear = 0.75 }) => {
-    const m = new THREE.MeshBasicNodeMaterial({ side: twoSided ? THREE.DoubleSide : THREE.FrontSide }), K = kit.light; own.push(m); m.setupEnvironment = () => null; m.name = 'stone';
+    const m = new THREE.MeshBasicNodeMaterial({ side: twoSided ? THREE.DoubleSide : THREE.FrontSide }), K = kit.light; own.push(m); m.setupEnvironment = () => null; m.name = 'stone'; m.thinShadows = false;   // (its rock and its roof read sixteen pictures already, as many as a material may, and no pole stands in here: roadside/castshade.js)
     m.colorNode = Fn(() => { const P = positionWorld, Ng = normalize(normalWorld), k = attribute('color', 'vec4'), q = mouth.local(P), r = rock(P, Ng, floor), some = mx_noise_float(P.mul(0.8)).mul(0.5).add(0.5);
       let alb = mix(r.alb, r.alb.mul(1.22).add(vec3(0.09, 0.05, 0.035)), k.g.mul(wear));   // where a slab came off lately: cleaner, paler
       alb = mix(alb, alb.mul(floor ? vec3(0.62, 0.56, 0.52) : vec3(0.36, 0.33, 0.31)), k.b.mul(some.mul(0.5).add(0.6)).min(1));

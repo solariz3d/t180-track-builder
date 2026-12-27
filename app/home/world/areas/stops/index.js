@@ -6,7 +6,7 @@ import { FLATS } from '../../outside/network.js';
 import { yawOf, toWorld } from '../plan.js';
 import { Works, dressSoon } from './parts.js';
 import { ROADS } from '../../outside/network.js';
-import { YARDS, yardOf, yardMesh } from '../../hub/roads_yards.js';
+import { YARDS, yardSoon, yardMesh } from '../../hub/roads_yards.js';
 
 const NAMED = { gaswest: 'station west', gastown: 'station town', gaseast: 'station east', motel: 'motel' };
 export const STOPS = Object.fromEntries(Object.entries(NAMED).map(([key, name]) => { const f = FLATS.find((q) => q.name === name); if (!f) throw new Error(`the network has no flat ground called "${name}"`);
@@ -29,7 +29,8 @@ const build = (key, load, fill) => async (ctx, place, kit) => {
   const set = { live: made.live, ...(await more(w, high, rest)) }; await rest(); feet.push(...(made.feet || [])); lamps.push(...(set.lamps || [])); paved.push(...(set.paved || [])); feet.push(...(set.feet || [])); let move = null; w.tape = null; if (made.fine) made.fine.tape = null; if (tape) tape.end(ctx.breathe); await ctx.breathe();
   const world = (x, y, z) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; }, S = kit.shadow({ center: world(0, 4, 0), radius: Math.max(...feet.map((f) => Math.hypot(Math.abs(f.x) + f.w / 2, Math.abs(f.z) + f.d / 2))) + 4, size: 2048, lamps: lamps.map(({ at, ...l }) => ({ at: world(...at), ...l })) });
   // a yard that is one with its road (make's yard: its name there), the same from near and from afar
-  const own = []; if (made.yard) { const yard = YARDS[made.yard], laid = yardMesh({ made: yardOf({ yard, place, road: ROADS.find((r) => r.name === yard.on), land: ctx.land }), light: ctx.light, own, name: `stop-${key}-yard` }); group.add(laid); await ctx.breathe(); }
+  const own = []; if (made.yard) { const yard = YARDS[made.yard], tar = await yardSoon({ yard, place, road: ROADS.find((r) => r.name === yard.on), land: ctx.land }, ctx.breathe);   // (in one go it held the picture up for 78 ms)
+    const laid = yardMesh({ made: tar, light: ctx.light, own, name: `stop-${key}-yard` }); group.add(laid); await ctx.breathe(); }
   const away = await dressSoon(ctx.breathe, w, kit, S, { far: true, name: key }); own.push(...away.own); group.add(away.group); if (made.stand) { const t = made.stand(kit, S, { far: true }); own.push(...t.own); away.group.add(t.group); } await ctx.breathe();
   const near = async () => { S.hold = true; const g = new THREE.Group(), n = await dressSoon(ctx.breathe, w, kit, S, { name: key });   // on hold till it stands (kit/index.js ready)
     own.push(...n.own); g.add(n.group); if (made.fine) { const q = await dressSoon(ctx.breathe, made.fine, kit, S, { name: `${key}-fine` }); own.push(...q.own); g.add(q.group); } if (made.stand) { const t = made.stand(kit, S); own.push(...t.own); g.add(t.group); (S.later = S.later || []).push(t.group); } await ctx.breathe(); if (set.live) { const l = await set.live(kit, S); g.add(l.group); own.push(...(l.own || [])); move = l.tick; }

@@ -31,6 +31,7 @@
 //   events     'world-progress' { loaded, total }, 'world-ready' { ms, cars }, 'world-failed' { message } (no WebGPU or WebGL 2, or the world could not
 //              start: the page keeps its placeholder), 'world-car-failed' { car, message } (that slot stays empty; the rest are drawn)
 //   world.ready  a Promise: resolves at the first frame, every car in its bay, rejects as world-failed
+//   world.away(on)  a race has the card and the world is kept through it: paused, and nothing more of it is made; the event 'world-lost' says that its graphics device is gone
 //   world.show(on)  the page's word on whether the world shows: false while a mode covers it (L322: the loop asks for no frame until true; loop.js)
 //   world.W      the measuring surface (the timing table's harness reads it)
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
@@ -168,6 +169,13 @@ class T180World extends HTMLElement {
   dispose() {   // the page's dispose (entry.js): the loop, the listeners, the GPU's resources; the element is removed by the caller
     this._disposed = true; this._stopLoop();
     for (const f of this._cleanup.splice(0)) { try { f(); } catch (e) { console.error(`the world did not close cleanly: ${e && e.message}`); } }
+    if (this._back) this._back();   // whoever waits for the end of a race learns that the world is closed
+  }
+
+  // KEPT THROUGH A RACE: paused, and what is still being made of it out in the desert stands too (W.away: a promise that the race is over; outside/desert.js waits for it)
+  away(on) {
+    if (on && !this._back) { let over; this.W.away = new Promise((r) => { over = r; }); this._back = () => { this._back = null; this.W.away = null; over(); }; this.show(false); }
+    else if (!on && this._back) this._back();
   }
 
   // THE PAUSE (L322, loop.js): the page says whether the world shows (false while a mode covers it: Textures, Settings, Media). Hidden, the loop asks for
@@ -495,7 +503,7 @@ class T180World extends HTMLElement {
     let shotName = '';   // the idle shot shown last (the frame record)
     const idleStage = {
       has: (name) => nearArea(name, false) !== null, landIn: () => !theme.landIn || theme.landIn(),
-      make: (p) => { for (const n of p.needs) nearArea(n, true); if (p.mid && p.shot.out && theme.nearAt) theme.nearAt(p.mid.pos, true); if (p.car !== null && p.car !== chosen) holdCar(p.car); },
+      make: (p) => { if (theme.cue) theme.cue(p.shot.name); for (const n of p.needs) nearArea(n, true); if (p.mid && p.shot.out && theme.nearAt) theme.nearAt(p.mid.pos, true); if (p.car !== null && p.car !== chosen) holdCar(p.car); },
       ready: (p) => p.needs.every((n) => nearArea(n, false) === true) && (!p.mid || !p.shot.out || !theme.nearAt || theme.nearAt(p.mid.pos, false)) && (p.car === null || p.car === chosen || carReady(p.car)),
       show: (p) => { if (p) shotName = p.shot.name; const i = p && p.car !== null && p.car !== chosen ? p.car : null;
         // near and far versions are chosen from the middle of the shot's way for as long as it runs (choosing.js): none changes in the picture
@@ -505,6 +513,7 @@ class T180World extends HTMLElement {
         if (theme.light) theme.light(i, !p); },   // (leaving the shots: the chosen car's light comes back up)
       drop: (p) => { if (p.car !== null) letGo(p.car); },
       whole: () => !theme.whole || theme.whole(),
+      ...(theme.stands ? { stands: (name) => theme.stands(name) } : {}), ...(theme.few ? { few: (name) => theme.few(name) } : {}), rewritten: () => { if (theme.rewritten) theme.rewritten(); },   // who loads the places by what the coming shots show (W.coming, areas/shows.json) says which of them stand
       // (the list of what a shot can see, so that the rest is not drawn, is made ready here too when there is one)
     };
     this._cleanup.push(() => freeEye(camera));
@@ -517,6 +526,7 @@ class T180World extends HTMLElement {
     const nightNow = () => !!(W.solar && (W.solar.sky ? W.solar.sky().day < 0.5 : W.solar.night && W.solar.night()));
     const idle = createIdle({ room: roomNow, reduced: () => this.reduce.matches, cars: idleCars, stage: idleStage, sun: sunNow, night: nightNow,
       kept: { get: () => window.localStorage.getItem('t180.hub.idleShots'), set: (text) => window.localStorage.setItem('t180.hub.idleShots', text) } });   // the shots shown lately, for the next opening
+    W.coming = (n) => idle.coming(n);   // the names of the next n shots
     // the idle cameras one by one (idleview.js), for whoever looks for what is wrong in them: the mouse is left alone, and the shot's name stands in the picture
     const view = createIdleView({ shots: window.T180IdleShots.SHOTS, place: window.T180IdlePlace, room: roomNow, cars: idleCars, stage: idleStage, sun: sunNow, night: nightNow });
     let viewDue = false, viewLine = null;
@@ -677,7 +687,7 @@ class T180World extends HTMLElement {
     let toProtos = null; const plateOf = (k) => (k < protos.length ? k : k - protos.length), tripTo = (k) => (k < protos.length ? toProtos : toNovice), standsAt = (k) => (k < protos.length ? !!plates && protoCars.stands(plateOf(k)) : noviceCars.stands(plateOf(k)));
     if (noviceCars) toNovice = createFlight({ S: hubSizes(N), P: beginners(hubSizes(N)), fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE });
     if (W.solar && protos.length) { const S = hubSizes(N); trip = toProtos = W.trip = createFlight({ S, P: protosPlan({ edge: S.gate.r1, back: S.back.a, cars: protos.length }), fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE }); protoCars.near(Math.floor((protos.length - 1) / 2)); protoCars.whole.then(() => { if (!this._disposed) sayProtos(); }); }
-    this.toProto = (k) => { if (!Number.isInteger(k) || k < 0 || k >= protos.length + novices.length || !tripTo(k)) return false; if (flying) flyOff(); if (viewLine) viewOff(); landing = null; idle.input(); if (k < protos.length) protoCars.near(k); if (isAway() && trip === tripTo(k)) { startTo = null; trip.to(chosen, plateOf(k)); } else if (isAway()) { startTo = k; trip.home(chosen); } else startTo = k; sayProtos(); return true; };
+    this.toProto = (k) => { if (!Number.isInteger(k) || k < 0 || k >= protos.length + novices.length || !tripTo(k)) return false; if (flying) flyOff(); if (viewLine) viewOff(); landing = null; idle.input(); if (k < protos.length) { if (theme.first) theme.first('protos'); protoCars.near(k); } if (isAway() && trip === tripTo(k)) { startTo = null; trip.to(chosen, plateOf(k)); } else if (isAway()) { startTo = k; trip.home(chosen); } else startTo = k; sayProtos(); return true; };
     this.fromProtos = () => { startTo = null; sayProtos(); if (isAway()) go(chosen); };
     this.protosAt = () => (trip ? { n: protos.length, ready: protoCars.state().done, novice: trip === toNovice, ...trip.state() } : { n: 0, ready: false, at: 'hub', k: 0 });
 

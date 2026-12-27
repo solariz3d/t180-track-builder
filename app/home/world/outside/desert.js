@@ -16,7 +16,7 @@
 //     hubAir   hubAir(dust): told of the dust over the land (dust.js), so the building stands in it too (hub/sun.js takeDust)
 //     hubEdge  how far out the hub's own wall and gate reach, m: the pool round its foot keeps off it
 //     hubBack  the angle its way out at the back lies on (hub/sizes.js back): the bridge there follows it (areas/protos)
-//   returns { group, info, setSun(toSun, moon), dispose, sunAt(P), areas, takesHubSun }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader; areas.come() waits until every far version stands; breathe() and compile(object): a frame let through and shaders built, for whoever builds beside the places once they have begun
+//   returns { group, info, setSun(toSun, moon), dispose, sunAt(P), areas, takesHubSun }      sunAt: the share of the sun the rock lets through at a point (a node); areas: the loader; areas.come() waits until every far version stands; areas.need({ eye, heading, speed, road }) says where somebody flies who needs all of them, so they come in his order (areas/need.js); breathe() and compile(object): a frame let through and shaders built, for whoever builds beside the places once they have begun
 //     setSun   moves the sun: the sky, the fog and the light follow, and every mirror is re-aimed (call it when the room's clock moves its sun). setSun(toSun, moon, true), for a
 //              step of the running clock: the light now, and what is worked out from it (the mirrors, the areas, the areas' shadows) a piece a frame after it
 //
@@ -36,6 +36,7 @@ import { askMade, SEED, KEEP } from './made_ask.js';
 import { groundOf, mouthsHere } from './ground.js';
 import { openRoads } from '../hub/roads_joins.js';
 import { openRoadside } from '../roadside/index.js';
+import { openCasts } from '../roadside/castshade.js';
 import { openStreet } from '../roadside/street.js';
 import { openYard } from './yard.js';
 import * as roadSkins from '../roadside/skins.js';
@@ -45,7 +46,10 @@ import { linesOn, gives } from '../roadside/ring/ranks.js';
 import { drawRiver, riverLook } from './riverwater.js';
 import { fallen } from './rivergate.js';
 import { AREAS, BESIDE, LAKE } from '../areas/plan.js';
-import { loadAreas, ORDER } from '../areas/index.js';
+import { loadAreas, ORDER, MODULES } from '../areas/index.js';
+import { createNeed, createByView } from '../areas/need.js';
+import { protosPlan } from '../areas/protos/plan.js';
+import { markOf } from './seen.js';
 import { createArrivals } from '../areas/arrive.js';
 import { createNext } from '../areas/whatnext.js';
 import { STOPS, ORDER as STOP_ORDER, MODULES as STOP_MODULES } from '../areas/stops/index.js';
@@ -139,7 +143,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const haze = (P) => float(1).sub(float(1).sub(hazeOnly(P)).mul(float(1).sub(dust.share(P))));   // for whoever asks how much is hidden
   const fog = (c, P) => dust.over(mix(c, horOf(normalize(P.sub(cameraPosition))), hazeOnly(P)), P);
   // the land's own shade (landdraw.js): the rock's shadow for this sun, and how much sky a place sees. The hub throws its own on the ground round it
-  const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), ring = openRing({ land, hubEdge, hubBack }), clouds = cloudShade(pics), underAll = ring.over(shade.of, U), shadeOf = (P) => { const s = underAll(P); return vec2(s.x.mul(clouds(P)), s.y); };   // the loop over the drive throws its own shadow (roadside/ring/), and the clouds theirs
+  const shade = makeShade(land, hubSun ? [] : [{ x: 0, z: 0, r: 52, top: 13 }]), ring = openRing({ land, hubEdge, hubBack }), clouds = cloudShade(pics), underAll = ring.over(shade.of, U), thrown = openCasts({ sun: U.toSun.value, night: U.night }), shadeOf = (P) => { const s = underAll(P); return vec2(s.x.mul(clouds(P)).mul(thrown.at(P)), s.y); }; owned.push(thrown);   // the loop over the drive throws its own shadow (roadside/ring/), and the clouds theirs
   // the building's own shadow, asked of the building: whole to HUB_NEAR, gone by HUB_FAR
   const underHub = (P, N) => (hubSun ? mix(hubSun(P, N), float(1), smoothstep(HUB_NEAR, HUB_FAR, length(P.xz))) : float(1));
   const street = openStreet({ U }); owned.push(street);   // the street lamps, for whatever lies near one
@@ -171,7 +175,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const beyond = openBeyond({ land, basic, skin: landAlb, pics, clouds, ground: pastWall, light: { U, lit, haze, hor: horOf, shadeOf, raked, nK } });
 
   // ---- the roads: old tar and packed earth, in the surface every road here has (hub/roads_surface.js). See-through where sand lies on them, so the land shows ----
-  const allRoads = roadsHere(), beside = openRoadside({ land, roads: allRoads, basic, light: { U, lit, fog, haze, shadeOf, skyOf, skin: landAlb }, landMat, pics, skins: roadSkins, hubEdge });   // what stands beside them, and its lamps' light on them; made once the hub is drawn (startAreas)
+  const allRoads = roadsHere(), beside = openRoadside({ land, roads: allRoads, basic, light: { U, lit, fog, haze, shadeOf, skyOf, skin: landAlb }, landMat, pics, skins: roadSkins, hubEdge, thrown });   // what stands beside them, and its lamps' light on them; made once the hub is drawn (startAreas)
   const bedRows = new Map();   // the rows each road is drawn by, kept till the small desert has read them (small, above)
   const roadLook = openRoads(), roads = new THREE.Group(); roads.name = 'desert-roads'; group.add(roads); owned.push(roadLook);
   for (const paved of [false, true]) { const m = basic(); m.positionNode = roadLift(); m.transparent = true; m.depthWrite = false;
@@ -282,7 +286,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   for (const t of tiles) t.im.frustumCulled = least.get(t.im.material) !== t;
 
   // ---- the sun: the uniforms from skyAt, the mirrors re-aimed ----
-  let lastEl = null, loader = null, stops = null, kit = null, askAt = 0, heldAt = null;
+  let lastEl = null, loader = null, need = null, cued = null, kit = null, askAt = 0, heldAt = null;
   const sunNow = () => ({ dir: sunV.clone(), el: lastEl ?? elOf(sunV), night: U.night.value });
   // the one light that throws shadows: the sun, and after dark the moon if it is given ({ dir: [x, y, z], col: [r, g, b], full }, its light on a face square to it, and how full and high it is).
   // It is handed on in the sun's own uniforms, so the land, the kit's pieces and their shadows all take it; the mirrors and trackers keep the sun
@@ -298,11 +302,11 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     for (const f of ['zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[f].value.setRGB(...k[f]);
     for (const f of ['disc', 'fogK', 'oSun', 'night']) U[f].value = k[f];
     toAim = soon && oldShown ? [...mirrors] : []; if (oldShown && !soon) mirrors.forEach((t) => fill(aimMirror, t)); lastEl = el; if (byMoon) U.oSun.value = lum;
-    if (loader) loader.setSun(sunNow(), soon); if (stops) stops.setSun(sunNow(), soon); kitWaits = soon; if (kit && !soon) kit.setSun(keyV);
+    if (loader) loader.setSun(sunNow(), soon); kitWaits = soon; if (kit && !soon) kit.setSun(keyV);
     return +el.toFixed(2);
   };
   // the rest of a step, a piece a frame; the kit's shadows last, once all that throws one is turned
-  const follow = () => { if (toAim.length) { const t = toAim.pop(); if (oldShown) fill(aimMirror, t); return; } if (kitWaits && !(loader && loader.turning()) && !(stops && stops.turning())) { kitWaits = false; if (kit) kit.setSun(keyV); } };
+  const follow = () => { if (toAim.length) { const t = toAim.pop(); if (oldShown) fill(aimMirror, t); return; } if (kitWaits && !(loader && loader.turning())) { kitWaits = false; if (kit) kit.setSun(keyV); } };
   setSun(toSunV);
   // the stars turn by the hub's clock, which is the PC's unless it is held at a date (W.solar.clock): asked once a second, and at once when the light changes
   const turnStars = (now) => {
@@ -333,7 +337,9 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const MISSES = 1, turning = () => { const W = host(); return !!(W && W.turning && W.turning()); }, pulse = createStep();
   const ROOM = 5, PIECE = 2, LEAST = 1.5;   // ms of a frame, from its beginning, in which the next piece may still begin; how long one piece may take while the eye rests; and the work a frame does then even where the drawing has used up ROOM
   const turns = createTurns({ now: () => performance.now(), room: (used) => (turning() ? roomLeft(used, pulse.ms()) : ROOM), least: () => (resting() && !turning() ? LEAST : 0), misses: () => (turning() ? MISSES : 0), after: afterThis,
-    frame: (f) => (document.visibilityState === 'visible' ? requestAnimationFrame((t) => { pulse.saw(t); f(t); }) : setTimeout(() => f(performance.now()), 30)) });
+    frame: (f) => { const W = host(), ask = () => (document.visibilityState === 'visible' ? requestAnimationFrame((t) => { pulse.saw(t); f(t); }) : setTimeout(() => f(performance.now()), 30)); const go = () => { const stop = (W && (W.away || W.flight)) || null; if (stop) stop.then(go, go); else ask(); }; go(); } });   // (away: a race has the card, and nothing more is made until it is over; flight: the camera is on its way to a car, below)
+  // WHILE THE CAMERA FLIES (W.flight: null, or a promise that is done when it lands) nothing is made: the line above stands, no compile begins, the one under way rests between two stages, and no shader that waits goes to the card
+  const flight = () => { const W = host(); return (W && W.flight) || null; }, landed = async () => { while (flight() && !gone) await flight().catch(() => {}); };
   const frame = () => (!rushing() ? turns.next() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; PIECE once it has RESTED
   const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; const resting = () => { const W = host(); return performance.now() - stirred >= RESTED && !(W && W.busy && W.busy()); }; frame.spell = () => (rushing() ? RUSH : resting() && !turning() ? PIECE : 1);   // busy: a page whose hand is at work while its eye stands still (the builder)
@@ -344,7 +350,10 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   // built side by side hardly two were
   const FEW = Math.max(1, Math.min(4, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) / 4))); let shaders = null;
   const MANY = Math.max(FEW, Math.min(16, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) / 2)));   // flat out: half the PC's processors, and no more than three asks for
-  const idling = () => { const W = host(); return !!(W && ((W.idle && W.idle.state().state === 'run') || (W.looking && W.looking()))); }, atOnce = () => (rushing() ? MANY : resting() ? FEW : Math.max(1, FEW - 1));
+  const idling = () => { const W = host(); return !!(W && ((W.idle && W.idle.state().state === 'run') || (W.looking && W.looking()))); }, atOnce = () => (flight() ? 0 : rushing() ? MANY : turning() && !awaited() ? 1 : resting() ? FEW : Math.max(1, FEW - 1));
+  // ONE WHILE SOMETHING TURNS BEFORE THE EYE. A shader being built holds up the browser's own threads, with nothing of the page's to show for it: on a busy PC a frame over 25 ms came fourteen times as often beside one as with none.
+  // Side by side they come no more often but longer (over 50 ms: 14 with FEW, 5 with one, in as many seconds), and each takes nearly twice as long. But a place he has asked to be taken to is waited for, and so is a car that is still made ready there (W.asked, where the world has it)
+  const awaited = () => { const W = host(); return !!(W && W.asked && W.asked()) || (bound !== null && !!loader && !loader.stands(bound)); };
   // SHADERS TOGETHER. One compile runs at a time (three keeps its state in one field), and each waits for its slowest shader. Flat out, what is asked for while one runs goes into the next as one
   // compile, SIDE things of it, so the slow ones of many places are built side by side. If such a one fails, each is tried alone, so only the place at fault is left out
   const besides = () => rushing() || resting() || idling();   // whether work out here may run beside other work: not while it is he who moves
@@ -356,9 +365,9 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const compileThese = (objs) => { const W = host(), eye = (W && W.camera) || camNow, cull = []; let all = objs[0]; for (const obj of objs) obj.traverse((o) => { if (o.frustumCulled) { cull.push(o); o.frustumCulled = false; } });
     if (objs.length > 1) { all = new THREE.Group(); all.matrixWorldAutoUpdate = false; all.children = objs; }   // (a list for the compile to walk: none of them changes its parent)
     const run = () => { if (objs.length > 1) for (const o of objs) o.updateMatrixWorld(); return card.compileAsync(all, eye, scene); }, go = () => (W && W.inPass ? W.inPass(run) : run()); return (hold ? hold.during(go) : go()).finally(() => cull.forEach((o) => { o.frustumCulled = true; })); };
-  const compileLine = async () => { compiling = true; try { while (line.length) { const ours = line.findIndex((q) => !q.first), some = line.splice(0, ours > 0 ? ours : ours < 0 ? SIDE : before && !rushing() ? FIRST : SIDE); try { await compileThese(some.map((q) => q.obj)); some.forEach((q) => q.yes()); } catch (e) { if (some.length === 1) some[0].no(e); else for (const q of some) await compileThese([q.obj]).then(q.yes, q.no); } } } finally { compiling = false; } };
-  const compile = (obj, first = false) => (!rushing() && !compiling ? compileThese([obj]) : new Promise((yes, no) => { const at = first ? line.findIndex((q) => !q.first) : -1; line.splice(at < 0 ? line.length : at, 0, { obj, yes, no, first }); if (!compiling) compileLine(); })), compileFirst = (obj) => compile(obj, true);
-  const startAreas = async (renderer) => { const W = host(); card = renderer; hold = holdShaders({ renderer, moving: () => !rushing() && (turning() || !resting()), share: () => (resting() ? SHARE / 10 : SHARE) });   // (the car alone turns: a much shorter wait, or the far places would take minutes)   // (shaderhold.js)
+  const compileLine = async () => { compiling = true; try { while (line.length) { await landed(); const ours = line.findIndex((q) => !q.first), some = line.splice(0, ours > 0 ? ours : ours < 0 ? SIDE : before && !rushing() ? FIRST : SIDE); try { await compileThese(some.map((q) => q.obj)); some.forEach((q) => q.yes()); } catch (e) { if (some.length === 1) some[0].no(e); else for (const q of some) await compileThese([q.obj]).then(q.yes, q.no); } } } finally { compiling = false; } };
+  const compile = (obj, first = false) => (!rushing() && !compiling && !flight() ? compileThese([obj]) : new Promise((yes, no) => { const at = first ? line.findIndex((q) => !q.first) : -1; line.splice(at < 0 ? line.length : at, 0, { obj, yes, no, first }); if (!compiling) compileLine(); })), compileFirst = (obj) => compile(obj, true);
+  const startAreas = async (renderer) => { const W = host(); card = renderer; hold = holdShaders({ renderer, moving: () => !rushing() && (turning() || !resting()), share: () => (resting() ? SHARE / 10 : SHARE), stop: () => !!flight() });   // (the car alone turns: a much shorter wait, or the far places would take minutes)   // (shaderhold.js)
     // the first call comes from a render inside the hub's own opening, before the world has made drawnWhole: wait for that too, or the areas load on top of it
     if (W && W.steps) { while (!W.drawnWhole && !gone) await frame(); await W.drawnWhole; } else for (let k = 0; k < 40; k++) await frame();
     if (gone) return; const device = renderer.backend && renderer.backend.isWebGPUBackend ? renderer.backend.device : null; if (device) shaders = shaderLine(device, atOnce);
@@ -390,13 +399,26 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     if (gone) { if (kit) kit.dispose(); return; }
     tapes = openTapes({ files: HALVES.map((n) => new URL(`./${n}`, import.meta.url).href), code: ['./land.js', './ground.js'].map((n) => new URL(n, import.meta.url).href) });   // what the places work out is kept (kept/tape.js)
     const ctx = { tapes, THREE, TSL, renderer, scene, land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } },
-      light: { lit, onLand, yard, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: besides, side: () => (besides() ? SIDE : 1), alive: () => !gone, others: {}, making: (name) => { if (W) W.making = name; }, rooms, dropPlant, cast: shade.cast, small, hubEdge, hubBack };
-    const next = createNext({ at: land.at, plan: { ...AREAS, ...BESIDE } }); await next.learn(ORDER, frame); if (gone) return;
-    loader = loadAreas({ ctx, parent: group, compile, kit, arrive, next: (names) => next.pick(names, W && W.camera), onArea: (rec) => clearUnder(rec) }); await loader.done; if (gone) return;
-    stops = loadAreas({ ctx, parent: group, compile, kit, plan: STOPS, order: STOP_ORDER, modules: STOP_MODULES, arrive, onArea: (rec) => clearUnder(rec) }); await stops.done; await along; await farther;
-    // every place stands: what of it the rock hides from the hub is not drawn for an eye in there
-    if (gone || !(W && W.camera)) return; behind = createBehind({ at: land.at, camera: W.camera, root: group, table: async () => { const r = await fetch(new URL('./seen_from.json', import.meta.url)); if (!r.ok) throw new Error(`seen_from.json answered ${r.status}`); return r.json(); } }); behind.find(frame).catch((e) => { if (!gone) console.error(`what the rock hides is drawn all the same: ${e && e.stack || e}`); });
-    sees = createShotSees({ at: land.at, camera: W.camera, root: scene, room: () => roomOf(W.solar.info()), first: () => behind.after(), table: async () => { const r = await fetch(new URL('./shotsees.json', import.meta.url)); if (!r.ok) throw new Error(`shotsees.json answered ${r.status}`); return r.json(); } }); sees.find(frame); };   // the filling stations and the motel along the rim road, after the areas
+      light: { lit, onLand, yard, fog, haze, U, skyOf, shadeOf, skin: landAlb, sunAt: (P) => shadeOf(P).x, mouth: (name) => mouths.find((m) => m.place.name === name) || null }, water, sun: sunNow, breathe: frame, together: rushing, ahead: () => besides() && !trickles(), between: () => (trickles() ? new Promise((r) => setTimeout(r, BETWEEN)).then(landed) : null), side: () => (besides() && !trickles() ? SIDE : 1), alive: () => !gone, others: {}, making: (name) => { if (W) W.making = name; }, rooms, dropPlant, cast: shade.cast, small, hubEdge, hubBack };
+    // only what somebody is about to see is loaded (areas/need.js), by a table of the land it was made for. Where the page keeps no camera of the world's own nobody can say what that is: all of it
+    const plan = { ...AREAS, ...BESIDE, ...STOPS }, next = createNext({ at: land.at, plan }); await next.learn([...ORDER, ...STOP_ORDER], frame); if (gone) return;
+    let table = null, mark = ''; if (W && W.camera) try { const r = await fetch(new URL('../areas/shows.json', import.meta.url)); if (!r.ok) throw new Error(`shows.json answered ${r.status}`); table = await r.json(); const it = markOf(land.at); let s, t0 = performance.now(); while (!(s = it.next()).done) if (performance.now() - t0 > 1) { await frame(); if (gone) return; t0 = performance.now(); } mark = s.value; } catch (e) { table = null; console.error(`every place is loaded, whether it shows or not: ${e && e.message}`); }
+    const P = hubEdge && hubBack != null ? protosPlan({ edge: hubEdge, back: hubBack }) : null;
+    need = createNeed({ table, mark, all: [ORDER, STOP_ORDER], back: P && { a: P.a, r: P.c }, coming: (n) => (W && W.coming ? W.coming(n) : []) });
+    // whenever nothing more is needed: what of it all the rock hides from the hub is not drawn for an eye in there, and what a shot can not see not in that shot. First all that stands, then each place that came since
+    Promise.all([along, farther]).then(() => { sidesIn = true; });   // (the Ring, the roads' sides and the land's far edge are in no row of the table: every shot waits for them)
+    const news = []; let hiding = Promise.resolve(); const hide = async () => { await along; await farther; if (gone || !(W && W.camera)) return; const later = !!behind; if (!later) openHiding(); else { for (const g of news.splice(0)) { await behind.more(frame, g); if (gone) return; await sees.more(frame, g); if (gone) return; } return; }
+      news.length = 0; await behind.find(frame); if (!gone) await sees.find(frame); };
+    loader = loadAreas({ ctx, parent: group, compile, kit, plan, order: [...ORDER, ...STOP_ORDER], modules: { ...MODULES, ...STOP_MODULES }, arrive, next: (names) => (byView.told() ? byView.pick(names) : next.pick(names, W && W.camera)), close: (name) => byView.told() && byView.close(name), onArea: async (rec) => { news.push(rec.r.group); await clearUnder(rec); },
+      wanted: () => [...(bound ? [[bound]] : []), ...need.groups({ at: whereNow(), shot: cued })], onRest: () => { hiding = hiding.then(hide).catch((e) => { if (!gone) console.error(`what does not show is drawn all the same: ${e && e.stack || e}`); }); } });
+    await loader.done; await along; await farther; };
+  // ONE PLACE AFTER ANOTHER while they come by the shots' list: the next is begun BETWEEN ms after the last one stands, so the work never piles up under a turning car. Nobody waits for them. Whoever is out in the land does
+  const BETWEEN = 500, trickles = () => !rushing() && !!need && need.known && whereNow() !== 'out';
+  // where the eye is, for what is needed: an idle camera's own way is known ahead and counts as the hub, a flight to the protos as there
+  const whereNow = () => { const W = host(), c = W && W.camera; if (allAsked || byView.told() || !c) return 'out'; if (idling()) return 'hub'; if (W.trip && W.trip.state().at !== 'hub') return 'protos'; const e = c.matrixWorld.elements; return need.where({ x: e[12], y: e[13], z: e[14] }); };
+  let allAsked = false, sidesIn = false, bound = null; const byView = createByView({ plan: { ...AREAS, ...BESIDE, ...STOPS } });
+  const openHiding = () => { const W = host(); behind = createBehind({ at: land.at, camera: W.camera, root: group, table: async () => { const r = await fetch(new URL('./seen_from.json', import.meta.url)); if (!r.ok) throw new Error(`seen_from.json answered ${r.status}`); return r.json(); } });
+    sees = createShotSees({ at: land.at, camera: W.camera, root: scene, room: () => roomOf(W.solar.info()), first: () => behind.after(), table: async () => { const r = await fetch(new URL('./shotsees.json', import.meta.url)); if (!r.ok) throw new Error(`shotsees.json answered ${r.status}`); return r.json(); } }); };
   // what an area built on is cleared of bushes and stones: CLEAR_MS of looking in a frame, and only in the tiles it can reach (clearing.js). A tile that lost any is
   // sent to the card again whole: once a frame has CLEAR_BYTES of them to send, the rest waits for the next
   const CLEAR_MS = 1, CLEAR_BYTES = 256e3, under = openClearing();
@@ -406,27 +428,35 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
       for (let j = 0; j < t.im.count; j++) { if (j % 64 === 0 && performance.now() - t0 > CLEAR_MS) { await rest(); if (gone) return; }
         if (isUnder(j)) { t.im.setMatrixAt(j, o); hit = true; } }
       if (hit) { t.im.instanceMatrix.needsUpdate = true; sent += m.byteLength; if (sent >= CLEAR_BYTES) { await rest(); if (gone) return; } } } };
+  const WAKE = 500; let wokenAt = 0;   // ms between two looks whether more is needed: the coming shots move on, the eye goes out
   let arrive = null, tapes = null, camNow = null, areasDone = null, afar = null, behind = null, sees = null;
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; if (camera.layers.mask & 1) wild.look(camera); const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera; dust.tick(performance.now() / 1000);
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
     const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); stirred = now; }
-    const by = eyeFor(camera); drawn.look(eyeNow.setFromMatrixPosition(by.matrixWorld)); beside.look(eyeNow); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (arrive && main) arrive.look(camera); if (loader) loader.tick(dt, by, camera); if (stops) stops.tick(dt, by, camera);
+    const by = eyeFor(camera); drawn.look(eyeNow.setFromMatrixPosition(by.matrixWorld)); beside.look(eyeNow); if (beside.stood) thrown.look(eyeNow, renderer); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (arrive && main) arrive.look(camera); if (loader) { loader.tick(dt, by, camera); if (now - wokenAt > WAKE) { wokenAt = now; loader.wake(); } }
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = function (renderer, sc, camera, ...rest) { beat.call(this, renderer, sc, camera, ...rest); if (!behind) return; const W = host(); if (W && camera === W.camera) { if (!(sees && sees.before())) behind.before(); } else if (camera.layers.mask & 1) { behind.after(); if (sees) sees.after(); } };   // (last, once everything is chosen)
-  const come = async () => { while (!areasDone && !gone) await frame(); await areasDone; };
+  const come = async () => { allAsked = true; while (!areasDone && !gone) await frame(); if (loader) loader.wake(); await areasDone; };   // (whoever waits for the places waits for all of them: a bench, a picture)
   // how many places there are, and how many stand or were left out
-  const count = () => ({ in: [loader, stops].reduce((s, l) => { const i = l && l.info(); return s + (i ? Object.keys(i.areas).length + Object.keys(i.failed).length : 0); }, 0), of: ORDER.length + STOP_ORDER.length });
-  const areas = { get done() { return areasDone; }, bring: (name) => !!loader && loader.bring(name), come, count, settled: async () => { await come(); if (loader) await loader.settled(); if (stops) await stops.settled(); if (arrive) arrive.all(); }, info: () => (loader ? loader.info() : null), stops: () => (stops ? stops.info() : null), near: (name, ask) => (loader ? loader.near(name, ask) : null), nearAt: (eye, ask) => [loader, stops].filter((l) => l && !l.nearAt(eye, ask)).length === 0, whole: () => beside.whole() && drawn.whole(), get kit() { return kit; } };
+  const count = () => { const i = loader && loader.info(), n = i ? Object.keys(i.areas).length + Object.keys(i.failed).length : 0; return { in: n, of: isIn() ? n : ORDER.length + STOP_ORDER.length }; };
+  // nothing that is needed now is still to come. stands(shot): all that this idle shot shows is in; null where that is not known. cue(shot): it is cut to next, or looked at
+  const isIn = () => sidesIn && !!loader && loader.resting(), standsFor = (shot) => { const l = need && need.of(shot); return l ? sidesIn && l.every((n) => loader && loader.stands(n)) : null; }, cue = (shot) => { if (cued === shot) return; cued = shot; if (loader) loader.wake(); };
+  // first(name): somebody wants to go to this place: if it is not in yet it is made next. bring(name): he is on his way, it is shown. few(shot): it shows few places, or nobody knows how many
+  const FEW_PLACES = 4, first = (name) => { if (bound === name) return; bound = name; if (loader) loader.wake(); }, bring = (name) => !!loader && loader.bring(name), few = (shot) => { const l = need && need.of(shot); return !l || l.length <= FEW_PLACES; };
+  const some = (l, i) => (i ? { failed: Object.fromEntries(Object.entries(i.failed).filter(([n]) => l.includes(n))), areas: Object.fromEntries(Object.entries(i.areas).filter(([n]) => l.includes(n))) } : null);
+  // flies(view): where somebody flies who needs all the places. null: he has gone, and the hub's own list says again what is needed
+  const flies = (view) => { byView.tell(view); if (view === null) { allAsked = false; if (loader) loader.wake(); } };
+  const areas = { get done() { return areasDone; }, first, bring, few, rewritten: () => { if (loader) loader.wake(); }, come, need: flies, count, isIn, stands: standsFor, cue, settled: async () => { await come(); if (loader) await loader.settled(); if (arrive) arrive.all(); }, info: () => some(ORDER, loader && loader.info()), stops: () => some(STOP_ORDER, loader && loader.info()), near: (name, ask) => (loader ? loader.near(name, ask) : null), nearAt: (eye, ask) => !loader || loader.nearAt(eye, ask), whole: () => beside.whole() && thrown.whole() && drawn.whole(), get kit() { return kit; } };
   let tris = 0; group.traverse((o) => { if (!o.isMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3; tris += t * (o.isInstancedMesh ? o.count : 1); });
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
     plant: { x: Math.round(plant.x), z: Math.round(plant.z), r: Math.round(plant.r) }, ms: +(performance.now() - t0).toFixed(1) };
-  const dispose = () => { gone = true; if (hold) hold.close(); if (tapes) tapes.close(); if (asked) asked.stop(); if (shaders) shaders.close(); if (loader) loader.dispose(); if (stops) stops.dispose(); if (kit) kit.dispose(); beside.dispose(); if (afar) afar.dispose(); ring.dispose(); if (sees) sees.dispose(); if (behind) behind.dispose(); scene.onBeforeRender = was; drawn.dispose(); beyond.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
+  const dispose = () => { gone = true; if (hold) hold.close(); if (tapes) tapes.close(); if (asked) asked.stop(); if (shaders) shaders.close(); if (loader) loader.dispose(); if (kit) kit.dispose(); beside.dispose(); if (afar) afar.dispose(); ring.dispose(); if (sees) sees.dispose(); if (behind) behind.dispose(); scene.onBeforeRender = was; drawn.dispose(); beyond.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
   // the land for a small picture from inside the hub (the paint's reflection): without the stars, whose dots are sized for the window, and without the roads, what stands beside them and the river, which cannot be made out in it, so their shaders are not built
   // a second time for that. Returns what puts them back
   const plain = () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = false; stars.mesh.removeFromParent(); return () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = true; if (ownSky) group.add(stars.mesh); }; };
 
   // what plain() leaves out and the frame draws from the first, and of it what takes the card longest: for whoever has their shaders made before the rest
   const slow = () => [riverSheet, roads, ...ground.children.filter((o) => o.visible && o.geometry.attributes.position && o.geometry.attributes.position.count).slice(0, 1), ...mirrors.slice(0, 1).map((t) => t.im)];   // (one of the land's tiles and one of the plain mirrors': the rest wear the same)
-  return { group, areas, land, plain, slow, get behind() { return behind; }, get sees() { return sees; }, made: () => (asked ? asked.info() : null), breathe: frame, compile, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
+  return { group, areas, land, rows: river.rows, nearing: drawn.nearing, plain, slow, get behind() { return behind; }, get sees() { return sees; }, made: () => (asked ? asked.info() : null), breathe: frame, compile, takesHubSun: !!hubSun, sunAt: (P) => shadeOf(P).x, info: () => ({ ...info, landTris: drawn.tris(), sunEl: lastEl === null ? null : +lastEl.toFixed(2) }), setSun, dispose };
 }

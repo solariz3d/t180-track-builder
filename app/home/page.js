@@ -116,7 +116,7 @@ function paint(st) {
 const replays = T180HubReplays.mount(document.getElementById('hub-replays'), { invoke });
 $('#rescan').onclick = () => home.scan();
 function openBuilder() {
-  try { builder = builder || H.createBuilderFrame({ doc: document, src: H.BUILDER_FROM_HUB, world: () => $('t180-world', worldSlot), spoilt: () => { spoilt = releaseWorld() || spoilt; }, onOpen: showWorld,
+  try { builder = builder || H.createBuilderFrame({ doc: document, src: H.BUILDER_FROM_HUB, world: () => $('t180-world', worldSlot), spoilt: () => { spoilt = letGoWorld() || spoilt; }, onOpen: showWorld,
     onClose: () => { if (spoilt && !(race && race.released)) { if (back) { back.drop(); stoodWas = null; uncover(); } restoreWorld(); } else if (back) back.look(); spoilt = false; showWorld(); window.focus(); } }); builder.open(); showWorld(); } catch (e) { builderFailed(e); }   // ‹ HUB in it takes it away again, and the hub is as he left it
 }
 function builderFailed(e) { const w = $('#scan-words'); w.textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; }
@@ -235,7 +235,17 @@ const worldReady = bindWorld(world);
 // (hand-back p-l329-loading-O_2026-12-12.md): held by the L322 pause it drew nothing but kept about 1.85 GB of GPU memory; released, about 1.7 GB of it went
 // back, for about 1.4 s to the new world's first frame. WHEN (addendum 2, B's L333 BLOCKING): with the FX, only once DRIVE's wipe is done and the loading
 // screen covers the stage (launchOut, above), never under the start lights or the wipe; without them, as the launch starts waiting (loading.js createRaceMode)
+//
+// KEPT, WHERE THE CARD HAS ROOM: thrown away, the whole world was built anew after every race. Where the card has room for both (loading.js KEEP, card.rs) it stays now, paused, drawing nothing and making nothing, and is there as
+// he left it when the race ends. Where room is short, or gets short while the race runs, or nobody can say, it is released as above.
+const keep = window.T180HubLoading ? T180HubLoading.createKeep({ ask: () => invoke('card_memory'), letGo: (why) => { console.info(`the hub's world is let go for the race: ${why}`); letGoWorld(); } }) : null;
 function releaseWorld() {
+  if (!world || world.stub) return false;
+  if (!keep || typeof world.away !== 'function' || worldSlot.dataset.placeholder !== 'false') return letGoWorld();   // (still opening: nothing to come back to yet)
+  world.away(true); keep.begin();
+  return true;
+}
+function letGoWorld() {
   if (!world || world.stub) return false;
   const w = world; world = { ready: Promise.resolve(), stub: true };
   try { if (typeof w.dispose === 'function') w.dispose(); } catch (e) { console.error(`the world did not close for the race: ${e && e.message ? e.message : e}`); }
@@ -245,6 +255,10 @@ function releaseWorld() {
   return true;
 }
 function restoreWorld() {
+  if (keep && keep.end() && world && !world.stub) {
+    if (home.state.world === worldId) { world.away(false); showWorld(); return; }   // as he left it
+    letGoWorld();   // another world was picked meanwhile
+  }
   world = startWorld();
   bindWorld(world).catch(() => null);   // a failure is said and the placeholder kept, as at the open
   showWorld();
@@ -258,7 +272,7 @@ function restoreWorld() {
 // race has the world released nothing is started: the race's end brings back the chosen world (restoreWorld -> startWorld reads home.state.world).
 let switching = null, cover = null;
 // THE GRAPHICS DEVICE WAS LOST (world/lost.js has the rule: when, how often, when to stop). The dead world goes at once and the intro covers the stage until another stands where he stood, or until the tries are used up: then a
-// plain line and a button. It waits while the window is hidden, while the builder lies over the hub and while a race is out. A world a race has released has no device to lose; the race's end builds that one
+// plain line and a button. It waits while the window is hidden, while the builder lies over the hub and while a race is out. A world a race has released has no device to lose, and one kept through a race is let go; the race's end builds either anew
 let stoodWas = null, covered = null;
 const back = window.T180WorldLost ? T180WorldLost.createReturn({
   card: async () => !!(navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })),
@@ -281,6 +295,7 @@ function dropWorld(why) {
 function uncover() { if (covered) { covered(); covered = null; } }
 function coverBack() { if (covered) return; const till = switching = new Promise((r) => { covered = r; }).then(() => { if (switching === till) switching = null; }); }
 function worldLost(w) {
+  if (keep && keep.held) { keep.lost(); return; }
   if (!back) return;
   try { stoodWas = (typeof w.stood === 'function' && w.stood()) || stoodWas; } catch (e) { console.error(`where he stood is not known: ${e && e.message ? e.message : e}`); }
   dropWorld('after its device was lost'); Object.assign(worldLoad, { loaded: 0, total: 0, settled: true }); syncTach();

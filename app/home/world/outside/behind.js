@@ -7,7 +7,8 @@
 //   footOf(parts)                a thing's footprint: { squares, add }, squares of CELL m with the highest point in each. A part: [x0, z0, x1, z1, top]
 //   isBehind(table, foot)        true only when no point of it can be seen from anywhere in that cell
 //   createBehind({ at, camera, root, table }) -> { find(breathe), before(), after(), on(yes), pieces(), state() }       table: async () -> seen.js's, or null. Where it is of this land it says all there is to say, and no sum is done
-//     find(breathe)   awaits breathe() after every WORK ms: looks at everything under root. For when all places stand; what comes in later is drawn as ever
+//     find(breathe)   awaits breathe() after every WORK ms: looks at everything under root. For when all places stand
+//     more(breathe, group)   the same for a place that came in since, where the table says it all; where it does not, that place is drawn as ever
 //     before()     as the hub's camera is about to draw: what is behind the rock is in no layer from then on, while that eye is in the room (and by the table, while it is in that cell)
 //     after()      as any other camera is about to draw the same scene (a reflection): all of it is back
 //
@@ -70,12 +71,14 @@ export function* standing(o, at, add) { const g = o.geometry, M = o.matrixWorld.
 const wears = (o) => (o.userData.lies ? {} : { shape: o.geometry, copies: o.instanceMatrix ? o.instanceMatrix.version : 0, many: o.isInstancedMesh ? o.count : o.geometry.isInstancedBufferGeometry ? o.geometry.instanceCount : 0 });
 const LAYER = 1;   // the layer the hub's camera looks at, as a mask: layer 0
 export function createBehind({ at, camera, root, table = null, say = (t) => console.error(t) }) {
-  let list = [], live = true, now = null, next = 0, gone = false;   // now: the cell the layers are set for, null while everything is there
+  let list = [], live = true, now = null, next = 0, gone = false, told0 = null; const known = new WeakSet();   // now: the cell the layers are set for, null while everything is there
   const use = (l) => { after(); list = l; next = 0; };
   // the table is of this very land or it is let be; a piece it does not know as it stands now is drawn
   const fromTable = async (rest) => { try { const told = table && await table(); if (!told) return null; const it = markOf(at); let s; while (!(s = it.next()).done) { await rest(); if (gone) return null; } const T = opened(told, s.value); if (!T) return null;
-      const all = [], out = []; root.updateWorldMatrix(true, true); root.traverse((o) => { if (o.isMesh || o.isLine) all.push(o); }); for (const o of all) { const on = o.layers.isEnabled(0), always = on && T.always(wordOf(o)), bits = on && !always ? T.of(keyOf(o)) : null; if (always || bits) out.push({ o, bits, off: false, was: { at: Float32Array.from(o.matrixWorld.elements), ...wears(o) } }); await rest(); if (gone) return null; } return out;
+      told0 = T; root.updateWorldMatrix(true, true); return await asked(T, root, rest);
     } catch (e) { say(`the table of what the land hides is let be: ${e.message}`); return null; } };
+  const asked = async (T, from, rest) => { const all = [], out = []; from.traverse((o) => { if ((o.isMesh || o.isLine) && !known.has(o)) { all.push(o); known.add(o); } }); for (const o of all) { const on = o.layers.isEnabled(0), always = on && T.always(wordOf(o)), bits = on && !always ? T.of(keyOf(o)) : null; if (always || bits) out.push({ o, bits, off: false, was: { at: Float32Array.from(o.matrixWorld.elements), ...wears(o) } }); await rest(); if (gone) return null; } return out; };
+  const more = async (breathe, group) => { if (!told0) return; let t0 = performance.now(); const l = await asked(told0, group, async () => { if (performance.now() - t0 < WORK) return; await breathe(); t0 = performance.now(); }); if (l) { list.push(...l); now = now === null ? null : -1; } };   // (-1: no cell: the next frame sets every layer anew)
   const find = async (breathe) => { let t0 = performance.now(); const rest = async () => { if (performance.now() - t0 < WORK) return; await breathe(); t0 = performance.now(); }; let left = [];
     const byTable = await fromTable(rest); if (gone) return; if (byTable) { use(byTable); return; }
     const all = [], go = (o) => { if (/^wild-/.test(o.name)) return; if (!leftAlone(o)) all.push(o); o.children.forEach(go); }; root.updateWorldMatrix(true, true); go(root);
@@ -91,5 +94,5 @@ export function createBehind({ at, camera, root, table = null, say = (t) => cons
   const before = () => { if (!live || !list.length || !inRoom()) { after(); return; }
     for (let k = Math.min(LOOKS, list.length); k > 0; k--) { next = (next + 1) % list.length; const l = list[next]; if (stands(l)) continue; put(l, false); list.splice(next, 1); if (!list.length) return; next %= list.length; }
     const e = camera.matrixWorld.elements, cell = cellAt(e[12], e[13], e[14]); if (cell === now) return; now = cell; for (const l of list) put(l, !l.bits || hides(l.bits, cell)); };
-  return { find, before, after, on: (yes) => { live = !!yes; }, pieces: () => list.map(({ o }) => o), state: () => ({ behind: list.length, byTable: list.filter((l) => l.bits).length, away: now !== null, off: list.filter((l) => l.off).length, names: list.map(({ o }) => o.name) }), dispose: () => { gone = true; after(); list = []; } };
+  return { find, more, before, after, on: (yes) => { live = !!yes; }, pieces: () => list.map(({ o }) => o), state: () => ({ behind: list.length, byTable: list.filter((l) => l.bits).length, away: now !== null, off: list.filter((l) => l.off).length, names: list.map(({ o }) => o.name) }), dispose: () => { gone = true; after(); list = []; } };
 }

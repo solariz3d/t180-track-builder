@@ -123,7 +123,7 @@ export async function build(ctx) {
   let view = null; const P = S.spiral;
   W.solar = { view: (m) => { view = m || null; }, depthFirst: first, clock: sun.clock, rebake: sun.rebake, sky: sun.info, sunTo: sun.sunTo, digest: sun.digest, made: desert.made, desert,
     // round: the open side is `edge` on every bearing; half is the same figure, for whatever still reads the old name. gate: its bearing (rad)
-    info: () => ({ round: true, rr: +rr.toFixed(2), half: +edge.toFixed(2), edge: +edge.toFixed(2), gate: S.gate.a, gapStep: S.lower.step, trees: green.info.edgeTrees.map((a) => +a.toFixed(4)), cols: S.ribs.filter((r) => r.on.length).map((r) => +r.a.toFixed(4)), bays: bays.map((a) => +a.toFixed(4)), openR: S.openR, columns: S.columns.length, helix: P.wallR,
+    info: () => ({ round: true, rr: +rr.toFixed(2), half: +edge.toFixed(2), edge: +edge.toFixed(2), gate: S.gate.a, back: S.back.a, gapStep: S.lower.step, trees: green.info.edgeTrees.map((a) => +a.toFixed(4)), cols: S.ribs.filter((r) => r.on.length).map((r) => +r.a.toFixed(4)), bays: bays.map((a) => +a.toFixed(4)), openR: S.openR, columns: S.columns.length, helix: P.wallR,
       ramp: { rc: P.rc, rin: P.r0, rout: P.r1, lane: P.width, grade: +(100 * P.grade).toFixed(2), a0: P.a0, a1: P.a1, rise: S.deckY, turns: 1 }, leaves: green.info.leaves, bayVis: sun.bayVis(), sky: sun.info() }) };
   // an idle shot about another car (the core's stage): the bay lights and the sun's share on a car go to slot i, or back to the chosen car (null)
   let litFor = null;
@@ -133,9 +133,11 @@ export async function build(ctx) {
   // the same for every place an eye at [x, y, z] sees close to; and whether all that is meant to show from where the eye is now has reached the card
   const nearAt = (eye, ask) => desert.areas.nearAt(eye, ask), whole = () => desert.areas.whole();
   const bring = (name) => (desert.areas ? desert.areas.bring(name) : false);
-  // the places outside all stand (they come in one by one for about a minute after the hub opens)
+  // the places outside that are needed all stand (they come in one by one after the hub opens, areas/need.js)
   let landHere = false, landAsked = false;
-  const landIn = () => { const d = desert.areas.done; if (d && !landAsked) { landAsked = true; d.then(() => { landHere = true; }); } return landHere; };
+  // the shot of this name can be cut to: all it shows stands (areas/shows.json). Where that is not known, all there is has to. cue: it is cut to next, so what it shows is loaded first
+  const stands = (shot) => { const yes = desert.areas.stands(shot); return yes === null ? landIn() : yes; }, cue = (shot) => desert.areas.cue(shot);
+  const landIn = () => { if (desert.areas.isIn) return desert.areas.isIn(); const d = desert.areas.done; if (d && !landAsked) { landAsked = true; d.then(() => { landHere = true; }); } return landHere; };
   const place = () => {
     bayLamps.tick(); sun.keep();
     w.place(); const i = chosen(); sun.carLight(litFor === null ? i : litFor);
@@ -151,5 +153,5 @@ export async function build(ctx) {
   // under 1, which the page's black would show through)
   // the cars once more, as the turntables mirror them: made before the frame is, while the room's own are still under way. Asked for after it, the hub stood ready and waited for them
   const early = () => (w.mirror ? w.mirror.warm() : null);
-  return { ...w, ahead, early, last, place, light, near, nearAt, bring, whole, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, ahead, early, last, place, light, near, nearAt, bring, first: desert.areas.first, whole, landIn, stands, cue, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }

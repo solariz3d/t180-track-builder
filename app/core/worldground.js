@@ -1,7 +1,7 @@
 // worldground.js: THE GROUND UNDER A CLICK, in the world the track is drawn in. Sums over the land's own heights (app/home/world/outside/land.js), no GPU. An ES module, as the
 // world's files are: startarrow.js reaches it by import(), and only once a world stands.
 //
-//   groundOf(land) -> { under(x, y, z), hit(ray), stand(x, y, z, heading) }      land: desert.js's own { at, floorAt, tiles }
+//   groundOf(land, rows) -> { under(x, y, z), hit(ray), stand(x, y, z, heading) }      land: desert.js's own { at, floorAt, tiles }; rows: its river's, where it is laid already (laying it takes over half a second)
 //     under   what a thing at (x, y, z) stands over: { y, kind }
 //               'land'    the land as drawn
 //               'floor'   inside a mouth in the rock, for a point under its roof: the mouth's own floor. Over the roof it is the land again
@@ -23,9 +23,9 @@ const FAR = 16000;
 
 const inRing = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; };
 
-export function groundOf(land) {
+export function groundOf(land, rows = layRiver(land, through()).rows) {
   if (!land || typeof land.at !== 'function' || !Array.isArray(land.tiles)) throw new Error('worldground: needs the land');
-  const mouths = mouthsOf([...Object.values(AREAS), GATE, ...BORES]), rows = layRiver(land, through()).rows, wet = inRiver(rows), top = land.tiles.reduce((m, t) => Math.max(m, t.hi), LAKE.level) + 1;
+  const mouths = mouthsOf([...Object.values(AREAS), GATE, ...BORES]), wet = inRiver(rows), top = land.tiles.reduce((m, t) => Math.max(m, t.hi), LAKE.level) + 1;
   const riverLevel = (x, z) => { let best = Infinity, level = -Infinity; for (const r of rows) { const d = (r.x - x) ** 2 + (r.z - z) ** 2; if (d < best) { best = d; level = r.level; } } return level; };
   // the roof over the floor of mouth m at (x, z): its arch at the face, the room's own height behind it
   const roof = (m, x, z) => { const o = m.place.opening, [lx, lz] = toLocal(m.place, x, z); return m.y + (lz > -14 ? archAt(o, lx) : m.size(-lz / o.depth)[1]); };

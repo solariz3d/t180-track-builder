@@ -284,3 +284,57 @@ test('14 a hold that fails still closes the screen, one that never answers close
   assert.equal(c.state.on, false, 'Back to the hub during the hold: at once');
   assert.equal(c.state.ended, 'left');
 });
+
+// ---- what the hub keeps through a race (createKeep): the card's answers are given here, and so are the timers ----
+const keeping = (answers) => {
+  const gone = [], timers = new Map(); let n = 0;
+  const k = L.createKeep({ ask: async () => { const a = answers.length > 1 ? answers.shift() : answers[0]; if (a instanceof Error) throw a; if (a === 'never') return new Promise(() => {}); return a === null ? null : { free: a }; },
+    letGo: (why) => gone.push(why), after: (f, ms) => { timers.set(++n, { f, ms }); return n; }, cancel: (id) => timers.delete(id) });
+  const pass = async (ms) => { for (const [id, t] of [...timers]) if (t.ms === ms) { timers.delete(id); t.f(); } await tick(); };
+  return { k, gone, timers, pass };
+};
+const ROOM = L.KEEP.game, SPARE = L.KEEP.spare;
+
+test('14 the world is kept through a race where the card has room for both, and is still there at its end', async () => {
+  const r = keeping([ROOM]);
+  await r.k.begin();
+  assert.deepEqual(r.gone, []);
+  assert.equal(r.k.end(), true);
+  assert.equal(r.timers.size, 0, 'nothing is looked at once the race is over');
+});
+
+test('15 the world goes where the card has too little room as the race goes out', async () => {
+  const r = keeping([ROOM - 1]);
+  await r.k.begin();
+  assert.equal(r.gone.length, 1);
+  assert.equal(r.k.end(), false, 'there is nothing to come back to');
+});
+
+test('16 the world goes where nobody can say what is free: an error, no figure, no answer in time', async () => {
+  for (const a of [new Error('command card_memory not found'), null, NaN]) { const r = keeping([a]); await r.k.begin(); assert.equal(r.gone.length, 1, String(a)); assert.equal(r.k.end(), false); }
+  const slow = keeping(['never']); slow.k.begin(); await tick(); assert.equal(slow.gone.length, 0);
+  await slow.pass(L.KEEP.answer); assert.equal(slow.gone.length, 1); assert.equal(slow.k.end(), false);
+});
+
+test('17 a kept world goes when the card gets short while the race runs, and only then', async () => {
+  const r = keeping([ROOM, SPARE, SPARE - 1]);
+  await r.k.begin();
+  await r.pass(L.KEEP.every); assert.deepEqual(r.gone, [], 'the race has taken its share, and enough is left');
+  await r.pass(L.KEEP.every); assert.equal(r.gone.length, 1);
+  assert.equal(r.timers.size, 0); assert.equal(r.k.end(), false);
+});
+
+test('18 an answer that comes after its race is over changes nothing in the next one', async () => {
+  const wait = []; const gone = [];
+  const k = L.createKeep({ ask: () => new Promise((ok) => wait.push(ok)), letGo: (w) => gone.push(w), after: () => 0, cancel: () => {} });
+  k.begin(); await tick(); assert.equal(k.end(), true);
+  k.begin(); await tick(); wait[0]({ free: 0 }); await tick();
+  assert.deepEqual(gone, []); assert.equal(k.held, true);
+});
+
+test('19 a graphics device lost during the race takes the kept world with it, once; lost with nothing kept it says nothing', async () => {
+  const r = keeping([ROOM]);
+  await r.k.begin(); r.k.lost(); r.k.lost();
+  assert.equal(r.gone.length, 1); assert.equal(r.k.end(), false);
+  const none = keeping([ROOM]); none.k.lost(); assert.deepEqual(none.gone, []);
+});

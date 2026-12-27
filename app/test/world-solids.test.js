@@ -2,8 +2,9 @@
 // built by their own builders (areas/<name>/index.js, hub/*.js) with a renderer that draws nothing, so the answer follows the buildings when they change.
 //
 //   const W = await openSolids()                       the land and the area builders (under a second)
-//   await W.area(name)     -> a list of pieces          an area (or 'lines', the power lines) as it stands near to, its far versions left out; .mid and .swap: its middle, and how near a
+//   await W.area(name, N)  -> a list of pieces          an area (or 'lines', the power lines) as it stands near to, its far versions left out; .mid and .swap: its middle, and how near a
 //                                                      camera must be to be shown it so (areas/index.js); .built: what the area's build() returned
+//                                                      N: how many cars the hub is for (14 if not given); the round place behind it moves with them
 //   await W.hub(N)         -> a list of pieces          the hub for N cars: walls, columns, roof, roads, plants. No cars
 //   await W.wild()         -> a list of pieces          the bushes, trees and stones of the open desert; .built: what buildDesert() returned
 //   nearest(pieces, points, reach) -> [{ d, what }]   for each [x, y, z]: metres to the nearest face within reach (Infinity: none), and whose it is
@@ -103,10 +104,11 @@ async function openSolids() {
   const { uniform, vec3, vec4, float } = TSL, col = () => uniform(new THREE.Color()), one = () => vec3(1, 1, 1), basic = () => new THREE.MeshBasicNodeMaterial(), noon = new THREE.Vector3(0.3, 0.8, -0.5).normalize();
   const U = { toSun: uniform(noon.clone()), toSky: uniform(noon.clone()), disc: uniform(0), fogK: uniform(0), oSun: uniform(0), night: uniform(0), sunEl: uniform(0) }; for (const k of ['sunCol', 'zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[k] = col();
   const light = { lit: one, fog: (c) => vec3(c), haze: () => float(0), U, skyOf: one, shadeOf: () => vec4(1, 1, 1, 1), skin: one, sunAt: () => float(1), mouth: (name) => mouths.find((m) => m.place.name === name) || null };
+  const { hubSizes: sizesOf } = await import('../home/world/hub/sizes.js');
   const renderer = new Proxy({}, { get: () => () => null });   // draws nothing
   const kit = await KIT.openKit({ renderer, toSun: noon, uniforms: U, shadeOf: light.shadeOf, haze: light.haze }), nearest = makeNearest(THREE), within = makeWithin(THREE), areas = new Map(), hubs = new Map();
-  const buildArea = async (name) => {
-    const place = PLAN.AREAS[name] || PLAN.BESIDE[name], ctx = { THREE, TSL, renderer, scene: new THREE.Scene(), light, water: basic, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }), breathe: async () => {}, alive: () => true, others: {}, rooms: { [name]: new THREE.Group() }, dropPlant() {}, cast() {},
+  const buildArea = async (name, N) => { const S = sizesOf(N);   // the round place behind the hub follows its edge and the way out at its back
+    const place = PLAN.AREAS[name] || PLAN.BESIDE[name], ctx = { THREE, TSL, renderer, scene: new THREE.Scene(), light, water: basic, hubEdge: S.gate.r1, hubBack: S.back.a, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }), breathe: async () => {}, alive: () => true, others: {}, rooms: { [name]: new THREE.Group() }, dropPlant() {}, cast() {},
       land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } } };
     const r = await (await MODULES[name]()).build(ctx, place, kit), g = r.group, near = typeof r.near === 'function' ? await r.near() : r.near;
     if (r.far) r.far.removeFromParent(); if (near && near !== g) g.add(near);
@@ -124,7 +126,7 @@ async function openSolids() {
     for (const o of [...d.group.children]) { let many = false; o.traverse((c) => { if (c.isInstancedMesh) many = true; }); if (many && !/^desert-(tower|heliostats|posts|fence)/.test(o.name)) wild.add(o); } return Object.assign(piecesOf(THREE, wild, 'the desert'), { built: { group: wild } }); };
   let wild = null;
   const besides = (points) => Object.entries({ ...PLAN.AREAS, ...PLAN.BESIDE }).filter(([n, p]) => { const f = p.footprint || {}, r = (f.r || Math.hypot(f.w || 0, f.d || 0) / 2) + Math.hypot(f.cx || 0, f.cz || 0) + 60; return MODULES[n] && points.some((q) => Math.hypot(q[0] - p.x, q[2] - p.z) < r); }).map(([n]) => n);
-  return { THREE, land, nearest, within, beside: besides, names: PLAN.NAMES, wild: () => (wild = wild || buildWild()), hub: (N) => { if (!hubs.has(N)) hubs.set(N, buildHub(N)); return hubs.get(N); }, area: (name) => { if (!areas.has(name)) areas.set(name, buildArea(name)); return areas.get(name); } };
+  return { THREE, land, nearest, within, beside: besides, names: PLAN.NAMES, wild: () => (wild = wild || buildWild()), hub: (N) => { if (!hubs.has(N)) hubs.set(N, buildHub(N)); return hubs.get(N); }, area: (name, N = 14) => { const k = name === 'protos' ? `${name} ${N}` : name; if (!areas.has(k)) areas.set(k, buildArea(name, N)); return areas.get(k); } };
 }
 module.exports = { openSolids };
 
