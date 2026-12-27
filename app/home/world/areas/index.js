@@ -52,7 +52,7 @@ const HYST = 1.08, AHEAD = 1.35;
 export const MOVES = { drift_hall: () => false, pendulum: (o) => !!o.userData.swings };   // its tick only puts it away far off
 
 // the areas' modules, named so a missing one fails alone
-const MODULES = {
+export const MODULES = {
   solartower: () => import('./solartower/index.js'), solarfarm: () => import('./solarfarm/index.js'), nuclear: () => import('./nuclear/index.js'), base: () => import('./base/index.js'),
   cave: () => import('./cave/index.js'), dam: () => import('./dam/index.js'), cliffs: () => import('./cliffs/index.js'), farms: () => import('./farms/index.js'), grandstand: () => import('./grandstand/index.js'),
   lines: () => import('./lines/index.js'), circuit_pits: () => import('./circuit_pits/index.js'),   // not areas: plan.js BESIDE

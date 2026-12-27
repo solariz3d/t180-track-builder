@@ -1,5 +1,5 @@
 // world-idleclear-land.test.js: node --test app/test/world-idleclear-land.test.js. No idle camera out on the land inside a rock, a wall,
-// a tree or the ground, through its whole move, against the real triangles of the nine areas (world-solids.test.js builds them with their own builders); the hub in clear
+// a tree or the ground, through its whole move, against the real triangles of the places it comes near (world-solids.test.js builds them with their own builders); the hub in clear
 // sight behind every shot of the world; and each shot's `needs` the areas it shows near to. Inside the hub: world-idleclear-hub.test.js.
 'use strict';
 const test = require('node:test');
@@ -21,7 +21,7 @@ const outside = () => T.SHOTS.filter((s) => s.family === 'hub' || s.family === '
 test('no camera out on the land comes within its own clear air (a metre, or more where the shot says so) of the ground, of a tree, a bush or a stone, or of anything that stands in an area, through its whole move', async () => {
   const { S, m } = await fourteen(), bad = [], wild = await W.wild(), all = []; assert.ok(wild.length > 30000, `${wild.length} plants and stones`);
   for (const s of outside()) for (const ctx of waysOf(s, S)) { const path = pathOf(s, ctx, m).map((p) => p.pos); for (const [x, y, z] of path) { const up = y - W.land.floorAt(x, z); if (up < s.air) bad.push(`${s.name}: ${up.toFixed(1)} m over the ground, and its air is ${s.air}`); if (up < 15 + s.air) all.push([s.name, [x, y, z], s.air]); }
-    for (const n of [...W.names, 'lines']) { const a = await W.area(n), mine = a.filter((q) => path.some((p) => Math.hypot(p[0] - q.x, p[1] - q.y, p[2] - q.z) < q.r + s.air)); if (!mine.length) continue;
+    for (const n of W.beside(path)) { const a = await W.area(n), mine = a.filter((q) => path.some((p) => Math.hypot(p[0] - q.x, p[1] - q.y, p[2] - q.z) < q.r + s.air)); if (!mine.length) continue;
       for (const q of W.nearest(mine, path, s.air)) if (q.d < s.air) bad.push(`${s.name}: ${q.d.toFixed(2)} m from ${q.what}`); const w = W.within(mine, [path[0]])[0]; if (w) bad.push(`${s.name}: starts inside ${w}`); } }
   W.nearest(wild, all.map((q) => q[1]), Math.max(1, ...all.map((q) => q[2]))).forEach((q, i) => { if (q.d < all[i][2]) bad.push(`${all[i][0]}: ${q.d.toFixed(2)} m from ${q.what}`); });
   said(bad);
