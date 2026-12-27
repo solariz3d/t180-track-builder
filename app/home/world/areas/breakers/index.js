@@ -56,7 +56,7 @@ function crane(w, ground) { const { x, z } = AT.crane, H = AT.hook, turn = Math.
     w.cyl(house, 0.42, 0.1, 0.34, 0, head[1] - 1.25, head[2] - 0.55, { seg: 12 }); w.cyl('ceiling', 0.36, 0.36, 0.04, 0, head[1] - 1.28, head[2] - 0.55, { seg: 12 }); });
   // rope, magnet, and the one that is on its way
   const top = y + 19, low = ground(H.x, H.z) + H.y; w.at(H.x, 0, H.z, 0.5, () => { for (const k of [-0.12, 0.12]) w.tube('black', [[k, top - 0.3, 0], [k, low + 3.0, 0]], 0.028, 4); w.box('rusted', 0.5, 0.5, 0.3, 0, low + 2.6, 0); w.fine(() => { for (let i = 0; i < 3; i++) { const a = i * 2.1; w.tube('rusted', [[0, low + 2.6, 0], [0.62 * Math.cos(a), low + 1.95, 0.62 * Math.sin(a)]], 0.03, 4); } }); w.cyl('black', 0.86, 0.8, 0.3, 0, low + 1.54, 0, { seg: 18 }); w.cyl('rusted', 0.5, 0.42, 0.14, 0, low + 1.92, 0, { seg: 12 });
-    w.at(0, low, 0, { rz: 0.05, rx: 0.07 }, () => { const loose = Object.create(w, { ground: { value: null }, stood: { value: [], writable: true } }); put(loose, 'car', 0, 0, 0, { y: 0.14, kind: 'saloon', paint: 'coral', wheels: false, seed: 5 }); }); }); }
+    w.at(0, low, 0, { rz: 0.05, rx: 0.07 }, () => { const loose = Object.create(w, { ground: { value: null }, stood: { value: [], writable: true } }); put(loose, 'car', 0, 0, 0, { y: 0.21, kind: 'saloon', paint: 'coral', wheels: false, seed: 5 }); }); }); }
 
 // ---- the shells, in stacks: each leans a little its own way, only the top one has all its roof ----
 function stacks(w, ground) { const r = rnd(805); let last = -1;
