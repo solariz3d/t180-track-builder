@@ -42,3 +42,8 @@ test('closed, it gives the call back and holds nothing', () => {
 test('it says what it needs', () => {
   assert.throws(() => shaderLine(null, () => 1), /needs a GPUDevice/); assert.throws(() => shaderLine(card()), /needs most/);
 });
+
+test('with none allowed just now all wait, and go() lets them go once some are', () => {
+  const device = card(); let most = 0; const line = shaderLine(device, () => most); ask(device, 3); line.go();
+  assert.equal(device.asked.length, 0); most = 2; line.go(); assert.equal(device.asked.length, 2);
+});
