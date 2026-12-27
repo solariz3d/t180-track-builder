@@ -23,7 +23,7 @@ async function places() {
 }
 const sheet = (list, more = {}) => K.bake({ width: 50, height: 50, at: (u, v) => list[Math.floor(v * 50) * 50 + Math.floor(u * 50)], ...more });
 
-// the hub's shader worked out in plain numbers: its own text, with the few words of three.js it uses. An eye 300 m straight above the place
+// the hub's shader worked out in plain numbers: its own text, with the few words of three.js it uses. An eye 300 m straight above the place; the rock's broadest beds as from BEDS metres
 class V { constructor(...v) { this.v = v; } }
 const val = (a) => (a instanceof V ? a.v : [a]), zip = (f) => (...a) => { const p = a.map(val), n = Math.max(...p.map((q) => q.length)); return new V(...Array.from({ length: n }, (_, i) => f(...p.map((q) => (q.length === 1 ? q[0] : q[i]))))); };
 const fn = { add: (a, b) => a + b, sub: (a, b) => a - b, mul: (a, b) => a * b, div: (a, b) => a / b, max: Math.max, min: Math.min, abs: Math.abs, negate: (a) => -a };
@@ -42,7 +42,7 @@ function hubSkin() {
   Object.assign(tsl, { vec4: wide(4), If: (c, f) => { if (val(c)[0]) f(); }, select: (c, a, b) => (val(c)[0] ? a : b), positionView: seen, cameraWorldMatrix: { mul: (a) => new V(...a.v.slice(0, 3)) }, dFdx: slope(0), dFdy: slope(1), cross: (a, b) => { const [p, q] = [a.v, b.v]; return new V(p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]); } });
   // (a dot of 2 m on the ground: the wind's waves are finer than that, and in the game they are in the sand's own picture, look/ripples.js)
   tsl.TSL = { fract: zip((v) => v - Math.floor(v)), cos: zip(Math.cos) };
-  const eye = new V(0, 0, 0), text = HUB.slice(HUB.indexOf('export function makeSkin')).replace('export function', 'return function'), P = K.pictures(), pic = (c) => ({ c, n: null, mean: [1, 1, 1] });
+  const eye = new V(0, 0, 0), text = HUB.slice(HUB.indexOf('export function makeSkin')).replace('export function', 'return function').replace('smoothstep(120, 700, dCam)', `smoothstep(120, 700, float(${K.BEDS}))`), P = K.pictures(), pic = (c) => ({ c, n: null, mean: [1, 1, 1] });
   // each place's own ground: the text of grounds.js from its numbers on, over the same map
   const { HALF, MOST } = require('../app/home/world/outside/grounds_map.js'), G = P.grounds, layers = [G.lean, G.kinds, G.bushes], words = { ...tsl, HALF, MOST, map: 'the map', texture: (_, q) => ({ depth: (k) => bilinear(layers[k].levels[0], 4, q) }) };
   tsl.patternsAt = new Function(...Object.keys(words), `${FLOOR.slice(FLOOR.indexOf('const layer = '), FLOOR.indexOf('// what tools/hub-grounds.cjs works out')).replace(/export /g, '')}\n${/^export const SLAB = .*$/m.exec(FLOOR)[0].replace('export ', '')}\nreturn patternsAt;`)(...Object.values(words));
@@ -54,7 +54,7 @@ test('the base is the hub shader\'s own colour for an eye at the distance chosen
   const hub = hubSkin(), all = await places(); let worst = 0, bent = 0;
   for (const list of Object.values(all)) for (let i = 0; i < list.length; i += 5) for (const cover of [list[i].cover, [0.6, 0.3]]) { const p = { ...list[i], cover }, a = hub(p), b = K.skinAt({ ...p, dot: 1e-4 }).base;
     for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(Math.min(1, a[c]) - b[c])); bent++; }
-  assert.ok(bent > 1000); assert.ok(worst < 1e-6, `${worst} apart`);
+  assert.match(HUB, /smoothstep\(120, 700, dCam\)/, 'the hub\'s broadest beds still grow with distance by these numbers'); assert.ok(bent > 1000); assert.ok(worst < 1e-6, `${worst} apart`);
 });
 test('the drifts of tone are the hub\'s, byte for byte', () => {
   const text = HUB.slice(HUB.indexOf('export function driftPixels()'), HUB.indexOf('function drift()')).replace('export ', '');

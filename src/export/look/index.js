@@ -23,7 +23,7 @@
 const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), WIND = require('./ripples.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js'), { WORLD, GLASS, lampOf, SHINE, lift } = require('./rules.js');
 const TONE = SKIN.TONE, FLAT_N = 'look_flat_n.dds', LAYERS = [['R', 'sand'], ['G', 'gravel'], ['B', 'cliff'], ['A', 'clay']], NIGHT = 'NIGHT_SMOOTH';
 const PLACED = { rock: 'scan:cliff', tar: 'scan:asphalt', earth: 'scan:gravel' };   // a place's own rock and its bits of road are pieces like any other: the scan, in the thing's colour
-const SIZES = [[163, 60], [31, 90], [6.1, 65], [1.83, 40]];   // rock b: metres of a repeat, and its share of 255: the three the hub lays one over the other, and the scan's own
+const SIZES = [[163, 75, 'broad'], [31, 75, 'mid'], [6.1, 65, 'grain'], [1.83, 40, 'grain']];   // rock b: metres of a repeat, its share of 255, and which of rockOf's pictures: the three the hub lays one over the other, and the scan's own
 const EASED = lift(1.5);   // the ring's marble is brighter than its colour by so much in the hub, most of all in its own shade (roadside/ring/marble.js eased)
 
 function openLook({ ground = 'b', rock = 'b', sand = 'blown' } = {}) {
@@ -69,8 +69,8 @@ function openLook({ ground = 'b', rock = 'b', sand = 'blown' } = {}) {
       say(out.floor, `[Material_PBR_Multilayer]\nMaterials = ${out.floor}\nTextureAlbedo = ${base.name}\nTextureMask = ${mask.name}\nTextureNormal = ${f.name}\nDXT5NMNormalMap = 0\n${own.join('\n')}\nMagicMult = ${1 / TONE}\nNormalizeMask = 1\nApplyTilingFix = 1\nPerceptualRoughness = 1\nSceneryAO = 1\n`); }
     else throw new Error(`look: no way "${g}" to lay the ground`);
     if (r === 'a') { scans(); out.wall = lay(`${sheet}_rock_a`, M.floor); }
-    else if (r === 'b') { const m = need(PIC.plainOf('look_rock_mask.dds', ...SIZES.map((s) => s[1])))[0], [cliff, relief] = need(...PIC.rockOf());
-      out.wall = make(`${sheet}_rock_b`, 'ksMultilayer_objsp', gain, { ...Object.fromEntries(LAYERS.map(([k], i) => [`mult${k}`, [span / SIZES[i][0], span / SIZES[i][0]]])), magicMult: 1 / TONE }, [['txDiffuse', base.name], ['txMask', m], ...LAYERS.map(([k]) => [`txDetail${k}`, cliff])]);
+    else if (r === 'b') { const m = need(PIC.plainOf('look_rock_mask.dds', ...SIZES.map((s) => s[1])))[0], rock = PIC.rockOf(), [relief] = need(rock.relief), cliffs = SIZES.map((s) => need(rock[s[2]])[0]);
+      out.wall = make(`${sheet}_rock_b`, 'ksMultilayer_objsp', gain, { ...Object.fromEntries(LAYERS.map(([k], i) => [`mult${k}`, [span / SIZES[i][0], span / SIZES[i][0]]])), magicMult: 1 / TONE }, [['txDiffuse', base.name], ['txMask', m], ...LAYERS.map(([k], i) => [`txDetail${k}`, cliffs[i]])]);
       say(out.wall, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${out.wall}\n${layered('ksMultilayer_objsp_nm4', [relief, relief, relief, relief])}${BOTH}`); }
     else if (r === 'c') { scans(); out.wall = lay(`${sheet}_rock_c`, M.wall); }
     else throw new Error(`look: no way "${r}" to lay the rock`);
