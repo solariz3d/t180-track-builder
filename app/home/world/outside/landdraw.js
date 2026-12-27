@@ -3,7 +3,7 @@
 //
 //   makeShade(land, casters)        { tex, of(P) -> vec2(sun 0..1, open sky 0..1), setSun(dir, now), step(), cast(list), dispose }
 //   tileShapes({ land, mouths })    all that drawTiles draws, as numbers: { tiles, blocks }. Pure, and the same at every opening (made.js)
-//   drawTiles({ land, mat, mouthMat, mouths, shapes })   { group, look(eye), whole(), dispose }       look: SOME tiles a frame, all of them once the eye has gone FAR; in an idle shot by its lens too. whole: none of a shot's is still to come. shapes: tileShapes', or it asks for them
+//   drawTiles({ land, mat, mouthMat, mouths, shapes })   { group, look(eye), nearing(eye), whole(), dispose }       look: SOME tiles a frame, all of them once the eye has gone FAR; in an idle shot by its lens too. whole: none of a shot's is still to come. shapes: tileShapes', or it asks for them
 //   roadBed(road, { land })                      { rows, height(s, v), ... }: a road's height as it is drawn, its bridges with it
 //   joinRoads(groups)               drawRoads' groups, all their lengths in a few pieces: { steps(): makes a little at a time, dispose }   roadPieces(lengths): which goes where, pure
 //   roadsToKeep(group), roadsKept(kept, mat)   drawRoads' group as numbers, and the group again: { beds: a Map, a road's name to its rows; lengths }
@@ -166,8 +166,10 @@ export function drawTiles({ land, mat, mouthMat, mouths, shapes = tileShapes({ l
     if (begun.distanceToSquared(eye) > FAR * FAR) { begun.copy(eye); next = 0; choose(eye, 0, list.length); return; }
     if (next === 0) { if (begun.equals(eye)) return; begun.copy(eye); }
     next = choose(eye, next, Math.min(list.length, next + SOME), 1); if (next === list.length) next = 0; };
+  // BEFORE A FAR EYE'S FIRST PICTURE: the same choice, MADE of them a call, while nothing is drawn; true once all are there. look() then goes over all of them again and finds them made
+  let ahead = 0; const nearing = (eye) => { lens = null; cut = -1; ahead = choose(eye, ahead, list.length, MADE); if (ahead < list.length) return false; ahead = 0; return true; };
   choose(begun, 0, list.length);
-  return { group, look, whole: () => !shot.on || (cut === shot.n && to >= list.length), dispose: () => geos.forEach((g) => g.dispose()), tris: () => list.reduce((s, l) => s + idx[l.at].count / 3, 0) };
+  return { group, look, nearing, whole: () => !shot.on || (cut === shot.n && to >= list.length), dispose: () => geos.forEach((g) => g.dispose()), tris: () => list.reduce((s, l) => s + idx[l.at].count / 3, 0) };
 }
 
 // ---- the roads: a strip laid on the ground cut for it, a little over the land the farther it is, so the two never flicker. aRoad: metres from the middle, metres

@@ -7,7 +7,7 @@
 //   speakers.js   the speakers by the wall
 // THE RING'S WORKINGS ARE og.js's, by import: og.build makes the turntables, the fixtures, the one bay light set, the glide and the SSR post, and this world
 // is built round it; og still switches the bays' lights. All made in code (no downloaded model, picture or texture).
-// THE PAINT REFLECTS THE ROOM: its environment is one capture of this room from inside, taken at the open; its share follows the day.
+// THE PAINT REFLECTS THE ROOM: its environment is one capture of this room from inside, taken at the open, last before the first frame; its share follows the day.
 // W.solar (the measuring surface, for the stills): view('wide' | 'close' | null) moves the camera off the glide's place; info() the room's sizes and its
 // sky; clock(date | null) sets the clock by hand (also ?solarClock=<date> at the open) and takes the shadows at once; rebake() takes them now;
 // sunTo([x, y, z] | null) sets the sun's travel by hand; digest() where the sun stands and what falls on each bay.
@@ -25,6 +25,8 @@ import * as speakers from '../hub/speakers.js';
 import { createSun } from '../hub/sun.js';
 import { createMaterials } from '../hub/materials.js';
 import * as garden from '../hub/garden.js';
+import * as novice from '../hub/novice.js';
+import { noviceSolids } from '../hub/novice_plan.js';
 import { SAMPLES } from '../hub/garden_leaf.js';
 import { createRoomCapture } from '../hub/room.js';
 import { pageTurn } from '../pageturn.js';
@@ -72,6 +74,7 @@ export async function build(ctx) {
 
   // ---- the building ----
   for (const [name, part] of Object.entries({ shell, roof, roads, speakers })) { const p = parts[name] = part.build(ctx, S, mats); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }
+  if (scene.userData.novice) { const p = parts.novice = novice.build(ctx, S, mats, scene.userData.novice.name); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }   // the beginners' car, where one is installed
   const rigL = dressBays(ctx, S, mats, room, w);   // og's bay lights, in this room's colours
   layFloor(ctx, S, mats, rigL);
   const green = parts.garden = garden.build(ctx, S, mats, [...parts.shell.troughs, ...parts.roof.troughs]); scene.add(green.group); ctx.cleanup(() => { green.group.removeFromParent(); green.dispose(); });
@@ -84,6 +87,7 @@ export async function build(ctx) {
 
   // THE DESERT ROUND THE HUB, its sky with the moon over it, built before the paint's capture so it is reflected
   const desert = await ctx.timed('desert', () => buildDesert({ scene, made, toSun: sun.desertSun(), hubSun: sun.sunAt, hubLight: sun.spillOn, hubAir: sun.takeDust, hubEdge: S.gate.r1, hubBack: S.back.a }));
+  await ctx.timed('the trees\' pictures', () => green.ready);   // asked for when the garden was built: here they have long come
   sun.follow(desert);
   const sky = skyLast(sun.moonOn(scene.backgroundNode)); scene.backgroundNode = null; scene.add(sky);   // (THE SKY IS DRAWN LAST, above)
   ctx.cleanup(() => { sky.removeFromParent(); sky.geometry.dispose(); sky.material.dispose(); });
@@ -97,29 +101,29 @@ export async function build(ctx) {
   const capR = (S.spiral.wallR + rr - 3.6) / 2, capA = bays[0];
   // It is drawn as the frame draws the scene, and with the environment node the scene keeps, so the shaders built for it are the scene's own (hub/room.js): what
   // the paint mirrors meanwhile is og's sky, and the line of light over the cars is left out, as they always were in this picture
-  // The capture is REHEARSED first (vendored three, PATCHES.md patch 1; reflection.js's first captureEnv does the same): its pipelines (every room material
-  // drawn into the capture's own target, and the PMREM's) would otherwise build at draw, in one frame of up to 4 s when the GPU's shader cache holds none.
-  // Rehearsed, they are built async, off the frame; what the rehearsal drew is discarded and the capture is taken again with every pipeline ready
+  // IT IS TAKEN LAST (`last`, just before the first frame), and what it needs is asked for here and not waited for: the room's shaders, which are the frame's own, and the filter's. Waited for
+  // here, the cars and all that is asked for after them began only once the last of the room's was made, and the opening was the two waits end to end
   const mirrored = TSL.pmremTexture(scene.environmentNode.value), ringSeen = TSL.uniform(0); scene.environmentNode = mirrored.add(sun.ringEnv().mul(ringSeen));   // and after dark the line of light over the cars, which the capture may not have seen lit
   const seen = createRoomCapture({ renderer: ctx.renderer, scene, samples: SAMPLES, position: new THREE.Vector3(capR * Math.cos(capA), 2.5, capR * Math.sin(capA)) }), capture = () => seen.take();
   // THE SLOWEST FIRST. The sky and the river take the card's compiler the longest by far, and the river was asked for only once everything else was done: the whole opening then waited for
   // it alone. Asked for here they are made while the room's own are written; `ahead` is waited for before the first frame (world.js)
-  const { made: ahead } = await ctx.timed('the slow shaders asked for', () => seen.write(pageTurn, [sky, ...desert.slow()])); ahead.catch(() => {});
+  const { made: slow } = await ctx.timed('the slow shaders asked for', () => seen.write(pageTurn, [sky, ...desert.slow()]));
   const landBack = desert.plain();
-  await ctx.timed('room capture', async () => { await seen.rehearse(pageTurn); let dry = null; await ctx.renderer.rehearseAsync(() => { dry = capture(); }); if (dry) dry.dispose(); });
-  const envRT = capture();
+  const { made: rooms } = await ctx.timed('the room\'s shaders asked for', () => seen.write(pageTurn, null)), ahead = Promise.all([slow, rooms, seen.filter()]); ahead.catch(() => {});
   for (const m of hid) m.visible = true;
   landBack();
-  mirrored.value = envRT.texture; ringSeen.value = 1;
-  seen.dispose(); w.dropSky();
-  const first = depthFirst([scene]); ctx.cleanup(() => first.dispose());   // the building's depth before its paint, once the capture is taken: it needs none
+  // the cars stand by then and are left out, as is the depth laid down first: the picture is the empty room's, whenever it is taken
+  const last = async () => { const away = [...hid, ...ctx.slots.flatMap((s) => [s.placed, s.far])].filter((o) => o && o.visible), back = desert.plain(); for (const o of away) o.visible = false; first.on(false);
+    try { const envRT = capture(); mirrored.value = envRT.texture; ringSeen.value = 1; } finally { for (const o of away) o.visible = true; first.on(true); back(); }
+    seen.dispose(); w.dropSky(); };
+  const first = depthFirst([scene]); ctx.cleanup(() => first.dispose());   // the building's depth before its paint; the capture needs none
   sun.apply();   // the environment's share, the room's light and the exposure, for the sky now
 
   // ---- the stills' views (W.solar), over the glide's place ----
   let view = null; const P = S.spiral;
-  W.solar = { view: (m) => { view = m || null; }, depthFirst: first, clock: sun.clock, rebake: sun.rebake, sky: sun.info, sunTo: sun.sunTo, digest: sun.digest, made: desert.made,
+  W.solar = { view: (m) => { view = m || null; }, depthFirst: first, clock: sun.clock, rebake: sun.rebake, sky: sun.info, sunTo: sun.sunTo, digest: sun.digest, made: desert.made, desert,
     // round: the open side is `edge` on every bearing; half is the same figure, for whatever still reads the old name. gate: its bearing (rad)
-    info: () => ({ round: true, rr: +rr.toFixed(2), half: +edge.toFixed(2), edge: +edge.toFixed(2), gate: S.gate.a, gapStep: S.lower.step, trees: green.info.edgeTrees.map((a) => +a.toFixed(4)), cols: S.ribs.filter((r) => r.on.length).map((r) => +r.a.toFixed(4)), bays: bays.map((a) => +a.toFixed(4)), openR: S.openR, columns: S.columns.length, helix: P.wallR,
+    info: () => ({ round: true, rr: +rr.toFixed(2), half: +edge.toFixed(2), edge: +edge.toFixed(2), gate: S.gate.a, back: S.back.a, gapStep: S.lower.step, trees: green.info.edgeTrees.map((a) => +a.toFixed(4)), cols: S.ribs.filter((r) => r.on.length).map((r) => +r.a.toFixed(4)), bays: bays.map((a) => +a.toFixed(4)), openR: S.openR, columns: S.columns.length, helix: P.wallR,
       ramp: { rc: P.rc, rin: P.r0, rout: P.r1, lane: P.width, grade: +(100 * P.grade).toFixed(2), a0: P.a0, a1: P.a1, rise: S.deckY, turns: 1 }, leaves: green.info.leaves, bayVis: sun.bayVis(), sky: sun.info() }) };
   // an idle shot about another car (the core's stage): the bay lights and the sun's share on a car go to slot i, or back to the chosen car (null)
   let litFor = null;
@@ -128,6 +132,7 @@ export async function build(ctx) {
   const near = (name, ask) => { const A = desert.areas; if (typeof A.near === 'function') return A.near(name, ask); const all = A.info(), a = all && all.areas[name]; return a ? !!a.near : null; };
   // the same for every place an eye at [x, y, z] sees close to; and whether all that is meant to show from where the eye is now has reached the card
   const nearAt = (eye, ask) => desert.areas.nearAt(eye, ask), whole = () => desert.areas.whole();
+  const bring = (name) => (desert.areas ? desert.areas.bring(name) : false);
   // the places outside all stand (they come in one by one for about a minute after the hub opens)
   let landHere = false, landAsked = false;
   const landIn = () => { const d = desert.areas.done; if (d && !landAsked) { landAsked = true; d.then(() => { landHere = true; }); } return landHere; };
@@ -141,8 +146,10 @@ export async function build(ctx) {
     camera.updateProjectionMatrix();
   };
   // what there is to stand on and bump into, for the one who walks (walk/): a world that gives no feet has no walk
-  let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1)]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
+  let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1), ...(scene.userData.novice ? noviceSolids(S) : [])]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
-  return { ...w, ahead, place, light, near, nearAt, whole, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  // the cars once more, as the turntables mirror them: made before the frame is, while the room's own are still under way. Asked for after it, the hub stood ready and waited for them
+  const early = () => (w.mirror ? w.mirror.warm() : null);
+  return { ...w, ahead, early, last, place, light, near, nearAt, bring, whole, landIn, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }

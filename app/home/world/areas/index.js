@@ -2,7 +2,7 @@
 // The plan of where they stand is plan.js; the ground under them is outside/land.js; what runs between them is links.js.
 //
 // AN AREA is areas/<name>/index.js with one export:
-//   export async function build(ctx, place, kit)  ->  { group, footprints, tick, dispose, stats }      (and, if it wants them: near, far, swap, setSun, shown)
+//   export async function build(ctx, place, kit)  ->  { group, footprints, tick, dispose, stats }      (and, if it wants them: near, far, swap, setSun, built, shown)
 //
 //   ctx     THREE, TSL       the hub's own three
 //           land             the ground: land.floorAt(x, z) its height in the world (inside a mouth in the rock: the floor of it), land.at, land.normalAt,
@@ -26,6 +26,7 @@
 //   footprints  [{ x, z, w, d } or { x, z, r }] of what stands on the ground, own frame: the desert keeps its bushes and stones off them
 //   tick(dt, { camera, seen, dist, sun })   each frame while the area is in reach; optional work only, well under a millisecond. camera: the eye to choose a version by; seen: the one
 //                that draws, for what is left out of its picture. They differ only while an idle shot runs (choosing.js)
+//   built()       once, when the area is ready and may still wait, hidden, for the eye to look away (arrive.js)
 //   shown()       once, in the moment the area is put in the world: what stood in for it goes now. Dropped in build() it would leave a hole for as long as the shaders take
 //   setSun(sun)   when the clock moves the sun (about once a minute): trackers, mirrors, lamps
 //   dispose()   frees what it made
@@ -51,7 +52,7 @@ const HYST = 1.08, AHEAD = 1.35;
 export const MOVES = { drift_hall: () => false, pendulum: (o) => !!o.userData.swings };   // its tick only puts it away far off
 
 // the areas' modules, named so a missing one fails alone
-const MODULES = {
+export const MODULES = {
   solartower: () => import('./solartower/index.js'), solarfarm: () => import('./solarfarm/index.js'), nuclear: () => import('./nuclear/index.js'), base: () => import('./base/index.js'),
   cave: () => import('./cave/index.js'), dam: () => import('./dam/index.js'), cliffs: () => import('./cliffs/index.js'), farms: () => import('./farms/index.js'), grandstand: () => import('./grandstand/index.js'),
   lines: () => import('./lines/index.js'), circuit_pits: () => import('./circuit_pits/index.js'),   // not areas: plan.js BESIDE
@@ -81,7 +82,7 @@ const MODULES = {
   protos: () => import('./protos/index.js'),   // nor is this: the small round place behind the hub
   well: () => import('./well/index.js'),   // nor is this: the whole desert once more, small, in a pit
 };
-// the order they come in: what the hub's own cameras see first
+// the order they come in where the eye makes no difference (whatnext.js): what the hub's own cameras see first
 export const ORDER = ['protos', 'dam', 'farms', 'solartower', 'grandstand', 'cliffs', 'solarfarm', 'lines', 'nuclear', 'cave', 'base', 'hidden', 'town_streets', 'lookout', 'goose_gate', 'goose_boat', 'goose_plane', 'loop_bridge', 'circuit_pits', 'circuit', 'circuit_bridge', 'circuit_needle', 'circuit_view', 'drift', 'drift_hall', 'drift_paddock', 'garden', 'old_race', 'cinema', 'sand_sofa', 'sand_letterbox', 'sand_tree', 'sand_fence', 'sand_phone', 'ears', 'listening', 'dishes', 'old_planes', 'cable_ferry', 'north_arch', 'north_pool', 'mine', 'breakers', 'first_line', 'pendulum', 'well', ...(RIM_BRIDGES ? Object.keys(RIM_PLACES) : [])];   // the circuit after its pits: it asks each frame whether they lay the tar along them
 
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
@@ -91,8 +92,9 @@ export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap
 //   compile(object)  makes an object's pipelines off-frame before it is shown; done resolves when every area is in or left out
 //   setSun(sun, soon)   turns the areas that follow the sun: now, or with soon one a frame, in tick. turning(): is any still to be turned
 //   arrive           arrive.js createArrivals: a place that is ready stands hidden until the eye does not see it come; left out, it is shown at once
+//   next(names)      which of those still to be made is made next (whatnext.js); left out, they come in their order
 //   onArea(rec)      awaited when an area is ready, just before it is shown: the desert clears its plants from under it
-export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES, arrive = null }) {
+export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES, arrive = null, next = null }) {
   const areas = {}, failed = {}, pending = new Set();
   let closed = false;
   const fail = (name, e) => { if (closed) return; failed[name] = String(e && e.message || e); console.error(`the area "${name}" is left out: ${e && e.stack || e}`); };
@@ -105,7 +107,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // each step runs whole, so each begins in a frame of its own (breathe): the end of one and the start of the next were one long frame.
   // Two halves. make: built, standing where it belongs, its shadows drawn. finish: its shaders built, then shown. Most of the second is waiting, so the next
   // places are made meanwhile (done, below), up to ctx.side() of them waiting, unless ctx.ahead() says that he moves; never sooner, for the kit draws the shadows of all it knows and a place half made does not stand yet
-  const make = async (name) => {
+  const make = async (name) => { if (ctx.making) ctx.making(name);   // (for the record of long frames: whose work fell in one)
     const place = plan[name]; if (!place) throw new Error(`no such place in the plan`);
     const mod = await modules[name](); await ctx.breathe(); if (closed) return;
     if (typeof mod.build !== 'function') throw new Error('its index.js exports no build()');
@@ -129,11 +131,12 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     if (r.setSun) { r.setSun(ctx.sun()); await ctx.breathe(); if (shut()) return; }   // last, so that the clock hardly moves between this and its place in the list setSun goes by
     const seen = () => { if (r.shown) r.shown(); };   // (the solar tower's: the plain one goes as it comes)
     // (hidden itself and not put into a group of its own: what the land hides is looked up by a piece's names all the way up, ../outside/seen.js)
-    parent.add(g); if (arrive) { rec.hidden = true; g.visible = false; arrive.wait({ ...ballOf(rec, ctx.THREE), near: rec.swap || 0, show: () => { rec.hidden = false; if (closed) return; g.visible = true; seen(); } }); } else seen();
+    if (r.built) r.built();
+    parent.add(g); if (arrive) { rec.hidden = true; g.visible = false; rec.show = () => { if (!rec.hidden) return; rec.hidden = false; if (closed) return; g.visible = true; seen(); }; arrive.wait({ ...ballOf(rec, ctx.THREE), near: rec.swap || 0, show: rec.show }); } else seen();
     areas[name] = rec; if (ctx.others) ctx.others[name] = r; settle(rec, g);
   };
-  // a ball round all of a place: the ground it stands on, and every shape whose own ball is known
-  const ballOf = ({ r, place: { footprint: f = {} } }, T) => { const own = Math.max(f.r || 0, Math.hypot(f.w || 0, f.d || 0) / 2), c = new T.Vector3(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld), at = new T.Vector3(); let far = own;
+  // a ball round all of a place: the ground it stands on, and every shape whose own ball is known; or the one it gives itself (ball, in the world's metres), where its row stands elsewhere than it does
+  const ballOf = ({ r, place: { footprint: f = {} } }, T) => { if (r.ball) return r.ball; const own = Math.max(f.r || 0, Math.hypot(f.w || 0, f.d || 0) / 2), c = new T.Vector3(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld), at = new T.Vector3(); let far = own;
     r.group.traverse((o) => { const s = o.isInstancedMesh ? o.boundingSphere : o.isMesh && o.geometry ? o.geometry.boundingSphere : null; if (!s || !(s.radius >= 0)) return; at.copy(s.center).applyMatrix4(o.matrixWorld); const reach = at.distanceTo(c) + s.radius * o.matrixWorld.getMaxScaleOnAxis(); if (Number.isFinite(reach)) far = Math.max(far, reach); });
     return { x: c.x, y: c.y, z: c.z, r: far }; };
   const settle = (rec, o) => { if (!rec.r.tick) freeze(o); else if (moves[rec.name]) freezeBut(o, moves[rec.name]); };
@@ -149,10 +152,12 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // `ask` it is asked for now, wherever the eye stands (a camera about to cut there). It is still shown only inside `swap`
   const near = (name, ask = false) => { const rec = areas[name]; if (!rec) return null; if (typeof rec.r.near !== 'function' || rec.near) return true; if (ask && !rec.asked) askNear(rec); return false; };
 
+  // a place he has asked to be taken to does not wait for him to look away
+  const bring = (name) => { const rec = areas[name]; if (rec && rec.show) rec.show(); return !!rec; };
   // are the close versions in of every place an eye at [x, y, z] would see one of? ask: those that are not are asked for now. One that could not be made is not waited for
   const nearAt = ([x, y, z], ask = false) => { let all = true; for (const name in areas) { const rec = areas[name]; if (typeof rec.r.near !== 'function' || rec.near || rec.lost || eye.set(x, y, z).distanceTo(middleOf(rec)) >= rec.swap) continue; all = false; if (ask && !rec.asked) askNear(rec); } return all; };
 
-  const done = (async () => { const waiting = new Set(), all = () => Promise.all([...waiting]); for (const name of order) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await all(); let made = null; try { made = await make(name); } catch (e) { fail(name, e); } while (!(ctx.together && ctx.together()) && waiting.size >= (ctx.side ? ctx.side() : 1)) await Promise.race(waiting); if (made) { const f = finish(made).catch((e) => fail(name, e)).then(() => { waiting.delete(f); }); waiting.add(f); } await ctx.breathe(); } await all(); })();
+  const done = (async () => { const waiting = new Set(), all = () => Promise.all([...waiting]); const left = [...order]; while (left.length) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await all(); const name = left.splice(next ? Math.max(0, left.indexOf(next([...left]))) : 0, 1)[0]; let made = null; try { made = await make(name); } catch (e) { fail(name, e); } while (!(ctx.together && ctx.together()) && waiting.size >= (ctx.side ? ctx.side() : 1)) await Promise.race(waiting); if (made) { const f = finish(made).catch((e) => fail(name, e)).then(() => { waiting.delete(f); }); waiting.add(f); } await ctx.breathe(); } await all(); })();
   const mid = new ctx.THREE.Vector3(), eye = new ctx.THREE.Vector3(), middleOf = ({ r, place: { footprint: f } }) => mid.set(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld);
   // in an idle shot no close version is asked for on the way: the shot had its own asked for before it began, and one more would appear in the middle of it
   const tick = (dt, camera, seen = camera) => {
@@ -172,5 +177,5 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   const turning = () => toTurn.length > 0;
   const dispose = () => { closed = true; for (const name in areas) { const { r } = areas[name]; r.group.removeFromParent(); if (r.dispose) try { r.dispose(); } catch (e) { console.error(`the area "${name}" was not freed: ${e && e.stack || e}`); } delete areas[name]; } };
   const info = () => ({ failed: { ...failed }, areas: Object.fromEntries(Object.entries(areas).map(([n, a]) => [n, { side: a.side, near: !!a.near, dist: a.dist && Math.round(a.dist), ...(a.r.stats || {}) }])) });
-  return { done, areas, settled, near, nearAt, tick, setSun, turning, dispose, info };
+  return { done, areas, settled, near, nearAt, bring, tick, setSun, turning, dispose, info };
 }

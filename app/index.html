@@ -52,6 +52,7 @@
   #exportbanner[hidden] { display: none; }
   #exportbanner .eb-head { font-size: 16px; font-weight: 600; letter-spacing: .02em; color: var(--text); }
   #exportbanner.done .eb-head { color: var(--accent); }
+  #exportbanner.done .eb-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }   /* a long track has dozens of warnings: where it went and the first of them here, all of them in the status line at the left */
   #exportbanner.failed { border-top-color: var(--bad-text, var(--bad)); }
   #exportbanner.failed .eb-head { color: var(--bad-text, var(--bad)); }
   #exportbanner.done, #exportbanner.failed { cursor: pointer; }
@@ -173,7 +174,7 @@
   #guide .guide-card { top: 64px; border-radius: var(--r3); }   /* r3, a popover (the onboarding's own block says 8 px, a class rule this outranks) */   /* the tour card is wide and would meet the band's end; the Show the guide button keeps its own 12px: the band stops short of it (below) */
   #preview { --preview-shift: 0px; }   /* the values strip centres on the window, the 3D picture's own centre (the camera is drawn across the whole window) */
   /* THE ENVIRONMENTS (app/core/environments.js): over the whole stage, its panels too; the rows at the left, the one pointed at fills the view */
-  .env { position: absolute; inset: 0; z-index: 40; background: var(--bg) center / cover no-repeat; }
+  .env { position: absolute; inset: 0; z-index: 20; background: var(--bg) center / cover no-repeat; }
   .env-side { position: absolute; left: 16px; top: 16px; width: 340px; max-width: calc(100% - 32px); max-height: calc(100% - 32px); overflow-y: auto; box-sizing: border-box; display: grid; gap: 12px; padding: 18px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r3); }
   .env-side h2 { font: 600 24px/1.1 var(--display); margin: 0; }
   .env-side .env-row { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; align-items: center; height: auto; padding: 8px; text-align: left; clip-path: none; transform: none; background: var(--raise); }
@@ -337,6 +338,8 @@
   const $ = (id) => document.getElementById(id), status = $('status');
   // Served from src-tauri/dist, which mirrors the repository: this page is app/index.html, the program is ../src/.
   const get = (p) => fetch(`../${p}`).then((r) => { if (!r.ok) throw new Error(`${r.status} ${p}`); return r.text(); });
+  // inside the hub's page (app/home/builderframe.js) the native side is the hub's: the app gives it to the window's own page alone
+  if (window.parent !== window && window.parent.T180BuilderFrame && !window.__TAURI__ && window.parent.__TAURI__) window.__TAURI__ = window.parent.__TAURI__;
   const tauri = window.__TAURI__ && window.__TAURI__.core;
   const call = (cmd, args) => (tauri ? tauri.invoke(cmd, args) : Promise.reject(new Error('not running inside the app: no native side')));
   // View ▸ Reference track…: another installed track's road under the user's, see-through (app/reference/panel.js); made on first use, read only
@@ -433,7 +436,10 @@
     return true;
   };
   const win = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow && window.__TAURI__.window.getCurrentWindow();
-  try {
+  // INSIDE THE HUB'S PAGE (app/home/builderframe.js) the window's one close handler is the hub's: it asks this page's question through here, and ‹ HUB takes this page away instead of going to another
+  const inHub = window.parent !== window ? window.parent.T180BuilderFrame : null;
+  if (inHub) inHub.asks({ ask: closeAsk, save: closeSave, cleanup: () => (typeof closeCleanup === 'function' ? closeCleanup() : null) });
+  else try {
     const registered = (await loadCjs('app/closer.js', get)).installCloseHandler(win, () => closeCleanup, { ask: closeAsk, save: closeSave });
     if (registered && registered.catch) registered.catch((e) => console.error(`close handler not registered: ${e && e.message}`));
   } catch (e) {
@@ -445,7 +451,7 @@
   let toHub = null;
   try {
     const NAV = await loadCjs('app/home/nav.js', get), CL = await loadCjs('app/closer.js', get);
-    toHub = NAV.makeLeave(CL, { go: () => location.replace(NAV.HUB_FROM_BUILDER), ask: leaveAsk, save: closeSave, cleanup: () => (typeof closeCleanup === 'function' ? closeCleanup() : null) });
+    toHub = NAV.makeLeave(CL, { go: () => (inHub ? inHub.leave() : location.replace(NAV.HUB_FROM_BUILDER)), ask: leaveAsk, save: closeSave, cleanup: () => (typeof closeCleanup === 'function' ? closeCleanup() : null) });
   } catch (e) { console.error(`the way back to the hub could not start: ${e && e.message}`); }
   // the title bar AFTER the close handler, so its X always has a handler to reach (app/titlebar.js)
   let TB = null;

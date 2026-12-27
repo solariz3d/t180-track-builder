@@ -6,12 +6,14 @@ import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { strokes } from '../stops/parts.js';
 import { LONG, CROSS, MAIN, own } from '../../outside/town_line.js';
 import { bar } from './street.js';
-import { LOTS, SHOPS } from './lots.js';
+import { LOTS, SHOPS, HOUSED } from './lots.js';
+
+const EMPTY = LOTS.slice(SHOPS).filter((l) => !HOUSED.has(l.n));
 
 const TAU = Math.PI * 2;
 // small letters: each stroke one flat face, no thickness and no round ends: nobody reads them from nearer than a car's window
 const DIGIT = [[[0, 0], [0, 6], [4, 6], [4, 0], [0, 0]], [[1, 5], [2, 6], [2, 0]], [[0, 6], [4, 6], [4, 3], [0, 3], [0, 0], [4, 0]], [[0, 6], [4, 6], [2, 3.4], [4, 2.6], [4, 0], [0, 0]], [[3, 0], [3, 6], [0, 2], [4, 2]], [[4, 6], [0, 6], [0, 3.4], [4, 3.4], [4, 0], [0, 0]], [[4, 6], [0, 6], [0, 0], [4, 0], [4, 3], [0, 3]], [[0, 6], [4, 6], [1.5, 0]], [[0, 0], [0, 6], [4, 6], [4, 0], [0, 0], [0, 3], [4, 3]], [[4, 3], [0, 3], [0, 6], [4, 6], [4, 0], [0, 0]]];
-const flat = (w, wears, lines, y, z, t) => { for (const l of lines) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], [c, e] = l[i + 1], L = Math.hypot(c - a, e - b); w.put(wears, new THREE.PlaneGeometry(L + t * 0.7, t).rotateZ(Math.atan2(e - b, c - a)).translate((a + c) / 2, y + (b + e) / 2, z)); } };
+const flat = (w, wears, lines, y, z, t) => { for (const l of lines) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], [c, e] = l[i + 1], L = Math.hypot(c - a, e - b); w.put(wears, () => new THREE.PlaneGeometry(L + t * 0.7, t).rotateZ(Math.atan2(e - b, c - a)).translate((a + c) / 2, y + (b + e) / 2, z)); } };
 export const word = (w, wears, text, h, y, z) => flat(w, wears, strokes(text, h).lines, y, z, h * 0.16), number = (w, wears, n, h, y, z) => { const k = h / 6, d = [...String(n)].map(Number), x0 = -(d.length * 4 + (d.length - 1) * 1.8) / 2; flat(w, wears, d.map((c, i) => DIGIT[c].map(([a, b]) => [(x0 + i * 5.8 + a) * k, b * k])), y, z, h * 0.16); };
 const eight = (r) => Array.from({ length: 8 }, (_, i) => [r * Math.cos((i + 0.5) * TAU / 8), r * Math.sin((i + 0.5) * TAU / 8)]);
 
@@ -23,10 +25,10 @@ export function signs(w, stops) {
   for (const k in LONG) { post(MAIN.half + 1.2, LONG[k] - 9, NAMES[k], 'MAIN STREET', 3.3); CROSS.forEach((c, i) => { if (!(k === 'back' && i === 0)) post(c + 5.6, LONG[k] - 5.8, NAMES[k], FOUR[i]); }); }
 }
 
-export function lime(w) { for (const { s: [a, b], d: [c, e] } of LOTS.slice(SHOPS)) for (const [p, q] of [[[a, c], [b, c]], [[a, e], [b, e]], [[a, c], [a, e]], [[b, c], [b, e]]]) bar(w, 'white', p, q, 0.16, 0.05, -0.025); }
+export function lime(w) { for (const { s: [a, b], d: [c, e] } of EMPTY) for (const [p, q] of [[[a, c], [b, c]], [[a, e], [b, e]], [[a, c], [a, e]], [[b, c], [b, e]]]) bar(w, 'white', p, q, 0.16, 0.05, -0.025); }
 
 export function stakes(w) {
-  const done = new Set(); for (const { n, s, d, faces } of LOTS.slice(SHOPS)) { for (const a of s) for (const b of d) { const key = `${a.toFixed(1)} ${b.toFixed(1)}`; if (done.has(key)) continue; done.add(key); const [x, z] = own(a, b); w.box('timber', 0.055, 1.15, 0.055, x, -0.2, z); w.box('coral', 0.065, 0.16, 0.065, x, 0.8, z); w.box('coral', 0.3, 0.05, 0.008, x + 0.17, 0.86, z); }
+  const done = new Set(); for (const { n, s, d, faces } of EMPTY) { for (const a of s) for (const b of d) { const key = `${a.toFixed(1)} ${b.toFixed(1)}`; if (done.has(key)) continue; done.add(key); const [x, z] = own(a, b); w.box('timber', 0.055, 1.15, 0.055, x, -0.2, z); w.box('coral', 0.065, 0.16, 0.065, x, 0.8, z); w.box('coral', 0.3, 0.05, 0.008, x + 0.17, 0.86, z); }
     const m = [(s[0] + s[1]) / 2, (d[0] + d[1]) / 2], p = faces === 's' ? [m[0], d[0]] : faces === 'n' ? [m[0], d[1]] : faces === 'w' ? [s[0], m[1]] : [s[1], m[1]], [x, z] = own(...p);   // its number, toward its street
     w.at(x, 0, z, { s: Math.PI, n: 0, w: Math.PI / 2, e: -Math.PI / 2 }[faces], () => { w.box('timber', 0.06, 1.0, 0.05, 0, -0.2, 0); w.box('white', 0.52, 0.34, 0.025, 0, 0.62, 0.035); number(w, 'black', n, 0.22, 0.68, 0.052); }); }
 }

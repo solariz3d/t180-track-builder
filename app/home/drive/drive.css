@@ -48,7 +48,11 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 
 /* the engine of the car on show: a small rev counter, start and rev beside it (world/sound/panel.js) */
 .dm-engine { display: flex; gap: 12px; align-items: center; margin-top: 4px; }
-.dm-engine[hidden] { display: none; }
+.dm-engine[hidden], .dm-proto .dm-engine, .dm-kind[hidden] { display: none; }   /* a proto has no engine to start here */
+.dm-kind { margin-bottom: 4px; }
+.dm-section > .lab { padding: 4px 8px; }
+.dm-section + .dm-section { margin-top: 8px; }
+.dm-pick [data-k="car-rows"] { max-height: calc(100vh - 290px); }   /* down to the row of the hour and the weather: the last section is seen without scrolling */
 .dm-engine-hand { display: grid; gap: 6px; justify-items: start; }
 .dm-engine-hand button { touch-action: none; user-select: none; }
 .dm-dial { flex: none; display: block; }
@@ -92,6 +96,18 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm-cond .more-menu .num input[type="number"] { width: 60px; }
 .dm-cond .more > summary { white-space: nowrap; }
 .dm-arrow { display: inline-block; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 12px solid var(--accent); }
+
+/* one of a few (layer.js choose): its name on the button, the list under it (over it along the bottom edge), a skin's row with its picture */
+.dm .pick { display: block; min-width: 0; }
+.dm .pick-one { display: block; padding: 5px 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm .pick-one[hidden], .dm .pick details[hidden] { display: none; }
+.dm .pick summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm .pick .more-menu { left: 0; right: auto; min-width: 200px; }
+.dm .pick .menu-row { display: flex; gap: 10px; align-items: center; flex: none; }
+.dm .pick-on { flex: none; width: 1em; visibility: hidden; }
+.dm [aria-selected="true"] > .pick-on { visibility: visible; }
+.dm .pick .menu-row img { width: 96px; height: 54px; object-fit: cover; border-radius: var(--r1); background: var(--raise); }
+.dm .pick .menu-row img.none { visibility: hidden; }
 
 /* presets and DRIVE, in the bottom-right corner; the presets menu opens upward and to the left */
 .dm-presets { display: flex; gap: 8px; align-items: center; min-width: 0; margin-bottom: 8px; }

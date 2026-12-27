@@ -45,4 +45,4 @@ export async function make(w, g, breathe = async () => {}, at = AT) {
   const lampAt = (() => { const [x, z] = from(P, LAMP[0], LAMP[2]); return [x, g(P.x, P.z) + LAMP[1], z]; })(), low = from(P, 2.9, -17.2), paint = from(at.tank, 0, 6.6);
   return { feet, line: T, lamps: [{ at: lampAt, power: 5, reach: 26, colour: [1, 0.74, 0.44] }, { at: [low[0], g(...low) + 2.2, low[1]], power: 1.6, reach: 8, colour: [1, 0.7, 0.38] }, { at: [paint[0], g(...paint) + 7, paint[1]], power: 1.7, reach: 9, colour: [1, 0.78, 0.5] }] };
 }
-export const build = (ctx, place, kit) => raise(ctx, place, kit, (w, g) => make(w, g, ctx.breathe), { name: 'mine', radius: place.footprint.r, size: 2048, step: 3 });
+export const build = (ctx, place, kit) => raise(ctx, place, kit, (w, g, p, rest) => make(w, g, rest), { name: 'mine', radius: place.footprint.r, size: 2048, step: 3 });

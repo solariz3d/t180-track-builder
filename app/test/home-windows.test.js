@@ -127,7 +127,8 @@ test('the builder\'s menubar puts a HUB slab first in the bar, before the wordma
 test('the builder\'s page builds toHub from nav.js over its own leaving question, its save and cleanup, and hands it to the menubar; the X keeps its closing question', () => {
   const html = read(APP, 'index.html');
   // AMENDED (L361): the rule changed: ‹ HUB REPLACES the builder's page (no page left behind it, nav.js), so its go is location.replace
-  assert.match(html, /NAV\.makeLeave\(CL, \{ go: \(\) => location\.replace\(NAV\.HUB_FROM_BUILDER\), ask: leaveAsk, save: closeSave, cleanup:/);
+  // AMENDED: the rule changed: a builder that lies inside the hub's page (builderframe.js) is taken away by it; only one opened by itself goes to the hub's page
+  assert.match(html, /NAV\.makeLeave\(CL, \{ go: \(\) => \(inHub \? inHub\.leave\(\) : location\.replace\(NAV\.HUB_FROM_BUILDER\)\), ask: leaveAsk, save: closeSave, cleanup:/);
   assert.match(html, /installCloseHandler\(win, \(\) => closeCleanup, \{ ask: closeAsk, save: closeSave \}\)/, 'the X asks closeAsk');
   const body = (name) => { const i = html.indexOf(`const ${name} = async () => {`); assert.ok(i > 0, `${name} is on the page`); return html.slice(i, html.indexOf('\n  };', i)); };
   assert.match(body('closeAsk'), /title: 'Save before closing\?'/);
@@ -236,7 +237,8 @@ test('the hub\'s Build tab opens the builder at once: no Build page and no butto
   assert.doesNotMatch(html, /id="open-builder"/, 'no Open the Track Builder button to press');
   assert.match(page, /const OPENS = \{ build: \(\) => openBuilder\(\), textures: \(\) => openTextures\(\) \};/);   // L321: Textures opens its mode the same way (home-textures.test.js)
   assert.match(page, /t\.onclick = \(\) => \(OPENS\[t\.dataset\.tab\] \? OPENS\[t\.dataset\.tab\]\(\) : go\(t\.dataset\.tab\)\)/);
-  assert.match(page, /function openBuilder\(\) \{\r?\n  try \{ H\.toBuilder\(location\); \}/, 'through nav.js toBuilder');
+  // AMENDED: the rule changed: Build no longer goes to another page, which threw the hub's world away; the builder's page is laid over the hub (builderframe.js)
+  assert.match(page, /function openBuilder\(\) \{\r?\n  try \{ builder = builder \|\| H\.createBuilderFrame\(\{ doc: document, src: H\.BUILDER_FROM_HUB,/, 'through builderframe.js');
   for (const t of ['paint']) assert.match(html, new RegExp(`<section class="page" data-tab="${t}"`), `${t} keeps its panel`);
   assert.doesNotMatch(page, /const ORDER = \[[^\]]*'build'/, 'build is no page, so an address ending #build opens Drive, never the builder');
 });

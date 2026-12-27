@@ -19,7 +19,7 @@
 const ACTIVE = new Set(['starting', 'waiting']);   // the race is out with Content Manager (controller.js drive(): starting, then waiting)
 const MODE_NAMES = { practice: 'Practice', hotlap: 'Hotlap', race: 'Race' };
 const NO_PICTURES = Object.freeze({ status: 'none', preview: null, outline: null });
-const HOLD_CAP_MS = 8000;   // the way back (L346): the longest the screen waits for the new world before it goes (inferred: L's new world is in at 1.1-1.4 s)
+const HOLD_CAP_MS = 30000;   // the way back (L346): the longest the screen waits for the new world before it goes. One built anew took 11 s on a busy PC, and a screen that goes sooner leaves an empty stage; a world that fails ends the wait at once
 const OFF = Object.freeze({ on: false, kind: null, car: null, skin: null, track: null, layout: null, session: '', pictures: NO_PICTURES, ended: null });
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -124,6 +124,32 @@ function createRaceMode({ fx, release, restore }) {
     get released() { return released; },
   };
 }
+/** WHAT THE HUB KEEPS THROUGH A RACE. A race takes the graphics card for itself; a world that is kept, paused, is there again at once when the race ends, and one that is let go is built anew.
+ *  Which of the two goes by what is free on the card as the race goes out, the kept world counted as taken, and is looked at again while the race runs. In doubt the world goes: the race comes first. */
+const KEEP = Object.freeze({
+  game: 8e9,      // bytes free for the race, or nothing is kept
+  spare: 1.5e9,   // and once the race runs: less than this left over, and the world goes after all
+  every: 10000,   // ms between two looks while the race runs
+  answer: 3000,   // ms: an answer that takes longer is none
+});
+/** ask() -> Promise of { free } in bytes (src-tauri/src/card.rs); letGo(): the world is to go now. begin() as the race takes the stage, end() as it is over -> whether the world is still there. */
+function createKeep({ ask, letGo, bounds = KEEP, after = (f, ms) => setTimeout(f, ms), cancel = (id) => clearTimeout(id) }) {
+  for (const [k, f] of Object.entries({ ask, letGo })) if (typeof f !== 'function') throw new Error(`LOADING_KEEP: needs ${k}()`);
+  let race = 0, held = false, timer = null;
+  const drop = (why) => { held = false; cancel(timer); timer = null; letGo(why); };
+  const free = () => new Promise((ok, no) => { const id = after(() => no(new Error('no answer')), bounds.answer); Promise.resolve().then(ask).then((r) => { cancel(id); if (r && Number.isFinite(r.free)) ok(r.free); else no(new Error('no figure')); }, (e) => { cancel(id); no(e); }); });
+  const look = async (least, mine) => {
+    let left; try { left = await free(); } catch (e) { if (held && mine === race) drop(`the card's memory is not known: ${(e && e.message) || e}`); return; }
+    if (!held || mine !== race) return;   // over, or another race, meanwhile
+    if (left < least) { drop(`${Math.round(left / 1e6)} MB free on the card`); return; }
+    timer = after(() => look(bounds.spare, mine), bounds.every); };
+  return {
+    begin() { held = true; race += 1; return look(bounds.game, race); },
+    end() { const was = held; held = false; race += 1; cancel(timer); timer = null; return was; },
+    lost() { if (held) drop('the graphics device was lost'); },
+    get held() { return held; },
+  };
+}
 function safeWeathers() { try { return require('../controller.js').WEATHERS || []; } catch (e) { return []; } }
 
 // ---- the DOM: one section over the stage; the page wipes it in (launchOut) and out (`out`) ----
@@ -174,7 +200,7 @@ function mount(host, { home, out = null, holdUntil = null } = {}) {
   return { ctl, root, unmount() { off(); ctl.dispose(); root.remove(); } };
 }
 
-const api = { createLoadingController, mount, sessionWords, picturesOf, worldShows, createRaceMode, ACTIVE };
+const api = { createLoadingController, mount, sessionWords, picturesOf, worldShows, createRaceMode, createKeep, KEEP, ACTIVE };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180HubLoading = api;
 })();

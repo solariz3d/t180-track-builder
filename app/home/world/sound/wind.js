@@ -1,13 +1,15 @@
 // app/home/world/sound/wind.js: THE DESERT'S OWN SOUND: wind over open sand by day, a stiller wind by night, the one easing into the other with the hub's sun. Two recordings
 // (wind/, their makers and licence in wind/sources.txt). Quieter and duller in the hall than outside it.
 //
-//   makeWind({ S, day, volume, open })  -> { start(), here(on), frame(eye), volume(v), levels(), sounding(), room(), dispose() }
+//   makeWind({ S, day, volume, open, gust })  -> { start(), here(on), frame(eye), volume(v), levels(), sounding(), room(), dispose() }
 //     S         hub/sizes.js's; day() -> 0 night to 1 day; volume() -> 0 to 1, his slider
 //     start()   the world stands: from now on it may be fetched. Nothing is fetched, opened or unpacked before
 //     here(on)  whether the hub is before him. Away from it all is silent and nothing is worked on
 //     frame     a drawn frame, with the eye's place [x, y, z]; it looks four times a second
 //     levels()  { day, night, hall, volume } as they are asked for now, plain factors
 //     open      what makes the sound, given for the test
+//     gust(eye) -> { g, high }  the gust that stands where the ear is, 0 to 1, and how strong the wind is (kit/wind.js): it swells as the leaves go. Left out: even
+//   swellOf({ g, high })  how much louder or softer that makes it, a plain factor: none to speak of when it is calm, half as loud again in a gust of a strong one
 //   mixOf(day) -> [day's, night's], together always one loudness      hallOf([x, y, z], S) -> 0 outside to 1 well inside
 //   roundsOf(seconds) -> [{ from, to }, ...]     the layers of a recording, of unlike length
 //
@@ -23,6 +25,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 export const mixOf = (day) => { const d = Math.min(1, Math.max(0, day)) * Math.PI / 2; return [Math.sin(d), d > 1.5707 ? 0 : Math.cos(d)]; };
 export const hallOf = ([x, y, z], S) => (1 - smooth(S.edge - 6, S.edge + 4, Math.hypot(x, z))) * (1 - smooth(S.ceil - 1, S.deckY + 1.5, y));
 export const roundsOf = (T) => [{ from: 0, to: T * 0.93 }, { from: T * 0.39, to: T }];
+export const swellOf = ({ g, high }) => 1 + (g - 0.5) * Math.min(1, high);
 const loudness = (lufs) => 10 ** (lufs / 20);
 
 const HERE = (f) => new URL(f, import.meta.url).href, got = async (f) => { const r = await fetch(HERE(f)); if (!r.ok) throw new Error(`${f} answered ${r.status}`); return r; };
@@ -52,7 +55,7 @@ export function layer({ ctx, index, piece }, kind, { from, to }, into, dice = Ma
   };
 }
 
-export function makeWind({ S, day, volume, open = openRoom }) {
+export function makeWind({ S, day, volume, open = openRoom, gust = () => ({ g: 0.5, high: 0 }) }) {
   let R = null, opening = null, over = false, may = false, shown = false, awake = false, timer = null, rest = null, looked = -Infinity, eye = [0, 1.7, 0], loud = volume(), out = null; const kinds = new Map();
   const glide = (p, v, tc) => { const t = R.ctx.currentTime; p.cancelScheduledValues(t); p.setTargetAtTime(v, t, tc); };
   const wanted = () => may && shown && !over && loud > 0;
@@ -62,7 +65,7 @@ export function makeWind({ S, day, volume, open = openRoom }) {
     for (const k of ['day', 'night']) { const g = node('gain', 0); g.connect(out.near); kinds.set(k, { g, on: null, idle: 0 }); } };
   // the levels as they should be now, and what each recording has to lay for them. One that is not heard is let go
   const tend = () => { if (!R || !awake) return; const l = levels();
-    glide(out.near.gain, 1 + (HALL - 1) * l.hall, 0.5); glide(out.tone.frequency, OPEN_HZ * (HALL_HZ / OPEN_HZ) ** l.hall, 0.5);
+    glide(out.near.gain, (1 + (HALL - 1) * l.hall) * swellOf(gust(eye)), 0.5); glide(out.tone.frequency, OPEN_HZ * (HALL_HZ / OPEN_HZ) ** l.hall, 0.5);
     for (const [k, q] of kinds) { const heard = l[k] > 0.003; glide(q.g.gain, heard ? l[k] * loudness(LEVEL[k] - R.index[k].lufs) * Math.SQRT1_2 : 0, 1.5);   // (two layers: together as loud as one)
       if (heard) { q.idle = 0; if (!q.on) q.on = roundsOf(R.index[k].seconds).map((r) => layer(R, k, r, q.g)); for (const y of q.on) y.look().catch((e) => failed(e)); }
       else if (q.on && ++q.idle > 8) { q.on.forEach((y) => y.stop()); q.on = null; } } };
@@ -75,7 +78,7 @@ export function makeWind({ S, day, volume, open = openRoom }) {
   const touch = ['pointerdown', 'keydown']; if (typeof window !== 'undefined') for (const k of touch) window.addEventListener(k, again, { capture: true, passive: true });
   return {
     start() { may = true; tell(); }, here(on) { shown = !!on; tell(); },
-    frame(at, now = performance.now()) { if (now - looked < 250) return; looked = now; eye = [at[0], at[1], at[2]]; if (awake) { const h = hallOf(eye, S); glide(out.near.gain, 1 + (HALL - 1) * h, 0.5); glide(out.tone.frequency, OPEN_HZ * (HALL_HZ / OPEN_HZ) ** h, 0.5); } },
+    frame(at, now = performance.now()) { if (now - looked < 250) return; looked = now; eye = [at[0], at[1], at[2]]; if (awake) { const h = hallOf(eye, S); glide(out.near.gain, (1 + (HALL - 1) * h) * swellOf(gust(eye)), 0.5); glide(out.tone.frequency, OPEN_HZ * (HALL_HZ / OPEN_HZ) ** h, 0.5); } },
     volume(v) { if (!(v >= 0 && v <= 1)) throw new Error(`wind: a volume is 0 to 1 (${v})`); loud = v; if (R) glide(out.vol.gain, v * v, 0.03); tell(); },
     levels, sounding: () => awake, room: () => (R ? { ...R, out } : null),
     dispose() { if (over) return; over = true; if (typeof window !== 'undefined') for (const k of touch) window.removeEventListener(k, again, { capture: true }); clearInterval(timer); clearTimeout(rest); if (!R) return; if (awake) glide(out.hush.gain, 0, 0.04); awake = false; const r = R; R = null; setTimeout(() => { for (const q of kinds.values()) if (q.on) q.on.forEach((y) => y.stop()); r.ctx.close(); }, 260); },

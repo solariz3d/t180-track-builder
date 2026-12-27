@@ -92,6 +92,8 @@ label.ck { display: inline-flex; gap: 8px; align-items: center; cursor: pointer;
 /* the world (world/entry.js puts <t180-world> in the slot) fills it: unstyled, a custom element is inline and 0 x 0, so its canvas stayed 1 x 1 and its
    loop never drew (the L319 landing on D) */
 #drive-world > t180-world { display: block; width: 100%; height: 100%; }
+/* the graphics card was lost and the hub did not come back in its tries (page.js worldGone): a plain line and a button, in the middle of the stage */
+#drive-world > .world-gone { visibility: visible; position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--bg); color: var(--text); text-align: center; }
 
 /* THE INTRO (intro/intro.js, L319): over the stage while the first loads run, on the look's ground; a click or a key skips it, and it fades out (180 ms,
    intro.js FADE_MS) when they are done. The canvas takes its colours and its font from the hidden .ink spans, so it names no colour */

@@ -9,7 +9,7 @@ const T = require('../home/world/idleshots.js');
 
 let hubSizes, slotOf; const LENSES = [24, 28, 35, 40, 50, 85, 135], SUN = -Math.PI / 2;
 // what W.solar.info() gives the cameras (themes/solar_carpark.js)
-const infoOf = (S) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, gapStep: S.lower.step, trees: [1.05, 0.38, -1.64], cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
+const infoOf = (S) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, back: S.back.a, gapStep: S.lower.step, trees: [1.05, 0.38, -1.64], cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
 test.before(async () => { ({ hubSizes } = await import('../home/world/hub/sizes.js')); const { frameAt, toWorld, CAM_LOCAL } = await import('../home/world/ringlayout.js'); const l = Math.hypot(CAM_LOCAL[0], CAM_LOCAL[2]), f = [-CAM_LOCAL[0] / l, -CAM_LOCAL[2] / l];
   slotOf = (S, bay) => { const at = frameAt(bay, S.N, S.rr); return { masts: [-5.2, 5.2].map((s) => toWorld(at, [6.2 * f[0] - s * f[1], 0, 6.2 * f[1] + s * f[0]])), local: (p) => { const c = Math.cos(at.rotY), n = Math.sin(at.rotY), x = p[0] - at.x, z = p[2] - at.z; return [x * c - z * n, p[1], x * n + z * c]; } }; }; });
 const deg = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;

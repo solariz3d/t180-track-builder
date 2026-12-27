@@ -10,6 +10,8 @@
 //   fit(renderer, { dpr, w, h })   the renderer at ratioFor(dpr) and w x h CSS pixels (its canvas not restyled) -> { ratio, ssr }  (ssr: SSR's scale)
 //   ratioFor(dpr)                  the ratio drawn at: dpr capped at RATIO_CAP; 1 when dpr is not a positive finite number
 //   watchRatio(win, onChange)      onChange(devicePixelRatio) on each change of it -> stop()
+//   whenStill(f, ms)               { again(), stop() }: f once, when again() has not been called for ms. A window's edge being pulled asks for a size at every step, and each
+//                                  new size makes every picture the world draws into anew on the card
 (function () {
 'use strict';
 
@@ -35,7 +37,12 @@ function watchRatio(win, onChange) {
   return () => { stopped = true; if (mq) mq.removeEventListener('change', fire); mq = null; };
 }
 
-const api = { RATIO_CAP, SSR_HALF_ABOVE, ratioFor, fit, watchRatio };
+function whenStill(f, ms, { after = (g, t) => setTimeout(g, t), cancel = (id) => clearTimeout(id) } = {}) {
+  let timer = null, stopped = false;
+  return { again() { if (stopped) return; cancel(timer); timer = after(() => { timer = null; f(); }, ms); }, stop() { stopped = true; cancel(timer); timer = null; } };
+}
+
+const api = { RATIO_CAP, SSR_HALF_ABOVE, ratioFor, fit, watchRatio, whenStill };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180WorldPixels = api;
 })();

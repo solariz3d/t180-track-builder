@@ -42,6 +42,12 @@ export function patchGrid(cx, cz, radius, cell) {
   const step = 20 / 2 ** Math.max(0, Math.ceil(Math.log2(20 / cell) - 1e-9)), lo = (c) => Math.floor((c - radius) / step), x0 = lo(cx), z0 = lo(cz);
   return { step, x0: x0 * step, z0: z0 * step, nx: Math.ceil((cx + radius) / step) - x0, nz: Math.ceil((cz + radius) / step) - z0 };
 }
+// the land's heights on that grid, taken ahead a few rows at a time (await rest() between): what comes back answers for the grid's own points alone, and laying the sheet then asks nothing of the land
+export async function heightsAhead(heightAt, cx, cz, radius, cell, rest) {
+  const { step, x0, z0, nx, nz } = patchGrid(cx, cz, radius, cell), n = nx + 1, h = new Float64Array(n * (nz + 1));
+  for (let j = 0; j <= nz; j++) { if (j % 4 === 0) await rest(); for (let i = 0; i < n; i++) h[j * n + i] = heightAt(x0 + i * step, z0 + j * step); }
+  return (x, z) => h[Math.round((z - z0) / step) * n + Math.round((x - x0) / step)];
+}
 // a square of the land's own heights round a point, lifted clear of it, its uv in metres. Its quads are split the way the land's are
 export function landPatch(heightAt, cx, cz, radius, cell, lift) {
   const { step, x0, z0, nx, nz } = patchGrid(cx, cz, radius, cell), V = nx + 1, count = V * (nz + 1), pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2), ix = new Uint32Array(nx * nz * 6), g = new THREE.BufferGeometry();

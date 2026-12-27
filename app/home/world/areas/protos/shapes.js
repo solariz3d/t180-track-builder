@@ -2,21 +2,22 @@
 // color (r how much sky it sees, g worn edge, b stain, the kit's masks), ready for kit partOf(). They lie along the plan's line: x out from a middle, z across, y up.
 //
 //   ringOf(profile, n, a0, a1)   a profile [[r, y], ...] swept round the middle, sharp at its corners, with ends where it is not a whole turn
-//   slabs(r0, r1, y, n, joint, seed, skip)    a ring of paving stones, each a little higher or lower
+//   slabs(r0, r1, y, n, joint, seed, skip)    a ring of paving stones, each a little higher or lower, in steps
 //   post(h, outline)             a pillar: outline(t) -> [inner, outer, half] at the share t of its height
 //   beamOf(profile, wide, thin)   a rib along x, narrower toward the middle
 //   blade({ r0, r1, y0, y1, half })   a sun panel lying along x, wider outward (half(r)), rising from y0 to y1: { glass, frame }
-//   greens(rows)                 leaves as hub/garden_leaf.js grows them, rows of numbers: { deep, pale }, each leaf two triangles folded along its middle
-//   bridge(P)                    the bridge: { deck, sides, line } line: the light under its parapets' lip
+//   greens(rows)                 leaves as hub/garden_leaf.js grows them, rows of numbers: { deep, pale }, each leaf two triangles folded along its middle. Made in steps (a function*): it hands them back when it is done
+//   bridge(P)                    the bridge: { deck, sides, line, sill } sill: a strip of metal where it begins; line: the light under its parapets' lip
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { liftAt } from './plan.js';
 
 const TAU = 2 * Math.PI, V = (p) => new THREE.Vector3(...p);
 export const some = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + 11.3) * 43758.5453; return s - Math.floor(s); };
 // loose triangles, the uv laid on by the way each triangle faces, so none is drawn out where a rounded block turns its corner
-function done(g, mask = null) {
+const whole = (steps) => { let s; while (!(s = steps.next()).done); return s.value; }, SOME = 1500;   // corners between two stops of what is made in steps
+function* done(g, mask = null) {
   if (g.index) g = g.toNonIndexed(); const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2), col = new Float32Array(p.count * 4), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2); b.sub(a).cross(c.sub(a)); const ax = Math.abs(b.x), ay = Math.abs(b.y), az = Math.abs(b.z);
+  for (let i = 0; i < p.count; i += 3) { if (i % SOME === SOME - 3) yield; a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2); b.sub(a).cross(c.sub(a)); const ax = Math.abs(b.x), ay = Math.abs(b.y), az = Math.abs(b.z);
     for (let k = i; k < i + 3; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k); uv.set(ay >= ax && ay >= az ? [x, -z] : ax >= az ? [z, y] : [x, y], k * 2); col.set([...(mask ? mask(x, y, z, n.getY(k)) : [1, 0, 0]), 1], k * 4); } }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); return g;
 }
@@ -27,9 +28,10 @@ export const lay = (g, x, y, z, { ry = 0, rx = 0, rz = 0 } = {}) => g.applyMatri
 class Heap { constructor() { this.p = []; this.n = []; }
   quad(a, b, c, d, n) { for (const [q, m] of [[a, n[0]], [b, n[1]], [c, n[2]], [a, n[0]], [c, n[2]], [d, n[3]]]) { this.p.push(...q); this.n.push(...m); } }
   tri(a, b, c, n) { for (const q of [a, b, c]) { this.p.push(...q); this.n.push(...n); } }
-  geometry(mask) { // every triangle wound the way its normal looks
-    for (let i = 0; i < this.p.length; i += 9) { const P = this.p, a = V(P.slice(i, i + 3)), b = V(P.slice(i + 3, i + 6)), c = V(P.slice(i + 6, i + 9)); if (b.clone().sub(a).cross(c.clone().sub(a)).dot(V(this.n.slice(i, i + 3))) < 0) for (let k = 0; k < 3; k++) for (const L of [this.p, this.n]) [L[i + 3 + k], L[i + 6 + k]] = [L[i + 6 + k], L[i + 3 + k]]; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); return done(g, mask); } }
+  geometry(mask) { return whole(this.making(mask)); }
+  * making(mask) { // in steps: every triangle wound the way its normal looks
+    for (let i = 0; i < this.p.length; i += 9) { if (i % (3 * SOME) === 3 * SOME - 9) yield; const P = this.p, a = V(P.slice(i, i + 3)), b = V(P.slice(i + 3, i + 6)), c = V(P.slice(i + 6, i + 9)); if (b.clone().sub(a).cross(c.clone().sub(a)).dot(V(this.n.slice(i, i + 3))) < 0) for (let k = 0; k < 3; k++) for (const L of [this.p, this.n]) [L[i + 3 + k], L[i + 6 + k]] = [L[i + 6 + k], L[i + 3 + k]]; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); yield; return yield* done(g, mask); } }
 
 // the profile runs so that its outside is on its left: up the outer face, in over the top, down the inner face
 function sweep(H, prof, n, a0, a1) {
@@ -39,13 +41,15 @@ function sweep(H, prof, n, a0, a1) {
   if (a1 - a0 < TAU - 1e-6) for (const [a, s] of [[a0, 1], [a1, -1]]) for (const f of THREE.ShapeUtils.triangulateShape(prof.map(([r, y]) => new THREE.Vector2(r, y)), [])) H.tri(...f.map((k) => at(prof[k], a)), [s * Math.sin(a), 0, -s * Math.cos(a)]);
 }
 export const ringOf = (prof, n, a0 = 0, a1 = TAU, mask = null) => { const H = new Heap(); sweep(H, prof, n, a0, a1); return H.geometry(mask); };
+/** the same ring, made in steps: for a large one */
+export function* ringIn(prof, n, a0 = 0, a1 = TAU, mask = null) { const H = new Heap(); sweep(H, prof, n, a0, a1); yield; return yield* H.making(mask); }
 
-export function slabs(r0, r1, y, n, seed, { joint = 0.03, wander = 0.012, turn = 0 } = {}) {
-  const H = new Heap(), c = 0.018; for (let i = 0; i < n; i++) { const a = turn + TAU * i / n, b = turn + TAU * (i + 1) / n, top = y + wander * (some(i, seed) - 0.5) * 2, j = joint / 2, m = Math.max(2, Math.ceil((b - a) * r1 / 1.1));
+export function* slabs(r0, r1, y, n, seed, { joint = 0.03, wander = 0.012, turn = 0 } = {}) {
+  const H = new Heap(), c = 0.018; for (let i = 0; i < n; i++) { if (i % 3 === 2) yield; const a = turn + TAU * i / n, b = turn + TAU * (i + 1) / n, top = y + wander * (some(i, seed) - 0.5) * 2, j = joint / 2, m = Math.max(2, Math.ceil((b - a) * r1 / 1.1));
     // its sides run beside the joints and not to the middle, so a joint is as wide at both ends
     const rows = [[r0 + j, top - 0.1, 0], [r0 + j, top - c, 0], [r0 + j + c, top, c], [r1 - j - c, top, c], [r1 - j, top - c, 0], [r1 - j, top - 0.1, 0]], at = ([r, h, e], t) => { const w = (j + e) / r, q = a + w + (b - a - 2 * w) * t; return [r * Math.cos(q), h, r * Math.sin(q)]; };
     for (let k = 0; k + 1 < rows.length; k++) for (let q = 0; q < m; q++) { const A = at(rows[k], q / m), B = at(rows[k], (q + 1) / m), C = at(rows[k + 1], (q + 1) / m), D = at(rows[k + 1], q / m), u = V(C).sub(V(A)).cross(V(D).sub(V(B))).normalize(); if (k === 2 && u.y < 0 || k < 2 && u.x * A[0] + u.z * A[2] > 0 || k > 2 && u.x * A[0] + u.z * A[2] < 0) u.negate(); H.quad(A, B, C, D, Array(4).fill(u.toArray())); } }
-  return H.geometry();
+  yield; return yield* H.making();
 }
 
 export function post(h, outline, levels = 26) {
@@ -75,13 +79,13 @@ export function blade({ r0, r1, y0, y1, half, thick = 0.06 }) {
   return { glass: G.geometry(), frame: F.geometry() };
 }
 
-export function greens(rows) {
+export function* greens(rows) {
   const H = { deep: new Heap(), pale: new Heap() }, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
-  for (const l of rows) { const h = l[12] > 0.62 ? H.pale : H.deep; Z.set(l[3], l[4], l[5]); if (Z.y < 0) Z.negate(); Y.set(l[6], l[7], l[8]).addScaledVector(Z, -Y.dot(Z)); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0).cross(Z); Y.normalize(); X.crossVectors(Y, Z).normalize();
+  let k = 0; for (const l of rows) { if (++k % 96 === 0) yield; const h = l[12] > 0.62 ? H.pale : H.deep; Z.set(l[3], l[4], l[5]); if (Z.y < 0) Z.negate(); Y.set(l[6], l[7], l[8]).addScaledVector(Z, -Y.dot(Z)); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0).cross(Z); Y.normalize(); X.crossVectors(Y, Z).normalize();
     const at = (a, b, c) => [0, 1, 2].map((k) => l[k] + X.getComponent(k) * a * l[9] + Y.getComponent(k) * b * l[10] + Z.getComponent(k) * c * l[9]), root = at(0, 0, 0), tip = at(0, 1, 0), n = (s) => [Z.x + s * 0.35 * X.x, Z.y + s * 0.35 * X.y + 0.25, Z.z + s * 0.35 * X.z];
     for (const s of [-1, 1]) h.p.push(...(s > 0 ? [...root, ...at(0.5, 0.45, -0.12), ...tip] : [...root, ...tip, ...at(-0.5, 0.45, -0.12)])), h.n.push(...n(s), ...n(s), ...n(s)); }
-  for (const h of Object.values(H)) for (let i = 0; i < h.n.length; i += 3) { const q = Math.hypot(h.n[i], h.n[i + 1], h.n[i + 2]); for (let k = 0; k < 3; k++) h.n[i + k] /= q; }
-  return { deep: H.deep.geometry(), pale: H.pale.geometry() };
+  yield; for (const h of Object.values(H)) for (let i = 0; i < h.n.length; i += 3) { if (i % 6000 === 5997) yield; const q = Math.hypot(h.n[i], h.n[i + 1], h.n[i + 2]); for (let k = 0; k < 3; k++) h.n[i + k] /= q; }
+  yield; const deep = yield* H.deep.making(); yield; return { deep, pale: yield* H.pale.making() };
 }
 
 export function bridge(P) {
@@ -96,8 +100,9 @@ export function bridge(P) {
     if (b <= B.from + 1e-6) continue; const high = (r) => B.high + 0.02 + Math.max(0, P.top - liftAt(P, r)) * 0.28; for (const s of [-1, 1]) { const low = (r) => (over(a, b) ? y(r) - B.thick : -0.5), prof = (r) => { const h = y(r) + high(r), i0 = s * B.half, o = s * wide; return [[i0, y(r) - 0.02], [i0, h - 0.06], [i0 + s * 0.06, h], [o + s * 0.06, h], [o + s * 0.1, h - 0.04], [o + s * 0.1, h - 0.3], [o, h - 0.3], [o, low(r)]]; }, A = prof(a), C = prof(b), N = [[0, 0, -s], [0, 0.7, -s * 0.7], [0, 1, 0], [0, 0.7, s * 0.7], [0, 0, s], [0, -1, 0], [0, 0, s]];
       for (let j = 0; j < 7; j++) S.quad([X(a, A[j][0]), A[j][1], A[j][0]], [X(b, C[j][0]), C[j][1], C[j][0]], [X(b, C[j + 1][0]), C[j + 1][1], C[j + 1][0]], [X(a, A[j + 1][0]), A[j + 1][1], A[j + 1][0]], Array(4).fill(N[j]));
       const lit = (r) => y(r) + high(r) - 0.305; G.quad([X(a, s * wide), lit(a), s * (wide + 0.02)], [X(b, s * wide), lit(b), s * (wide + 0.02)], [X(b, s * wide), lit(b), s * (wide + 0.075)], [X(a, s * wide), lit(a), s * (wide + 0.075)], Array(4).fill([0, -1, 0])); } }
+  const sill = new Heap(), up = Array(4).fill([0, 1, 0]); sill.quad([B.from - 0.09, 0.012, -B.half], [B.from + 0.09, 0.012, -B.half], [B.from + 0.09, 0.012, B.half], [B.from - 0.09, 0.012, B.half], up);   // where the hub's floor gives way to the bridge's stone
   const face = (r, y0, y1, n) => D.quad([r, y0, -wide], [r, y0, wide], [r, y1, wide], [r, y1, -wide], Array(4).fill([n, 0, 0])); face(p0, -0.5, y(p0) - B.thick, 1); face(p1, -0.5, y(p1) - B.thick, -1);   // where the solid ends stop at the water
   // the parapets' own two ends
   for (const s of [-1, 1]) for (const [r, n] of [[B.from, -1], [end(0), 1]]) { const h = y(r) + B.high + 0.02 + Math.max(0, P.top - liftAt(P, r)) * 0.28, o = s * (wide + 0.1); S.quad([X(r, s * B.half), -0.5, s * B.half], [X(r, o), -0.5, s * wide], [X(r, o), h, o], [X(r, s * B.half), h, s * B.half], Array(4).fill([n, 0, 0])); }
-  return { deck: D.geometry(), sides: S.geometry(), line: G.geometry() };
+  return { deck: D.geometry(), sides: S.geometry(), line: G.geometry(), sill: sill.geometry() };
 }

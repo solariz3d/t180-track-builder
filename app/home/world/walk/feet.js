@@ -57,7 +57,7 @@ const turnTo = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));          
 
 export function planterRows(S) {                 // garden.js greenRound, "the floor: planters": the same sums in the same order
   const { N, rr } = S, R = rr + 14.9, out = [], cams = S.bays.map((phi) => toWorld(frameAt(phi, N, rr), CAM_LOCAL));
-  const outer = S.columns.filter((c) => c.ring === 'outer').map((c) => wrap(c.a)).sort((p, q) => p - q), keep = [...S.bays.map((a) => [a, 2.2 / R]), [S.gate.a, 9.5 / R], [S.wayIn.a, 2.2 / R]];
+  const outer = S.columns.filter((c) => c.ring === 'outer').map((c) => wrap(c.a)).sort((p, q) => p - q), keep = [...S.bays.map((a) => [a, 2.2 / R]), [S.gate.a, 9.5 / R], [S.back.a, (S.back.pillarAt + 0.6) / R]];
   outer.forEach((a, i) => { const b = i + 1 < outer.length ? outer[i + 1] : outer[0] + TAU; let runs = [[a + 0.9 / R, b - 0.9 / R]];
     for (const [k, h] of keep) runs = runs.flatMap(([u, v]) => { const c = k + TAU * Math.round(((u + v) / 2 - k) / TAU); return c + h <= u || c - h >= v ? [[u, v]] : [[u, c - h], [c + h, v]].filter(([p, q]) => q > p); });
     for (const [u, v] of runs) if ((v - u) * R >= 2.2) out.push({ a: (u + v) / 2, R, hl: (v - u) * R / 2 }); });

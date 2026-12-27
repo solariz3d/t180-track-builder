@@ -12,7 +12,7 @@ const side = (f, t0, t1, n) => Array.from({ length: n + 1 }, (_, i) => at(f, t0 
 
 export async function boat(big, small, { ground, rest }) {
   // the bar the river left: stones of every size, big ones along the hull, small ones further out, all of them worn round and half in the sand
-  for (let i = 0; i < 150; i++) { const a = i * 2.39996, f = Math.sqrt((i + 0.5) / 150), r = 2.2 + 8.6 * f, x = 0.68 * r * Math.cos(a) + 0.8 * Math.sin(i * 7.1), z = 1.2 * r * Math.sin(a) + 0.8 * Math.sin(i * 3.7), s = (0.09 + 0.36 * ((i * 0.618) % 1) ** 3) * (1.25 - 0.6 * f), g = new THREE.IcosahedronGeometry(s, 1).scale(1, 0.62, 0.8 + 0.5 * ((i * 0.37) % 1)).rotateY(i * 1.7); g.computeVertexNormals(); (s > 0.2 ? big : small).put(i % 5 ? 'sandstone' : 'concrete', g.translate(x, ground(x, z) + s * 0.14, z)); }
+  for (let i = 0; i < 150; i++) { const a = i * 2.39996, f = Math.sqrt((i + 0.5) / 150), r = 2.2 + 8.6 * f, x = 0.68 * r * Math.cos(a) + 0.8 * Math.sin(i * 7.1), z = 1.2 * r * Math.sin(a) + 0.8 * Math.sin(i * 3.7), s = (0.09 + 0.36 * ((i * 0.618) % 1) ** 3) * (1.25 - 0.6 * f); (s > 0.2 ? big : small).put(i % 5 ? 'sandstone' : 'concrete', () => { const g = new THREE.IcosahedronGeometry(s, 1).scale(1, 0.62, 0.8 + 0.5 * ((i * 0.37) % 1)).rotateY(i * 1.7); g.computeVertexNormals(); return g.translate(x, ground(x, z) + s * 0.14, z); }); }
   await rest(); const deep = Math.min(ground(0, 0), ground(0, 4), ground(0, -4)) - 0.16;   // the keel has settled
   big.at(0, deep, 0, { rz: -0.15, rx: 0.02 }, () => {
     for (const k of [-1, 1]) for (const [paint, a, b] of [['coral', null, 1], ['white', 0, null]]) skin(big, paint, FRAMES.map((f) => side(f, a ?? under(f), b ?? under(f), 7).map(([x, y, z]) => [k * x, y, z])), { closed: false });

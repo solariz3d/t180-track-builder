@@ -16,7 +16,7 @@ export function body(w, wears, secs, { n = 20, from = 0, to = TAU, inner = false
 const CUT = [[0, 0], [0.22, 0.5], [0.6, 0.4], [1, 0.03], [1, -0.03], [0.6, -0.28], [0.22, -0.36]];
 export function slab(w, wears, root, tip) { const ring = ({ at: [x, y, z], chord, thick, up }) => CUT.map(([c, t]) => new THREE.Vector3(up ? x + t * thick : x, up ? y : y + t * thick, z - c * chord)), A = ring(root), B = ring(tip), n = CUT.length, mid = new THREE.Vector3(), out = []; for (const v of [...A, ...B]) mid.add(v); mid.divideScalar(2 * n);
   const tri = (a, b, c) => { const m = a.clone().add(b).add(c).divideScalar(3).sub(mid); out.push(...(b.clone().sub(a).cross(c.clone().sub(a)).dot(m) < 0 ? [a, c, b] : [a, b, c])); }; for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(A[i], A[j], B[j]); tri(A[i], B[j], B[i]); } for (const q of [A, B]) for (let i = 1; i + 1 < n; i++) tri(q[0], q[i], q[i + 1]);
-  const g = new THREE.BufferGeometry().setFromPoints(out); g.computeVertexNormals(); return w.put(wears, g); }
+  return w.put(wears, () => { const g = new THREE.BufferGeometry().setFromPoints(out); g.computeVertexNormals(); return g; }); }
 
 export function prop(w, r, turn = 0) { w.cyl('zinc', 0.2, 0.06, 0.42, 0, 0, 0.1, { axis: 'z', seg: 12 }); for (let i = 0; i < 3; i++) w.at(0, 0, 0, { rz: turn + i * TAU / 3 }, () => w.at(0, 0.12, 0, { ry: 0.5 }, () => { w.box('black', 0.26, r - 0.35, 0.045, 0, 0, 0); w.box('mustard', 0.24, 0.24, 0.045, 0, r - 0.35, 0); })); }
 export function radial(w) { w.cyl('zinc', 0.42, 0.42, 0.6, 0, 0, 0, { axis: 'z', seg: 18 }); w.cyl('zinc', 0.3, 0.12, 0.45, 0, 0, 0.5, { axis: 'z', seg: 14 }); w.cyl('chrome', 0.05, 0.05, 0.4, 0, 0, 0.85, { axis: 'z', seg: 10 });

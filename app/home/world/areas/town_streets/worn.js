@@ -12,9 +12,9 @@ export const FRONT = { up: [-4.125, -1.375, 1.375, 4.125], wide: 1.15, sill: 5.4
 export const PAINTS = { trim: 0, sash: 1, varnish: 2, cream: 3, dark: 4, gold: 5 };
 const COLOURS = [[0.15, 0.045, 0.03], [0.22, 0.036, 0.024], [0.31, 0.135, 0.045], [0.56, 0.47, 0.33], [0.035, 0.04, 0.036], [0.56, 0.36, 0.09]];
 
-export function tag(w, wears, g, k = 0) {
+export function tag(w, wears, g, k = 0) { return w.work(() => {
   if (g.index) g = g.toNonIndexed(); const at = g.attributes.position.array.slice(), n = g.attributes.normal.array.slice(); w.put(wears, g); const list = w.of.get(wears), c = list[list.length - 1].attributes.color;
-  for (let i = 0; i < c.count; i++) c.setXYZW(i, at[i * 3], at[i * 3 + 1], at[i * 3 + 2], k === 'wall' ? (n[i * 3 + 2] > 0.9 ? 1 : 2) : k); return w; }
+  for (let i = 0; i < c.count; i++) c.setXYZW(i, at[i * 3], at[i * 3 + 1], at[i * 3 + 2], k === 'wall' ? (n[i * 3 + 2] > 0.9 ? 1 : 2) : k); }); }
 
 const { Fn, float, vec2, vec3, vec4, uv, attribute, floor, fract, mod, step, smoothstep, mix, hash, abs, sin, exp, pow, min, max, length, dot, cross, normalize, reflect, positionWorld, normalWorld, cameraPosition, mx_noise_float } = TSL;
 const basic = (name, more) => { const m = new THREE.MeshBasicNodeMaterial(more); m.name = `town-${name}`; m.setupEnvironment = () => null; return m; };
