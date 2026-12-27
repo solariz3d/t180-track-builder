@@ -9,7 +9,7 @@
 // the gap. Of two faces in one plane the smaller one is kept, as the one put on last; that goes for two of one material as well (the bars of a letter), for each has its own grain and shade. Nothing see-through covers anything, and what is seen from both sides is never cut.
 'use strict';
 const GAP = 0.12, RIM = 0.004, LEAN = 2.5, SAME = 0.0003, SMALL = 0.05, LEAST = 0.05, SEEN = 6.5, CELL = 2, LEVEL = 0.9995, MOST = 600;   // m; m; times; m: one plane; m2: what is smaller covers nothing worth a cut; the same; m2 for each metre of gap: at the distance where that gap is lost, four dots of a screen; m; how parallel; parts one triangle may fall into
-const CARRIED = ['positions', 'normals', 'uvs', 'lap', 'wear', 'homeL', 'homeT'];
+const CARRIED = ['positions', 'normals', 'uvs', 'lap', 'wear', 'homeL', 'homeT', 'hue'];
 const solid = (p) => !p.clear && !/\+clear/.test(p.materialKey) && !p.leafy && p.leafCut === undefined && !p.mark && !p.sheet && !(p.print && p.print.cut) && p.is !== 'water' && p.materialKey !== 'water';
 
 const near = (v) => Math.round(v * 1000), minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

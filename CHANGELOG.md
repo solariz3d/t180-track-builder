@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Plants and houses keep their colours in the lightest copies in Assetto Corsa.** Copies seen from 2.5 km on have fewer points, and the colours stayed in the order of the full shape's, so a palm's trunk could take a leaf's green. `src/export/worldcoarse.js` `OWN`; what is cut out of a place or off a road carries them too.
 - **No squares of the far canyon are missing in Assetto Corsa.** The Shaders Patch draws what is far in groups and cuts each off at a distance of its own, so some squares of the land were taken away before their farther copy stood there, and one saw the sky through the rock. The track's settings leave the land out of that. `src/export/worldlook.js` `KEPT`.
 - **Signs stay still from 120 m on too**: what is covered is cut out of the versions a place has between near and far, not of near and far alone. `src/export/worldwrite.js` `bared`.
 - **The ground no longer comes up through the tar where the rim loop leaves the west rim.** That road climbs there, and the other one's bed lay level across it, 28 cm over it on one side and 60 under on the other. The bed lies in its slope now, on the slot's road too. `outside/high_line.js` `tilted`.
