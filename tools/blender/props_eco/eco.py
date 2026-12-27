@@ -13,10 +13,11 @@ rnd = lambda i, a=12.9898: abs(math.sin(i * a + 1.3) * 43758.5453) % 1
 
 
 # ---- looks ----
-def clean(name, base, rough=.20, foot=.35, dust=.40, metal=0.0, marks=(), lines=None, wash=.16):
-    """Lacquer that is washed: hardly uneven, a little grey where rain runs, dust at the foot and in the seams. lines: k -> 0..1, joints sunk into it."""
+def clean(name, base, rough=.20, foot=.35, dust=.40, metal=0.0, marks=(), lines=None, wash=.16, under=False):
+    """Lacquer that is washed: hardly uneven, a little grey where rain runs, dust at the foot and in the seams. lines: k -> 0..1, joints sunk into it. under: what looks down is a cooler white, for the red land lights it from below."""
     k = Look(name); x, y, z = k.xyz(); big, fine = k.noise(.8, 4), k.noise(45, 3); near, op = k.open(.07), k.open(.6); c = k.shade(base, k.add(.92, k.mul(big, .14)))
     for m, colour in (marks(k) if marks else ()): c = k.mix(c, colour, m)
+    if under: c = k.mix(c, (.56, .78, .97), k.step(-.25, -.75, k.node('SeparateXYZ', [k.node('NewGeometry', out='Normal')], out=2)))
     c = k.mix(c, k.shade(c, .72), k.mul(k.step(.52, .78, k.noise(1, 4, k.at((9, 9, .4)))), wash * 2)); h = None
     if lines is not None: l = lines(k); c = k.mix(c, k.shade(c, .30), k.mul(l, .85)); h = k.mul(l, -.004)
     d = k.mul(k.add(k.step(foot, 0, z), k.mul(k.step(.92, .5, near), .35)), k.step(.30, .68, k.add(k.mul(k.noise(5, 5), .7), k.mul(fine, .3))), dust); c = k.mix(c, EARTH, d)
@@ -76,9 +77,9 @@ def leaves(spots, mat, both=False):
 # ---- the canopy: a petal 9 x 9 m on one leg that grows into it; cells on its back, rain runs in to its middle and down the leg ----
 def petal():
     def ribs(k):
-        x, y, z = k.xyz(); a = k.mul(k.node('Math', [y, x], operation='ARCTAN2'), 24 / math.tau); r = k.do('SQRT', k.add(k.mul(x, x), k.mul(y, y))); f = k.do('ABSOLUTE', k.add(k.do('FRACT', a), -.5)); w = k.node('Math', [.011, k.do('MAXIMUM', r, .3)], operation='DIVIDE')
+        x, y, z = k.xyz(); a = k.mul(k.node('Math', [y, x], operation='ARCTAN2'), 24 / math.tau); r = k.do('SQRT', k.add(k.mul(x, x), k.mul(y, y))); f = k.do('ABSOLUTE', k.add(k.do('FRACT', a), -.5)); w = k.node('Math', [.017, k.do('MAXIMUM', r, .3)], operation='DIVIDE')
         ray = k.mul(k.node('Math', [f, k.mul(w, 4.0)], operation='LESS_THAN'), k.step(1.0, 1.3, r)); ring = lambda R: k.node('Math', [k.do('ABSOLUTE', k.add(r, -R)), .012], operation='LESS_THAN'); return k.do('MAXIMUM', ray, k.do('MAXIMUM', ring(2.55), ring(1.25)))
-    w, g, c = clean('shell', WHITE, .20, .5, .35, lines=ribs), clean('shellband', LIME, .16), clean('cells', (.010, .020, .055), .10, .01, .30, .3, lines=lambda k: k.do('MAXIMUM', *[k.node('Math', [k.do('ABSOLUTE', k.add(k.do('FRACT', k.mul(v, 1 / 1.02)), -.5)), .478], operation='GREATER_THAN') for v in k.xyz()[:2]]))
+    w, g, c = clean('shell', WHITE, .20, .5, .35, lines=ribs, under=True), clean('shellband', LIME, .16), clean('cells', (.008, .050, .190), .10, .01, .06, .3, lines=lambda k: k.do('MAXIMUM', *[k.node('Math', [k.do('ABSOLUTE', k.add(k.do('FRACT', k.mul(v, 1 / 1.02)), -.5)), .478], operation='GREATER_THAN') for v in k.xyz()[:2]]))
     N = 48
     def ring(r, y, sq):   # sq: how far from a circle to the rounded square
         out = []
@@ -110,7 +111,7 @@ def bays():
 # the shell's edge over the glass: a soft white lip that leans out 1.2 m, a lime line drawn along it
 LIP = [(-.30, 3.60), (.90, 3.60), (1.05, 3.62), (1.16, 3.68), (1.22, 3.77)], [(1.22, 3.77), (1.235, 3.83), (1.235, 3.90), (1.225, 3.96)], [(1.225, 3.96), (1.17, 4.12), (1.05, 4.28), (.86, 4.42), (.60, 4.52), (.30, 4.57), (.0, 4.56), (-.10, 4.50), (-.12, 4.36), (-.30, 4.34)]
 def lip():
-    w, g = clean('lip', WHITE, .16, .01, .3, wash=.35), clean('lipband', LIME, .14, .01, .1)
+    w, g = clean('lip', WHITE, .16, .01, .3, wash=.35, under=True), clean('lipband', LIME, .14, .01, .1)
     for name, at, px, put, n in (('ecolip', (1792, 1024), 256, lambda z, y, i: ((i - .5) * 3, y, z), 1), ('ecolipround', (1280, 1536), 512, lambda z, y, i: ((3 + z) * math.sin(math.pi / 2 * i / 10), y, (3 + z) * math.cos(math.pi / 2 * i / 10)), 10)):
         q = [loft([[put(*p, i) for p in run] for i in range(n + 1)], m, closed=False) for run, m in zip(LIP, (w, g, w))]; few = [LIP[0][0], LIP[0][2], LIP[0][4]], LIP[1][::3], [LIP[2][0], LIP[2][2], LIP[2][5], LIP[2][9]]; m_ = max(1, n // 4)
         F.make(name, q, at, px, [loft([[put(*p, i * n / m_) for p in run] for i in range(m_ + 1)], m, closed=False) for run, m in zip(few, (w, g, w))], ground=False)
@@ -122,7 +123,7 @@ def walls():
     for i in range(820):
         x, y = -1.42 + 2.84 * rnd(i), .42 + 3.05 * rnd(i, 7.7); lump = .10 + .10 * math.sin(x * 3.1 + 1) * math.sin(y * 2.3) + .05 * rnd(i, 3.3); a = (rnd(i, 5.1) - .5) * 1.7; spots.append(((x, y, lump * .8), (math.sin(a), -math.cos(a), .45), (.25 * math.sin(a), .55, 1), .13 + .15 * rnd(i, 9.1), .08 + .07 * rnd(i, 4.4)))
     F.make('ecogreen', [box((3, 3.55, .05), (0, 1.8, -.03), m, 0), leaves(spots, l), box((3, .34, .30), (0, .17, .08), t, .03, None, 2)], (768, 0), 512, [box((3, 3.2, .14), (0, 1.95, .03), l, 0), box((3, .34, .3), (0, .17, .08), t, 0)])
-    b, spots = green('tuft', (.13, .21, .035), (.46, .54, .11)), []
+    b, spots = green('tuft', (.09, .19, .03), (.32, .46, .08)), []
     for i in range(46):
         x, z = -1.4 + 2.8 * rnd(i), -1.4 + 2.8 * rnd(i, 6.1); h = .16 + .24 * rnd(i, 3.7)
         for j in range(7): a = j * .9 + 6 * rnd(i, 2.2); spots.append(((x + .03 * math.cos(a), .06, z + .03 * math.sin(a)), (math.cos(a) * .75, 1, math.sin(a) * .75), (-math.cos(a), 1.2, -math.sin(a)), h * (.7 + .5 * rnd(i * 7 + j)), .045))
@@ -143,7 +144,7 @@ def shelf():
             deep = .40 - .05 * j; q += [box((2.36, .02, deep), (0, y, z * deep / 2), s, 0), box((2.36, .045, .012), (0, y + .01, z * (deep + .003)), e, .002)]; x = -1.12
             while x < 1.06:
                 t = .10 + .10 * rnd(n); h = .13 + .14 * rnd(n, 3.1); q.append(box((t, h, .12), (x + t / 2, y + .012 + h / 2, z * (deep - .075)), g, 0, R(8 * (rnd(n, 8.8) - .5), 'X')) if rnd(n, 5.5) > .35 else rod(t * .45, h, (x + t / 2, y + .012 + h / 2, z * (deep - .075)), g, 6, e=.012)); x += t + .012; n += 1
-    F.make('ecoshelf', q, (768, 512), 512, [box((2.4, 1.5, .6), (0, .79, 0), g, 0), box((2.44, .2, .1), (0, 1.56, 0), 'rackhead', 0)], room=dict(rackhead=1.6, packets=1.3))
+    F.make('ecoshelf', q, (768, 512), 512, [box((2.4, 1.5, .5), (0, .79, 0), s, 0)] + [box((.44, .22, .30 - .04 * j), (-.94 + i * .47, .16 + .34 * j + .13, z * (.22 - .02 * j)), g, 0) for i in range(5) for j in range(4) for z in sides] + [box((2.44, .2, .1), (0, 1.56, 0), 'rackhead', 0)], room=dict(rackhead=1.6, packets=1.3))
 
 
 def cooler():
@@ -153,7 +154,7 @@ def cooler():
         for y in (.30, .66, 1.02, 1.38, 1.74):
             q.append(box((.70, .02, .5), (X, y - .012, -.34), c, 0)); kind = rnd(i * 5 + round(y * 10)); t = .088 if kind > .4 else .070; h = .27 if kind > .4 else .16
             for j in range(int(.66 / t)): x = X - .33 + t * (j + .5); q.append(turned([(0, 0), (t * .42, 0), (t * .42, h * .62), (t * .16, h * .88), (t * .16, h), (0, h)] if kind > .4 else [(0, 0), (t * .42, 0), (t * .42, h), (0, h)], (x, y, -.13 - .02 * rnd(n)), g, 6)); n += 1
-    F.make('ecocooler', q, (1280, 0), 512, [box((3, 2.2, .6), (0, 1.1, -.38), g, 0), box((3, .34, .74), (0, 2.27, -.36), 'chillhead', 0)], room=dict(chillhead=1.5, bottles=1.3))
+    F.make('ecocooler', q, (1280, 0), 512, [box((3, 2.2, .5), (0, 1.1, -.45), s, 0)] + [box((.33, .24, .20), (-1.31 + i * .375, .42 + .36 * j, -.20), g, 0) for i in range(8) for j in range(5)] + [box((3, .34, .74), (0, 2.27, -.36), 'chillhead', 0)], room=dict(chillhead=1.5, bottles=1.3))
 
 
 def counter():
