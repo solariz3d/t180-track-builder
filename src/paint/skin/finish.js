@@ -1,0 +1,51 @@
+// finish.js: HOW A SKIN'S PAINT SHINES, as the game's shader patch reads it: ext_config.ini in the skin's folder.
+//
+//   iniFor(finish, base)   finish: { <material of the model>: <kind> }; base: the ext_config.ini of the skin this one was made from, or ''. The file's
+//                          text, '' where there is nothing to say. A material that gets a kind here is taken out of the base's own lists of car paints and
+//                          inside materials, so it is not dressed twice; everything else in the base stays letter for letter
+//   KINDS                  our word for a kind -> the patch's template (extension/config/cars/common/materials_carpaint.ini, "Material_CarPaint_…")
+//
+// The paint's COLOUR is not here: it goes by the picture (a small flat one will do).
+'use strict';
+
+const KINDS = { gloss: 'Solid', metallic: 'Metallic', metal: 'Metal', pearl: 'Pearl', matte: 'Matte', chrome: 'Chrome', chameleon: 'Chameleon', rainbow: 'Rainbow', old: 'Old' };
+const PAINTS = 'common/materials_carpaint.ini';
+const OWNS = /^(\s*(?:CarPaintMaterial|Materials)\s*=)([^;]*)(.*)$/i;
+
+/** A material's name as one item of a list in the file: what would end the item, the line or the list cannot be written. */
+function item(name) {
+  if (typeof name !== 'string' || !name.trim() || name !== name.trim() || /[,;="'$\[\]\\\u0000-\u001f]/.test(name)) throw new Error(`a finish cannot be written for the material ${JSON.stringify(name)}: its name does not go in a list`);
+  return name;
+}
+
+/** The base's text without these materials in its lists; a section whose whole list goes, goes with it. */
+function without(text, names) {
+  const gone = new Set(names.map((n) => n.toLowerCase())), sections = [[]];
+  for (const line of text.split('\n')) { if (/^\s*\[/.test(line)) sections.push([]); sections[sections.length - 1].push(line); }
+  return sections.map((lines) => {
+    let empty = false;
+    const kept = lines.map((line) => {
+      const end = line.endsWith('\r') ? '\r' : '', m = line.slice(0, line.length - end.length).match(OWNS); if (!m) return line;
+      const all = m[2].split(',').map((s) => s.trim()).filter(Boolean), left = all.filter((s) => !gone.has(s.toLowerCase()));
+      if (left.length === all.length) return line;
+      if (!left.length) empty = true;
+      return `${m[1]} ${left.join(', ')}${m[3] ? ' ' + m[3] : ''}${end}`;
+    });
+    return empty ? [] : kept;
+  }).flat().join('\n');
+}
+
+function iniFor(finish = {}, base = '') {
+  const by = new Map();
+  for (const [name, kind] of Object.entries(finish || {})) {
+    if (!Object.hasOwn(KINDS, kind)) throw new Error(`${JSON.stringify(kind)} is no finish: ${Object.keys(KINDS).join(', ')}`);
+    by.set(kind, [...(by.get(kind) || []), item(name)]);
+  }
+  if (!by.size) return base;
+  const old = without(base.replace(/^\uFEFF/, ''), [...by.values()].flat()).trimEnd(), out = old ? [old, ''] : [];
+  if (!new RegExp(`^\\s*\\[\\s*INCLUDE\\s*:[^\\]]*${PAINTS.replace('.', '\\.')}`, 'im').test(old)) out.push(`[INCLUDE: ${PAINTS}]`);
+  for (const [kind, names] of by) out.push(`[Material_CarPaint_${KINDS[kind]}]`, `CarPaintMaterial = ${names.join(', ')}`, '');
+  return out.join('\n').trimEnd() + '\n';
+}
+
+module.exports = { iniFor, KINDS };
