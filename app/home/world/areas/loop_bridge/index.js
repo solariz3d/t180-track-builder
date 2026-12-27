@@ -6,7 +6,7 @@
 //           false for no such sheet
 //
 // NEAR AND FAR. The far version is there from the start: two draws, no shadow picture. The near one, and the bridge's own sun shadow, are made when someone comes within reach.
-// Both wear the same two surfaces with the same stains, so they are one colour at the swap. The concrete is the kit's: cast against boards, as it was then.
+// Both wear the same two surfaces with the same stains, so they are one colour at the swap. The concrete wears the kit's plaster, in concrete's colour: the scan of boards reads as old timber at this size.
 import { yawOf } from '../plan.js';
 import { Mesher, pace } from '../aqueduct/mesh.js';
 import { sizesOf, shapeOf, TAR } from './shape.js';
@@ -14,7 +14,7 @@ import { sizesOf, shapeOf, TAR } from './shape.js';
 const SWAP = 700, BANK = 3;   // m; the foot of the walls is about this far down in the bank, so the dirt on them is counted from there
 // pale old concrete, rain run dark down it; and steel in a grey-green that has faded
 const wearOf = ({ drop }) => ({
-  concrete: { tint: [1.30, 1.29, 1.24], streak: 0.85, dust: 0.28, stain: 'water', wear: 0.3, low: [2.2, 0.5], base: BANK - drop },
+  concrete: { as: 'adobe', colour: [0.40, 0.365, 0.31], tint: [1.12, 1.12, 1.12], streak: 0.45, dust: 0.2, stain: 'water', wear: 0.3, relief: 0.35, low: [2.2, 0.5], base: BANK - drop },
   painted: { colour: [0.225, 0.285, 0.225], rust: 0.2, wear: 0.25, dust: 0.2, streak: 0.25, low: [0, 0], rough: 0.15, metal: 0.05, stain: 'rust' },
 });
 

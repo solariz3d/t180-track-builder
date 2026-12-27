@@ -12,6 +12,8 @@ import { dressSoon } from '../stops/parts.js';
 const PITS = { file: 'props_pits/pits.glb', sheet: 'props_pits/pits', at: 75 }, WIRES = { ...PITS, cast: false }, GEAR = { file: 'props_pits/gear.glb', sheet: 'props_pits/gear', at: 34 };
 export const bays = (t, node, o) => stand(t, PITS, node, o);          // front, inside, back, roof, shutter, endwall, pitwall
 export const wires = (t, node, o) => stand(t, WIRES, node, o);        // pitfence, pitgate
+export const SPANS = { file: 'props_spans/spans.glb', sheet: 'props_spans/spans', at: 60 };
+export const spans = (t, node, o) => stand(t, SPANS, node, o);        // the drift paddock's: dbay, dclub, dtower, tyreshop, dgate, dshade (tools/blender/props_spans/)
 export const gear = (t, node, o) => stand(t, GEAR, node, o);          // control, podium, towertop, towerleg, board, teamstand, chest, workbench, wheel, jack, arm, sheeted, awning, container
 
 // wheels off, n of them on each other

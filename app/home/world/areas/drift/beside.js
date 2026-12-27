@@ -5,17 +5,18 @@ import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { freeze } from '../../still.js';
 import { Mesher } from '../aqueduct/mesh.js';
+import { partIn as partOf, paintOf } from '../../props/made.js';
+import { SPANS } from '../circuit_pits/made.js';
 import { SHAPES } from '../circuit/parts.js';
 import { WEAR } from '../circuit/beside.js';
 import { lightsOf } from '../circuit/lights.js';
 import { Works, dress } from '../circuit_pits/hands.js';
-import { bars } from '../drift_paddock/index.js';
 import { WAYS } from '../../outside/drift_line.js';
 import { placesOf, TABLE, TOWER, HUTS } from './where.js';
 const { Fn, float, vec3, attribute, positionWorld, positionLocal, smoothstep, length, cameraPosition } = TSL;
 
 const REACH = 1800;   // m: past this from every one of its squares nothing is drawn
-const KINDS = { block: { tile: 160, far: 200, reach: 1200 }, rail: { tile: 160, far: 200, reach: 1200 }, tyres: { tile: 80, far: 100, reach: 1200 }, mast: { tile: 800, far: 500, reach: 1400 }, table: { tile: 130, far: 170, reach: REACH } };   // m, as ../circuit/beside.js
+const KINDS = { block: { tile: 160, far: 200, reach: 1200 }, rail: { tile: 160, far: 200, reach: 1200 }, tyres: { tile: 80, far: 100, reach: 1200 }, mast: { tile: 800, far: 500, reach: 1400 }, table: { tile: 130, far: 170, reach: REACH }, tower: { tile: 400, far: 160, reach: REACH } };   // m, as ../circuit/beside.js
 const PAINT = { colour: [0.44, 0.035, 0.028], as: 'painted', rust: 0, wear: 0.3, wearCol: [0.05, 0.05, 0.052], streak: 0.1, relief: 0.3 };
 const PANEL = { ...WEAR, glass: { as: 'painted', colour: [0.018, 0.034, 0.075], rust: 0, wear: 0, streak: 0, dust: 0.12, low: [0, 0], relief: 0.05, rough: -0.42, metal: 0.25 }, back: { as: 'painted', colour: [0.13, 0.14, 0.16], rust: 0, wear: 0.05, low: [0, 0], dust: 0.05, streak: 0 }, frame: { as: 'painted', colour: [0.42, 0.43, 0.44], rust: 0, wear: 0.05, low: [0, 0], dust: 0.1, streak: 0 } };
 
@@ -29,14 +30,8 @@ function table(m, lite) {
   for (const x of [-4, 4]) m.box('zinc', [x, (y(0) - 1.6) / 2, 0], [0.16, y(0) + 1.6, 0.16], { skip: 'b' }); m.box('zinc', [0, y(0) - 0.08, 0], [TABLE.long - 0.6, 0.12, 0.12]);
 }
 
-// the judges' tower, 12 m, a room of glass on a pale shaft with a stair of landings; and the hut a service lane ends at
-function built(at) {
-  const w = new Works(), y = at(TOWER.x, TOWER.z); w.at(TOWER.x, y, TOWER.z, 0.35, () => { w.box('bone', 3.2, 10, 3.2, 0, -1, 0); w.box('teal', 3.26, 0.5, 3.26, 0, 7.8, 0); w.box('slab', 6.6, 0.3, 6.6, 0, 9, 0); w.box('glass', 5.6, 2.5, 5.6, 0, 9.3, 0); bars(w, 0, 9.3, 0, 5.6, 2.5, 5.6); w.box('white', 7, 0.35, 7, 0, 11.8, 0);
-    for (const x of [-3.2, 3.2]) for (const z of [-3.2, 3.2]) { w.box('steel', 0.07, 1, 0.07, x, 9.3, z); } for (const [a, b] of [[6.4, 0.05], [0.05, 6.4]]) for (const s of [-3.2, 3.2]) w.box('steel', a, 0.05, b, b < 1 ? 0 : s, 10.3, b < 1 ? s : 0);
-    for (let k = 0; k < 4; k++) { w.box('steel', 1.2, 0.1, 3.2, 2.3, 2.2 * (k + 1) - 0.1, 0); w.tube('steel', [[2.3, 2.2 * k, k % 2 ? 1.5 : -1.5], [2.3, 2.2 * (k + 1), k % 2 ? -1.5 : 1.5]], 0.07, 5); } });
-  for (const q of HUTS) w.at(q.x, at(q.x, q.z), q.z, 0, () => { w.box('bone', 6, 3.4, 3.2, 0, -0.6, 0); w.box('teal', 6.5, 0.2, 3.7, 0, 2.8, 0); w.box('dark', 1.1, 2.1, 0.06, -0.6, 0, -1.63); w.box('grey', 2.2, 2.4, 2.2, 5, -0.5, 0); });
-  return w;
-}
+// the judges' tower is made in Blender with the huts (tools/blender/props_spans/spans.py track()); the code keeps the glass of its room
+function built(at) { const w = new Works(); w.at(TOWER.x, at(TOWER.x, TOWER.z), TOWER.z, 0.35, () => w.box('glass', 5.56, 2.46, 5.56, 0, 9.32, 0)); return w; }
 
 export async function besideOf(ctx, kit) {
   const at = ctx.land.at, E = placesOf(at), group = new THREE.Group(), own = [], things = [], stats = { near: { tris: 0, draws: 0 }, far: { tris: 0, draws: 0 }, tables: E.tables.length, left: E.left, shown: 0 }; group.name = 'drift-beside'; await ctx.breathe();
@@ -46,8 +41,11 @@ export async function besideOf(ctx, kit) {
   const stand = async (kind, name, make, places, wear) => { if (!places.length) return; const { tile, far: farAt, reach } = KINDS[kind], part = (lite) => { const m = new Mesher(); make(m, lite); return m.part(kit, `drift-${name}${lite ? '-far' : ''}`); }, near = part(false), far = part(true); own.push(...near.prims.map((p) => p.geometry), ...far.prims.map((p) => p.geometry));
     const root = kit.many(near, places.map(spot), { far, farAt, tile, wear, shadow: S, cast: false }), squares = root.children.length; root.traverse((o) => { o.userData.noShadow = true; }); group.add(root); for (const o of root.children) things.push({ o, x: o.position.x, y: o.position.y, z: o.position.z, r: tile, reach });
     for (const [k, p] of [['near', near], ['far', far]]) { stats[k].tris += p.tris * places.length; stats[k].draws += p.prims.length * squares; } await ctx.breathe(); };
-  await stand('block', 'wall', SHAPES.block, E.blocks, WEAR); await stand('rail', 'rail', SHAPES.rail, E.rails, WEAR);
-  await stand('tyres', 'tyres', SHAPES.tyres, E.tyres, { ...WEAR, paint: PAINT }); await stand('mast', 'mast', SHAPES.mast, E.masts, WEAR); await stand('table', 'panels', table, E.tables, PANEL);
+  const made = await kit.load(SPANS.file), baked = async (kind, node, places, colour = null) => { if (!places.length) return; const { tile, far: at, reach } = KINDS[kind], near = partOf(made, node), far = partOf(made, `${node}_far`);
+    const root = kit.baked(near, places.map((q) => { const m = spot(q); return { m, paint: paintOf(colour, 2, m) }; }), { sheet: SPANS.sheet, far, at, tile, many: 1, shadow: S, cast: false, name: `drift-${node}` }), squares = root.children.length; root.traverse((o) => { o.userData.noShadow = true; }); group.add(root); for (const o of root.children) things.push({ o, x: o.position.x, y: o.position.y, z: o.position.z, r: tile, reach });
+    for (const [k, p] of [['near', near], ['far', far]]) { stats[k].tris += p.prims.reduce((t, q) => t + q.geometry.index.count / 3, 0) * places.length; stats[k].draws += p.prims.length * squares; } await ctx.breathe(); };
+  await baked('block', 'wallblock', E.blocks); await stand('rail', 'rail', SHAPES.rail, E.rails, WEAR);
+  await baked('tyres', 'tyrepack', E.tyres, PAINT.colour); await baked('tower', 'jtower', [{ ...TOWER, y: at(TOWER.x, TOWER.z), yaw: 0.35 }]); await baked('tower', 'dhut', HUTS.map((q) => ({ ...q, y: at(q.x, q.z), yaw: 0 }))); await stand('mast', 'mast', SHAPES.mast, E.masts, WEAR); await stand('table', 'panels', table, E.tables, PANEL);
 
   // the shade of the tables: each a sheet of its plate's own corners, sent down the sun's way on to the slope it stands on. Where the rock has the sun already it throws none
   const n = E.tables.length, pos = new Float32Array(12 * n), foot = new Float32Array(12 * n), slopes = new Float32Array(8 * n), ix = []; E.tables.forEach((q, i) => { const c = Math.cos(q.yaw), s = Math.sin(q.yaw), slope = [q.rise * c + q.lean * s, -q.rise * s + q.lean * c]; [[-1, -1], [-1, 1], [1, 1], [1, -1]].forEach(([a, b], k) => { const u = a * TABLE.long / 2, v = b * TABLE.wide / 2; pos.set([q.x + u * c + v * s, q.y + q.rise * u + (b < 0 ? TABLE.low : TABLE.high), q.z - u * s + v * c], 12 * i + 3 * k); foot.set([q.x, q.y, q.z], 12 * i + 3 * k); slopes.set(slope, 8 * i + 2 * k); }); ix.push(4 * i, 4 * i + 1, 4 * i + 2, 4 * i, 4 * i + 2, 4 * i + 3); });

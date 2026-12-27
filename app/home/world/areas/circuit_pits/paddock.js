@@ -66,8 +66,6 @@ function lorryGate(w) { const z = G.hut, x = UA - 2.6; w.box('bone', 2.6, 2.7, 3
   w.box('dark', 0.4, 1.1, 0.4, UA - 0.5, 0, z - 3); for (let i = 0; i < 6; i++) w.tube(i % 2 ? 'white' : 'red', [[UA - 0.5 + i * 0.22, 0.95 + i, z - 3], [UA - 0.5 + (i + 1) * 0.22, 1.95 + i, z - 3]], 0.06, 6);
   for (const [text, px, pz, toward, h] of [['PITS', U.x, z + 8, PI / 2, 1.8], ['TRACK', -262, 88.5, 0, 1.5], ['TRACK', -236, 62, -PI / 2, 1.5]]) w.flat(px, L.PAINT_Y, pz, toward, () => w.brush('white', text, h, 0, -h / 2, 0.006, { t: 0.24 })); }
 
-// four tyres on top of each other, for who has only these hands
-export function tyres() { const w = new Works(); for (let i = 0; i < 4; i++) { w.cyl('tyre', 0.33, 0.33, 0.25, (i % 2) * 0.03, i * 0.26, (i % 3) * 0.02, { seg: 10 }); } return w; }
 // a mast: a steel pole 22 m high on a block, two banks of lamps back to back at its head
 function mast() { const w = new Works(); w.box('slab', 1.4, 0.6, 1.4, 0, 0, 0); w.cyl('steel', 0.3, 0.14, 21.4, 0, 0.6, 0, { seg: 8 }); w.box('steel', 3.4, 0.12, 0.12, 0, 21.2, 0); w.box('steel', 3.4, 0.12, 0.12, 0, 22.3, 0);
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { w.box('dark', 0.7, 0.5, 0.3, -1.2 + i * 0.8, 21.3 + (i % 2) * 0.62, s * 0.28, { rx: s * 0.5 }); w.box('flood', 0.56, 0.38, 0.04, -1.2 + i * 0.8, 21.28 + (i % 2) * 0.62, s * 0.47, { rx: s * 0.5 }); } return w; }
@@ -130,7 +128,7 @@ export async function near(rest, t) {
   // behind the stand: sails for shade, a row of flags, benches. And cars in the two parks of raked dirt either side of the plaza, most of them near the gate, no bays marked
   copies.push({ name: 'sail', w: sail(), places: [-140, -95, -50, 50, 95, 140].map((x, i) => ({ x, y: 0, z: -104 - (i % 2) * 9, yaw: (i % 3) * 0.5 })) });
   ['red', 'yellow', 'teal'].forEach((c, k) => copies.push({ name: `flag-${k + 1}`, w: flag(c), places: Array.from({ length: 16 }, (_, i) => -150 + i * 20).filter((x, i) => i % 3 === k && Math.abs(x) > 22).map((x) => ({ x, y: 0, z: L.PLAZA.z1 + 16, yaw: 0 })) }));
-  for (let i = 0; i < 22; i++) { const x = -150 + i * 14 + (i % 2) * 3, z = -92 - (i % 3) * 13; put(t, 'bench', x, z, (i % 2) * PI / 2, { y: 0, paint: ['green', 'teal', 'red'][i % 3] }); if (i % 3 === 0) put(t, 'bin', x + 1.5, z + 0.3, 0.4, { y: 0, paint: 'green' }); }
+  for (let i = 0; i < 22; i++) { const x = -150 + i * 14 + (i % 2) * 3, z = -92 - (i % 3) * 13; put(t, 'bench', x, z, (i % 2) * PI / 2, { y: 0, paint: ['green', 'teal', 'red'][i % 3] }); }
   const parked = [[], [], [], []]; for (const [x0, x1, gate] of [[-505, -192, -192], [172, 470, 172]]) for (let z = -34; z > -150; z -= 16.6) for (const [dz, yaw] of [[0, 0], [-5.4, PI]]) for (let x = x0; x < x1; x += 2.7) {
     if (r() > 0.55 * Math.exp(-Math.abs(x - gate) / 75) + 0.03) continue; parked[Math.floor(r() * 4)].push({ x: x + (r() - 0.5) * 0.3, y: 0, z: z + dz + (r() - 0.5) * 0.4, yaw: yaw + (r() - 0.5) * 0.05 }); }
   // none where the lorries' way in runs through the west park
@@ -140,10 +138,10 @@ export async function near(rest, t) {
   const rows = [], tents = [], zl = (P.lorries[0] + P.lorries[1]) / 2 + 0.8, zt = (P.awnings[0] + P.awnings[1]) / 2, PAINTS = ['teal', 'cream', 'red', 'mustard', 'sky', 'orange'], CLOTH = ['cream', 'enamel', 'sky', 'mustard'];
   for (let i = 0, x = L.PITS.x0 + 6; x < L.PITS.x1 - 20; x += 14, i++) { if (r() < 0.22) continue; const k = Math.floor(r() * 3), q = { x: x + (r() - 0.5) * 1.2, z: zl + (r() - 0.5) * 1.4, turn: (r() - 0.5) * 0.03 }; rows.push(q);
     put(t, 'rig', q.x, q.z, q.turn, { y: 0, cab: k ? 'flat' : 'long', load: 'box', paint: PAINTS[(i * 5 + k) % 6], seed: i }); under(t, q.x, q.z, q.turn, 2.5, 17); if (r() < 0.72) tents.push({ x: x + 6.5, z: zt + (r() - 0.5) * 2 }); if (i % 4 === 3) await rest(); }
-  // a team's yard under each awning: a bench of tools, a chest, wheels, what they sit on
-  tents.forEach((q, i) => t.at(q.x, 0, q.z, 0, () => { gear(t, 'awning', { paint: CLOTH[i % 4] }); gear(t, 'chest', { x: 3.9, z: -5.4, turn: -0.2, paint: ['redgloss', 'sky', 'mustard'][i % 3] }); gear(t, 'workbench', { x: -2.6, z: -6, turn: 0.04 }); pile(t, 4.2, 5.2, 4, r); pile(t, 3.4, 5.4, 3, r); if (i % 2) gear(t, 'jack', { x: 0.6, z: -1.5, turn: 5 * r() }); if (i % 3 === 0) gear(t, 'sheeted', { x: -0.3, z: 1.2, turn: 0.05, paint: CLOTH[(i + 1) % 4] }); put(t, 'barrel', -4.2, 5.6, 0, { y: 0, paint: 'mustard' }); put(t, 'case', -4.1, 3.9, 0.3, { y: 0 }); })); await rest();
+  // a team's yard under each awning: a bench of tools, a chest, wheels or cases. Nothing stands where nothing stood before: cars go everywhere between
+  tents.forEach((q, i) => t.at(q.x, 0, q.z, 0, () => { gear(t, 'awning', { paint: CLOTH[i % 4] }); gear(t, 'chest', { x: 3.4, z: -5.4, turn: -0.1, paint: ['redgloss', 'sky', 'mustard'][i % 3] }); gear(t, 'workbench', { x: -2.6, z: -4.6, turn: 0.04 }); if (i % 2) for (const [x, n] of [[1.5, 4], [2.2, 3], [2.9, 4]]) pile(t, x, 3.6, n, r); else { put(t, 'case', 1.75, 3.6, 0.06, { y: 0 }); put(t, 'crate', 2.9, 3.6, 0.2, { y: 0 }); } })); await rest();
   // wheels in piles: behind the garages, by the lorries, at the tyre store
-  for (let x = L.PITS.x0 + 4; x < L.PITS.x1 - 30; x += 7) { if (r() < 0.45) continue; const n = 1 + Math.floor(r() * 4), z = P.apron[0] + 1.2 + r() * 2.5; for (let k = 0; k < n; k++) pile(t, x + k * 0.72, z + 0.2 * r(), 2 + Math.floor(3 * r()), r); if (r() < 0.4) put(t, 'pallet', x + n * 0.72 + 0.6, z, r(), { y: 0 }); if (r() < 0.4) put(t, 'barrel', x - 0.9, z + 0.3, 0, { y: 0, paint: ['sky', 'mustard', 'red'][Math.floor(3 * r())] }); }
+  for (let x = L.PITS.x0 + 4; x < L.PITS.x1 - 30; x += 7) { if (r() < 0.45) continue; const n = 1 + Math.floor(r() * 4), z = P.apron[0] + 1.2 + r() * 2.5; for (let k = 0; k < n; k++) pile(t, x + k * 0.72, z, 2 + Math.floor(3 * r()), r); }
   for (let k = 0; k < 14; k++) pile(t, -158 + (k % 7) * 0.75, P.sheds[0] - 1.2 - Math.floor(k / 7) * 0.75, 4 + (k % 3), r); worn(t, rows, tents); await rest();
   copies.push({ name: 'mast', w: mast(), places: L.MASTS.map(([x, z]) => ({ x, y: 0, z, yaw: 0 })), lists: 2 }); await rest();
   // left on the loose gravel: vans and trailers, at whatever angle they were parked
