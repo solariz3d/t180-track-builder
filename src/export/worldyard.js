@@ -10,7 +10,7 @@
 'use strict';
 const IS = /^yard-(tar|earth)$/, DOTS = 8, MOST = 2048, LAST = 1e6, BLEED = 6;   // LAST: painted after every road; BLEED: dots
 const DOWN = 1.4, RAISE = 0.045;   // m: roads_yards.js SPILL and RAISE: past its outline a yard goes down to the land over so far, or a wheel would meet its edge
-const KEPT = 0.72;                 // how well kept a road with lines is (worldroads.js roadSkin): a yard is so where it leaves the road
+const KEPT = 0.59;                 // how well kept a road with lines is (worldroads.js tarOf, `fresh`): a yard is so where it leaves the road
 
 const clamp = (t) => Math.min(1, Math.max(0, t)), ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), srgb = (v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
 

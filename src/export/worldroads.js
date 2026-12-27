@@ -41,9 +41,9 @@ function byGround(p) {
   return by.flatMap((ix, edge) => (ix.length ? [{ edge, piece: { ...p, indices: Uint32Array.from(ix) } }] : []));
 }
 // A DOT OF IT IS AS WIDE AS IT IS HIGH TO A DRIVER: 0.9 cm across the road and 2.2 along it, for from a seat the way along is drawn that much shorter. At 3.3 across, every dot was a dash lying across the road.
-// What lies on the tar is hub/roads_surface.js lookOf's, number for number, for a road KEPT so well with so much SAND come on to it (roadside/ring/ranks.js, between its first two ranks). Its noise is read so that it comes
+// What lies on the tar is hub/roads_surface.js lookOf's, number for number, for a road KEPT so well with so much SAND come on to it (roadside/ring/ranks.js, its middle rank: most of the long roads are so or older, those by the hub fresher). Its noise is read so that it comes
 // round after LONG metres; and near that place both halves of the road are alike, so that a stretch may be laid the other way round (roadPieces) with no line where two meet
-const KEPT_BY = 0.8, SANDED = 0.2, ALIKE = 9;
+const KEPT_BY = 0.71, SANDED = 0.26, ALIKE = 9;
 let bare = null;
 function tarOf() {
   if (bare) return bare; const stones = (() => { const { readScan } = require('./worldskin.js'), { width: n, rgba } = readScan(require('node:fs').readFileSync(require('node:path').join(__dirname, '../../app/home/world/assets/kit/asphalt_c.dds')), 1), lin = Float32Array.from({ length: n * n }, (_, i) => (rgba[4 * i + 1] / 255) ** 2.2), mean = lin.reduce((s, v) => s + v, 0) / lin.length; return (u, v) => lin[Math.floor((v - Math.floor(v)) * n) * n + Math.floor((u - Math.floor(u)) * n)] / mean; })(); const { LONG, W, H } = SKIN, d = require('./worldskin.js').drift(), one = W / ACROSS, rgb = new Float32Array(W * H * 3), sands = new Float32Array(W * H), ss = (a, b, x) => { const t = x <= a === a < b ? 0 : (x - a) / (b - a); return t >= 1 ? 1 : t <= 0 ? 0 : t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t, clamp = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -66,7 +66,7 @@ function tarOf() {
         // sand lies in tongues aslant over it, deepest at the sides, thinnest where the wheels go
         const reach = ss(half - 1.1 - blown * 2.4, half, av), depth = lies(1, 0.005, 1, 0.008, 1) * 0.32 + lies(2, 0.0095, 1, 0.03, 4) * 0.42 + lies(0, 0.042, 4, -0.137, 18) * 0.26 - lerp(far, near, reach) - wheel * 0.13 * (1 - reach) + (at(1, 1.45, 62) - 0.5) * 0.08;
         // a worn line is gone in flakes, first from the stones that stand up
-        if (lined) { const left = ss(0, 0.3, 0.88 - at(3, 7.3, 12) * 0.6 - (stones(v / 2.08, 43 * t) - 1) * 0.6 - 0.1); to(LINES, left * covers(half - LINE.at - av, LINE.half, dx)); if (kind === 'dashed') to(MIDDLE, left * covers(v, LINE.half, dx) * covers((s + REPEAT / 2) % REPEAT - REPEAT / 2, DASH.long / 2, ds)); if (kind === 'double') to(MIDDLE, left * covers(av - TWIN.at, TWIN.half, dx)); }
+        if (lined) { const left = ss(0, 0.3, KEPT_BY * 1.32 - at(3, 7.3, 12) * 0.6 - (stones(v / 2.08, 43 * t) - 1) * 0.6 - 0.1); to(LINES, left * covers(half - LINE.at - av, LINE.half, dx)); if (kind === 'dashed') to(MIDDLE, left * covers(v, LINE.half, dx) * covers((s + REPEAT / 2) % REPEAT - REPEAT / 2, DASH.long / 2, ds)); if (kind === 'double') to(MIDDLE, left * covers(av - TWIN.at, TWIN.half, dx)); }
         to(DUST, ss(-0.07, 0, depth) * (blown * 0.25 + 0.2) + blown * (at(1, 41, 2) * 0.2 + 0.1) * 0.75);
         sand = Math.max(clamp(depth / 0.008 + 0.5), clamp((av - half + 0.03 + fine * 0.07) / 0.02)); }   // and at the very edge a hand's breadth of it, ragged
       const k = y * W + x; rgb.set(c, 3 * k); sands[k] = sand; } }
