@@ -62,6 +62,9 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
   // a thing with pictures of its own. copies: [{ m, paint }] (baked.js)
   const baked = (part, copies, { sheet, far = null, shadow = null, cast, ...o } = {}) => { if (!part || !part.prims) throw new Error('kit: baked() needs a part from load()'); if (!copies.length) return new THREE.Group(); const g = standBaked(part, far, copies, sheets.baked(sheet, { shadow }), o); ground.push(...g.userData.shapes); return throwOn(g, shadow, cast); };
 
+  // the material of such a sheet alone, for a shape a place joins itself: it carries aPaint and aFoot at every point
+  const sheet = (name, o = {}) => sheets.baked(name, o);
+
   // THE READERS OF ONE LIST (list.js, pack.js). masters: { <of>: { part, ... } }, one for each master that stands in the list; what is said there goes before what is said for all
   const mastersOf = (list, masters) => { checked(list); for (const of of new Set(list.rows.map((r) => r.of))) if (!masters[of] || !masters[of].part || !masters[of].part.prims) throw new Error(`kit list: no shape for "${of}"`); return list.rows; };
   // drawn as one list: a draw a master, or `lists` of them by place, so the ones nobody can see are not drawn. thin: the names of its leaves' surfaces. dress(surface): a material
@@ -121,5 +124,5 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
 
   const info = () => ({ pictureBytes: sheets.bytes(), shadowBytes: shadows.reduce((s, x) => s + x.bytes, 0), shadows: shadows.length, sunY: +light.sun.y.toFixed(4) });
   const dispose = () => { closed = true; if (sender) sender.dispose(); sheets.dispose(); shadowRows.dispose(); ground.forEach((g) => g.dispose()); shadows.forEach((s) => s.dispose()); for (const s of shapes) for (const p of Object.values(s)) p.prims.forEach((x) => x.geometry.dispose()); };
-  return { light, surface: (name, o) => sheets.surface(name, o), load, one, many, baked, list, join, joinSoon, apron, glow, shadow, send, ready, setSun, info, dispose, THREE };
+  return { light, surface: (name, o) => sheets.surface(name, o), load, one, many, baked, sheet, list, join, joinSoon, apron, glow, shadow, send, ready, setSun, info, dispose, THREE };
 }

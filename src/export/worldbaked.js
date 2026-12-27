@@ -1,7 +1,9 @@
 // worldbaked.js: WHAT WAS MADE IN BLENDER WITH PICTURES OF ITS OWN (app/home/world/kit/baked.js: the dead cars, barrels, the breakers' crane), IN THE GAME IN THOSE SAME PICTURES. The hub lays one sheet over a family
 // of shapes and paints each copy; here a sheet is one material, and which paint a copy has is said by its uvs.
 //
-//   isBaked(mesh)                              its copies carry a paint (aPaint) and its material names a sheet
+//   isBaked(mesh)                              its copies carry a paint (aPaint) and its material names a sheet; or it is one shape joined from many, each point with its paint (the town's houses)
+//   joinedRuns(mesh, shape, at, table, mark)   the same runs for a joined shape: a flat face goes in one paint, the mean of what its points say, in steps of SHADES of its brightness: a paint is a cell of a small picture here,
+//                                              so the soft dark under a porch roof becomes a whole wall a little darker. at: the one matrix it stands by, in a list
 //   bakedRuns(mesh, shape, at, table, mark)    -> [{ at, pick, key, is, made: { sheet, paint } }] as worldplace.js runs: one for each paint. at: a matrix for each of the mesh's copies, null for one that is not there.
 //                                              key: its mean colour, for a world written in plain colours
 //   openMade()  -> { wear(piece), materials(), textures(), count }     wear: the piece with its uvs moved to its paint and materialKey the name of a material. All of the world's are in one file (worldwrite.js), so
@@ -17,7 +19,7 @@ const fs = require('node:fs'), path = require('node:path');
 const { readScan, plainNormal } = require('./worldskin.js'), { decodeDds } = require('../lookmatch/dds.js'), { encodeDds } = require('../texture/dds.js'), { packDds } = require('./worldpictures.js'), { WORLD, shineBy, linear } = require('./look/rules.js');
 const ASSETS = path.join(__dirname, '../../app/home/world/assets'), LEVEL = 2, NAME = /^kit-baked-([a-z0-9_]+)$/;   // LEVEL: which smaller copy of a sheet is read for a face's mean colour
 const stored = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055), byte = (v) => Math.min(255, Math.max(0, Math.round(255 * v)));   // (a paint may pass white, so it is cut only as it is written)
-const isBaked = (o) => !!(o.isInstancedMesh && o.geometry.attributes.aPaint && NAME.test(o.material.name || ''));
+const isBaked = (o) => !!(o.geometry.attributes.aPaint && NAME.test(o.material.name || ''));
 const greyOf = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 const fileOf = (name) => { const at = fs.readdirSync(ASSETS).map((d) => path.join(ASSETS, d, name)).filter((f) => fs.existsSync(`${f}_c.dds`)); if (at.length !== 1) throw new Error(`worldbaked: ${at.length} sheets are called ${name}, not one`); return at[0]; };
@@ -36,11 +38,23 @@ function sheetOf(name) {
 const hasPaint = (k) => k >= 0.001, worn = ({ colour: c, painted }, [r, g, b, k]) => { if (!hasPaint(k)) return [c[0] * r, c[1] * g, c[2] * b]; const grey = greyOf(...c) * k; return [r, g, b].map((p, i) => c[i] + (p * grey - c[i]) * painted); };
 
 function bakedRuns(o, shape, at, table, mark) {
-  const sheet = NAME.exec(o.material.name)[1], S = sheetOf(sheet), P = o.geometry.attributes.aPaint, by = new Map(), is = `baked-${sheet}`;
+  const S = sheetOf(NAME.exec(o.material.name)[1]), P = o.geometry.attributes.aPaint, by = new Map();
   at.forEach((m, i) => { if (!m) return; const paint = [P.getX(i), P.getY(i), P.getZ(i), P.getW(i)], k = paint.map((v) => v.toFixed(3)).join(); if (!by.has(k)) by.set(k, { paint, at: [] }); by.get(k).at.push(m); });
-  const faces = Array.from({ length: shape.tris }, (_, t) => S.under([0, 1, 2].flatMap((k) => { const v = shape.ix[3 * t + k]; return [shape.uv[2 * v], shape.uv[2 * v + 1]]; })));
-  return [...by.values()].map(({ paint, at: own }) => { const c = [0, 0, 0]; for (const f of faces) worn(f, paint).forEach((v, k) => { c[k] += v / faces.length; }); const b = c.map((v) => byte(stored(v))), key = `tinted-${b.map((v) => v.toString(16).padStart(2, '0')).join('')}${mark}`;
-    table[key] = table[key] || { colour: b.map((v) => +linear(v).toFixed(4)), from: 'the shape itself' }; return { at: own, pick: null, key, is, made: { sheet, paint } }; });
+  const faces = facesUnder(S, shape); return [...by.values()].map(({ paint, at: own }) => runOf(o, S, shape, null, paint, own, table, mark, faces));
+}
+const facesUnder = (S, shape, pick = null) => Array.from({ length: pick ? pick.length : shape.tris }, (_, i) => S.under([0, 1, 2].flatMap((k) => { const v = shape.ix[3 * (pick ? pick[i] : i) + k]; return [shape.uv[2 * v], shape.uv[2 * v + 1]]; })));
+function runOf(o, S, shape, pick, paint, at, table, mark, faces = facesUnder(S, shape, pick)) {
+  const sheet = NAME.exec(o.material.name)[1], c = [0, 0, 0]; for (const f of faces) worn(f, paint).forEach((v, k) => { c[k] += v / faces.length; }); const b = c.map((v) => byte(stored(v))), key = `tinted-${b.map((v) => v.toString(16).padStart(2, '0')).join('')}${mark}`;
+  table[key] = table[key] || { colour: b.map((v) => +linear(v).toFixed(4)), from: 'the shape itself' }; return { at, pick, key, is: `baked-${sheet}`, made: { sheet, paint } };
+}
+
+const SHADES = 1.16;   // from one brightness of a paint to the next
+function joinedRuns(o, shape, at, table, mark) {
+  const { pos, nor, ix, tris } = shape, P = o.geometry.attributes.aPaint, planes = new Map(), by = new Map(), hue = (v) => { const c = [P.getX(v), P.getY(v), P.getZ(v)], m = Math.max(...c); return m > 1e-6 ? c.map((q) => Math.round(q / m * 32)).join() : '0'; };
+  // one flat side of one paint: its triangles lie in one plane, look one way and have the paint's own proportions
+  for (let t = 0; t < tris; t++) { const v = ix[3 * t], n = [nor[3 * v], nor[3 * v + 1], nor[3 * v + 2]], d = n[0] * pos[3 * v] + n[1] * pos[3 * v + 1] + n[2] * pos[3 * v + 2], id = `${n.map((q) => Math.round(q * 20)).join()}|${Math.round(d * 20)}|${hue(v)}|${P.getW(v).toFixed(3)}`; if (!planes.has(id)) planes.set(id, []); planes.get(id).push(t); }
+  for (const list of planes.values()) { const c = [0, 0, 0]; for (const t of list) for (let k = 0; k < 3; k++) { const v = ix[3 * t + k]; c[0] += P.getX(v); c[1] += P.getY(v); c[2] += P.getZ(v); } const mean = c.map((q) => q / (3 * list.length)), m = Math.max(...mean), k = m > 1e-6 ? SHADES ** Math.round(Math.log(m) / Math.log(SHADES)) / m : 0, paint = [...mean.map((q) => q * k), P.getW(ix[3 * list[0]])], key = paint.map((q) => q.toFixed(2)).join(); if (!by.has(key)) by.set(key, { paint, pick: [] }); for (const t of list) by.get(key).pick.push(t); }
+  const S = sheetOf(NAME.exec(o.material.name)[1]); return [...by.values()].map(({ paint, pick }) => runOf(o, S, shape, pick, paint, at, table, mark));
 }
 
 // ---- the pictures of a sheet ----
@@ -81,4 +95,4 @@ function openMade() {
   const paints = () => { const W = SIDE * DOTS, rgba = new Uint8Array(4 * W * W), round = (v) => ((v % W) + W) % W, edge = DOTS / 4; for (const [key, n] of ids) { const c = [...key.split(',').map(Number), 0], x0 = n % SIDE * DOTS - edge, y0 = -Math.floor(n / SIDE) * DOTS - edge; for (let y = 0; y < DOTS; y++) for (let x = 0; x < DOTS; x++) rgba.set(c, 4 * (round(y0 + y) * W + round(x0 + x))); } return plain(PAINTS, { width: W, height: W, rgba }); };
   return { wear, materials: () => [...mats.values()], textures: () => [...wanted.values(), paints()], get count() { return ids.size; } };
 }
-module.exports = { isBaked, bakedRuns, openMade, picturesOf, sheetOf, worn, HALF, WIDE };
+module.exports = { isBaked, bakedRuns, joinedRuns, openMade, picturesOf, sheetOf, worn, HALF, WIDE };
