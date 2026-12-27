@@ -5,7 +5,7 @@
 //     piece     { positions, normals, uvs, indices (Uint32Array), materialKey, what, both, clear }     the world's metres, Y up, counter-clockwise from outside.
 //               One piece is one mesh of the place with all its instances in it. both: seen from both sides. clear: its own picture has holes or a soft edge
 //               is: what it is made of, by the name src/export/look/table.js goes by, where materialKey is only a colour
-//               lap, wear: a race track's own eight numbers a point (worldlap.js); leafCut: which cell of worldleaf.js's picture its cards are cut by; made: the sheet and the paint of what has pictures of its own (worldbaked.js); homeL, homeT: a town house's (look/houses.js)
+//               lap, wear: a race track's own eight numbers a point (worldlap.js); leafCut: which cell of worldleaf.js's picture its cards are cut by; made: the sheet and the paint of what has pictures of its own (worldbaked.js); homeL, homeT: a town house's (look/houses.js); print: its own picture (look/prints.js), and its uvs lie in that; lit: how its panes shine by night (look/windows.js)
 //     materials { materialKey: { colour: [r, g, b] linear or 'unknown', from } }
 //     leftOut   [{ what, why, triangles }] what shapes alone do not carry: glow, shade, steam, water, glass. openPlace(name, { panes: true }) keeps the glass, as shapes
 //   countPlaces()     -> [{ name, swap, near: { meshes, materials, triangles, points, instances, keys }, far: the same or null }]
@@ -18,7 +18,7 @@
 //
 // THE STAND-INS are the least the builders ask of a page: self, frames, fetch for their own files, a sun and a light that answer white. The kit is the real one.
 const fs = require('node:fs'), path = require('node:path'), { fileURLToPath } = require('node:url');
-const SKIN = require('./worldskin.js'), LEAF = require('./worldleaf.js'), YARD = require('./worldyard.js'), BAKED = require('./worldbaked.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
+const SKIN = require('./worldskin.js'), LEAF = require('./worldleaf.js'), YARD = require('./worldyard.js'), BAKED = require('./worldbaked.js'), PRINTS = require('./look/prints.js'), WINDOWS = require('./look/windows.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
 
 // ---- the colours that can be read. A surface of the kit has its own mean colour (kit/surface.js LOOK) times the tint the place gives it. The rest is read in the
 // place's own source, where the shader names a colour; a mix of two is given as its middle. What has none is 'unknown', never guessed ----
@@ -141,15 +141,17 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     if (!panes && (names.some((n) => PANE.test(n) && !NOT_PANE.test(n)) || (wears && wears.name === 'glass'))) return drop(what, 'glass', tris);
     if (many && !g.attributes.aTab) return drop(what, 'stood round the eye by its own shader', tris); if (o.name === 'tracker-sheet') return drop(what, 'a picture of rows seen from high up', tris);
     const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : own && !leafHue(g) ? nameOf(own, both, clear, o, m) : keyOf(o, m, both, clear), ribbon = o.name === 'small-roads' ? ribboned(g, W.WELL, far) : null, shape = ribbon ? ribbon.shape : far ? shapeOf(W, g, d) : apart(g, shapeOf(W, g, 0)), runs = [], baked = W.told && !water && BAKED.isBaked(o); if (!shape.tris) return;
-    const at = []; if (o.isInstancedMesh) for (let i = 0; i < count; i++) { if (nearMirrors.size && /^heliostats-(slabs|posts)$/.test(o.name) && nearMirrors.has(i)) continue; const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() !== 0) at.push(q.premultiply(o.matrixWorld)); } else if (!many) at.push(o.matrixWorld.clone());
+    const at = []; if (o.isInstancedMesh) for (let i = 0; i < count; i++) { if (nearMirrors.size && /^heliostats-(slabs|posts)$/.test(o.name) && nearMirrors.has(i)) continue; const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() !== 0) at.push(q.premultiply(o.matrixWorld)); } else if (!many) at.push(restOf(W, o).clone());
     if (ribbon) { for (const [k, pick] of [['small-roads-tar', ribbon.tar], ['small-roads-earth', ribbon.earth]]) if (pick.length) { table[k + '+both+clear'] = { colour: SMALL_ROADS[k], from: 'well/index.js roadsOf' }; runs.push({ at, pick, key: `${k}+both+clear`, is: k }); } }
     else if (many) runs.push(...trackers(W, o, g, count, key, tell));
+    else if (PRINTS.printOf(m)) { const print = PRINTS.printOf(m), on = [], off = []; for (let t = 0; t < shape.tris; t++) (!print.own || print.own(g, shape.ix[3 * t]) ? on : off).push(t); if (on.length) runs.push({ at, pick: on, key: tell(key), print, proud: print.proud ? print.proud[far ? 'far' : 'near'] : 0 }); if (off.length) runs.push({ at, pick: off, key: tell(key) }); }
     else if (key === 'heliostat') { const front = [], back = []; for (let t = 0; t < shape.tris; t++) (shape.nor[3 * shape.ix[3 * t] + 2] > 0.5 ? front : back).push(t); for (const [k, pick] of [['heliostat-mirror', front], ['heliostat-back', back]]) if (pick.length) runs.push({ at, pick, key: tell(k) }); }
     else if (baked) runs.push(...BAKED.bakedRuns(o, shape, Array.from({ length: count }, (_, i) => { const q = new THREE.Matrix4(); o.getMatrixAt(i, q); return q.determinant() ? q.premultiply(o.matrixWorld) : null; }), table, `${both ? '+both' : ''}${clear ? '+clear' : ''}`));
     else if (W.told && !water && tintedBy(g, wears)) runs.push(...tinted(g, shape, at, wears, table, `${both ? '+both' : ''}${clear ? '+clear' : ''}`));
     else if (W.told && o.isInstancedMesh && g.attributes.aLeaf && g.attributes.aLeaf.itemSize === 4) { const a = g.attributes.aLeaf, by = new Map(); for (let i = 0; i < count; i++) { const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() === 0) continue; const c = LEAF.cellOf(a.getX(i), a.getY(i), a.getZ(i)); if (!by.has(c)) by.set(c, []); by.get(c).push(q.premultiply(o.matrixWorld)); } for (const [leafCut, l] of by) runs.push({ at: l, pick: null, key: tell(key), leafCut }); }
     else if (W.told && !water && g.attributes.aStone) runs.push(...marbles(g, shape, at, table));
     else runs.push({ at, pick: null, key: tell(key) });
+    const inside = WINDOWS.litOf(m); if (inside) for (const q of runs) q.lit = inside;
     for (const q of runs) if (!q.is) q.is = q.key.startsWith('named-') ? key : q.key.replace(/\+(both|clear)/g, '');
     out.push({ shape, runs: runs.filter((q) => q.at.length), what, both, clear, leafy: g.userData.leaves > 0, sheet: !!(m.polygonOffset || (m.transparent && !m.depthWrite)), order: o.renderOrder }); };
   const walk = (o, chosen = false) => {
@@ -160,14 +162,21 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
   group.updateMatrixWorld(true); walk(group); return out;
 }
 
+// what turns or swings is read as it stands at rest, or two readings of it would differ by the moment they were made. userData.moves: { axle, rate, sway } on the thing that moves, in its parent's own directions;
+// userData.thick: m, for a line the hub draws thicker the farther the eye is
+function restOf({ THREE }, o) {
+  let a = o; while (a && !a.userData.moves) a = a.parent; if (!a) return o.matrixWorld; const M = new THREE.Matrix4().makeTranslation(a.position).multiply(a.matrixWorld.clone().invert()).multiply(o.matrixWorld); if (a.parent) M.premultiply(a.parent.matrixWorld);
+  const { thick } = o.userData; return thick ? M.multiply(new THREE.Matrix4().makeScale(thick / o.scale.x, 1, thick / o.scale.z)) : M;
+}
+
 // a shape that carries its colour from point to point: which of its material's skins a face wears and what that skin's colour is times (kit/surface.js surfaces, aSkin), or a leaf's own (aLeaf).
 // Told apart in steps of STEPS of a colour's size, a run of triangles for each
 const STEPS = 12, WATER = [0.05, 0.1, 0.1];
-const tintedBy = (g, wears) => (wears && wears.skins && g.attributes.aSkin) || leafHue(g);
+const tintedBy = (g, wears) => (wears && wears.skins && g.attributes.aSkin) || leafHue(g) || g.attributes.tone;   // tone: painted things that move (areas/stops/town_more.js live)
 const leafHue = (g) => (g.attributes.aLeaf && g.attributes.aLeaf.itemSize === 3 ? g.attributes.aLeaf : null);   // (the hub's garden has four numbers by that name, and no colour in them)
 function tinted(g, shape, at, wears, table, mark) {
-  const skin = wears && wears.skins && g.attributes.aSkin, a = skin || leafHue(g), by = new Map(), is = new Map(), near = (v) => Math.round(srgb(v) / STEPS) * STEPS / 255, back = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  for (let t = 0; t < shape.tris; t++) { const v = shape.ix[3 * t], own = skin ? wears.skins[Math.min(wears.skins.length - 1, Math.max(0, Math.round(a.getW(v))))] : [1, 1, 1], c = [0, 1, 2].map((k) => +back(near(own[k] * a.getComponent(v, k))).toFixed(4)), key = `tinted-${hex(c)}${mark}`; if (!by.has(key)) { by.set(key, []); table[key] = table[key] || { colour: c, from: 'the shape itself' }; } by.get(key).push(t); if (!is.has(key)) is.set(key, skin ? wears.surfaces[Math.min(wears.surfaces.length - 1, Math.max(0, Math.round(a.getW(v))))] : 'plant'); }
+  const skin = wears && wears.skins && g.attributes.aSkin, a = skin || leafHue(g) || g.attributes.tone, by = new Map(), is = new Map(), near = (v) => Math.round(srgb(v) / STEPS) * STEPS / 255, back = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  for (let t = 0; t < shape.tris; t++) { const v = shape.ix[3 * t], own = skin ? wears.skins[Math.min(wears.skins.length - 1, Math.max(0, Math.round(a.getW(v))))] : [1, 1, 1], c = [0, 1, 2].map((k) => +back(near(own[k] * a.getComponent(v, k))).toFixed(4)), key = `tinted-${hex(c)}${mark}`; if (!by.has(key)) { by.set(key, []); table[key] = table[key] || { colour: c, from: 'the shape itself' }; } by.get(key).push(t); if (!is.has(key)) is.set(key, skin ? wears.surfaces[Math.min(wears.surfaces.length - 1, Math.max(0, Math.round(a.getW(v))))] : a === g.attributes.tone ? 'painted' : 'plant'); }
   return [...by].map(([key, pick]) => ({ at, pick, key, is: is.get(key) }));
 }
 
@@ -227,7 +236,7 @@ function woodOf({ shape, runs, ...d }) {
 }
 function piecesOf(draws) {
   const out = [];
-  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear, homeL, homeT }, runs, what, both, clear, sheet, order, leafy } of draws.map(woodOf)) for (const { at, pick, key, is, leafCut, wood, made: own } of runs) {
+  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear, homeL, homeT }, runs, what, both, clear, sheet, order, leafy } of draws.map(woodOf)) for (const { at, pick, key, is, leafCut, wood, made: own, print, proud = 0, lit } of runs) {
     // only the points this run uses
     const nt = pick ? pick.length : tris, id = new Map(), local = new Uint32Array(nt * 3); for (let i = 0; i < nt * 3; i++) { const v = ix[pick ? 3 * pick[(i / 3) | 0] + i % 3 : i]; let k = id.get(v); if (k === undefined) id.set(v, k = id.size); local[i] = k; }
     const vs = [...id.keys()], nv = vs.length, n = at.length, positions = new Float32Array(3 * nv * n), normals = new Float32Array(3 * nv * n), uvs = new Float32Array(2 * nv * n), indices = new Uint32Array(3 * nt * n);
@@ -238,9 +247,10 @@ function piecesOf(draws) {
         // seen from both sides, a triangle has no outside of its own: it is turned the way its normals look, and a sheet with none of its own looks up
         if (both) { const q = cross(positions, 3 * a, 3 * b, 3 * c); let s = 0; if (made) s = q[1]; else for (const v of [a, b, c]) for (let k = 0; k < 3; k++) s += q[k] * normals[3 * v + k]; turn = s < 0; }
         indices[o] = a; indices[o + 1] = turn ? c : b; indices[o + 2] = turn ? b : c; } });
+    if (print) { for (let i = 0; i < uvs.length; i += 2) uvs.set(print.uv(uvs[i], uvs[i + 1]), i); if (proud) for (let i = 0; i < positions.length; i++) positions[i] += normals[i] * proud; }
     const four = (a) => { const o = new Float32Array(4 * nv * n); for (let j = 0; j < n; j++) vs.forEach((v, i) => { for (let k = 0; k < 4; k++) o[4 * (j * nv + i) + k] = a[4 * v + k]; }); return o; };
     if (both && made) for (let i = 0; i < normals.length; i += 3) if (normals[i + 1] < 0) for (let k = 0; k < 3; k++) normals[i + k] *= -1;
-    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet, order, leafy, ...(wood ? { wood } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(homeL ? { homeL: four(homeL), homeT: four(homeT) } : {}), ...(leafCut === undefined ? {} : { leafCut }), ...(own ? { made: own } : {}) }); }
+    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet: sheet && !print, order, leafy, ...(wood ? { wood } : {}), ...(print ? { print } : {}), ...(lit ? { lit } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(homeL ? { homeL: four(homeL), homeT: four(homeT) } : {}), ...(leafCut === undefined ? {} : { leafCut }), ...(own ? { made: own } : {}) }); }
   return out;
 }
 

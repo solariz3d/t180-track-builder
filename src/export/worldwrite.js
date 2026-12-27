@@ -10,7 +10,7 @@
 // program with a window makes, so the list is not the quicker way.
 // WHAT IS DRIVEN ON. Of all that is hit, a face that looks up is road (1ROAD_), or a dirt road (1DIRT_, dirtroad.js) if it is made of earth, and any other is a wall (1WALL_). Leaves are never hit.
 'use strict';
-const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), POINTS = require('./worldpoints.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { kindOf } = require('./look/table.js'), { KEY: DIRT } = require('./dirtroad.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js');
+const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), POINTS = require('./worldpoints.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { kindOf } = require('./look/table.js'), { KEY: DIRT } = require('./dirtroad.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js'), PRINTS = require('./look/prints.js');
 
 // the roads made one surface where they meet (worldjoins.js), once for a world
 const HIT = require('./worldhit.js'), JOINS = require('./worldjoins.js'), roadsOf = (w) => w.joined || (w.joined = JOINS.joined(w.roads));
@@ -87,7 +87,7 @@ async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new 
   const drop = (what, why, triangles = 0) => { if (!leftOut.some((q) => q.what === what && q.why === why)) leftOut.push({ what, why, triangles }); };
 
   if (wants('roads')) { const at = (lift) => roadsOf(w).flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1, lift, dressed: !!dress })); yield done('roads', [{ name: 'ROADS', steps: ROAD.map((r, i) => ({ ...r, pieces: at(r.lift), apron: i && r.lift - ROAD[i - 1].lift + 0.03 })) }]); }
-  if (wants('roadside')) { const { bags } = w.sides, kinds = [...new Set(bags.map((b) => b.mat))]; for (const k of kinds) if (ROADS.SIDE_LEFT[k]) drop(`roadside: ${k}`, ROADS.SIDE_LEFT[k]); if (w.sides.halos.length) drop('roadside: the lamps\' glows', 'glow or vapour'); if (w.sides.casts.length) drop('roadside: the posts\' shadows', 'shade laid over what is there'); drop('roadside: the words on the signs', 'drawn on a canvas by the page');
+  if (wants('roadside')) { const { bags } = w.sides, kinds = [...new Set(bags.map((b) => b.mat))]; for (const k of kinds) if (ROADS.SIDE_LEFT[k]) drop(`roadside: ${k}`, ROADS.SIDE_LEFT[k]); if (w.sides.halos.length) drop('roadside: the lamps\' glows', 'glow or vapour'); if (w.sides.casts.length) drop('roadside: the posts\' shadows', 'shade laid over what is there'); if (dress) await PRINTS.readSigns();
     for (const mat of kinds.filter((k) => !ROADS.SIDE_LEFT[k])) { const own = {}, closeTo = mat === 'land' ? SIDE.strewn : SIDE.close, of = (level) => { const r = ROADS.sidePieces(bags.filter((b) => b.mat === mat), level); Object.assign(own, r.materials); return r.pieces; }, close = of('close'), near = of('near'), far = of('far'), to = SIDE.near[mat];
       yield done(`roadside_${mat}`, [{ name: `SIDE_${mat}_close`, steps: [{ pieces: close, cell: SMALL, from: 0, to: closeTo + SMALL / 2, shadows: false }] }, { name: `SIDE_${mat}`, steps: SIDE.steps(to, SIDE.gone[mat]).map((s, i) => ({ ...s, pieces: i ? far : near })) }], own); } }
 

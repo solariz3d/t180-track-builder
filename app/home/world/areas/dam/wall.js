@@ -8,7 +8,7 @@
 //     ledges [{ y, u0, u1, out }]   outlets [{ u, y }]   brackets [{ u, y }]   spills [{ u, y, w, k }] where the planted channel runs over   bays [{ u, y, w, weep }]
 //     the picture: r dark runs (minerals, algae), g lime, b wet now, a the pours' own greys and the dirt that keeps under a ledge (0.5 is plain)
 //   faceOf({ THREE, TSL, light, grain, marks, half, high, joint, lift, shadow }) -> material      grain is castOf()'s. uv in metres as above; masks: r open sky, g bleached,
-//     alpha 1 on the face the picture belongs to, 0 on the lake's side. Its userData.marks is the picture as a texture, for whoever sends it to the card ahead of the first draw
+//     alpha 1 on the face the picture belongs to, 0 on the lake's side. Its userData.marks is the picture as a texture, for whoever sends it to the card ahead of the first draw; userData.lies how it lies on the wall
 const mixed = (a, b, t) => a + (b - a) * t, soft = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export async function paintMarks({ half, high, joint, lift, rnd, ledges = [], outlets = [], brackets = [], spills = [], bays = [], w = 4096, h = 512, rest = async () => {} }) {
@@ -45,7 +45,7 @@ export async function paintMarks({ half, high, joint, lift, rnd, ledges = [], ou
 export function faceOf({ THREE, TSL, light, grain, marks, half, high, joint, lift, shadow = null }) {
   const { Fn, float, vec2, vec3, uv, attribute, texture, positionWorld, normalWorld, normalize, smoothstep, mix, fract, floor, fwidth, hash, length, exp, cross } = TSL, { nz, plaster, grit, line, off } = grain, grey = (c) => c.dot(vec3(0.33, 0.4, 0.27));
   const t = new THREE.DataTexture(marks.data, marks.w, marks.h, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
-  const m = new THREE.MeshBasicNodeMaterial(); m.name = 'dam-face'; m.userData.marks = t; m.setupEnvironment = () => null; m.addEventListener('dispose', () => t.dispose());
+  const m = new THREE.MeshBasicNodeMaterial(); m.name = 'dam-face'; m.userData.marks = t; m.userData.lies = { half, high, joint, lift }; m.setupEnvironment = () => null; m.addEventListener('dispose', () => t.dispose());
   m.colorNode = Fn(() => { const P = positionWorld, Ng = normalize(normalWorld), U = uv(), M = attribute('color', 'vec4'), px = fwidth(U).max(1e-5), T = normalize(cross(vec3(0, 1, 0), Ng)), on = M.a;
     const big = nz(U.div(vec2(67, 41))), mid = nz(U.div(6.1).add(0.37)), fine = nz(U.div(0.83).add(0.11));
     // a run's edges and its inside go by fibres as long as the water ran, not by the picture's dots
