@@ -19,7 +19,7 @@
 //   sealed(fine, coarse)              the fine meshes stay until every coarse one is there: the game measures to a mesh's middle, and theirs are not in one place
 //   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
 // `land` is what outside/land.js parseLand gives, with that module's indexFor and TILE_N handed in as land.indexFor, land.TILE_N (it is an ES module; this one is not).
-const { KEY } = require('./desertground.js'), { wallsOf } = require('./worldwalls.js');
+const { KEY } = require('./desertground.js'), { wallsOf, halves } = require('./worldwalls.js');
 const SPAN = 7680, DEEP = 3840, HALF = 7680, WALL_NY = Math.cos(50 * Math.PI / 180), HIT_EVERY = 2, FAR_END = 20000;
 
 function sheetsOf() {
@@ -162,17 +162,21 @@ function joinFar(list) {
 }
 
 function painter(land, tiles, S, sheet, n) {
-  const own = new Int32Array(n * n).fill(-1), tris = [];   // which triangle each dot shows
-  for (const t of tiles) for (const g of cut(land, t, 1, S, (s) => (s === sheet ? 'all' : null)).values()) for (let i = 0; i < g.i.length; i += 3) {
+  const own = new Int32Array(n * n).fill(-1), beside = new Int32Array(n * n).fill(-1), gap = new Float32Array(n * n).fill(EDGE), tris = [];   // which triangle each dot shows; and of the steep ones, which it lies beside: one thinner than a dot has no dot's middle in it, and its dots would be filled from another cliff's
+  for (const t of tiles) for (const g of [...cut(land, t, 1, S, (s, wall) => (!wall && s === sheet ? 'floor' : null)).values(), ...cut(land, t, halves(land.TILE_N), S, (s, wall) => (wall && s === sheet ? 'walls' : null), false).values()]) for (let i = 0; i < g.i.length; i += 3) {
     const q = [g.i[i], g.i[i + 1], g.i[i + 2]], T = tris.length, U = q.map((v) => g.uv[2 * v] * n - 0.5), W = q.map((v) => g.uv[2 * v + 1] * n - 0.5), d = (U[1] - U[0]) * (W[2] - W[0]) - (U[2] - U[0]) * (W[1] - W[0]);
     if (Math.abs(d) < 1e-9) continue;
     tris.push({ g, q, U, W, d });
     for (let y = Math.max(0, Math.ceil(Math.min(...W))); y <= Math.min(n - 1, Math.max(...W)); y++) for (let x = Math.max(0, Math.ceil(Math.min(...U))); x <= Math.min(n - 1, Math.max(...U)); x++) if (weights(tris[T], x, y).every((w) => w >= -1e-6)) own[y * n + x] = T;
+    if (Math.max(...W) < n / 2 - 0.25) for (let y = Math.max(0, Math.ceil(Math.min(...W) - EDGE)); y <= Math.min(n / 2 - 1, Math.max(...W) + EDGE); y++) for (let x = Math.max(0, Math.ceil(Math.min(...U) - EDGE)); x <= Math.min(n - 1, Math.max(...U) + EDGE); x++) { const k = y * n + x; if (own[k] >= 0) continue; const { off } = nearest(tris[T], x, y); if (off < gap[k]) { gap[k] = off; beside[k] = T; } }
   }
-  return (u, v) => { const x = inside(u * n, n), y = inside(v * n, n), T = own[y * n + x]; if (T < 0) return null;
-    const { g, q } = tris[T], w = weights(tris[T], x, y), of = (a, size, k) => w[0] * a[size * q[0] + k] + w[1] * a[size * q[1] + k] + w[2] * a[size * q[2] + k];
+  return (u, v) => { const x = inside(u * n, n), y = inside(v * n, n), mine = own[y * n + x], T = mine < 0 ? beside[y * n + x] : mine; if (T < 0) return null;
+    const { g, q } = tris[T], w = mine < 0 ? nearest(tris[T], x, y).w : weights(tris[T], x, y), of = (a, size, k) => w[0] * a[size * q[0] + k] + w[1] * a[size * q[1] + k] + w[2] * a[size * q[2] + k];
     return { x: of(g.p, 3, 0), y: of(g.p, 3, 1), z: of(g.p, 3, 2), n: drawn([0, 1, 2].map((k) => of(g.n, 3, k)), g, q), cover: [of(g.c, 2, 0), of(g.c, 2, 1)] }; };
 }
+const EDGE = 1.5;   // dots
+// the place on a triangle's rim that is nearest a dot outside it: its shares of the three corners, and how many dots off
+function nearest({ U, W }, x, y) { let off = Infinity, w = null; for (let i = 0; i < 3; i++) { const j = (i + 1) % 3, a = U[j] - U[i], b = W[j] - W[i], s = Math.min(1, Math.max(0, ((x - U[i]) * a + (y - W[i]) * b) / (a * a + b * b || 1))), o = Math.hypot(U[i] + s * a - x, W[i] + s * b - y); if (o < off) { off = o; w = [0, 0, 0]; w[i] = 1 - s; w[j] = s; } } return { off, w }; }
 function weights({ U, W, d }, x, y) { const b = ((x - U[0]) * (W[2] - W[0]) - (U[2] - U[0]) * (y - W[0])) / d, c = ((U[1] - U[0]) * (y - W[0]) - (x - U[0]) * (W[1] - W[0])) / d; return [1 - b - c, b, c]; }
 
 // the hub's rule (outside/landskin.js drawnNormal): a face much steeper than its corners say is believed over them, or sand would hang down a cliff from its edge

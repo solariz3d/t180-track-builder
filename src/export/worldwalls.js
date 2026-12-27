@@ -6,6 +6,8 @@
 //                             A corner's dot lies at (w + du, y + dv) metres of the sheet, w: its z when alongZ, else its x, and the other way round when back
 //
 // A piece is moved by whole repeats of the rock's scan (UNIT), so the grain runs on from one piece into the next, and the painted colour is asked by the place in the world: where two pieces meet both show the same rock.
+//   halves(n)                          the triangles of a tile of n x n squares, each square cut the way the copies cut it (worldland.js thinned), with every point kept. The hub's own indexFor(1) cuts some the other way, and in a crease the
+//                                      two make other faces: the steep ones are laid out and painted this way, as they are drawn
 // The pieces are found on the land's finest faces alone, so every program that opens the same land lays them the same way: the one that paints and the one that writes must agree.
 'use strict';
 const { REPEAT } = require('./worldskin.js');
@@ -21,9 +23,16 @@ function wallsOf(land, sheet, k, wallNy) {
 }
 function wayOf(n) { const alongZ = Math.abs(n[0]) > Math.abs(n[2]); return alongZ ? (n[0] > 0 ? 1 : 0) : n[2] < 0 ? 3 : 2; }
 
+const cutUp = new Map();
+function halves(n) {
+  if (cutUp.has(n)) return cutUp.get(n); const V = n + 1, out = [];
+  const go = (ax, ay, bx, by, cx, cy) => { if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1) { const mx = (ax + bx) >> 1, my = (ay + by) >> 1; go(cx, cy, ax, ay, mx, my); go(bx, by, cx, cy, mx, my); return; } out.push(ay * V + ax, by * V + bx, cy * V + cx); };
+  go(0, 0, n, n, n, 0); go(n, n, 0, 0, 0, n); const l = Uint16Array.from(out); cutUp.set(n, l); return l;
+}
+
 // the steep faces by the square of the plan their middle stands in, for each way: square -> the units they cover, seen from the side
 function squares(land, { x0, z0, wide, deep }, wallNy) {
-  const at = WAYS.map(() => new Map()), cols = Math.round(wide / CELL), index = land.indexFor(1), top = (land.TILE_N + 1) ** 2;
+  const at = WAYS.map(() => new Map()), cols = Math.round(wide / CELL), index = halves(land.TILE_N), top = (land.TILE_N + 1) ** 2;
   for (const t of land.tiles) {
     if (t.x0 >= x0 + wide || t.x0 + t.size <= x0 || t.z0 >= z0 + deep || t.z0 + t.size <= z0) continue; const P = land.meshOf(t).position;
     for (let i = 0; i < index.length; i += 3) {
@@ -94,4 +103,4 @@ function laid(S, sheet, thin) {
   return { count: all.length, cuts, used: used / owner.length, place };
 }
 
-module.exports = { wallsOf, UNIT };
+module.exports = { wallsOf, halves, UNIT };
