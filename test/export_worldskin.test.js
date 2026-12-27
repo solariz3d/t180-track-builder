@@ -3,7 +3,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
 const K = require('../src/export/worldskin.js'), { validateScene } = require('../src/export/scene.js'), { ddsLevel } = require('../src/texture/dds.js');
 
-const OUTSIDE = path.join(__dirname, '..', 'app', 'home', 'world', 'outside'), HUB = fs.readFileSync(path.join(OUTSIDE, 'landskin.js'), 'utf8');
+const OUTSIDE = path.join(__dirname, '..', 'app', 'home', 'world', 'outside'), HUB = fs.readFileSync(path.join(OUTSIDE, 'landskin.js'), 'utf8'), FLOOR = fs.readFileSync(path.join(OUTSIDE, 'grounds.js'), 'utf8');
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} against ${b}`);
 const toLinear = (s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
 
@@ -41,6 +41,9 @@ function hubSkin() {
   const seen = new V(0, 0, 0), face = { n: [0, 1, 0] }, sides = () => { const [x, y, z] = face.n, a = Math.abs(y) < 0.9 ? [z, 0, -x] : [0, -z, y], l = Math.hypot(...a), t = a.map((v) => v / l); return [t, [y * t[2] - z * t[1], z * t[0] - x * t[2], x * t[1] - y * t[0]]]; }, slope = (k) => (a) => (a === seen ? new V(...sides()[k]) : new V(...val(a).map(() => 0)));
   Object.assign(tsl, { vec4: wide(4), If: (c, f) => { if (val(c)[0]) f(); }, select: (c, a, b) => (val(c)[0] ? a : b), positionView: seen, cameraWorldMatrix: { mul: (a) => new V(...a.v.slice(0, 3)) }, dFdx: slope(0), dFdy: slope(1), cross: (a, b) => { const [p, q] = [a.v, b.v]; return new V(p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]); } });
   const eye = new V(0, 0, 0), text = HUB.slice(HUB.indexOf('export function makeSkin')).replace('export function', 'return function'), P = K.pictures(), pic = (c) => ({ c, n: null, mean: [1, 1, 1] });
+  // each place's own ground: the text of grounds.js from its numbers on, over the same map
+  const { HALF, MOST } = require('../app/home/world/outside/grounds_map.js'), G = P.grounds, layers = [G.lean, G.kinds, G.bushes], words = { ...tsl, HALF, MOST, map: 'the map', texture: (_, q) => ({ depth: (k) => bilinear(layers[k].levels[0], 4, q) }) };
+  tsl.patternsAt = new Function(...Object.keys(words), `${FLOOR.slice(FLOOR.indexOf('const layer = '), FLOOR.indexOf('// what tools/hub-grounds.cjs works out')).replace(/export /g, '')}\n${/^export const SLAB = .*$/m.exec(FLOOR)[0].replace('export ', '')}\nreturn patternsAt;`)(...Object.values(words));
   const skin = new Function(...Object.keys(tsl), 'cameraPosition', text)(...Object.values(tsl), eye)({ pics: { noise: P.noise, sand: pic(P.sand), gravel: pic(P.gravel), cliff: pic(P.cliff) } });
   return (p) => { face.n = p.n; eye.v = [p.x, p.y + K.EYE, p.z]; return skin(new V(p.x, p.y, p.z), new V(...p.n), new V(...p.cover)).alb.v; };
 }
@@ -52,9 +55,12 @@ test('the base is the hub shader\'s own colour for an eye at the distance chosen
   assert.ok(bent > 1000); assert.ok(worst < 1e-6, `${worst} apart`);
 });
 test('the drifts of tone are the hub\'s, byte for byte', () => {
-  const text = HUB.slice(HUB.indexOf('function drift()'), HUB.indexOf('export function makeSkin')); let data = null;
-  new Function('THREE', `${text}; drift();`)({ DataTexture: class { constructor(d) { data = d; } } });
-  assert.ok(Buffer.from(data).equals(Buffer.from(K.drift())));
+  const text = HUB.slice(HUB.indexOf('export function driftPixels()'), HUB.indexOf('function drift()')).replace('export ', '');
+  assert.ok(Buffer.from(new Function(`${text}; return driftPixels();`)()).equals(Buffer.from(K.drift())));
+});
+test('sand that is no land has the land\'s own colour where it lies on flat ground', async () => {
+  const flat = (await places()).flat.filter((p) => p.y < 100 && p.cover[0] === 0 && p.cover[1] === 0); let n = 0;
+  for (const p of flat) { const { base, mask } = K.skinAt({ ...p, n: [0, 1, 0] }), own = K.sandAt(p.x, p.z); if (mask[2] + mask[3] > 0) continue; n++; for (let c = 0; c < 3; c++) near(own[c], base[c], 1e-9, `${p.x}, ${p.z}`); } assert.ok(n > 200, `${n} places`);
 });
 test('a scan is read right: its mean, in linear light, is the one its list gives', () => {
   for (const [name, s] of Object.entries(K.SCANS)) { const { rgba } = K.readScan(fs.readFileSync(path.join(OUTSIDE, '..', 'assets', s.file))), n = rgba.length / 4;

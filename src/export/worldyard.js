@@ -5,7 +5,7 @@
 //   yardsOf(places, land)    [{ name, group }], and the land they lie on (none: as they are) -> [{ name, earth, length }]: every yard that hangs in a place, as worldjoins.js wants a length: tar over the road, trodden earth up to its edge.
 //                      Its aLift says how much of a road's lift a point has: all of it by the road, none within, where the place's own things stand on it
 //                      The written land cuts a square along either diagonal (worldland.js thinned), the hub's always along the same: a yard is laid over the higher of the two
-//   skinOf(yard)       { colour, mask }: the yard from above, DOTS to a metre, in the colours of hub/roads_surface.js; mask: red its own grain, green the sand's
+//   skinOf(yard)       { colour, mask }: the yard from above, DOTS to a metre, in the colours of hub/roads_surface.js, and the sand of the ground it lies in; mask: red its own grain, green the sand's
 //   uvAt(yard, x, z)   where a point of the world lies on that picture
 'use strict';
 const IS = /^yard-(tar|earth)$/, DOTS = 8, MOST = 2048, LAST = 1e6, BLEED = 6;   // LAST: painted after every road; BLEED: dots
@@ -30,7 +30,15 @@ function yardOf(place, o, top) {
 function yardsOf(places, land = null) { const out = [], top = land ? highest(land) : () => -Infinity; for (const { name, group } of places) { group.updateMatrixWorld(true); group.traverse((o) => { if (o.isMesh && IS.test(o.material.name || '')) out.push(yardOf(name, o, top)); }); } return out; }
 const uvAt = ({ box, width, height, back: [a, b, c, d, x0, z0] }, x, z) => { const u = x - x0, v = z - z0; return [((a * u + b * v) - box[0]) * DOTS / width, 1 - ((c * u + d * v) - box[1]) * DOTS / height]; };
 
-function skinOf({ earth, box, width: W, height: H, flat, road, wear, index }) {
+// the sand of the land there (worldskin.js sandAt), asked every GRID metres and drawn between
+const GRID = 2;
+function sandUnder({ box, back: [a, b, c, d, x0, z0] }) {
+  const { sandAt } = require('./worldskin.js'), w = Math.ceil((box[2] - box[0]) / GRID) + 2, h = Math.ceil((box[3] - box[1]) / GRID) + 2, S = new Float32Array(3 * w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const p = box[0] + i * GRID, q = box[1] + j * GRID; S.set(sandAt(x0 + a * p + c * q, z0 + b * p + d * q, GRID), 3 * (j * w + i)); }
+  return (px, pz) => { const u = (px - box[0]) / GRID, v = (pz - box[1]) / GRID, i = Math.min(w - 2, Math.floor(u)), j = Math.min(h - 2, Math.floor(v)), s = u - i, t = v - j, o = 3 * (j * w + i), n = o + 3 * w; return [0, 1, 2].map((k) => (S[o + k] * (1 - s) + S[o + 3 + k] * s) * (1 - t) + (S[n + k] * (1 - s) + S[n + 3 + k] * s) * t); };
+}
+function skinOf(yard) {
+  const { earth, box, width: W, height: H, flat, road, wear, index } = yard, sandy = sandUnder(yard);
   // what the hub's shader is told at each dot: m off the middle it is drawn by, how well kept, how much sand
   const told = new Float32Array(3 * W * H).fill(NaN), at = (i) => [(flat[2 * i] - box[0]) * DOTS - 0.5, (flat[2 * i + 1] - box[1]) * DOTS - 0.5];
   for (let t = 0; t < index.length; t += 3) { const v = [index[t], index[t + 1], index[t + 2]], [a, b, c] = v.map(at), det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (!det) continue;
@@ -40,12 +48,12 @@ function skinOf({ earth, box, width: W, height: H, flat, road, wear, index }) {
   for (let k = 0; k < BLEED; k++) { const was = told.slice(); for (let o = 0; o < W * H; o++) if (Number.isNaN(was[3 * o])) { const x = o % W, q = [x > 0 && o - 1, x + 1 < W && o + 1, o >= W && o - W, o + W < W * H && o + W].find((p) => p !== false && !Number.isNaN(was[3 * p])); if (q !== undefined) told.set(was.subarray(3 * q, 3 * q + 3), 3 * o); } }
   let old = Infinity, fresh = -Infinity; for (let i = 0; i < wear.length; i += 2) { old = Math.min(old, wear[i]); fresh = Math.max(fresh, wear[i]); } const half = road[2];
   const d = require('./worldskin.js').drift(), nz = (u, v, c) => { const x = ((u % 1) + 1) % 1 * 256, y = ((v % 1) + 1) % 1 * 256, i = x | 0, j = y | 0, a = x - i, b = y - j, q = (m, n) => d[4 * (((n & 255) << 8) + (m & 255)) + c] / 255; return (q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b; };
-  const OLD = [[0.19, 0.158, 0.128], [0.275, 0.228, 0.18]], FRESH = [0.098, 0.106, 0.126], DUST = [0.5, 0.315, 0.205], SAND = [0.625, 0.33, 0.1875], rgba = new Uint8Array(4 * W * H), sands = new Uint8Array(W * H).fill(255), bare = SAND.map(srgb);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = y * W + x, off = told[3 * o]; if (Number.isNaN(off)) { rgba.set(bare, 4 * o); continue; }
-    const px = box[0] + (x + 0.5) / DOTS, pz = box[1] + (y + 0.5) / DOTS, av = Math.abs(off), big = nz(px / 41, pz / 45, 0), mid = nz(px / 12 + 0.3, pz / 15, 1), fine = nz(px / 3, pz / 3.5, 2); let c, sand;
+  const OLD = [[0.19, 0.158, 0.128], [0.275, 0.228, 0.18]], FRESH = [0.098, 0.106, 0.126], DUST = [0.5, 0.315, 0.205], rgba = new Uint8Array(4 * W * H), sands = new Uint8Array(W * H).fill(255);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = y * W + x, off = told[3 * o], px = box[0] + (x + 0.5) / DOTS, pz = box[1] + (y + 0.5) / DOTS, lies = sandy(px, pz); if (Number.isNaN(off)) { rgba.set(lies.map(srgb), 4 * o); continue; }
+    const av = Math.abs(off), big = nz(px / 41, pz / 45, 0), mid = nz(px / 12 + 0.3, pz / 15, 1), fine = nz(px / 3, pz / 3.5, 2); let c, sand;
     if (earth) { const rut = ss(0.5, 0.12, Math.abs(av - 0.86)); c = mix(mix([0.4, 0.225, 0.135], [0.55, 0.335, 0.21], rut * 0.75 + big * 0.25), [0.415, 0.245, 0.155], (1 - rut) * mid * 0.6); sand = ss(half * 0.8, half, av + (mid - 0.5) * 1.6); }
     else { const kept = KEPT + (fresh > old ? (told[3 * o + 1] - old) * (fresh - KEPT) / (fresh - old) : 0), blown = told[3 * o + 2]; c = mix(mix(mix(OLD[0], OLD[1], big * 0.6 + mid * 0.4), FRESH, kept), DUST, 0.05 + blown * 0.5 * ss(0.3, 0.8, mid * 0.65 + fine * 0.35)); sand = ss(half - 0.3, half + 0.1, av + (mid - 0.5) * 0.8 + (fine - 0.5) * 0.4); }
-    rgba.set(mix(c, SAND, sand).map(srgb), 4 * o); sands[o] = Math.round(255 * sand); }
+    rgba.set(mix(c, lies, sand).map(srgb), 4 * o); sands[o] = Math.round(255 * sand); }
   const w = W / 4, h = H / 4, mask = new Uint8Array(4 * w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) s += sands[(4 * y + b) * W + 4 * x + a]; s = Math.round(s / 16); mask.set([255 - s, s, 0, 0], 4 * (y * w + x)); }
   return { colour: { width: W, height: H, rgba }, mask: { width: w, height: h, rgba: mask } };
 }

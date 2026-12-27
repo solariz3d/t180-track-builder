@@ -3,8 +3,10 @@
 //   roadPieces(kept, { paved, lift })   the tar or the packed earth of outside/landdraw.js roadsToKeep, one piece: uvs into roadPicture's picture, so that every line lies where the hub draws it.
 //                                       Where a road gives way to another it is left out, as in the hub. lift: m over the ground. A yard (worldyard.js) is a piece by itself
 //   roadPicture()                       { width, height, rgba }: COLUMNS side by side, each a road from edge to edge; it repeats every REPEAT metres along the road
-//   roadSkin()                          { colour, mask }: the same columns in the hub's own wear, for a road that is dressed (roadPieces' `dressed`): kept tar with wheel lines and dust, old tar with cracks, an earth road's ruts, sand along
-//                                       the edges; mask: red the road's own grain, green the sand's. It repeats every SKIN.LONG metres; across() is how many metres its whole width stands for
+//   roadSkin(sand)                      { colour, mask }: the same columns in the hub's own wear, for a road that is dressed (roadPieces' `dressed`): kept tar with wheel lines and dust, old tar with cracks, an earth road's ruts, sand along
+//                                       the edges; mask: red the road's own grain, green the sand's. It repeats every SKIN.LONG metres; across() is how many metres its whole width stands for.
+//                                       sand: the colour of what lies along the edges, linear
+//   byGround(piece)                     [{ edge, piece }]: a road's triangles by which of EDGES the ground beside them is nearest to
 //   sidePieces(bags, level)             { pieces, materials }: outside/made.js sidesOf's bags of one level ('close' | 'near' | 'far'), each a piece with a plain colour. What is light or shade is not in them
 //   SIDE_LEFT                           the bags that are left out, and why
 'use strict';
@@ -30,10 +32,18 @@ function roadPicture() {
 // ---- the dressed one: the colours of hub/roads_surface.js, as look/pictures.js roadOf has them, under this file's own lines ----
 // WIDER: a street of BROAD metres and more has columns of its own, or its lines would come out twice as wide as they are
 const BROAD = 13, WIDER = 17, WORN = [...COLUMNS, ...COLUMNS.slice(2).map((c) => `broad ${c}`)], SKIN = { LONG: 45, WIDTH: WIDE, W: 2048, H: 2048 }, across = () => ACROSS * WIDE / (1 - 2 * RIM);
-function roadSkin() {
+// The desert's sand differs from place to place (worldskin.js sandAt) and a road's picture repeats: so there are a few pictures, each with the sand of one kind of ground along its edge, and each triangle wears the nearest.
+// The four middles of the sand's colour along all the roads, by which half of the way is within 6 of 255 of it, and all but a twentieth within 15
+const EDGES = [[202, 148, 111], [195, 133, 98], [206, 157, 121], [213, 171, 135]].map((c) => c.map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }));
+function byGround(p) {
+  const { positions: P, indices: I } = p, { sandAt } = require('./worldskin.js'), far = (a, b) => (srgb(a[0]) - srgb(b[0])) ** 2 + (srgb(a[1]) - srgb(b[1])) ** 2 + (srgb(a[2]) - srgb(b[2])) ** 2, by = EDGES.map(() => []);
+  for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], s = sandAt((P[a] + P[b] + P[c]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3, 4); let k = 0; for (let i = 1; i < EDGES.length; i++) if (far(s, EDGES[i]) < far(s, EDGES[k])) k = i; by[k].push(I[t], I[t + 1], I[t + 2]); }
+  return by.flatMap((ix, edge) => (ix.length ? [{ edge, piece: { ...p, indices: Uint32Array.from(ix) } }] : []));
+}
+function roadSkin(SAND = [0.625, 0.33, 0.1875]) {
   const { LONG, W, H } = SKIN, d = require('./worldskin.js').drift(), rgba = new Uint8Array(W * H * 4), sands = new Uint8Array(W * H), one = W / ACROSS, clamp = (t) => Math.min(1, Math.max(0, t)), ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   const nz = (u, v, c) => { const x = ((u % 1) + 1) % 1 * 256, y = ((v % 1) + 1) % 1 * 256, i = x | 0, j = y | 0, a = x - i, b = y - j, at = (p, q) => d[4 * (((q & 255) << 8) + (p & 255)) + c] / 255; return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; };
-  const covers = (x, half, size) => clamp((half - Math.abs(x)) / size + 0.5), OLD = [[0.19, 0.158, 0.128], [0.275, 0.228, 0.18]], FRESH = [0.098, 0.106, 0.126], DUST = [0.5, 0.315, 0.205], SAND = [0.625, 0.33, 0.1875], LINES = [0.66, 0.655, 0.63], MIDDLE = [0.72, 0.4, 0.045], ds = LONG / H;
+  const covers = (x, half, size) => clamp((half - Math.abs(x)) / size + 0.5), OLD = [[0.19, 0.158, 0.128], [0.275, 0.228, 0.18]], FRESH = [0.098, 0.106, 0.126], DUST = [0.5, 0.315, 0.205], LINES = [0.66, 0.655, 0.63], MIDDLE = [0.72, 0.4, 0.045], ds = LONG / H;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     // (the first row is the picture's top, v = 1)
     const col = Math.floor(x / one), broad = WORN[col].startsWith('broad'), kind = WORN[col].replace('broad ', ''), metres = broad ? WIDER : WIDE, half = metres / 2, dx = metres / (1 - 2 * RIM) / one, v = (((x % one) + 0.5) / one - 0.5) / (1 - 2 * RIM) * metres, s = (1 - (y + 0.5) / H) * LONG, av = Math.abs(v), t = s / LONG, big = nz(v / 41 + col * 0.13, t, 0), mid = nz(v / 12 + 0.3 + col * 0.21, 3 * t, 1), fine = nz(v / 3 + col * 0.37, 13 * t, 2); let c, sand;
@@ -87,4 +97,4 @@ function sidePieces(bags, level) {
   return { pieces, materials };
 }
 
-module.exports = { roadPieces, roadPicture, roadSkin, across, SKIN, WORN, WIDER, cutAtEdge, sidePieces, SIDE_LEFT, COLUMNS, REPEAT };
+module.exports = { roadPieces, roadPicture, roadSkin, byGround, EDGES, across, SKIN, WORN, WIDER, cutAtEdge, sidePieces, SIDE_LEFT, COLUMNS, REPEAT };
