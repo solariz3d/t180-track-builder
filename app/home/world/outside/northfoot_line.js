@@ -6,6 +6,7 @@
 //
 //   roads({ curve, even, runs, highLine, uTurn, MEETS, ROADS }) -> [road]     as every line file of these heights gives them (outside/high_line.js); ROADS: the rows before it, for
 //                     the north rim's: this road ends on it, square to it and at its height
+import { roadWide } from './widths.js';
 const AT = [-1973, 3870, 23.5];   // about where the two roads meet: that road's point nearest to it is the end, and this is the end itself if there is no such row
 const ARC = 26;   // m, the radius of the turn there
 
@@ -32,5 +33,5 @@ function join(rows) {
 
 export function roads({ curve, even, runs, highLine, uTurn, MEETS, ROADS }) {
   const rim = ROADS.find((r) => r.name === 'the north rim');
-  return [{ name: 'the north descent', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...highLine({ via: [MEETS.mesa, ...via(uTurn), ...join(ROADS)], joins: rim ? [{ road: rim, end: 0, bed: 34 }, { road: rim, end: 1 }] : [] }, { curve, even, runs }), rock: { heaps: HEAPS, takes: [] } }];
+  return [{ name: 'the north descent', kind: 'paved', w: roadWide(8.6), wall: true, dark: true, rough: true, ...highLine({ via: [MEETS.mesa, ...via(uTurn), ...join(ROADS)], joins: rim ? [{ road: rim, end: 0, bed: 34 }, { road: rim, end: 1 }] : [] }, { curve, even, runs }), rock: { heaps: HEAPS, takes: [] } }];
 }

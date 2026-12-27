@@ -11,6 +11,7 @@
 // climb's first point, in its direction, at its height and at its grade, and names it (into), so no edge shows where the climb begins.
 import { layRoad } from './roadline.js';
 import { LOOP, fast } from './loop_line.js';
+import { roadWide } from './widths.js';
 
 // where the climb ends on the rim's road: the place, its height, and the way it is going as it arrives. It is laid level on that line from LEVEL metres before; the
 // kit softens a change of grade over some 50 m, so the last 30 m come out level
@@ -41,7 +42,7 @@ const VIA = [
 const AT = [-3607, -3671], IN = 70, RISE = 8, CORNERS = [[-3777, -3587, 120], [-4130, -3520, 150], [-4621, -4343, 166], [-4672, -3565, 50]];
 // its heights, metres along and the height there: down into the river's valley to a level bridge 7 m over the water, and a low bank over the floor from there on
 const HEIGHTS = [[60, 3.9, 40], [140, -0.4, 40], [192, -0.4, 40], [300, 5.4, 60], [400, 6.7, 80], [550, 6.8, 80], [700, 6.3, 80], [820, 6.8, 80], [950, 6.2, 80], [1100, 4.2, 100], [1250, 5.9, 100], [1450, 5.5, 100], [1600, 6.7, 80], [1720, 6, 60]];
-const VALLEY = { kind: 'paved', w: 8, shoulder: 0.7, gravel: 1.2, dark: true, grid: 5 };
+const VALLEY = { kind: 'paved', w: roadWide(8), shoulder: 0.7, gravel: 1.2, dark: true, grid: 5 };
 
 export function roads({ curve, even, runs, highLine, MEETS }) {
   const top = (MEETS && MEETS.downTop) || TOP, before = (d) => [top[0] - d * AHEAD[0], top[1] - d * AHEAD[1]];
@@ -51,7 +52,7 @@ export function roads({ curve, even, runs, highLine, MEETS }) {
   const corners = [loop.p[i], ...CORNERS, [a[0] - IN * dir[0], a[1] - IN * dir[1], 50], [...a]], all = layRoad({ corners, heights: [[0, 0], ['end', 0]] }).s.at(-1);
   const way = layRoad({ corners, heights: [[0, loop.y[i]], [20, loop.y[i], 20], ...HEIGHTS, [all - RISE, climb.y[0] - RISE * grade, 2 * RISE], ['end', climb.y[0]]] });
   return [{ name: 'to the south face', ...VALLEY, runsOn: true, into: 'the south face', ...way },
-    { name: 'the south face', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...climb, rock: { heaps: [], takes: [], face: [16, 4], over: [5, 30, 9] } }];   // its cuts are cliffs: 12 to 20 m upright, and 5 up to 1 over that before the rain wears them. What shuts the open top behind them is tools/land/hogback.cjs
+    { name: 'the south face', kind: 'paved', w: roadWide(8.6), wall: true, dark: true, rough: true, ...climb, rock: { heaps: [], takes: [], face: [16, 4], over: [5, 30, 9] } }];   // its cuts are cliffs: 12 to 20 m upright, and 5 up to 1 over that before the rain wears them. What shuts the open top behind them is tools/land/hogback.cjs
 }
 export const FACE_MOUTHS = [{ road: 'to the south face', r: 12 }, { road: 'the south face', r: 8 }];
 export const FACE_RANKS = { 'to the south face': [[0, 1.15], [300, 1.4], [1500, 2]], 'the south face': [[0, 2], [400, 2], [2300, 2.4]] };

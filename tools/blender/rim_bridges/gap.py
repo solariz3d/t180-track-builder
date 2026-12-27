@@ -21,6 +21,7 @@ FALL = 5 / 224.27                               # how much the deck falls for a 
 HALF, PANELS, STEP = 104, 20, 10.4              # the arch's half span, its panels and their length
 TOP, CROWN, DROP = 3.3, 7.0, 34                 # under the tar: the upper chord's axis, the arch's at its crown, and how much lower its feet are
 OUT, LEAN = 4.7, .105                           # a truss from the middle at its upper chord; how far it leans out for a metre down
+KERB = 4.68 + .05                               # half the tar (w in areas/rim_bridges/way.js) and a joint: where the slab's kerb stands
 DECK, EDGE = (-119, 116), 5.7                   # the deck's two ends; the slab's half width
 HOLES = .9                                      # m from one hole in a bar's web to the next (areas/rim_bridges/index.js cuts them, and has the same number)
 W = .8                                          # how wide across every bar of a truss is, chords and all: so one plate on either side takes them all
@@ -373,7 +374,7 @@ def laterals(i, lite):
 
 def deck(lite):
     x0, x1 = DECK
-    yield 'slab', along(x0, x1, 400, mirrored([(5.2, -.65), (EDGE - .06, -.62), (EDGE, -.55), (EDGE, .15), (EDGE - .05, .2), (4.4, .2), (4.35, .15), (4.35, -.3)]), 'concrete')
+    yield 'slab', along(x0, x1, 400, mirrored([(5.2, -.65), (EDGE - .06, -.62), (EDGE, -.55), (EDGE, .15), (EDGE - .05, .2), (KERB + .05, .2), (KERB, .15), (KERB, -.3)]), 'concrete')
     zt, zb = STRINGER
     for y in (-4.3, -1.5, 1.5, 4.3):
         s = [(y + a, z) for a, z in ((-.2, zb), (.2, zb), (.2, zb + .06), (.03, zb + .06), (.03, zt - .06), (.2, zt - .06), (.2, zt), (-.2, zt), (-.2, zt - .06), (-.03, zt - .06), (-.03, zb + .06), (-.2, zb + .06))]

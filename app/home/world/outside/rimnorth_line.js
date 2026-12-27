@@ -1,4 +1,4 @@
-// app/home/world/outside/rimnorth_line.js: THE RIM LOOP, ITS NORTH HALF, from the west rim's last bend on top to the high canyon, and the road through the slot. Pure, no imports.
+// app/home/world/outside/rimnorth_line.js: THE RIM LOOP, ITS NORTH HALF, from the west rim's last bend on top to the high canyon, and the road through the slot. Pure.
 // The rim loop runs along the edge of the west mesa; round the head of the gap and down the ridge beside it, shelf by shelf, never on the floor; up along the north-west mesa's south face, round
 // a bend at its end and back on top; along the outer edge for five kilometres; down two steps of cliff on to the low shelf; down that shelf's south and east faces into the long valley; round the
 // valley's head, up its west wall, over the shoulder above the slot, and down to the high canyon's road.
@@ -6,6 +6,8 @@
 //
 //   roads(kit) -> [road, road]     two roads of outside/network.js. kit: high_line.js's own, and ROADS, the rows before it: the west rim and the high canyon, which they end on
 // Each place is [x, z, height]. The line was found on the land as it lies (the least rock moved, no steeper than about 9 in 100). Where they meet others they come in square.
+import { roadWide } from './widths.js';
+import { tilted } from './high_line.js';
 const RIM = [
   [5393.6, -916.7, 430.7], [5443.9, -892.1, 434], [5453.6, -886.4, 434.9], [5463.3, -874.5, 436.1], [5469.2, -851, 438.1], [5462.9, -806.5, 441.7], [5436.6, -743, 445.4], [5393.8, -687.6, 451.3],
   [5348.6, -634, 457.5], [5317.7, -571.3, 461.1], [5304.6, -502.7, 459.3], [5310.6, -433, 457.4], [5321.7, -363.8, 455.5], [5319, -293.8, 454.3], [5319, -224.1, 452.6], [5335.1, -187.6, 451.9],
@@ -126,6 +128,6 @@ export function roads({ curve, even, runs, highLine, ROADS }) {
   const by = (name) => ROADS.find((r) => r.name === name), kit = { curve, even, runs }, meet = (road, end, bed) => (road ? [{ road, end, bed }] : []);
   const canyon = by('the high canyon'), rim = highLine({ via: RIM, easy: 1, joins: [...meet(by('the west rim'), 0, 12), ...meet(canyon, 1, 10)] }, kit);
   const slot = highLine({ via: SLOT, easy: 1, joins: [...meet({ p: rim.p, y: rim.y }, 0, 10), ...meet(canyon, 1, 10)] }, kit);
-  const as = { kind: 'paved', w: 8.6, wall: true, dark: true, rough: true };
-  return [{ name: 'the rim loop, north', ...as, ...rim, grid: fine(rim, GRID), rock: { beds: true, heaps: [], takes: [], stands: LIP } }, { name: 'the slot', ...as, ...slot, grid: fine(slot, SLOTGRID), rock: { beds: true, heaps: [], takes: [] } }];
+  const as = { kind: 'paved', w: roadWide(8.6), wall: true, dark: true, rough: true };
+  return [{ name: 'the rim loop, north', ...as, ...tilted(rim, [by('the west rim'), null]), grid: fine(rim, GRID), rock: { beds: true, heaps: [], takes: [], stands: LIP } }, { name: 'the slot', ...as, ...tilted(slot, [rim, null]), grid: fine(slot, SLOTGRID), rock: { beds: true, heaps: [], takes: [] } }];
 }

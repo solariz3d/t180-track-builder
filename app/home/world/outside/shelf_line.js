@@ -5,6 +5,7 @@
 //   roads(kit) -> [road]     one road of network.js, with `rock` (tools/land/highrock.cjs). kit: high_line.js's own, MEETS, and ROADS with the arm it leaves
 //   RANKS, MOUTHS            its rows for roadside/ring/ranks.js and hub/roads_joins.js
 // Two legs lie one over the other all the way, so each place of the upper one stands 13.5 m and a third of the height between them away from the lower one, or the rock between would be steeper than 3 up to 1.
+import { roadWide } from './widths.js';
 const ARM = 'behind the solar farm, east arm';
 const ON = 57;   // m: so far its tar and the arm's lie on one another or side by side, for it leaves along that road, and it keeps that one's height; then it climbs
 export function roads({ curve, even, runs, highLine, uTurn, MEETS, ROADS }) {
@@ -16,6 +17,6 @@ export function roads({ curve, even, runs, highLine, uTurn, MEETS, ROADS }) {
     [-4232, -822], [-4208, -888], [-4194, -950], [-4173, -1020], [-4185, -1068], [-4228, -1097], [-4291, -1141], [-4333, -1204], [-4384, -1270], [-4443, -1345], [-4502, -1411], [-4560, -1470],
     // the bench
     [-4640, -1512], [-4712, -1556], [-4785, -1612], [ex, ez, ey]];
-  return [{ name: 'the shelf road', kind: 'paved', w: 8, wall: true, dark: true, rough: true, ...highLine({ via, joins: [{ road: arm, end: 0, bed: ON }, ...(rim ? [{ road: rim, end: 1 }] : [])] }, { curve, even, runs }), rock: {} }];
+  return [{ name: 'the shelf road', kind: 'paved', w: roadWide(8), wall: true, dark: true, rough: true, ...highLine({ via, joins: [{ road: arm, end: 0, bed: ON }, ...(rim ? [{ road: rim, end: 1 }] : [])] }, { curve, even, runs }), rock: {} }];
 }
 export const RANKS = { 'the shelf road': [[0, 2.2], [400, 2], [2300, 2.4]] }, MOUTHS = [{ road: 'the shelf road', r: 8 }];

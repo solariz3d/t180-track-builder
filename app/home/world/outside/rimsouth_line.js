@@ -12,6 +12,8 @@
 // Each place is [x, z, height]. No steeper than 9 in 100. Where the ground lies lower or higher than the road the rock is to be made or taken: most of all at the head of the notch.
 import { straight, NOTCH, GAP } from '../areas/rim_bridges/way.js';
 import { RUNS, GAP_RUNS } from '../areas/rim_bridges/bore.js';
+import { roadWide } from './widths.js';
+import { tilted } from './high_line.js';
 
 const RIM = [
   [4227, -3469, 422.6], [4240.1, -3476.3, 423.6], [4259.6, -3491.8, 425.3], [4271.7, -3513.4, 427.6], [4273.7, -3538.2, 429.9], [4267.4, -3562.3, 432.2], [4248.6, -3597.6, 435.9], [4212.1, -3645.1, 441.4],
@@ -120,17 +122,6 @@ function runsOut(p, last, [tx, tz], runs) {
 }
 
 const LEVEL = 30;   // m before a bridge's tar in which the road comes to its height, whatever the evening out of its heights left it off by
-// a road whose ends lie on other roads, [the first's, the last's]: `tilt`, how much its bed rises for each metre to its right, so that it lies in the slope of theirs; level again EVEN[1] m on
-const EVEN = [9, 18];
-function tilted(road, on) {
-  const { p, s } = road, n = p.length - 1, tilt = p.map(() => 0);
-  on.forEach((o, last) => { if (!o) return; const e = p[last ? n : 0]; let k = 1, best = 1e9; for (let i = 1; i < o.p.length - 1; i++) { const d = Math.hypot(o.p[i][0] - e[0], o.p[i][1] - e[1]); if (d < best) { best = d; k = i; } }
-    const a = o.p[k - 1], b = o.p[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), up = (o.y[k + 1] - o.y[k - 1]) / l, ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
-    p.forEach((_, i) => { const off = last ? s[n] - s[i] : s[i]; if (off > EVEN[1]) return; const f = p[Math.max(0, i - 1)], g = p[Math.min(n, i + 1)], m = Math.hypot(g[0] - f[0], g[1] - f[1]), t = Math.min(1, Math.max(0, (EVEN[1] - off) / (EVEN[1] - EVEN[0])));
-      tilt[i] = up * (uz * (g[0] - f[0]) - ux * (g[1] - f[1])) / m * t * t * (3 - 2 * t); }); });
-  return { ...road, tilt };
-}
-
 // before a road it meets this one lies level for a car or two, and then climbs at once at up to 10 %: a corner in the tar, seen from the seat as a fold. Filled to a round hollow; only ever filled,
 // so the rock under it stays as it was cut
 const HOLLOW = 14, NEAR = [6, 40];   // m: how far to each side of a place its height is evened out over; how far from the end that is done
@@ -144,7 +135,7 @@ export function roads({ curve, even, runs, highLine, part, ROADS }) {
   const by = (name) => ROADS.find((r) => r.name === name), kit = { curve, even, runs }, meet = (road, end, bed) => (road ? [{ road, end, bed }] : []);
   const rim = highLine({ via: RIM, easy: 1, joins: [...meet(by('the west rim'), 0, 20), ...meet(by('the south face'), 1, 20)] }, kit);
   const edge = highLine({ via: EDGE, easy: 1, joins: [...meet({ p: rim.p, y: rim.y }, 0, 20), ...meet({ p: rim.p, y: rim.y }, 1, 20)] }, kit);
-  const as = { kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, sand: 0.4 };
+  const as = { kind: 'paved', w: roadWide(8.6), wall: true, dark: true, rough: true, sand: 0.4 };
   // where the bridges' tar begins and ends, and the three pieces of the road between them
   const ends = [[NOTCH, RUNS], [GAP, GAP_RUNS]].map(([B, two]) => two.map((r) => { const f = straight(B.A, B.B, B.y, B.w, B.y1).at(r.to); return [f.x, f.z, f.y, f.t]; })), first = [...rim.p[0], rim.y[0]], last = [...rim.p.at(-1), rim.y.at(-1)];
   const piece = (from, to, square) => { const r = part(rim, from, to, runs), n = r.p.length - 1, y = [...r.y]; let p = r.p; for (const [on, q, off] of [[square[0], from, (i) => r.s[i]], [square[1], to, (i) => r.s[n] - r.s[i]]]) { if (!on) continue; const by = q[2] - r.y[q === from ? 0 : n]; r.y.forEach((_, i) => { const t = Math.max(0, 1 - off(i) / LEVEL); y[i] += by * t * t * (3 - 2 * t); }); if (q[3]) p = runsOut(p, q !== from, q[3], runs); } return { ...r, p, s: runs(p), y, square }; };

@@ -11,6 +11,7 @@
 //   TOWN_MOUTHS       their rows for hub/roads_joins.js MOUTHS: every corner rounded
 // None of them leans: a street does not. calm: no reflector posts or turn boards (roadside/place.js), dark: no lamps
 import { layRoad } from './roadline.js';
+import { roadWide } from './widths.js';
 
 const BEARING = 66, a = BEARING * Math.PI / 180, N = [Math.cos(a), Math.sin(a)], E = [-N[1], N[0]], O = [92, 1062];   // the way the main street runs north; the way the long streets run east; where front street leaves it
 export const at = (s, d) => [O[0] + s * E[0] + d * N[0], O[1] + s * E[1] + d * N[1]];
@@ -56,9 +57,9 @@ export function townRoads({ rimAt, bank }) {
 // THE ROAD NORTH: from the ring past the town's corner up the open gap, where the hub's old track ran; the track takes over at its far end, in the same line. track: that whole
 // line; what comes back is the road, and the track in its two parts, up to the ring and on from the road's end
 const NORTH = { name: 'the road north', from: 104.58, corners: [[-479, 1893, 420], [-540, 2080, 420]], onTrack: [2275, 2320] };
-export function roadNorth({ rimAt, ring, track, crossings }) {
+export function roadNorth({ rimAt, ring, track, thin, crossings }) {   // thin: how wide the track is
   const cut = crossings(track, ring)[0], on = NORTH.onTrack.map((z) => track.findIndex((q) => q[1] > z)), end = track[on[1]];
-  const road = { name: NORTH.name, kind: 'paved', w: 8, shoulder: 0.7, gravel: 1.2, dark: true, grid: 5, ...layRoad({ corners: [rimAt(NORTH.from), ...NORTH.corners, [...track[on[0]], 420], end], heights: NORTH_HEIGHTS }) };
+  const road = { name: NORTH.name, kind: 'paved', w: roadWide(8), shoulder: 0.7, gravel: 1.2, dark: true, grid: 5, thins: [0, thin], ...layRoad({ corners: [rimAt(NORTH.from), ...NORTH.corners, [...track[on[0]], 420], end], heights: NORTH_HEIGHTS }) };
   return { road, near: [...track.slice(0, cut.i - 1), cut.at], far: track.slice(on[1]) };
 }
 // begun at the height of the ring's near edge, which its bend lifts, and over that one's bank; then a low bank over the sand

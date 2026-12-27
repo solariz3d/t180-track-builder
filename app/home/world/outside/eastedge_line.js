@@ -8,6 +8,7 @@
 //   START                    its first places after the corner, for the road that runs into it there (north_line.js), so the two are one curve
 //   GRID                     [m along, m]: from there on the land under it is so fine: coarse where it lies on a level top, fine where the rock beside it stands or falls
 // Each place is [x, z, height]; they stand close together in a bend. The line was found on the land as it lay with this rock (the least rock moved, no steeper than 9 in 100).
+import { roadWide } from './widths.js';
 const VIA = [
   [-3514, 2395, 431], [-3508.3, 2345.4], [-3508.1, 2305.4, 429], [-3511.3, 2275.6], [-3519.4, 2246.8], [-3528, 2228.8], [-3539.8, 2212.8], [-3546.7, 2205.6, 430],
   [-3563.7, 2195.1], [-3583, 2190.4], [-3602.9, 2191.5], [-3622, 2197.3], [-3648, 2212], [-3702, 2256.5, 436.7], [-3734.5, 2279.9], [-3770.3, 2297.5],
@@ -62,7 +63,7 @@ export function roads({ curve, even, runs, highLine, part, MEETS, ROADS }) {
   const rim = ROADS.find((r) => r.name === 'the north rim'), at = (q) => VIA.reduce((b, v, i) => (Math.hypot(v[0] - q[0], v[1] - q[1]) < Math.hypot(VIA[b][0] - q[0], VIA[b][1] - q[1]) ? i : b), 0);
   const lead = rim ? [30, 24, 18, 12, 6].map((k) => [...rim.p.at(-1 - k), rim.y.at(-1 - k)]) : [], wide = [...STOPS.map((q) => [at(q), q[2]]).sort((a, b) => a[0] - b[0]).flatMap(([k, v]) => (v > 1 ? [[k - 2, 0], [k - 1, v], [k + 1, v], [k + 2, 0]] : [[k - 1, 0], [k, v], [k + 1, 0]])), [VIA.length - 4, 0], [VIA.length - 2, 1], [VIA.length, 1]].map(([k, v]) => [k + lead.length, v]);   // the last: level ground round the crossing
   const line = part(highLine({ via: [...lead, MEETS.corner, ...VIA.slice(1, -1), MEETS.riverTop, MEETS.downTop], wide, easy: 1 }, { curve, even, runs }), MEETS.corner, MEETS.downTop, runs);
-  return [{ name: 'the east rim', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...line, grid: line.s.map((s) => { let g = GRID[0][1]; for (const [from, m] of GRID) if (from <= s) g = m; return g; }),
+  return [{ name: 'the east rim', kind: 'paved', w: roadWide(8.6), wall: true, dark: true, rough: true, ...line, grid: line.s.map((s) => { let g = GRID[0][1]; for (const [from, m] of GRID) if (from <= s) g = m; return g; }),
     // a cut beside this road is low and leans back, and its ledge is broken: one drives close under it
     rock: { over: [1.8, 30, 6], face: [3.2, 2.4, 1.5, 1.9],
       stands: [

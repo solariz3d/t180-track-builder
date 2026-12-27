@@ -9,6 +9,7 @@
 //                            and MEETS
 // Up to [-2100, 4100] the line and its heights are fixed: the way in and the north descent both come on to it there.
 import { START } from './eastedge_line.js';
+import { roadWide } from './widths.js';
 
 export function roads({ curve, even, runs, highLine, part, MEETS, CORNER_WAY }) {
   const [mx, mz, my] = MEETS.mesa;
@@ -33,7 +34,7 @@ export function roads({ curve, even, runs, highLine, part, MEETS, CORNER_WAY }) 
     [-3775, 2530.5, 426.8], [-3709.5, 2505.8, 426.6], [-3653.5, 2484.4], [-3587.8, 2460.2, 429.9], [-3561.8, 2445.4], [-3538.5, 2426.5, 430],
     MEETS.corner];
   const line = part(highLine({ via: [...via, ...START] }, { curve, even, runs }), via[0], MEETS.corner, runs, CORNER_WAY);   // the east rim goes on in the same curve
-  return [{ name: 'the north rim', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...line,
+  return [{ name: 'the north rim', kind: 'paved', w: roadWide(8.6), wall: true, dark: true, rough: true, ...line,
     rock: { over: [1.8, 30, 6],
       // gone: the bench between the first two bends, a spur at the second, the tongue, and the block's north side
       takes: [{ y: 226, poly: [[-2640, 4275], [-2700, 4225], [-2800, 4205], [-2870, 4195], [-2860, 4275], [-2700, 4290]] },

@@ -7,6 +7,7 @@
 //
 //   roads(kit) -> [road]     one road of outside/network.js, with `rock`, what tools/land/highrock.cjs does to the ground before the road is cut in it. kit: high_line.js's own,
 //                            WESTRIM, the west climb's line, where this road begins, and GOOSE, the gooseneck's, where it ends
+import { roadWide } from './widths.js';
 const UP = [
   [4686, -502.5], [4680, -521], [4685, -542, 199], [4703, -559], [4729, -562], [4751, -547, 203], [4761, -516],
   [4765, -440], [4791, -360], [4808, -275], [4799, -185], [4803, -100], [4820, -36], [4850, 6], [4890, 20], [4927, 4], [4951, -38],
@@ -65,7 +66,7 @@ export function roads({ curve, even, runs, highLine, WESTRIM, GOOSE }) {
   // a fall of rock the road lies on: from one place of it to another, falling away on its right (side 1) or its left (-1) past the bed, level behind it for so many metres and then falling
   // the other way too, unless the wall it lies against stands higher there; low: nothing of it past the brink of ground that high
   const under = (a, b, side, behind, low, slope = 0.68, off = 9) => { const edge = []; for (let i = at(a); i <= at(b); i += 8) { const u = p[Math.max(0, i - 2)], v = p[Math.min(n - 1, i + 2)], l = Math.hypot(v[0] - u[0], v[1] - u[1]); edge.push([p[i][0] - (v[1] - u[1]) / l * off * side, p[i][1] + (v[0] - u[0]) / l * off * side, y[i] - 1]); } return { edge: side > 0 ? edge : edge.reverse(), slope, behind, back: slope, low }; };
-  return [{ name: 'the west rim', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...road,
+  return [{ name: 'the west rim', kind: 'paved', w: roadWide(8.6), wall: true, dark: true, rough: true, ...road,
     // a cut beside this road is low and leans back, and its ledge is broken: one drives close under it
     rock: { over: [1.8, 30, 6], face: [3.2, 2.4, 1.5, 1.9],
       heaps: [under([4810, -2164], [5160, -2300], -1, 45, 280), under([4697, -2642], [5034, -3040], 1, 60, 280), under([3808, -3850], [3992, -4262], 1, 18, 290), under([3130, -4840], [3100, -4589], 1, 40, -20),

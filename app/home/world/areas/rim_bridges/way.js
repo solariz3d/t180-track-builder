@@ -8,11 +8,12 @@
 //   GAP, GAP_SEATS          the same for the bridge over the gap (tools/blender/rim_bridges/gap.py, which prints its seats). Its model has the slope in it: it is stood at `mid` and not tilted
 //   STAND                   are both of them in the world? Not before the rock has their seats: until then the plan does not know them (areas/plan.js), nor does the order the places come in
 //   PLACES                  their rows for the plan
+import { roadWide } from '../../outside/widths.js';
 export const STAND = true;
-export const NOTCH = { A: [-1760, -7218], B: [-2155, -7255], y: 283, w: 8.6, from: 12, to: 352, mid: 182 };
+export const NOTCH = { A: [-1760, -7218], B: [-2155, -7255], y: 283, w: roadWide(8.6), from: 12, to: 352, mid: 182 };
 export const SEATS = [{ of: 'south end', s: [9, 14.6], v: [-7.4, 7.4], y: 270.2 }, { of: 'south columns', s: [30.4, 35.6], v: [-5.6, 5.6], y: 206.8 }, { of: 'south foot', s: [47, 72.5], v: [-12.5, 12.5], y: 200.2 }, { of: 'north foot', s: [324.5, 350], v: [-12.5, 12.5], y: 201.2 }, { of: 'north end', s: [349.4, 355], v: [-7.4, 7.4], y: 270.2 }];
 
-export const GAP = { A: [-5904, -5346], B: [-6115, -5270], y: 321, y1: 316, w: 8.6, from: -9, to: 226, mid: 110 };
+export const GAP = { A: [-5904, -5346], B: [-6115, -5270], y: 321, y1: 316, w: roadWide(8.6), from: -9, to: 226, mid: 110 };
 export const GAP_SEATS = [{ of: 'south end', s: [-12, -5.4], v: [-7.4, 7.4], y: 315.9 }, { of: 'south foot', s: [-1.4, 5], v: [-11.8, 11.8], y: 272.8 }, { of: 'north foot', s: [215, 221.4], v: [-11.8, 11.8], y: 268 }, { of: 'north end', s: [222.4, 229], v: [-7.4, 7.4], y: 310.8 }];
 
 export function straight(A, B, y, w, y1 = y) { const D = Math.hypot(B[0] - A[0], B[1] - A[1]), t = [(B[0] - A[0]) / D, (B[1] - A[1]) / D], n = [t[1], -t[0]], at = (s) => ({ s, x: A[0] + t[0] * s, y: y + (y1 - y) * s / D, z: A[1] + t[1] * s, t, n });
