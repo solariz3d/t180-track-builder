@@ -1,5 +1,5 @@
 // opponentlap.js: DOES THE CAR MAKER'S OWN OPPONENT GET ROUND ON THIS LINE? Nothing is started: its driving rule, read from the mod's published source (the opponent script of v0.13.0),
-// is worked out over a line and the road under it. The hub writes a line for a circuit only where this says yes.
+// is worked out over a line and the road under it.
 //
 //   lapOf(road, line, { skill, hold, luck })  -> { round, time, top, off: [{ at, over }], flights: [{ at, long, high }], stood }
 //       road   { p: [[x, z]], y, lean, w, tar(i, v) }: closed, evenly spaced, every list one entry a point, the last point not the first once more. tar(i, v): how high the road is v m to the right of its middle

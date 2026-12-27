@@ -126,7 +126,7 @@ file in both places.
 
 **`src/texmaker/`, the procedural texture maker.** Text ↔ parameters (`text.js`, `schema.js`), pixels (`make.js` `makeTexture`), starting presets (`presets.js`).
 
-**`src/export/opponentlap.js`, the car maker's opponent as a sum.** `lapOf(road, line, { skill, hold, luck })`: does it get round, and where does it leave the road or fly. `src/export/worldrace.js` `raceOf` asks it about the world's race circuit; `tools/world-ac.cjs` writes the reason. Test `test/export_opponentlap.test.js`.
+**`src/export/opponentlap.js`, the car maker's opponent as a sum.** `lapOf(road, line, { skill, hold, luck })`: does it get round, and where does it leave the road or fly. It is for tracks made for racing. Our world has no driving line: `src/export/worldrace.js` `layNote` writes the note that says its roads are for driving, `tools/world-ac.cjs` lays it every time. Test `test/export_opponentlap.test.js`.
 
 **`src/paint/skin/`, saving a skin the game can wear.** `index.js` `createSkins({ invoke, sendFiles })` (`look`, `save`, `kept`, `layers`; `bytesOf` says the size before; what `save` takes is in its head), `finish.js` `iniFor` (how each material shines, `KINDS`, laid over the `ext_config.ini` of the skin it is made from). The disk is `src-tauri/src/skin.rs`'s. Test `test/paint_skin.test.js`.
 

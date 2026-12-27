@@ -1,7 +1,7 @@
-// export_opponentlap.test.js: node --test test/export_opponentlap.test.js. The stand-in for the car maker's opponent (src/export/opponentlap.js) on made roads, and what it says of the world's circuit.
+// export_opponentlap.test.js: node --test test/export_opponentlap.test.js. The stand-in for the car maker's opponent (src/export/opponentlap.js) on made roads, and the note our own world carries.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
-const { lapOf } = require('../src/export/opponentlap.js'), { raceOf, NO_RACE } = require('../src/export/worldrace.js');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { lapOf } = require('../src/export/opponentlap.js'), { layNote } = require('../src/export/worldrace.js');
 
 // a closed road from straights and bends, [metres, radius or 0]: a point every 4 m, w wide, its height given by the metre
 function made(parts, { w = 14, high = () => 0 } = {}) {
@@ -23,4 +23,7 @@ test('over a crest they do not slow down: they fly, unless they are pressed down
 test('they aim between the two side distances, not at the line', () => {
   const { road, line } = made([[2 * PI * 300, 300]]), wide = []; lapOf(road, { ...line, left: line.left.map(() => 3), right: line.right.map(() => 11) }, { hold: 16, watch: (m, right) => { if (m > 900) wide.push(right); } }); const mid = wide.reduce((a, b) => a + b, 0) / wide.length; assert.ok(mid > 1.5 && mid < 6, `${mid} m to the right`);
 });
-test('the world\'s race circuit does not hold for them, and the writer has a sentence for it', async () => { const r = await raceOf(); assert.equal(r.holds, false); assert.ok(r.laps.every((l) => !l.round && l.off.length), JSON.stringify(r.laps.map((l) => l.off))); assert.ok(NO_RACE.length < 300 && !/\n/.test(NO_RACE)); });
+test('our world always says that its roads are for driving and opponents race on tracks made for it, in one line and for good', (t) => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'worldnote-')); t.after(() => fs.rmSync(out, { recursive: true, force: true })); layNote(out); layNote(out);
+  const said = fs.readFileSync(path.join(out, 'ai/no_line.txt'), 'utf8'); assert.match(said, /^[^\n]{1,299}\n$/); assert.match(said, /for driving/); assert.match(said, /tracks made for/); assert.doesNotMatch(said, /\byet\b/i); assert.deepEqual(fs.readdirSync(path.join(out, 'ai')), ['no_line.txt']);
+});
