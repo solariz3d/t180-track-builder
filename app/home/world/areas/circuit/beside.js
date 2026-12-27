@@ -20,6 +20,8 @@ import { wornAs } from '../../kit/worn.js';
 import { geo } from '../../kit/index.js';
 import { freeze } from '../../still.js';
 import { Mesher, pace } from '../aqueduct/mesh.js';
+import { partIn as partOf, paintOf } from '../../props/made.js';
+import { SPANS } from '../circuit_pits/made.js';
 import { edgeOf } from './edge.js';
 import { SHAPES, BOARDS } from './parts.js';
 import { lampsOf, lightsOf } from './lights.js';
@@ -30,7 +32,7 @@ const REACH = 2600;   // m: the gravel and the service road, which are seen as p
 const KINDS = { block: { tile: 250, far: 330, reach: 1600 }, rail: { tile: 250, far: 330, reach: 1600 }, tyres: { tile: 80, far: 100, reach: 1600 }, board: { tile: 800, far: 700, reach: 1000 }, post: { tile: 800, far: 700, reach: 1400 }, gate: { tile: 800, far: 700, reach: 1400 }, mast: { tile: 800, far: 700, reach: 1600 }, bracket: { tile: 800, far: 700, reach: 1000 } };   // m
 const EACH = 400, LIFT = 0.04, RISE = 0.0005;   // m: a sheet is cut into such lengths; it lies so far over the land, and so much more for each metre past 60 from the eye
 // the kerbs' own red and cream (laid.js), so the tyres belong to the same place
-const RED = [0.44, 0.035, 0.028], CREAM = [0.62, 0.57, 0.46], paint = (colour) => ({ as: 'painted', colour, rust: 0, wear: 0.3, wearCol: [0.05, 0.05, 0.052], streak: 0.1, relief: 0.3 });
+const RED = [0.33, 0.05, 0.036], CREAM = [0.52, 0.48, 0.40];   // the packs' two paints, linear, faded
 export const WEAR = {
   concrete: { low: [0.5, 0.5], streak: 0.35 },
   zinc: { as: 'painted', metal: 0.5, rust: 0.12 },
@@ -80,11 +82,15 @@ export async function besideOf(ctx, kit, Q) {
     for (const o of root.children) things.push({ o, x: o.position.x, y: o.position.y, z: o.position.z, r: tile, reach: KINDS[kind].reach });
     stats.copies += places.length; stats.near.tris += near.tris * places.length; stats.near.draws += near.prims.length * squares; stats.far.tris += far.tris * places.length; stats.far.draws += far.prims.length * squares;
     await ctx.breathe(); };
-  await stand('block', 'wall', E.blocks, WEAR);
+  // the wall and the tyres are made in Blender (tools/blender/props_spans/spans.py track()), in the frames of parts.js, whose own block and tyres say how large they are
+  const made = E.blocks.length || E.tyres.length ? await kit.load(SPANS.file) : null, baked = async (kind, node, places, paints) => { if (!places.length) return; const { tile, far: farAt, reach } = KINDS[kind], at = spot(node), near = partOf(made, node), far = partOf(made, `${node}_far`);
+    const root = kit.baked(near, places.map((q, i) => { const m = at(q, i); return { m, paint: paintOf(paints ? paints[i % paints.length] : null, 2, m) }; }), { sheet: SPANS.sheet, far, at: farAt, tile, many: 1, shadow: S, cast: false, name: `circuit-${node}` }), squares = root.children.length; root.traverse((o) => { o.userData.noShadow = true; }); group.add(root);
+    for (const o of root.children) things.push({ o, x: o.position.x, y: o.position.y, z: o.position.z, r: tile, reach }); const n = (p) => p.prims.reduce((t, q) => t + q.geometry.index.count / 3, 0);
+    stats.copies += places.length; for (const [k, p] of [['near', near], ['far', far]]) { stats[k].tris += n(p) * places.length; stats[k].draws += p.prims.length * squares; } await ctx.breathe(); };
+  await baked('block', 'wallblock', E.blocks);
   await stand('rail', 'rail', E.rails, WEAR);
   // the packs take turns, red and cream, along the wall they stand before
-  await stand('tyres', 'tyres-red', E.tyres.filter((_, i) => i % 2 === 0), { ...WEAR, paint: paint(RED) });
-  await stand('tyres', 'tyres-cream', E.tyres.filter((_, i) => i % 2 === 1), { ...WEAR, paint: paint(CREAM) });
+  await baked('tyres', 'tyrepack', E.tyres, [RED, CREAM]);
   for (const n of BOARDS) await stand('board', `board-${n}`, E.boards.filter((b) => b.n === n), WEAR, n);
   await stand('post', 'marshal-post', E.posts, WEAR);
   await stand('gate', 'gate', E.gates, WEAR);

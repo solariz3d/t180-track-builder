@@ -1,0 +1,9 @@
+{
+  "area": "props_spans",
+  "caps": {"fileBytes":14500000,"videoBytes":14500000},
+  "files": [
+    {"file":"spans.glb","source":"tools/blender/props_spans/","licence":"own","author":"T-180"},
+    {"file":"spans_c.dds","source":"tools/blender/props_spans/","licence":"own","author":"T-180"},
+    {"file":"spans_n.dds","source":"tools/blender/props_spans/","licence":"own","author":"T-180"}
+  ]
+}

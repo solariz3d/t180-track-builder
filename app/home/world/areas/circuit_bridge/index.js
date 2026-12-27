@@ -7,11 +7,11 @@
 import { yawOf } from '../plan.js';
 import { laid } from '../circuit/laid.js';
 import { Mesher, pace } from '../aqueduct/mesh.js';
-import { sizesOf, shapeOf, WAY } from './shape.js';
+import { sizesOf, shapeOf, SPAN, DROP, WAY } from './shape.js';
 
-const SWAP = 900;   // m
+const SWAP = 900, IRON = { file: 'props_spans/spans.glb', sheet: 'props_spans/spans' };   // m
 // steel under a faded pale grey paint, so it stands out against red rock; concrete as the dam's, run dark by rain
-const WEAR = { painted: { colour: [0.50, 0.53, 0.50], rust: 0.04, wear: 0.12, dust: 0.08, streak: 0.3, low: [0, 0], rough: 0.2, metal: 0.05, stain: 'rust' }, concrete: { tint: [1.42, 1.5, 1.6], streak: 0.5, dust: 0.16, stain: 'water', wear: 0.3, low: [0, 0] } };
+const WEAR = { painted: { colour: [0.50, 0.53, 0.50], rust: 0.04, wear: 0.12, dust: 0.08, streak: 0.3, low: [0, 0], rough: 0.2, metal: 0.05, stain: 'rust' }, concrete: { as: 'adobe', colour: [0.40, 0.365, 0.31], tint: [1.12, 1.12, 1.12], streak: 0.45, dust: 0.2, stain: 'water', wear: 0.3, relief: 0.35, low: [0, 0] } };
 
 // the road that passes under the middle: its line [x, z, height] for some way to either side, and its width; null where none does
 export function roadUnder(place, roads = []) { for (const r of roads) { if (!r.y) continue; const i = r.p.findIndex((q, k) => Math.hypot(q[0] - place.x, q[1] - place.z) < 30 && place.y - r.y[k] > 12); if (i < 0) continue; const line = []; r.p.forEach((q, k) => { if (Math.hypot(q[0] - place.x, q[1] - place.z) < 90 && place.y - r.y[k] > 5) line.push([q[0], q[1], r.y[k]]); }); return { w: r.w, line }; } return null; }
@@ -19,8 +19,9 @@ export function roadUnder(place, roads = []) { for (const r of roads) { if (!r.y
 export async function build(ctx, place, kit) {
   if (!kit) throw new Error('the circuit\'s bridge needs the kit');
   const { THREE } = ctx, size = sizesOf(place), rest = pace(ctx.breathe, 1), group = new THREE.Group(), geos = [], stats = { tris: 0, draws: 0 };
+  if (size.span !== SPAN || size.drop !== DROP) throw new Error(`circuit bridge: its ironwork is made for a span of ${SPAN} and a drop of ${DROP} (tools/blender/props_spans/spans.py), not ${size.span} and ${size.drop}`);
   group.position.set(place.x, place.y, place.z); group.rotation.y = yawOf(place); group.updateMatrixWorld(true);
-  const part = async (name, lite) => { const p = (await shapeOf(new Mesher(), size, { lite, rest })).part(kit, name); geos.push(...p.prims.map((q) => q.geometry)); return p; };
+  const part = async (name, lite) => { const p = (await shapeOf(new Mesher(), size, { lite, cast: !lite, rest })).part(kit, name); geos.push(...p.prims.map((q) => q.geometry)); return p; };
   const count = (o) => { let tris = 0, draws = 0; o.traverse((m) => { if (m.isMesh) { const g = m.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; draws++; } }); return { tris: Math.round(tris), draws }; };
 
   const far = kit.one(await part('circuit-bridge-far', true), { wear: Object.fromEntries(Object.entries(WEAR).map(([k, w]) => [k, { ...w, far: true }])) }); Object.assign(stats, count(far)); stats.far = count(far);
@@ -29,6 +30,8 @@ export async function build(ctx, place, kit) {
     const made = await part('circuit-bridge', false); await ctx.breathe(); if (!ctx.alive()) return null;
     const g = new THREE.Group(), mid = new THREE.Vector3(0, -6, 0).applyMatrix4(group.matrixWorld), radius = size.end + 6, S = kit.shadow({ center: mid, radius, size: 2048 }); g.name = 'circuit-bridge-near'; g.visible = false; group.add(g);   // hidden, but standing in its place while its shadow is drawn; the loader takes it from here
     g.add(kit.one(made, { shadow: S, wear: WEAR }));
+    // the ironwork: made level in Blender for this span, laid along the road's fall by a slant of its frame
+    const iron = await kit.load(IRON.file); if (!ctx.alive()) return null; g.add(kit.baked(iron.iron, [{ m: new THREE.Matrix4().set(1, 0, 0, 0, 0, 1, size.grade, 0, 0, 0, 1, 0, 0, 0, 0, 1), paint: [1, 1, 1, 0], foot: -1e4 }], { sheet: IRON.sheet, shadow: S, name: 'circuit-bridge-iron' }));
     // the shadow on the upper road: the shadow's own material on a flat sheet over the deck, since the tar knows nothing of this place
     const flat = new THREE.PlaneGeometry(2 * WAY, size.end * 2).rotateX(-Math.PI / 2), onTar = S.ground(() => place.y, kit.light, { step: 20 }); { const p = flat.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, size.grade * p.getZ(i)); } geos.push(flat); onTar.geometry = flat; onTar.position.y = 0.03; onTar.name = 'circuit-bridge-shadow-on-tar'; g.add(onTar);
     // on the cutting, and on the road down there. Those sheets are in the world's metres

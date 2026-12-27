@@ -4,7 +4,8 @@
 //
 //   sizesOf(place)                   what depends on the place: place.span (foot to foot), place.end (half the deck), place.drop (the feet under the tar), place.grade (the road's fall along it)
 //   archAt(size, z)                  the arch's own line at z, under the tar
-//   await shapeOf(m, size, { lite, rest })   puts it into a Mesher (../aqueduct/mesh.js). lite: the same outline for afar. rest: awaited between pieces
+//   await shapeOf(m, size, { lite, cast, rest })   puts it into a Mesher (../aqueduct/mesh.js). lite: the same outline for afar. rest: awaited between pieces. cast: only the concrete and the rail on the
+//                                    parapet, for the near version, whose ironwork is made in Blender (tools/blender/props_spans/spans.py, iron(), by these same sizes: change both together)
 //
 // The frame: the origin is the middle of the crossing ON the tar (y 0), z along the road, x across it. The same on both sides and at both ends, but for the road's fall, which all of it follows.
 export const SPAN = 62, END = 51, DROP = 15;        // m
@@ -33,31 +34,31 @@ function laced(m, a, b, w, o) {
 }
 const plate = (m, x, y, z, w, h, o) => m.box(STEEL, [x, y, z], [0.05, h, w], { g: 0.35, ...o });
 
-export async function shapeOf(m, size, { lite = false, rest = async () => {} } = {}) {
+export async function shapeOf(m, size, { lite = false, cast = false, rest = async () => {} } = {}) {
   const { half, end, step, drop } = size, N = TRUSS.panels, zs = Array.from({ length: N + 1 }, (_, i) => -half + step * i), top = TRUSS.top, low = (z) => archAt(size, z), wet = 0.14, under = { r: 0.62, g: 0.06, b: wet };
   // ---- the two trusses: the arch, the chord under the deck, a post at every panel, a slanting bar in each that falls toward the middle ----
-  for (const s of [-1, 1]) { const x = s * TRUSS.x, P = (i, up) => [x, up ? top : low(zs[i]), zs[i]];
+  if (!cast) for (const s of [-1, 1]) { const x = s * TRUSS.x, P = (i, up) => [x, up ? top : low(zs[i]), zs[i]];
     for (let i = 0; i < N; i++) { bar(m, STEEL, P(i, false), P(i + 1, false), 0.62, 0.78, { r: 0.85, g: 0.22, b: wet }); bar(m, STEEL, P(i, true), P(i + 1, true), 0.5, 0.52, under);
       const [a, b] = zs[i] + step / 2 < 0 ? [P(i, true), P(i + 1, false)] : [P(i, false), P(i + 1, true)]; bar(m, STEEL, a, b, lite ? 0.36 : 0.32, lite ? 0.3 : 0.26, { ...under, r: 0.75 }); }
     for (let i = 0; i <= N; i++) { const a = P(i, false), b = P(i, true); if (lite) bar(m, STEEL, a, b, 0.4, 0.3, under); else if (i === 0 || i === N) bar(m, STEEL, a, b, 0.62, 0.62, { ...under, r: 0.8, g: 0.2 }); else laced(m, a, b, 0.46, { ...under, r: 0.75 });
       if (!lite) for (const k of [-1, 1]) { plate(m, x + k * 0.34, a[1] + 0.18, a[2], 1.25, 1.15, { r: 0.8, b: 0.4 }); plate(m, x + k * 0.29, top - 0.1, b[2], 1.15, 0.85, { r: 0.6, b: 0.3 }); } }
     await rest(); }
   // ---- across: a strut at each foot of a post, a cross in the plane of the arch between them, and one between the posts where they are tall enough ----
-  const X = TRUSS.x - 0.28; for (let i = 0; i <= N; i++) { const z = zs[i], y = low(z), tall = top - y; bar(m, STEEL, [-X, y, z], [X, y, z], 0.34, lite ? 0.36 : 0.42, under);
+  const X = TRUSS.x - 0.28; if (!cast) for (let i = 0; i <= N; i++) { const z = zs[i], y = low(z), tall = top - y; bar(m, STEEL, [-X, y, z], [X, y, z], 0.34, lite ? 0.36 : 0.42, under);
     if (tall > 4.2) for (const s of [-1, 1]) bar(m, STEEL, [-s * X, y + 0.4, z + s * 0.09], [s * X, top - 0.4, z + s * 0.09], 0.16, 0.2, under);
     if (i < N && !lite) for (const s of [-1, 1]) bar(m, STEEL, [-s * X, y + s * 0.1, z], [s * X, low(zs[i + 1]) + s * 0.1, zs[i + 1]], 0.18, 0.18, under); } await rest();
   // ---- the feet: a pin in a cast shoe, on a block of concrete let into the rock ----
   for (const e of [-1, 1]) { for (const s of [-1, 1]) { const x = s * TRUSS.x, z = e * half; m.box(CAST, [x, -drop - 0.75, e * (half + 2.2)], [2.3, 2.1, 3.6], { skip: 'b', r: 0.85, g: 0.3, b: 0.4 });
       // the block goes down the face of the rock in courses, each a hand broader than the one on it, so it never hangs out over the cutting
       for (const [w, d, y0, y1] of [[2.9, 4.4, -0.4, -2.6], [3.4, 5.0, -2.6, -5.6], [3.9, 5.6, -5.6, -13]]) m.box(CAST, [x, -drop + (y0 + y1) / 2, e * (half + 2.2)], [w, y0 - y1, d], { skip: 'b', r: 0.85, g: 0.35, b: 0.4 });
-      if (!lite) { bar(m, STEEL, [x - 0.55, -drop, z], [x + 0.55, -drop, z], 0.44, 0.44, { caps: true, g: 0.5 }); for (const k of [-0.42, 0.42]) m.box(STEEL, [x + k, -drop - 0.1, z + e * 0.35], [0.09, 1.1, 1.3], { g: 0.4, b: 0.45 }); } }
+      if (!lite && !cast) { bar(m, STEEL, [x - 0.55, -drop, z], [x + 0.55, -drop, z], 0.44, 0.44, { caps: true, g: 0.5 }); for (const k of [-0.42, 0.42]) m.box(STEEL, [x + k, -drop - 0.1, z + e * 0.35], [0.09, 1.1, 1.3], { g: 0.4, b: 0.45 }); } }
     m.box(CAST, [0, -drop - 3.9, e * (half + 2.1)], [2 * TRUSS.x - 3, 3.4, 3.2], { r: 0.75, g: 0.2, b: 0.3 }); } await rest();
   // ---- the deck: beams across at every post, out past the trusses on brackets; beams along; a slab ----
   const beams = [...zs]; for (const e of [-1, 1]) for (let z = half + step; z < FACE - 1; z += step) beams.push(e * z);
-  for (const z of beams) { m.box(STEEL, [0, -0.93, z], [2 * TRUSS.x + 0.5, 0.86, 0.3], { r: 0.45, g: 0.05, b: 0.15 }); for (const s of [-1, 1]) { const q = [[TRUSS.x, -1.36], [EDGE - 0.2, -0.72], [EDGE - 0.2, -0.38], [TRUSS.x, -0.38]].map(([a, y]) => [s * a, y]), f = (d) => q.map(([a, y]) => [a, y, z + d]), A = f(0.1), B = f(-0.1), o = { r: 0.7, g: 0.2, b: 0.3 };   // a bracket, thinner to its end
+  if (!cast) for (const z of beams) { m.box(STEEL, [0, -0.93, z], [2 * TRUSS.x + 0.5, 0.86, 0.3], { r: 0.45, g: 0.05, b: 0.15 }); for (const s of [-1, 1]) { const q = [[TRUSS.x, -1.36], [EDGE - 0.2, -0.72], [EDGE - 0.2, -0.38], [TRUSS.x, -0.38]].map(([a, y]) => [s * a, y]), f = (d) => q.map(([a, y]) => [a, y, z + d]), A = f(0.1), B = f(-0.1), o = { r: 0.7, g: 0.2, b: 0.3 };   // a bracket, thinner to its end
       if (s > 0) { m.quad(STEEL, ...A, o); m.quad(STEEL, ...B.reverse(), o); B.reverse(); m.quad(STEEL, B[0], B[1], A[1], A[0], o); } else { m.quad(STEEL, ...A.reverse(), o); A.reverse(); m.quad(STEEL, ...B, o); m.quad(STEEL, A[0], A[1], B[1], B[0], o); } } }
-  if (!lite) for (const x of [-6.6, -3.2, -1.6, 0, 1.6, 3.2, 6.6]) m.box(STEEL, [x, -0.6, 0], [0.22, 0.5, 2 * FACE], { skip: 'fkt', r: 0.45, g: 0, b: 0.12 });
-  for (const s of [-1, 1]) for (const e of [-1, 1]) { const a = e * half, b = e * (FACE + 1.2), z = (a + b) / 2, l = Math.abs(b - a); m.box(STEEL, [s * TRUSS.x, -1.9, z], [0.34, 1.5, l], { r: 0.8, g: 0.12, b: 0.4 }); if (!lite) { for (const y of [-1.2, -2.62]) m.box(STEEL, [s * TRUSS.x, y, z], [0.56, 0.08, l], { g: 0.3, b: 0.3 }); for (let t = 1; t < l; t += 1.7) for (const k of [-1, 1]) m.box(STEEL, [s * TRUSS.x + k * 0.21, -1.9, a + e * t], [0.1, 1.36, 0.09], { r: 0.75, g: 0.25, b: 0.35 }); } }
+  if (!lite && !cast) for (const x of [-6.6, -3.2, -1.6, 0, 1.6, 3.2, 6.6]) m.box(STEEL, [x, -0.6, 0], [0.22, 0.5, 2 * FACE], { skip: 'fkt', r: 0.45, g: 0, b: 0.12 });
+  if (!cast) for (const s of [-1, 1]) for (const e of [-1, 1]) { const a = e * half, b = e * (FACE + 1.2), z = (a + b) / 2, l = Math.abs(b - a); m.box(STEEL, [s * TRUSS.x, -1.9, z], [0.34, 1.5, l], { r: 0.8, g: 0.12, b: 0.4 }); if (!lite) { for (const y of [-1.2, -2.62]) m.box(STEEL, [s * TRUSS.x, y, z], [0.56, 0.08, l], { g: 0.3, b: 0.3 }); for (let t = 1; t < l; t += 1.7) for (const k of [-1, 1]) m.box(STEEL, [s * TRUSS.x + k * 0.21, -1.9, a + e * t], [0.1, 1.36, 0.09], { r: 0.75, g: 0.25, b: 0.35 }); } }
   await rest();
   const cuts = lite ? [-end, end] : Array.from({ length: 21 }, (_, i) => -end + 2 * end * i / 20); for (let i = 0; i + 1 < cuts.length; i++) { const z = (cuts[i] + cuts[i + 1]) / 2, l = cuts[i + 1] - cuts[i] - (lite ? 0 : 0.02), run = lite ? 0.5 : 0.34 + 0.4 * Math.abs(Math.sin(i * 2.7 + 1));
     m.box(CAST, [0, SLAB - 0.15, z], [2 * EDGE, 0.3, l], { skip: 'fk', r: 1, g: 0.2, b: 0.2 }); for (const s of [-1, 1]) { const x = s * (EDGE - 0.22); m.box(CAST, [x, 0.27, z], [0.36, 0.66, l], { skip: 'fkb', g: 0.4, b: run }); m.box(CAST, [x + s * 0.24, -0.3, z], [0.12, 0.62, l], { skip: 'fk', g: 0.35, b: run }); } }   // a solid foot to the parapet that a wheel can lean on, and the cast edge outside it

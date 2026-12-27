@@ -1,0 +1,12 @@
+{
+  "area": "props_pits",
+  "caps": {"fileBytes":25000000,"videoBytes":25000000},
+  "files": [
+    {"file":"gear.glb","source":"tools/blender/props_pits/","licence":"own","author":"T-180"},
+    {"file":"gear_c.dds","source":"tools/blender/props_pits/","licence":"own","author":"T-180"},
+    {"file":"gear_n.dds","source":"tools/blender/props_pits/","licence":"own","author":"T-180"},
+    {"file":"pits.glb","source":"tools/blender/props_pits/","licence":"own","author":"T-180"},
+    {"file":"pits_c.dds","source":"tools/blender/props_pits/","licence":"own","author":"T-180"},
+    {"file":"pits_n.dds","source":"tools/blender/props_pits/","licence":"own","author":"T-180"}
+  ]
+}

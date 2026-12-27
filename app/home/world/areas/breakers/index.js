@@ -5,6 +5,7 @@
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { vec3 } from '../../../../vendor/three/build/three.tsl.js';
 import { raise, put, heap, stand, sees, rnd, old, under, mark, prints } from '../../props/index.js';
+import { tufts } from '../../props/tufts.js';
 import { yardSoon, yardMesh } from '../../hub/roads_yards.js';
 import { ROADS } from '../../outside/network.js';
 import { toWorld, yawOf } from '../plan.js';
@@ -37,8 +38,7 @@ function floor(w, ground) { const r = rnd(58), any = (l) => l[Math.floor(r() * l
   const spots = []; for (const row of AT.rows) for (let i = 0; i < row.n; i++) for (const k of [-1, 1]) for (let q = 0; q < 3; q++) if (r() < 0.66) spots.push([row.x + i * AT.pitch + (r() - 0.5) * 2, row.z + k * (2.05 + 0.5 * r())]);
   for (const [a, b, c, d, n] of [[8.6, 36.4, -3, 35.9, 16], [19.4, 36.4, 31.5, 36.2, 16], [42.5, 35.4, 51, 32.4, 14], [51.4, 32, 53.4, 12, 26], [53.4, 12, 52.9, -12, 26]]) for (let i = 0; i < n; i++) { const t = r(); spots.push([a + (c - a) * t + (r() - 0.5) * 0.7, b + (d - b) * t + (r() - 0.5) * 0.7]); }
   for (const [x, z, d, n] of [[37, 35.5, 3.4, 12], [26, 26.5, 3, 9], [21.5, 14.5, 2.4, 7], [23.2, 3, 3.6, 8], [22.5, 39, 0.8, 5], [2.4, 38.4, 1.4, 6], [-0.5, -5, 3.4, 9], [7, -21.6, 3.4, 9]]) for (let i = 0; i < n; i++) { const a = r() * 6.28; spots.push([x + d * Math.cos(a) * (0.8 + 0.4 * r()), z + d * Math.sin(a) * (0.8 + 0.4 * r())]); }
-  w.fine(() => { for (const [x, z] of spots) { const y = ground(x, z), high = 0.2 + 0.5 * r() ** 1.5, n = 22 + Math.floor(r() * 20), wide = 0.06 + 0.17 * r(), p = []; for (let i = 0; i < n; i++) { const a = r() * 6.28, d = wide * Math.sqrt(r()), b = a + (r() - 0.5) * 1.4, h = high * (0.5 + 0.5 * r()), out = h * (0.15 + 0.6 * r()), t = 0.0045 + 0.0045 * r(), X = x + d * Math.cos(a), Z = z + d * Math.sin(a), sx = -Math.sin(b) * t, sz = Math.cos(b) * t, mx = X + Math.cos(b) * out * 0.35, mz = Z + Math.sin(b) * out * 0.35, F = [X - sx, y, Z - sz], G = [X + sx, y, Z + sz], M = [mx - sx * 0.8, y + h * 0.62, mz - sz * 0.8], N = [mx + sx * 0.8, y + h * 0.62, mz + sz * 0.8], T = [X + Math.cos(b) * out, y + h, Z + Math.sin(b) * out]; p.push(F, G, N, F, N, M, M, N, T, G, F, N, N, F, M, N, M, T); }
-    w.put(any(['trunk', 'trunk', 'straw', 'trunk', 'leaf']), () => { const g = new THREE.BufferGeometry().setFromPoints(p.map((v) => new THREE.Vector3(...v))), q = new Float32Array(p.length * 3); for (let i = 0; i < p.length; i++) { q[3 * i] = (p[i][0] - x) * 0.8; q[3 * i + 1] = 1; q[3 * i + 2] = (p[i][2] - z) * 0.8; } g.setAttribute('normal', new THREE.BufferAttribute(q, 3)); return g; }); } }); }
+  tufts(w, ground, spots, r); }
 
 // ---- the crane and the gate are made in Blender (tools/blender/props_yard): a node for each paint, all of the crane's on the middle of its tracks ----
 const MADE = { file: 'props_yard/yard.glb', sheet: 'props_yard/yard' };
