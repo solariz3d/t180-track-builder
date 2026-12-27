@@ -13,6 +13,7 @@
 //     material, or discard under 0.5. Call it inside a Fn, once.
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { scan, noisePicture } from './scans.js';
+import { seen } from '../kit/surface.js';
 const { float, vec2, vec3, texture, abs, fract, floor, hash, mix, max, smoothstep, step, normalize, fwidth, dFdx, dFdy, length, cameraPosition, select } = TSL;
 
 const FRESH = vec3(0.098, 0.106, 0.126), MIDDLE = vec3(0.72, 0.40, 0.045), LINES = [vec3(0.66, 0.655, 0.63), vec3(0.016, 0.017, 0.020)];   // new tar; a middle line; what else is painted on it, and the gutter's dark
@@ -35,7 +36,7 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
   // what bites the edges: two sizes with no common measure, turned off the grid, or a road running along the picture's repeat is pinched like a string of beads
   const aslant = aslantOf(q), gnaw = nz(aslant.div(31.7)).b.sub(0.5).mul(1.1).add(nz(aslant.yx.div(12.9).add(0.17)).a.sub(0.5).mul(0.55));
   const wind = vec2(q.x.mul(WIND[0]).add(q.y.mul(WIND[1])), q.y.mul(WIND[0]).sub(q.x.mul(WIND[1])));
-  const G = stones.at(q, smoothstep(0.42, 0.58, mid.b)), heap = G.rgb.g.sub(1).mul(0.5).clamp(-0.4, 0.5);    // heap: which stones stand up, roughly their lightness
+  const G = stones.loose(q, smoothstep(0.42, 0.58, mid.b)), heap = G.rgb.g.sub(1).mul(0.5).clamp(-0.4, 0.5);    // heap: which stones stand up, roughly their lightness
   // which way the road's middle lies, on the ground: from how v runs across the screen
   const a = dFdx(q), b = dFdy(q), va = dFdx(v), vb = dFdy(v), det = a.x.mul(b.y).sub(a.y.mul(b.x)), aside = normalize(vec2(va.mul(b.y).sub(vb.mul(a.y)), vb.mul(a.x).sub(va.mul(b.x))).mul(select(det.greaterThan(0), float(1), float(-1))).add(1e-9));
   const tip = (slope) => normalize(N.add(vec3(slope.x, 0, slope.y)));
@@ -48,7 +49,7 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
 
   if (paved) {
     const worn = (x) => (kept ? x.mul(float(1).sub(kept)) : x), never = (x) => (kept ? mix(x, float(-1), kept) : x);   // what use and weather did, less where it is kept
-    const wheels = wheelAt(0.84, 0.5), T = tar.at(q, smoothstep(0.42, 0.58, mid.a));
+    const wheels = wheelAt(0.84, 0.5), T = tar.loose(q, smoothstep(0.42, 0.58, mid.a));
     // the edge: bitten by the metre, crumbled by the hand; where somebody still looks after the tar it only wanders a little
     const bite = gnaw.mul(0.8).add(fine.r.sub(0.5).mul(0.34)).sub(smoothstep(0.62, 0.72, big.b).mul(0.5)), e = kept ? half.sub(av).add(worn(bite.sub(0.25)).mul(smoothstep(0.55, 0.1, kept).mul(0.8).add(0.2))) : half.sub(av).add(bite).sub(0.25);
     // where it goes to pieces: holes first, then islands, then nothing
@@ -87,12 +88,14 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
   // packed earth: two pale smooth ruts pressed into it, loose stones on the crown and thrown out along the sides, sand over all of it here and there
   // looked down on from high up, as a map is read, a dirt road is its two dark sides and the pale strip between them, whole from end to end; from the seat of a car the sand may hide it
   const above = smoothstep(0.45, 0.8, cameraPosition.y.sub(P.y).div(far.max(1))).mul(smoothstep(120, 450, far));
+  // a yard of it lies whole under the eye, so what repeats here in few metres is broken up: its lumps are of two sizes, one turned, by patches, and where a repeat of its crumbs is only some dots wide, larger ones that come round after 19 m take their place, and stand in for the stones' own unevenness (far off)
+  const lumps = mix(mid, nz(aslant.div(11.9).add(0.4)), smoothstep(0.42, 0.58, big.a)), close = seen(q.div(1.45)), crumbs = mix(nz(aslant.div(19).add(0.2)), fine, close), uneven = crumbs.a.sub(0.5).mul(float(1).sub(close)).mul(0.55);
   const rut = wheelAt(0.86, 0.46), pass = wheelAt(mix(float(1.7), float(2.35), wide), 0.5).mul(smoothstep(0.4, 0.62, big.g)).mul(mix(float(0.4), float(0.75), wide)), worn = max(rut, pass);
-  const x = av.sub(half.mul(0.86)), berm = smoothstep(0.75, 0.1, abs(x)).mul(mid.r.mul(0.8).add(0.3)), e = half.sub(av).add(gnaw.mul(1.2)).add(fine.r.sub(0.5).mul(0.5)).sub(end ? float(end).mul(half).mul(1.4) : float(0));
-  const loose = cut(berm.mul(0.75).add(float(1).sub(worn).mul(0.28)).add(heap).add(mid.b.sub(0.5).mul(0.8)).sub(0.42), 0.06).mul(smoothstep(-0.7, 0.1, e)), press = max(worn.mul(0.95), smoothstep(0.1, 1.3, e).mul(0.7));
+  const x = av.sub(half.mul(0.86)), berm = smoothstep(0.75, 0.1, abs(x)).mul(lumps.r.mul(0.8).add(0.3)), e = half.sub(av).add(gnaw.mul(1.2)).add(crumbs.r.sub(0.5).mul(0.5)).sub(end ? float(end).mul(half).mul(1.4) : float(0));
+  const loose = cut(berm.mul(0.75).add(float(1).sub(worn).mul(0.28)).add(heap).add(uneven).add(lumps.b.sub(0.5).mul(0.8)).sub(0.42), 0.06).mul(smoothstep(-0.7, 0.1, e)), press = max(worn.mul(0.95), smoothstep(0.1, 1.3, e).mul(0.7));
   // from afar the sand's rim is not seen as a line: cut hard there, its tongues stand across the road like the teeth of a comb
-  const depth = tongue.add(side.mul(0.12)).sub(worn.mul(0.12)).sub(0.64), sand = cut(depth.add(fine.g.sub(0.5).mul(0.08)).add(heap.mul(-0.08)), mix(float(0.02), float(0.22), smoothstep(12, 80, far))).mul(0.92).mul(float(1).sub(above.mul(0.85)));
-  const earth = mix(vec3(0.40, 0.225, 0.135), vec3(0.55, 0.335, 0.21), worn.mul(0.75).add(big.r.mul(0.25))).mul(mix(vec3(1), G.rgb, float(0.62).sub(worn.mul(0.34)))).mul(fine.b.sub(0.5).mul(0.16).add(1)), rock = vec3(0.415, 0.245, 0.155).mul(G.rgb);
+  const depth = tongue.add(side.mul(0.12)).sub(worn.mul(0.12)).sub(0.64), sand = cut(depth.add(crumbs.g.sub(0.5).mul(0.08)).add(heap.mul(-0.08)), mix(float(0.02), float(0.22), smoothstep(12, 80, far))).mul(0.92).mul(float(1).sub(above.mul(0.85)));
+  const earth = mix(vec3(0.40, 0.225, 0.135), vec3(0.55, 0.335, 0.21), worn.mul(0.75).add(big.r.mul(0.25))).mul(mix(vec3(1), G.rgb, float(0.62).sub(worn.mul(0.34)))).mul(crumbs.b.sub(0.5).mul(0.16).add(1)), rock = vec3(0.415, 0.245, 0.155).mul(G.rgb).mul(crumbs.r.sub(0.5).mul(float(1).sub(close)).mul(0.5).add(1));
   // a rut's sides, from the slope of its own pressing
   const u = v.sub(roam), dip = (c) => { const y = abs(u).sub(c); return y.div(0.3).mul(smoothstep(0.55, 0.1, abs(y))).mul(u.sign()); }, sides = dip(0.86).mul(-0.16).add(x.mul(smoothstep(0.7, 0.1, abs(x))).mul(v.sign()).mul(0.55));
   const cover = max(max(press.mul(cut(e.add(heap.mul(0.8)).sub(0.12), 0.08)), loose), cut(e).mul(above)), sideOf = smoothstep(half.mul(0.36), half.mul(0.56), av).mul(above);
