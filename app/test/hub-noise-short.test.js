@@ -14,6 +14,7 @@ test('every surface holds the noise it calls, the tenth as well as the first, an
   for (let round = 0; round < 3; round++) for (const [f, make] of Object.entries(surfaces)) { const text = textOf(TSL.Fn(() => TSL.vec3(make()))()); assert.equal(count(text, 'fn ' + f), 1, f + ', round ' + round); if (f === 'shortNoise3') assert.equal(count(text, 'fn shortNoiseLevel'), 1); } });
 test('the cell noise refuses what it was not made for', () => { assert.throws(() => N.mx_worley_noise_float(TSL.positionWorld, 0.5), /noise_short/); });
 test('no place outside takes the noise from three itself', () => {
+  // (a place that is handed TSL by the desert has the short one in it: only a file that fetches three's own can go back to it)
   const files = ['areas', 'outside', 'roadside'].flatMap((d) => fs.readdirSync(path.join(WORLD, d), { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => path.join(WORLD, d, f))), bad = [];
-  for (const f of files) { const s = fs.readFileSync(f, 'utf8'); if (/TSL\.mx_noise_float/.test(s) || (/import \* as TSL/.test(s) && /\{[^{}]*\bmx_noise_float\b[^{}]*\} = TSL/.test(s))) bad.push(path.relative(WORLD, f)); }
+  for (const f of files) { const s = fs.readFileSync(f, 'utf8'); if (/import \* as TSL/.test(s) && (/TSL\.mx_noise_float/.test(s) || /\{[^{}]*\bmx_noise_float\b[^{}]*\} = TSL/.test(s))) bad.push(path.relative(WORLD, f)); }
   assert.ok(files.length > 100); assert.deepEqual(bad, []); });
