@@ -143,8 +143,8 @@ function pictures() {
     for (let i = 0; i < width * width; i++) for (let c = 0; c < 3; c++) d[3 * i + c] = toLinear(rgba[4 * i + c] / 255) / mean[c]; return down(3, 3, { s: width, d }); };
   // the cliff's slopes, across and up the picture (landskin.js slo)
   const slopes = () => { const { width, rgba } = decodeDds(fileOf(SCANS.cliff.normal), 128), d = new Float32Array(width * width * 2); for (let i = 0; i < width * width; i++) { d[2 * i] = rgba[4 * i + 3] / 127.5 - 1; d[2 * i + 1] = rgba[4 * i + 1] / 127.5 - 1; } return down(Math.log2(1024 / width), 2, { s: width, d }); };
-  // the desert floor's map (outside/grounds.bin): the colours, the patterns' shares, the bushes from above
-  const grounds = () => { const all = GROUNDS.plain(), n = GROUNDS.LAYER; GROUNDS.unpack(zlib.gunzipSync(fileOf('../outside/grounds.bin')), all); GROUNDS.bushes(all); const [lean, kinds, bushes] = [0, 1, 2].map((k) => ({ s: GROUNDS.N, d: Float32Array.from(all.subarray(k * n, (k + 1) * n), (v) => v / 255) })); return { lean: { levels: [lean], ch: 4, first: 0 }, kinds: { levels: [kinds], ch: 4, first: 0 }, bushes: down(0, 4, bushes) }; };
+  // the desert floor's map (outside/grounds.bin): the colours, the patterns' shares
+  const grounds = () => { const all = GROUNDS.plain(), n = GROUNDS.LAYER; GROUNDS.unpack(zlib.gunzipSync(fileOf('../outside/grounds.bin')), all); const [lean, kinds] = [0, 1].map((k) => ({ s: GROUNDS.N, d: Float32Array.from(all.subarray(k * n, (k + 1) * n), (v) => v / 255) })); return { lean: { levels: [lean], ch: 4, first: 0 }, kinds: { levels: [kinds], ch: 4, first: 0 } }; };
   return pics = { grounds: grounds(), cliffSlopes: slopes(), noise: down(0, 4, { s: 256, d: Float32Array.from(drift(), (v) => v / 255) }), sand: scan('sand'), gravel: scan('gravel'), cliff: scan('cliff') };
 }
 
@@ -173,18 +173,17 @@ const mul3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const eased = (a, c, k) => [a[0] * (1 + (c[0] - 1) * k), a[1] * (1 + (c[1] - 1) * k), a[2] * (1 + (c[2] - 1) * k)];   // a times a picture, its contrast turned down
 
 // ---- each place's own ground, over the common sand: outside/grounds.js patternsAt, its names and its numbers ----
-// A dot of the land's pictures is wider than a bush, and the same picture lies under the car: a bush drawn sharp would be a dark blot there. So bushes are read SOFT times wider than a dot: their tone, in drifts
-const SAND = [0.625, 0.33, 0.1875], WASH = [1.28, 1.44, 1.54], SLAB = [0.70, 0.47, 0.335], SLAB_K = 0.62, NONE = 0.004, SOFT = 4, BUSHY = smoothstep(45, 170, EYE);
+const SAND = [0.625, 0.33, 0.1875], WASH = [1.28, 1.44, 1.54], SLAB = [0.70, 0.47, 0.335], SLAB_K = 0.62, NONE = 0.004;
 const noiseAt = (dot) => { const { noise } = pictures(); return (c, u, v, m) => read(noise, c, u, v, Math.log2(256 * dot / m)); };   // m: the metres one repeat covers, the shorter way: what is finer than a dot is seen as its mean
 const onMap = (pic, c, x, z) => read(pic, c, x / (2 * GROUNDS.HALF) + 0.5, z / (2 * GROUNDS.HALF) + 0.5, 0);
 function leanAt(x, z) { const { lean } = pictures().grounds, wash = onMap(lean, 3, x, z); return [0, 1, 2].map((c) => onMap(lean, c, x, z) * GROUNDS.MOST * 255 / 256 * lerp(1, WASH[c], wash)); }
 function groundAt(x, z, dot, nz) {
-  const { kinds, bushes } = pictures().grounds, lean = leanAt(x, z), [bush, streaky, slabby, painted] = [0, 1, 2, 3].map((c) => onMap(kinds, c, x, z)); let streak = 0, slab = 0, chalk = 0, rust = 0, grown = 0;
+  const { kinds } = pictures().grounds, lean = leanAt(x, z), [bush, streaky, slabby, painted] = [0, 1, 2, 3].map((c) => onMap(kinds, c, x, z)); let streak = 0, slab = 0, chalk = 0, rust = 0;
   if (Math.max(streaky, slabby, painted) > NONE) { const run = x * 0.83 + z * 0.56, lie = z * 0.83 - x * 0.56, bend = (nz(0, x / 700, z / 700, 700) - 0.5) * 90, thin = (c) => nz(c, run / 620 + 0.3, lie / 74 + bend / 148 + 0.3, 74);
     if (streaky > NONE) streak = smoothstep(0.50, 0.70, nz(1, run / 1900, (lie + bend) / 330, 330) * 0.6 + thin(2) * 0.4) * streaky;
     if (Math.max(slabby, painted) > NONE) { const patch = (c) => nz(c, (x + bend) / 420 + 0.7, (z + bend) / 420 + 0.7, 420), beds = (c) => nz(c, (x * 0.94 + z * 0.34 + bend) / 880 + 0.15, (z * 0.94 - x * 0.34) / 170 + 0.15, 170);
       slab = smoothstep(0.50, 0.58, beds(1) * 0.62 + (slabby > NONE ? thin(0) : 0.5) * 0.13 + patch(2) * 0.25) * slabby; chalk = smoothstep(0.50, 0.78, patch(1) * 0.6 + beds(0) * 0.4) * painted; rust = smoothstep(0.50, 0.36, patch(0) * 0.55 + beds(2) * 0.45) * painted; } }
-  if (BUSHY * bush > NONE) { const of = (c, u, v, m) => read(bushes, c, u, v, Math.log2(GROUNDS.N * dot * SOFT / m)); grown = Math.max(of(0, x / 940, z / 940, 940) * 0.75, of(1, (x * 0.8 + z * 0.6) / 1370, (z * 0.8 - x * 0.6) / 1370, 1370)) * BUSHY * bush * (1 - Math.max(slab, chalk) * 0.85); }
+  const grown = bush * GROUNDS.GREENERY * (1 - Math.max(slab, chalk) * 0.85);
   const put = (sand) => { let s = sand.map((v, c) => v * lean[c] * lerp(1, [1.17, 1.24, 1.32][c], streak)); s = mix3(s, SLAB, slab * SLAB_K); s = mix3(s, [0.52, 0.195, 0.115], rust * 0.55); s = mix3(s, [0.72, 0.53, 0.42], chalk * 0.5); return mix3(s, [0.155, 0.125, 0.065], grown * 0.85); };
   return { lean, slab, chalk, hard: Math.max(slab, chalk, rust), put };
 }

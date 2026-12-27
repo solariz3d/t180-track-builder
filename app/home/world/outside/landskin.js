@@ -63,13 +63,13 @@ export function makeSkin({ pics }) {
     const wide = smoothstep(4300, 5900, length(q)).toVar(), a = nz(q.div(310)).toVar(), b = nz(q.div(47).add(0.31)).toVar();
     const farOf = () => { const turned = (v) => vec2(v.x.mul(0.86).add(v.y.mul(0.51)), v.y.mul(0.86).sub(v.x.mul(0.51))), by = vec2(about(nzg(on((v) => turned(v).div(7900))).r), about(nzg(on((v) => turned(v).div(7900), 0.5)).g)).mul(900).toVar();
       const at = (x, y, off) => { const g = on((v) => turned(v).div(vec2(x, y)), off); return nzg({ ...g, u: g.u.add(by.div(vec2(x, y))) }); }; return at(15500, 5300, 0).r.mul(0.62).add(at(6100, 1500, 0.3).g.mul(0.38)); };
-    let placed = null; const place = () => { placed = patternsAt({ on, nzg, dCam }); };   // each place's own ground, over the common sand (grounds.js): called where loose ground shows, before anything asks for it
+    let placed = null; const place = () => { placed = patternsAt({ on, nzg }); };   // each place's own ground, over the common sand (grounds.js): called where loose ground shows, before anything asks for it
     // stones lie in drifts: where water last ran, and on the crowns the wind keeps bare
     const stones = smoothstep(0.56, 0.72, b.b.mul(0.55).add(a.g.mul(0.45))).mul(smoothstep(190, 60, dCam)).mul(0.85).toVar();
     // what all loose ground shares: the two fine scans, each read only as near as it is seen, and the clay of a dry lake
     const shared = () => { const s1c = vec3(1).toVar(), s1s = vec2(0).toVar(), g1c = vec3(1).toVar(), g1s = vec2(0).toVar(), crack = float(0).toVar();
       If(near.greaterThan(0), () => { const g = on((v) => v.div(3)); s1c.assign(col(pics.sand, g)); s1s.assign(slo(pics.sand, g)); });
-      If(stones.greaterThan(0).or(near.greaterThan(0)), () => { const g = on((v) => v.div(2.48)); g1c.assign(col(pics.gravel, g)); If(near.greaterThan(0), () => { g1s.assign(slo(pics.gravel, g)); }); });
+      If(stones.greaterThan(0).or(near.greaterThan(0)), () => { const g = on((v) => v.div(2.48)); g1c.assign(mix(vec3(1), col(pics.gravel, g), smoothstep(0.042, 0.011, TSL.sqrt(length(g.x).mul(length(g.y)))))); If(near.greaterThan(0), () => { g1s.assign(slo(pics.gravel, g)); }); });
       const grit = dot(s1c, vec3(0.33)).sub(1).mul(0.6).mul(near).toVar();
       // a dry lake: pale clay, drier and whiter in wide patches, cracked where the eye is near
       If(cover.x.greaterThan(0.4).and(dCam.lessThan(160)), () => { const crackle = abs(mx_noise_float(vec3(q.mul(0.55), 41))).min(abs(mx_noise_float(vec3(q.mul(0.42).add(9), 43)))); crack.assign(smoothstep(0.045, 0.0, crackle).mul(smoothstep(160, 25, dCam)).mul(smoothstep(0.4, 0.65, cover.x)).mul(0.3)); });   // ground dug for a road is pale by a third at most (tools/hub-land.cjs) and has no cracks

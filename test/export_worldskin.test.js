@@ -44,7 +44,7 @@ function hubSkin() {
   tsl.TSL = { fract: zip((v) => v - Math.floor(v)), cos: zip(Math.cos) };
   const eye = new V(0, 0, 0), text = HUB.slice(HUB.indexOf('export function makeSkin')).replace('export function', 'return function').replace('smoothstep(120, 700, dCam)', `smoothstep(120, 700, float(${K.BEDS}))`), P = K.pictures(), pic = (c) => ({ c, n: null, mean: [1, 1, 1] });
   // each place's own ground: the text of grounds.js from its numbers on, over the same map
-  const { HALF, MOST } = require('../app/home/world/outside/grounds_map.js'), G = P.grounds, layers = [G.lean, G.kinds, G.bushes], words = { ...tsl, HALF, MOST, map: 'the map', texture: (_, q) => ({ depth: (k) => bilinear(layers[k].levels[0], 4, q) }) };
+  const { HALF, MOST, GREENERY } = require('../app/home/world/outside/grounds_map.js'), G = P.grounds, layers = [G.lean, G.kinds], words = { ...tsl, HALF, MOST, GREENERY, map: 'the map', texture: (_, q) => ({ depth: (k) => bilinear(layers[k].levels[0], 4, q) }) };
   tsl.patternsAt = new Function(...Object.keys(words), `${FLOOR.slice(FLOOR.indexOf('const layer = '), FLOOR.indexOf('// what tools/hub-grounds.cjs works out')).replace(/export /g, '')}\n${/^export const SLAB = .*$/m.exec(FLOOR)[0].replace('export ', '')}\nreturn patternsAt;`)(...Object.values(words));
   const skin = new Function(...Object.keys(tsl), 'cameraPosition', text)(...Object.values(tsl), eye)({ pics: { noise: P.noise, sand: pic(P.sand), gravel: pic(P.gravel), cliff: pic(P.cliff) } });
   return (p) => { face.n = p.n; eye.v = [p.x, p.y + K.EYE, p.z]; return skin(new V(p.x, p.y, p.z), new V(...p.n), new V(...p.cover)).alb.v; };
