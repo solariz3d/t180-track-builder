@@ -52,6 +52,7 @@
   #exportbanner[hidden] { display: none; }
   #exportbanner .eb-head { font-size: 16px; font-weight: 600; letter-spacing: .02em; color: var(--text); }
   #exportbanner.done .eb-head { color: var(--accent); }
+  #exportbanner.done .eb-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }   /* a long track has dozens of warnings: where it went and the first of them here, all of them in the status line at the left */
   #exportbanner.failed { border-top-color: var(--bad-text, var(--bad)); }
   #exportbanner.failed .eb-head { color: var(--bad-text, var(--bad)); }
   #exportbanner.done, #exportbanner.failed { cursor: pointer; }

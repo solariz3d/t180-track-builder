@@ -644,6 +644,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **A finished export no longer covers the window.** A long track's warnings filled the Done banner from top to bottom. It says where the track went and shows the first lines now; the whole list stays at the left. `app/index.html`.
 - **The menus open over the list of environments.** While the builder asked where a track lies, every menu opened behind that list, so File, Open could not be reached until a place was chosen. The list lies under the menus now. `app/index.html`.
 - **The world no longer comes apart when you look round slowly.** The hub paints what stands still once and keeps the picture while the eye rests. A free camera that only turned was not seen to move, so what moves was drawn from the new angle over a picture from the old one. `app/home/world/held.js`.
 - **Nobody can fall off the south rim road and drive out of the map.** The tops the road runs along lie open to the outside for most of twenty kilometres, and a car may fall down any drop. A dry wash with a sheer far bank now runs
