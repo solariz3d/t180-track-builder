@@ -7,6 +7,12 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Signs stand still as one drives past them in Assetto Corsa.** The town hotel's letters were bars that crossed in one plane, and its old painted name a board a centimetre before the brick: the game showed the two by turns. What lies right behind something else is taken out of every place. `src/export/worldcover.js`; `test/export_worldcover.test.js`.
+- **Desert bushes look like bushes in Assetto Corsa.** Each is ten cards, written whole: a dark folded cup. They are cut to their twigs by the hub's own picture. `src/export/worldsprig.js`.
+- **Tyre marks, ruts, oil and trodden ways are in Assetto Corsa, on the ground they belong to.** They stood from half a centimetre to sixteen too high and were left out. `src/export/look/marks.js` `lying`.
+- **The gravel by the dam no longer climbs the rock beside it**, in the hub and in Assetto Corsa. `areas/dam/index.js` `onFloor`.
+- **The drive-in shows a frame of its film after dusk in Assetto Corsa**, and a white board by day: it was one lit colour. `src/export/look/film.js`. The saloon's doorway is the brown of its room and no longer grey.
+- **Wrecks and barrels have a lighter copy in Assetto Corsa** from 60 m past the edge of where they lie: at the breakers' yard 365,000 triangles for 1.26 million. `src/export/worldlook.js` `lighter`.
 - **The painted lines of the town's main street are no bumps in Assetto Corsa.** Each parking line was a bar 7 cm high that a wheel met. A wheel meets the road under it now. `src/export/worldwrite.js` `offPaint`; `tools/world-ac.cjs --world --only ground` writes what is hit by itself.
 - **The wind pump's wheel, the wind sock and the washing no longer glow by night in Assetto Corsa.** The table took them for lamp glass. `src/export/worldfx.js`.
 - **The houses on front street stand in Assetto Corsa with their own boards, shingles, brick and glass.** One formula draws all of that in the hub, and the game cannot run it, so the houses would have been written in one plain colour. The formula is now run once while the world is written, for every dot of a picture, and each face has its own piece of it: paint has flaked on the same boards as in the hub. After dusk the same windows are lit. The trees and shrubs of their yards are cut to sprigs by the hub's own picture; they would have been solid cards. Not kept: the relief of boards and iron, which is only painted. `src/export/look/houses.js`.
