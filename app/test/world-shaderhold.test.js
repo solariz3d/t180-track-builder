@@ -49,3 +49,11 @@ test('an eye that circles while a car is asked for counts as resting, and one th
   eye.saw(true); assert.equal(eye.still(), false, 'the flight sets off');
   t += 499; assert.equal(eye.still(), false); t += 1; assert.equal(eye.still(), true, 'it has stood for as long as it takes');
 });
+
+test('the place he waits for goes into the next compile alone, before all that stood in line first', async () => {
+  const { nextOf } = await load(), q = (name, first = false) => ({ name, first }), names = (l) => l.map((x) => x.name);
+  const line = [q('road', true), q('dam'), q('farms'), q('protos'), q('cave')];
+  assert.deepEqual(names(nextOf(line, { most: 2, wanted: 'protos' })), ['protos']);
+  assert.deepEqual(names(nextOf(line, { most: 2, wanted: 'protos' })), ['road'], 'it is not in the line: as ever');
+  assert.deepEqual(names(nextOf(line, { most: 2 })), ['dam', 'farms']); assert.deepEqual(names(nextOf(line, { most: 2 })), ['cave']); assert.deepEqual(nextOf(line, { most: 2 }), []);
+});

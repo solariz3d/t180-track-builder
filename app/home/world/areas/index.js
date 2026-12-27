@@ -89,7 +89,7 @@ export const ORDER = ['protos', 'dam', 'farms', 'solartower', 'grandstand', 'cli
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }
 
 // loadAreas({ ctx, parent, compile, order, modules, kit, onArea }) -> { done, areas, settled(), near(name, ask), nearAt(eye, ask), tick(dt, camera, seen), setSun(sun, soon), turning(), dispose(), info() }
-//   compile(object)  makes an object's pipelines off-frame before it is shown; done resolves when every area is in or left out
+//   compile(object, name)  makes an object's pipelines off-frame before it is shown, name: the place it is of; done resolves when every area is in or left out
 //   setSun(sun, soon)   turns the areas that follow the sun: now, or with soon one a frame, in tick. turning(): is any still to be turned
 //   arrive           arrive.js createArrivals: a place that is ready stands hidden until the eye does not see it come; left out, it is shown at once
 //   next(names)      which of those still to be made is made next (whatnext.js); left out, they come in their order
@@ -106,7 +106,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // distance, a crowd with nobody in it yet) is compiled with the rest: three passes hidden things by, and the first frame that shows one would build it
   const ready = async (rec, obj) => { const put = []; obj.visible = true; obj.updateMatrixWorld(true);
     if (obj.traverse) obj.traverse((o) => { if (o.isLOD) { put.push([o, 'autoUpdate', o.autoUpdate]); o.autoUpdate = false; } if (!o.visible) { put.push([o, 'visible', false]); o.visible = true; } });
-    try { await compile(obj); } finally { for (const [o, k, was] of put) o[k] = was; } };
+    try { await compile(obj, rec.name); } finally { for (const [o, k, was] of put) o[k] = was; } };
 
   // each step runs whole, so each begins in a frame of its own (breathe): the end of one and the start of the next were one long frame.
   // Two halves. make: built, standing where it belongs, its shadows drawn. finish: its shaders built, then shown. Most of the second is waiting, so the next
