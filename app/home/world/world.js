@@ -80,6 +80,7 @@ import { MIRROR, topsTall, GLIDE } from './themes/og.js';
 import { H as TOP_Y, R as TOP_R } from './ringlayout.js';
 import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
+import { createPainting } from './painting.js';   // the chosen car while it is painted (app/home/paint/)
 import { createRest } from './rest.js';   // and the largest groups of them, with a watch that nothing in them moves
 
 const { skinOverrides, shownPictures } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, ratioFor, watchRatio, whenStill } = window.T180WorldPixels;
@@ -586,7 +587,7 @@ class T180World extends HTMLElement {
       W.frames++; W.dt = dt; clock.tick(dt); air.step(dt); quiet.step();
       theme.tick(dt);
       if (sharpDue && sharpDue++ > 2 && !theme.moving()) { sharpDue = 0; sharpen(); }   // the glide landed: its neighbours in their full pictures now (goNow)
-      const now = performance.now(); tables.step(gap, now, walk.on());   // by the clock, so no stop makes them stick (loop.js) (while he walks the car and its deck stand still)
+      const now = performance.now(); if (painter) painter.turn(dt); tables.step(gap, now, walk.on() || !!painter);   // by the clock, so no stop makes them stick (loop.js) (while he walks the car and its deck stand still)
       theme.place();
       if (flying || padMoved() || (hand && hand.revving())) idle.input();   // flying is input, and so is a foot held down: no idle shot starts under either
       if (trip && !isAway()) { camera.getWorldDirection(fwd); trip.saw(camera.position.toArray(), fwd.toArray(), camera.fov, dt); }
@@ -601,6 +602,7 @@ class T180World extends HTMLElement {
       if (viewLine) { const say = view.line(); if (viewLine.textContent !== say) viewLine.textContent = say; }
       const from = (ip && ip.near) || mod.lens.near; if (camera.near !== from) { camera.near = from; camera.updateProjectionMatrix(); }   // a shot far out begins to draw further off (idleshots.js air)
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
+      if (painter) { idle.input(); camera.getWorldDirection(fwd); hubEye.eye.copy(camera.position); hubEye.target.copy(camera.position).addScaledVector(fwd, 10); const p = painter, at = p.frame(dt, hubEye); camera.position.set(...at.eye); camera.lookAt(...at.target); if (camera.fov !== mod.lens.fov) { camera.fov = mod.lens.fov; camera.updateProjectionMatrix(); } p.look(); }
       if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
       if (noviceCars) noviceCars.frame(eyeFor(camera), true, true, !!W.flight);
@@ -611,6 +613,7 @@ class T180World extends HTMLElement {
       if (theme.heat) theme.heat.tick(dt, { on: home.state.heat !== false, still: this.reduce.matches });   // by the hub's clock and its own setting (hub/heat.js)
       if (show) show.tick(dt);   // after whatever moves the car's body this frame
     };
+    let painter = null; const hubEye = { eye: new THREE.Vector3(), target: new THREE.Vector3() };   // the car is being painted (below): the camera and the car's turn are the painter's, the keys and the mouse the Paint mode's
     let flying = false, nc = null, pilot = null, hand = null, rock = null, music = null, wind = null, panel = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
     const walk = createWalk();
     // whoever walks or flies leaves the way they went (areas/well/came.js), when they stop and when the window closes on them
@@ -622,7 +625,7 @@ class T180World extends HTMLElement {
     const endDrag = () => { const was = drag; drag = null; if (was && was.on) turner.up(slots[chosen].angle, performance.now()); };
     const takeHold = (e) => { drag.on = true; drag.x = e.clientX; turner.down(slots[chosen].angle, performance.now()); this.setPointerCapture(e.pointerId); };
     this.addEventListener('pointerdown', (e) => {
-      if (flying || (e.button !== 0 && e.button !== 2) || (drag && drag.on && drag.id !== e.pointerId)) return;
+      if (flying || painter || (e.button !== 0 && e.button !== 2) || (drag && drag.on && drag.id !== e.pointerId)) return;
       endDrag(); drag = { id: e.pointerId, held: e.button === 2 ? 2 : 1, x: e.clientX, on: false }; if (e.button === 2) { takeHold(e); e.preventDefault(); } });
     this.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return; if (!(e.buttons & drag.held)) return endDrag();
@@ -727,7 +730,7 @@ class T180World extends HTMLElement {
     }));
     // after a glide lands, the chosen car wears the chosen skin (a glide places a car in its first skin if it was not read yet)
     const keys = (e) => {
-      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !this._shown || !this.isActive() || e.ctrlKey || e.altKey || e.metaKey) return;
+      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !this._shown || painter || !this.isActive() || e.ctrlKey || e.altKey || e.metaKey) return;
       const tg = e.target; if (tg && tg.closest && tg.closest('input, select, textarea, [contenteditable], [role="listbox"]')) return;
       if (document.querySelector('details[open], dialog[open]')) return;   // a menu or a dialog is open: its own keys, never a glide behind it
       if (!cars.length) return;
@@ -748,7 +751,7 @@ class T180World extends HTMLElement {
       .then(({ createRig }) => (nc = createNoclip({ createRig })), (e) => { ncLoad = null; throw e; }));
     const lockPointer = () => { try { const p = canvas.requestPointerLock(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* no lock: a held button looks instead */ } };
     const flyOn = (who = nc, from = null) => {   // from: where he stood in the world before this one (stood, above)
-      if (flying || this._disposed || !this._shown || !this.isActive()) return;
+      if (flying || painter || this._disposed || !this._shown || !this.isActive()) return;
       if (who === walk) { startTo = null; if (trip) trip.cut(); const F = theme.feet(); walk.enter({ solids: [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid)), ...(noviceCars ? noviceCars.bodies().map((c) => F.car(c.x, c.z, c.yaw, c.len, c.wid)) : [])], at: from ? from.at : F.standAt(chosen), bound: F.bound,
         cars: slots.filter((sl) => sl.placed && sl.size).map((sl) => ({ i: sl.i, x: sl.sg.position.x, y: sl.sg.position.y, z: sl.sg.position.z, turn: sl.sg.rotation.y + sl.angle, len: sl.size.len, wid: sl.size.wid, hgt: sl.size.hgt })), onSee: () => sayWalk() }); }
       else if (from) nc.enter(from.eye, from.target);
@@ -789,6 +792,7 @@ class T180World extends HTMLElement {
       if ((tg && tg.closest && tg.closest('input, select, textarea, [contenteditable], [role="listbox"]')) || document.querySelector('details[open], dialog[open]')) return;
       if (hand.key(e.code, chosen, e.repeat)) { e.preventDefault(); if (panel) panel.wake(); } };
     const flyKey = (e) => {
+      if (painter) return;
       if (viewLine && !flying && this._shown && this.isActive() && !e.ctrlKey && !e.altKey && !e.metaKey) {
         const r = e.code === 'F7' ? 'close' : view.on() ? view.key(e.code) : e.code === 'Escape' ? 'close' : false;
         if (r === 'close') viewOff(); if (r && e.code !== 'F7') { e.preventDefault(); e.stopImmediatePropagation(); return; }
@@ -861,6 +865,26 @@ class T180World extends HTMLElement {
       for (const i of [...walkHeld]) if (!close.includes(i)) { walkHeld.delete(i); letGo(i); }
       for (const i of close) { if (!walkHeld.has(i)) { holdCar(i); if (extras.has(i)) walkHeld.add(i); } if (walkHeld.has(i)) putOn(i); }
     };
+    // ---- THE CHOSEN CAR PAINTED (painting.js; the mode over it is app/home/paint/). A car chosen from behind the hub is painted here too: it stands in the chosen bay meanwhile ----
+    // paint() -> what the mode holds: painting.js's own, and { car, skin, listing(), read(path), leave(skin) }: leave lets the car go in that skin, or in the one it came in
+    this.paint = async () => {
+      if (painter) throw new Error('the car is being painted already'); if (this._disposed || W.backend !== 'webgpu') throw new Error('Paint needs the graphics card in a way this machine did not give (WebGPU)');
+      if (theme.wear) throw new Error('Paint opens in the Showroom. Choose it in Settings, The hub, World');
+      if (flying) flyOff(); if (viewLine) viewOff(); idle.input(); startTo = null; endDrag(); if (hand) hand.leave(); if (theme.gliding()) theme.cut(chosen);
+      const st = home.state, sl = slots[chosen], p = st.proto, was = { car: sl.car, skin: sl.skin || skinFor(sl) }, own = p ? [...st.protos, ...st.novices].find((x) => x.id === p.car) : null;
+      if (own) { if (trip) trip.cut(); sl.car = version(own); }
+      const id = sl.car.id, skin = own ? p.skin : st.choice.skin || was.skin, back = async (to) => { sl.car = was.car; skinShown = own ? skinShown : to; await wear(sl, to, true); if (own) { protoWas = null; followProto(home.state, -1); } };
+      try {
+        await wear(sl, skin, true); const model = await cache.model(id);
+        const nameOf = (k) => { const m = model.materials[k]; if (!m) return null; const w = shownPictures(m), q = w.find((x) => x.slot === 'txDetail') || w.find((x) => x.slot === 'txDiffuse'); return q ? q.texture : null; };
+        const compile = async (pairs) => { const g = new THREE.Group(); for (const [geo, mat] of pairs) { const q = new THREE.Mesh(geo, mat); q.frustumCulled = false; g.add(q); } g.position.copy(sl.sg.position); g.updateMatrixWorld(true); if (theme.mirror && theme.mirror.make) await theme.mirror.make(pairs); await compileInPass(g); };
+        const mine = painter = createPainting({ renderer, camera, slot: sl, stand: theme.standHeight, pictureOf: nameOf, reach: (x) => slotReach(x, x.i === theme.lit()), compile, canvas, reduced: () => this.reduce.matches, ended: (what) => { if (what === 'camera' && painter === mine) painter = null; } });
+        mine.cutNow = () => { if (painter === mine) painter = null; mine.cut(); }; painting = mine;
+        return Object.assign(mine, { car: id, skin, dir: carDir(id), listing: async () => { const l = await this.invoke('world_car', { path: carDir(id) }); files.set(id, l); return l; }, read: wholeFile,
+          leave: (to = null) => mine.end({ after: () => back(own ? was.skin : to || was.skin).catch((e) => failedCar(sl, e)) }).finally(() => { if (painting === mine) painting = null; }) });
+      } catch (e) { painter = null; await back(was.skin).catch(() => null); throw e; }
+    };
+    let painting = null; this._cleanup.push(() => { if (painting) painting.cutNow(); });
     const cap = { capture: true }, passive = { passive: true }, nonPassive = { passive: false };
     window.addEventListener('keydown', flyKey, cap); window.addEventListener('keyup', flyKeyUp, cap); window.addEventListener('blur', flyLetGo);
     document.addEventListener('visibilitychange', flyHidden); document.addEventListener('pointerlockchange', flyLock);
@@ -933,7 +957,7 @@ class T180World extends HTMLElement {
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
       frame: (dt, gap) => { record.beat(document.timeline.currentTime);
         if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) {
-          const t0 = performance.now(); tick(dt, gap); const t1 = performance.now(); render(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
+          const t0 = performance.now(); tick(dt, gap); const t1 = performance.now(); render(); if (painter) painter.drawn(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
           if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
     this._stopLoop = () => loop.stop();
     this.show(this._shown); loop.start();

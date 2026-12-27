@@ -109,4 +109,15 @@
 [data-theme="hub"] .tab[aria-selected="true"], [data-theme="hub"] .tab[aria-selected="true"]:hover:not([disabled]),
 [data-theme="hub"] .mode[aria-pressed="true"], [data-theme="hub"] .mode[aria-pressed="true"]:hover:not([disabled]) { color: var(--text); background: #1557d9; box-shadow: none; }
 [data-theme="hub"] .grid-list li.you { background: #1557d9; }
+/* the Paint mode (app/home/paint): the way back as the builder's, a chosen tool or design the selected blue, Save the one yellow */
+[data-theme="hub"] .pt-slab { --slab-h: 28px; color: var(--text); background: #1557d9; clip-path: var(--slab); }
+[data-theme="hub"] .pt-slab:hover:not([disabled]) { color: var(--text); background: #2a68e6; }
+[data-theme="hub"] #pt-tools .pt-btn, [data-theme="hub"] #pt-layers .pt-btn { background: transparent; }
+[data-theme="hub"] #pt-layers .pt-btn { background: rgba(26, 31, 58, .86); }
+[data-theme="hub"] #pt-tools .pt-btn:hover:not([disabled]), [data-theme="hub"] #pt-layers .pt-btn:hover { background: #2f3558; }
+[data-theme="hub"] .pt-pick { background: #0f1222; }
+[data-theme="hub"] #paint-mode .pt-btn:not(.pt-sw)[aria-pressed="true"], [data-theme="hub"] #paint-mode .pt-btn:not(.pt-sw)[aria-pressed="true"]:hover:not([disabled]) { color: var(--text); background: #1557d9; box-shadow: none; }
+[data-theme="hub"] #pt-save:not([disabled]) { color: #0f1222; background: #ffc21a; }
+[data-theme="hub"] #pt-save:hover:not([disabled]) { color: #0f1222; background: #ffd04d; }
+[data-theme="hub"] .pt-handle.on circle { fill: #1557d9; }
 [data-theme="hub"] #result .live { color: #ff6fa6; }
