@@ -33,7 +33,7 @@
 const fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib');
 const GROUNDS = require('../../app/home/world/outside/grounds_map.js');   // sums only: how the desert floor's map is unpacked
 const { encodeDds } = require('../texture/dds.js');
-const { decodeDds } = require('../lookmatch/dds.js');
+const { decodeDds } = require('../lookmatch/dds.js'), { looseAt } = require('./look/ripples.js');
 
 const ASSETS = path.join(__dirname, '..', '..', 'app', 'home', 'world', 'assets');
 const LISTS = {
@@ -185,7 +185,7 @@ function groundAt(x, z, dot, nz) {
       slab = smoothstep(0.50, 0.58, beds(1) * 0.62 + (slabby > NONE ? thin(0) : 0.5) * 0.13 + patch(2) * 0.25) * slabby; chalk = smoothstep(0.50, 0.78, patch(1) * 0.6 + beds(0) * 0.4) * painted; rust = smoothstep(0.50, 0.36, patch(0) * 0.55 + beds(2) * 0.45) * painted; } }
   if (BUSHY * bush > NONE) { const of = (c, u, v, m) => read(bushes, c, u, v, Math.log2(GROUNDS.N * dot * SOFT / m)); grown = Math.max(of(0, x / 940, z / 940, 940) * 0.75, of(1, (x * 0.8 + z * 0.6) / 1370, (z * 0.8 - x * 0.6) / 1370, 1370)) * BUSHY * bush * (1 - Math.max(slab, chalk) * 0.85); }
   const put = (sand) => { let s = sand.map((v, c) => v * lean[c] * lerp(1, [1.17, 1.24, 1.32][c], streak)); s = mix3(s, SLAB, slab * SLAB_K); s = mix3(s, [0.52, 0.195, 0.115], rust * 0.55); s = mix3(s, [0.72, 0.53, 0.42], chalk * 0.5); return mix3(s, [0.155, 0.125, 0.065], grown * 0.85); };
-  return { lean, slab, chalk, put };
+  return { lean, slab, chalk, hard: Math.max(slab, chalk, rust), put };
 }
 // the open sand there, before a dry lake's clay and before it is moist
 function sandOf(x, z, dot, nz, ground) {
@@ -246,11 +246,12 @@ function skinAt({ x, y: Y, z, n: N, cover = [0, 0], dot = DOT }) {
   }
   const base = mix3(rock, ground, loose).map(clamp01);
 
-  // whose grain lies here. Rubble is part gravel, part cliff; moist soil has the sand's
+  // whose grain lies here. Rubble is part gravel, part cliff. The sand's scan has wind ripples in it, so it lies only where sand is loose; moist soil and the hard ground between have the gravel's, which is sand with grit
   const top = loose * cap, sandy = loose * (1 - cap) * flat, rub = loose * (1 - cap) * (1 - flat), wet = cy * 0.8, stones = smoothstep(0.56, 0.72, bB * 0.55 + aG * 0.45) * 0.85, dry = (1 - cx) * (1 - wet), bits = rub * (1 - cx * 0.7);
-  // no loose sand's grain on bare slab, nor on painted clay
-  const slab = own ? own.slab * 0.8 : 0, chalk = own ? own.chalk * 0.6 * (1 - slab) : 0, open = sandy * (1 - slab - chalk);
-  const mask = [open * (dry * (1 - stones) + wet), open * dry * stones + bits * 0.6, 1 - loose + top + bits * 0.4 + sandy * slab, open * cx * (1 - wet) + rub * cx * 0.7 + sandy * chalk], sum = mask[0] + mask[1] + mask[2] + mask[3];
+  // no sand's grain on bare slab, nor on painted clay, and no ripples on any of the hard kinds, as in the hub (outside/grounds.js `hard`)
+  const slab = own ? own.slab * 0.8 : 0, chalk = own ? own.chalk * 0.6 * (1 - slab) : 0, left = 1 - slab - chalk, open = sandy * left;
+  const loose_ = sandy * Math.min(left, own ? 1 - own.hard : 1) * dry * (1 - stones) * looseAt(nz, x, z);
+  const mask = [loose_, open * (dry + wet) - loose_ + bits * 0.6, 1 - loose + top + bits * 0.4 + sandy * slab, open * cx * (1 - wet) + rub * cx * 0.7 + sandy * chalk], sum = mask[0] + mask[1] + mask[2] + mask[3];
   return { base, mask: mask.map((v) => v / sum), shade };
 }
 
