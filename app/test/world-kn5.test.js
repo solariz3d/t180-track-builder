@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { readCar, Kn5Error } = require('../home/world/kn5car.js');
+const { readCar, shownPictures, Kn5Error } = require('../home/world/kn5car.js');
 const { writeKn5 } = require('../../src/export/kn5write.js');
 const { readKn5 } = require('../../tools/kn5.cjs');
 const { readLook } = require('../preview/kn5look.js');
@@ -192,3 +192,9 @@ test('the merge carries each vertex\'s tag when asked, and only then; a tag that
   assert.throws(() => mergeByMaterial(car.meshes, 'no'), /tagOf must be a function/);
   assert.throws(() => assemblyOf({ meshes: [] }), /a car from readCar/);
 });
+
+// some cars keep their paint in the detail picture, laid once over a grey base that holds only the shade in the corners: with the base alone they stood grey
+const painted = (props) => ({ name: 'body', shader: 'ksPerPixelMultiMap', props: Object.entries(props).map(([name, v]) => ({ name, a: [v] })), samplers: [['txDiffuse', 'shade.dds'], ['txNormal', 'flat.dds'], ['txMaps', 'gloss.dds'], ['txDetail', 'paint.dds']].map(([name, texture], slot) => ({ name, slot, texture })) });
+const shownBy = (props) => shownPictures(painted(props)).map((p) => p.texture);
+test('a paint that lies in the detail picture, once over the whole car, is shown', () => assert.deepEqual(shownBy({ useDetail: 1, detailUVMultiplier: 1 }), ['shade.dds', 'flat.dds', 'paint.dds']));
+test('a detail that is off, or a fine grain repeated over the car, is no paint', () => { for (const p of [{ useDetail: 0, detailUVMultiplier: 1 }, { useDetail: 1, detailUVMultiplier: 35 }, {}]) assert.deepEqual(shownBy(p), ['shade.dds', 'flat.dds']); });

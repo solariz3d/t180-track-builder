@@ -7,7 +7,7 @@
 //   { id, kind: 'tex', bytes, bc }  ->  { id, ok, plan }   (a skin's DDS)
 // A failure answers { id, ok: false, message } and the worker goes on.
 importScripts('kn5car.js', 'ddstex.js');
-const { readCar, mergeByMaterial, assemblyOf } = self.T180WorldKn5, { readDds, plan } = self.T180WorldDds;
+const { readCar, mergeByMaterial, assemblyOf, shownPictures } = self.T180WorldKn5, { readDds, plan } = self.T180WorldDds;
 const isDds = (b) => b.length >= 4 && b[0] === 0x44 && b[1] === 0x44 && b[2] === 0x53 && b[3] === 0x20;
 const buffers = (x, out) => {   // every ArrayBuffer under x, once each, to transfer
   if (ArrayBuffer.isView(x)) out.add(x.buffer);
@@ -22,9 +22,9 @@ self.onmessage = (e) => {
     let res;
     if (kind === 'car') {
       const car = readCar(b), as = assemblyOf(car), m = mergeByMaterial(car.meshes, as.tagOf);
-      // only the pictures a material shows (world.js pbrFor reads these two samplers and no other), each with bytes of its own: a picture that is a view into the
+      // only the pictures a material shows (kn5car.js shownPictures, as world.js pbrFor asks for them), each with bytes of its own: a picture that is a view into the
       // file keeps the whole file in memory for as long as any one of them is held
-      const shown = new Set(car.materials.flatMap((x) => x.samplers.filter((s) => s.name === 'txDiffuse' || s.name === 'txNormal').map((s) => s.texture.toLowerCase())));
+      const shown = new Set(car.materials.flatMap((x) => shownPictures(x).map((s) => s.texture.toLowerCase())));
       const own = (p) => { for (const x of p.mips) if (x.data.buffer === b.buffer) x.data = x.data.slice(); return p; };
       const textures = car.textures.filter((t) => shown.has(t.name.toLowerCase())).map((t) => (isDds(t.bytes) ? { name: t.name, plan: own(plan(readDds(t.bytes), { bc })) } : { name: t.name, bytes: t.bytes.slice() }));
       res = { id, ok: true, car: { materials: car.materials, groups: m.groups, bounds: m.bounds, assembly: as.corners, textures } };
