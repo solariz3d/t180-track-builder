@@ -1,4 +1,6 @@
-[
+// crossings_rows.js: what Assetto Corsa shows of each effect in the hub, a row a file: crossings.js says what is in a row. Written by tools/world-crossings.cjs
+'use strict';
+module.exports = [
 {"file":"areas/aqueduct/cast.js","how":"stands in","hub":"cast panels, tie holes, rain runs, wheel marks","game":"concrete and sand scans. small+","mark":"310d904323ca"},
 {"file":"areas/aqueduct/water.js","how":"stands in","hub":"falling water, jets, churned pool","game":"worldfx falls, thrown, foam, froth","mark":"a1d0b3fa5eb0"},
 {"file":"areas/base/doors.js","how":"stands in","hub":"hangar doors, each sheet weathered apart","game":"one painted scan. Small","mark":"461f72ecc961"},
@@ -154,4 +156,4 @@
 {"file":"themes/solar_carpark.js","how":"not the land","hub":"puts the hub together: its sky as light and in mirrors","game":"how the hub makes its picture; the game has its own way. An effect of the land added here needs a row that says so","mark":"fcbbe2cafa21"},
 {"file":"themes/turbine.js","how":"not the land","hub":"another room of the showroom","game":"only the desert hub is written","mark":"5787289fe8a6"},
 {"file":"world.js","how":"not the land","hub":"the picture as a whole: cars, camera, frame","game":"how the hub makes its picture; the game has its own way. An effect of the land added here needs a row that says so","mark":"9ec142ffc696"}
-]
+];

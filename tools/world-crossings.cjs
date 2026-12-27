@@ -1,5 +1,5 @@
 'use strict';
-// tools/world-crossings.cjs: WHAT ASSETTO CORSA SHOWS OF EACH EFFECT IN THE HUB, and the rows that say so (src/export/look/crossings.json).
+// tools/world-crossings.cjs: WHAT ASSETTO CORSA SHOWS OF EACH EFFECT IN THE HUB, and the rows that say so (src/export/look/crossings_rows.js).
 //   node tools/world-crossings.cjs                        what is wrong with the rows, and what is still missing in the game
 //   node tools/world-crossings.cjs look <file> [<commit>] the formula lines that changed since its row was last written, or since a commit
 //   node tools/world-crossings.cjs set <file> [--how crosses|"stands in"|missing|"not the land"] [--hub "what one sees"] [--game "what the game shows, and what is lost"] [--same]
@@ -18,7 +18,7 @@ if (!verb) {
   process.exitCode = bad.length ? 1 : 0;
 } else if (verb === 'look') {
   if (!file) fail('which file?'); const now = openFormulas(readWorld).of(file);
-  let since = rest[0]; if (!since) { if (!row) fail(`${file} has no row yet: all of its formula is new`); since = git('log', '-1', '--format=%h', `-S"mark":"${row.mark}"`, '--', 'src/export/look/crossings.json').trim() || 'HEAD'; }
+  let since = rest[0]; if (!since) { if (!row) fail(`${file} has no row yet: all of its formula is new`); since = git('log', '-1', '--format=%h', `-S"mark":"${row.mark}"`, '--', 'src/export/look/crossings_rows.js').trim() || 'HEAD'; }
   const was = openFormulas((f) => { try { return git('show', `${since}:app/home/world/${f}`); } catch { return null; } }); let old = null; try { old = was.of(file); } catch { /* the file was not there then: every line is new */ }
   const a = new Set(old ? old.lines : []), b = new Set(now ? now.lines : []); console.log([`${file} since ${since}`, row ? `the row says: ${row.how}. ${row.game}` : 'no row', ...[...a].filter((l) => !b.has(l)).map((l) => `- ${l}`), ...[...b].filter((l) => !a.has(l)).map((l) => `+ ${l}`)].join('\n'));
 } else if (verb === 'set') {

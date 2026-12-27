@@ -1,5 +1,5 @@
 // export_crossings.test.js: node --test test/export_crossings.test.js. No effect of the hub goes by Assetto Corsa unseen: every file of the world that draws by a formula has a row that says what the game
-// shows of it (src/export/look/crossings.json), written against that very formula. When the first test is red, its lines say which file and what to do.
+// shows of it (src/export/look/crossings_rows.js), written against that very formula. When the first test is red, its lines say which file and what to do.
 const test = require('node:test'), assert = require('node:assert/strict');
 const { readRows, worldFiles, readWorld, wrong } = require('../src/export/look/crossings.js'), { openFormulas } = require('../src/export/look/formulas.js');
 const rows = readRows(), files = worldFiles();

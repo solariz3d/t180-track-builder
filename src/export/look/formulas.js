@@ -1,4 +1,4 @@
-// formulas.js: WHICH LINES OF A HUB FILE DRAW BY A FORMULA, and a short mark of them. The game cannot run the hub's shaders, so each effect is made once more for it; crossings.json says how, a row a
+// formulas.js: WHICH LINES OF A HUB FILE DRAW BY A FORMULA, and a short mark of them. The game cannot run the hub's shaders, so each effect is made once more for it; crossings_rows.js says how, a row a
 // file, and holds the mark the row was written against. A formula that changes changes the mark, and test/export_crossings.test.js is red until somebody has looked.
 //
 //   openFormulas(read)      -> { of }     read(file) -> its text, or null where there is no such file. Files are named from app/home/world, with '/'
