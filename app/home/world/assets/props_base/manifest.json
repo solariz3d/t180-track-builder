@@ -1,0 +1,9 @@
+{
+  "area": "props_base",
+  "caps": {"fileBytes":14000000,"videoBytes":14000000},
+  "files": [
+    {"file":"field.glb","source":"tools/blender/props_base/","licence":"own","author":"T-180"},
+    {"file":"field_c.dds","source":"tools/blender/props_base/","licence":"own","author":"T-180"},
+    {"file":"field_n.dds","source":"tools/blender/props_base/","licence":"own","author":"T-180"}
+  ]
+}

@@ -145,13 +145,13 @@ def finish(name, parts, stains=(), reach=3.0, angle=50, least=0):
     return ob
 
 
-def sheds(p0, p1, n, r, core, sides=10, taper=1.0):
+def sheds(p0, p1, n, r, core, sides=14, taper=1.0):
     """A ribbed post insulator: a thin sloping rib, then the core, n times. No end caps."""
     L = (Vector(p1) - Vector(p0)).length
     prof = [(core, 0)]
     for k in range(n):
         s, z = 1 - (1 - taper) * k / n, L * k / n
-        prof += [(r * s, z + L / n * .42), (core * s, z + L / n * .8)]
+        prof += [(r * s, z + L / n * .34), (r * s * .97, z + L / n * .46), (core * s, z + L / n * .60), (core * s, z + L / n * .97)]   # a thin skirt with a rim, then the bare core: seen from beside it, a row of plates and not a saw
     return ribs(prof + [(core * taper, L)], sides, 'insulator', between(p0, p1))
 
 
@@ -192,7 +192,7 @@ def gantry():
     for x in (-9, 0, 9):
         out.append(hk.box((.22, 1.16, .1), 0, 'steel', T((x, 0, B - .08))))
         out.append(hk.box((.06, .22, .2), 0, 'steel', T((x, 0, B - .18))))
-        out += insulator((x, 0, 14.92), (x, 0, 11.56), 13, .18, sides=7, ends=.16)
+        out += insulator((x, 0, 14.92), (x, 0, 11.56), 13, .18, sides=12, ends=.16)
         out.append(ring(T((x, 0, 11.82)), .28, .03, 12, 3))
         out += [hk.tube([(x + s * .27, 0, 11.82), (x, 0, 11.6)], .016, 3, cap=False) for s in (-1, 1)]
         out.append(loft([(x, -.3, 11.54), (x, -.1, 11.5), (x, .1, 11.5), (x, .3, 11.54)], [(.05, .03), (.07, .08), (.07, .08), (.05, .03)], OCT, up=(0, 0, 1)))
@@ -301,14 +301,14 @@ def transformer():
         m = between(foot, tip)
         out.append(hk.lathe([(.34, -.1), (.34, .42), (.4, .42), (.4, .5), (.26, .52), (.2, .62)], 12, 'painted', m))
         out += [nut(m @ T((.365 * math.cos(a), .365 * math.sin(a), .5)), .025, .025) for a in (math.tau * i / 6 for i in range(6))]
-        out.append(sheds(foot + d * .62, tip - d * .3, 13, .25, .125, 10, .74))
+        out.append(sheds(foot + d * .62, tip - d * .3, 13, .25, .125, 16, .74))
         out.append(hk.lathe([(.12, 0), (.14, .06), (.14, .14), (.05, .17), (.04, .3), (0, .3)], 10, 'copper', between(tip - d * .3, tip)))
         out.append(ring(between(tip - d * .34, tip), .3, .026, 14, 3))
     for x in (-1.6, 0, 1.6):
         foot, tip = Vector((x, .7, 3.85)), Vector((x, 1.15, 5.35))
         d = (tip - foot).normalized()
         out.append(hk.lathe([(.24, -.1), (.24, .22), (.28, .22), (.28, .28), (.14, .3)], 10, 'painted', between(foot, tip)))
-        out.append(sheds(foot + d * .3, tip - d * .18, 7, .19, .09, 8, .85))
+        out.append(sheds(foot + d * .3, tip - d * .18, 7, .19, .09, 14, .85))
         out.append(hk.lathe([(.07, 0), (.07, .1), (.035, .12), (.035, .18), (0, .18)], 8, 'copper', between(tip - d * .18, tip)))
     # the control box, its pipes of cable, the tap changer, the ladder, the drain cock
     out.append(hk.box((.5, 1.25, 1.75), .02, 'painted', T((-3.18, .1, 1.75)), cuts=2))
@@ -366,12 +366,12 @@ def breaker():
                 out.append(bar((x + e * a0, -b0, h0), (x + e * a1, b1, h1), .05, .05, 'steel', up=(1, 0, 0), cap=False))
         out.append(hk.box((.66, .74, .12), .015, 'steel', T((x, 0, 2.46))))
         out.append(hk.lathe([(.24, 2.52), (.24, 2.66), (.3, 2.66), (.3, 2.72), (.17, 2.74)], 12, 'painted', T((x, 0, 0))))
-        out.append(sheds((x, 0, 2.74), (x, 0, 5.12), 14, .25, .14, 9, .9))
+        out.append(sheds((x, 0, 2.74), (x, 0, 5.12), 14, .25, .14, 14, .9))
         out.append(hk.lathe([(.16, 5.12), (.26, 5.14), (.26, 5.2), (.2, 5.24), (.24, 5.34), (.24, 5.74), (.16, 5.84), (0, 5.86)], 12, 'painted', T((x, 0, 0))))
         for e in (-1, 1):
             z = 5.55
             out.append(hk.lathe([(.17, 0), (.17, .22), (.24, .22), (.24, .28), (.12, .3)], 10, 'painted', T((x, e * .15, z)) @ facing((0, e, 0))))
-            out.append(sheds((x, e * .44, z), (x, e * 1.6, z), 8, .22, .12, 8))
+            out.append(sheds((x, e * .44, z), (x, e * 1.6, z), 8, .22, .12, 14))
             out.append(hk.lathe([(.13, 0), (.2, .03), (.2, .16), (.1, .2), (0, .2)], 10, 'painted', T((x, e * 1.6, z)) @ facing((0, e, 0))))
             out.append(hk.box((.12, .26, .03), 0, 'copper', T((x, e * 1.88, z))))
             out.append(ring(T((x, e * 1.52, z)) @ facing((0, 1, 0)), .37, .03, 12, 3))
@@ -415,7 +415,7 @@ def breaker_far():
 def post():
     out = [hk.box((.9, .9, .5), 0, 'concrete', T((0, 0, -.05)))]
     out.append(hk.lathe([(.3, .2), (.3, .24), (.15, .24), (.12, 2.6), (.24, 2.6), (.24, 2.68), (0, 2.68)], 8, 'steel'))
-    out.append(sheds((0, 0, 2.68), (0, 0, 5.3), 10, .2, .11, 8, .88))
+    out.append(sheds((0, 0, 2.68), (0, 0, 5.3), 10, .2, .11, 14, .88))
     out.append(hk.lathe([(.13, 5.3), (.13, 5.38), (.06, 5.4), (.06, 5.5), (0, 5.5)], 6, 'steel'))
     return finish('post', out, [dict(at=(x, y, .2), width=.14, length=.4) for x, y in ((.45, .1), (-.45, -.1), (.1, -.45), (-.1, .45))])
 

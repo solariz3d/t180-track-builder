@@ -16,6 +16,8 @@ import { makeGround } from './ground.js';
 import { makeThings } from './things.js';
 import { makeFar, sideOf } from './far.js';
 import { pace } from '../aqueduct/mesh.js';
+import { strewn } from '../../props/index.js';
+import { solarfarm as leavings, FLOORS } from '../leavings.js';
 import { freeze, thaw } from '../../still.js';
 
 export async function build(outer, place, kit) {
@@ -36,7 +38,7 @@ export async function build(outer, place, kit) {
   const covers = [S.gate, S.canopy].map((s) => { const [x, z] = toLocal(place, s.center.x, s.center.z), { vec2, vec3, length, smoothstep, float } = ctx.TSL; return { x, z, r: s.radius, sun: (P) => float(1).sub(float(1).sub(s.at(P, vec3(0, 1, 0))).mul(smoothstep(s.radius, s.radius * 0.8, length(P.xz.sub(vec2(s.center.x, s.center.z)))))) }; });
   const stuff = await makeStuff({ ctx, kit }), rows = await makeRows({ ctx, stuff, shapes: tracker, lamps: S.gate.lampsOn, covers }); await ctx.breathe(); if (!ctx.alive()) { rows.dispose(); stuff.dispose(); return { group }; }
   const ground = await makeGround({ ctx, kit, stuff, rest: pace(ctx.breathe, 2) }); await ctx.breathe(); const things = await makeThings({ ctx, kit, stuff, rows, S, shapes: { canopy, hut, yard, bits, tank } });
-  const roadside = await makeRoadside({ ctx, rows, shadow: S.road }), near = new THREE.Group(); near.name = 'solarfarm-near'; near.add(things.group, ground.drifts); group.add(rows.group, roadside.group, ground.group, near); await ctx.breathe();
+  const roadside = await makeRoadside({ ctx, rows, shadow: S.road }), near = new THREE.Group(); near.name = 'solarfarm-near'; near.add(things.group, ground.drifts); const left = await strewn(ctx, place, kit, leavings, { name: 'solarfarm', floor: FLOORS.solarfarm }); for await (const g of left.near(S.yard)) near.add(g); group.add(rows.group, roadside.group, ground.group, near); await ctx.breathe();
   const far = await makeFar({ rest: pace(ctx.breathe, 2), ctx, kit, rows, S, shapes: { canopy, hut, yard, tank }, glows: things.glows, drifts: ground.driftsFar });
 
   // the kit's shadows on the land, in the world's metres
@@ -57,5 +59,5 @@ export async function build(outer, place, kit) {
     if (first > 0) { first--; if (first) return; } const away = side === 'far'; rows.tick(camera, away, seen); roadside.tick(camera, away); if (!away) things.tick(eye, dt);
     const d = Math.hypot(Math.max(0, Math.abs(eye.x) - 100), eye.y, Math.max(0, Math.abs(eye.z - 400) - 190)); ground.raise(d); world.matrix.copy(back); world.matrix.elements[13] += Math.min(1.05, d * 0.0012, d * d * 5e-6) + 0.012; world.matrixWorldNeedsUpdate = true; };
   const around = [{ x: 0, z: 0, w: 2 * FENCE.x, d: 2 * FENCE.z }, ...roadside.feet], stats = { get side() { return side; }, near: true, get rows() { return rows.stats(); }, get tris() { return rows.stats().tris; }, bytes: files.length };
-  return { group, far: far.group, footprints: around, tick, setSun, stats, dispose: () => { far.dispose(); rows.dispose(); roadside.dispose(); ground.dispose(); things.dispose(); stuff.dispose(); } };
+  return { group, far: far.group, footprints: around, tick, setSun, stats, dispose: () => { left.dispose(); far.dispose(); rows.dispose(); roadside.dispose(); ground.dispose(); things.dispose(); stuff.dispose(); } };
 }

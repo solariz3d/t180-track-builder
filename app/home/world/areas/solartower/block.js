@@ -1,7 +1,7 @@
 // app/home/world/areas/solartower/block.js: THE POWER BLOCK round the tower's foot: hot and cold salt, the frame where the salt boils the water, the turbine hall,
 // the fans that turn the steam back to water, the yard the current leaves by, and what people leave standing about.
 //
-//   makeBlock({ ctx, kit, shadow, pane, wp, tuft, bushes }) -> { group, far, tick(dt, eyeOwn, fov), dispose, stats }      wp(x, y, z): a spot of the area's in the world; tuft: dry grass; bushes: { part, places, object }, the terrace's
+//   makeBlock({ ctx, kit, floor, shadow, pane, wp, tuft, bushes }) -> { group, far, tick(dt, eyeOwn, fov), dispose, stats }      floor: what the marks on the ground hang on; wp(x, y, z): a spot of the area's in the world; tuft: dry grass; bushes: { part, places, object }, the terrace's
 //
 // NEAR AND FAR. What stands here hangs in `near`, or in `gate` when it stands by the fence, and far.js makes a joined version of each out of the same places; tick shows one of the
 // two. What shines, the windows and the water stay in `group`, for every distance.
@@ -10,8 +10,11 @@ import { geo, partOf, listOf } from '../../kit/index.js';
 import { freeze, thaw } from '../../still.js';
 import { makeFar, farther, toBlock, toGate, SWITCH } from './far.js';
 import { pace } from '../aqueduct/mesh.js';
+import { strewn } from '../../props/index.js';
+import { solartower as leavings, FLOORS } from '../leavings.js';
+import { AREAS } from '../plan.js';
 
-export async function makeBlock({ ctx, kit, shadow, pane, wp, tuft, bushes }) {
+export async function makeBlock({ ctx, kit, floor, shadow, pane, wp, tuft, bushes }) {
   const { THREE } = ctx, group = new THREE.Group(), near = new THREE.Group(), gate = new THREE.Group(), own = [], stood = { block: {}, gate: {} }; group.name = 'power-block'; near.name = 'power-block-near'; gate.name = 'solartower-gate-near'; group.add(near, gate); near.add(bushes.object);
   const [tank, hall, cooling, steam, yard, smalls, fans] = await Promise.all([...['tank', 'hall', 'cooling', 'steam', 'yard', 'smalls'].map((n) => kit.load(`solartower/${n}.glb`)), fetch(new URL('../../assets/solartower/cooling.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error(`cooling.json answered ${r.status}`); return r.json(); })]);
   const pale = { painted: { tint: [1.5, 1.5, 1.46], rust: 0, metal: 0.2, streak: 0.55 }, concrete: { tint: [1.45, 1.46, 1.48], rust: 0 }, steel: { as: 'painted', tint: [0.62, 0.55, 0.46], rust: 0.22, metal: 0.3 } };
@@ -46,7 +49,7 @@ export async function makeBlock({ ctx, kit, shadow, pane, wp, tuft, bushes }) {
   many(smalls, 'yard_lamp', LAMPS, pale, 200);
   { const g = new THREE.BoxGeometry(0.62, 0.05, 0.26), im = new THREE.InstancedMesh(g, kit.glow([1, 0.72, 0.42], { power: 9 }), LAMPS.length + GATE_LAMPS.length), q = new THREE.Matrix4(); [...LAMPS, ...GATE_LAMPS].forEach((l, i) => im.setMatrixAt(i, q.makeRotationY(l.yaw + Math.PI / 2).setPosition(...headOf(l)))); im.name = 'yard-lamp-light'; im.userData.noShadow = true; own.push(g, im); group.add(im); }
   const car = (r, g, b) => ({ ...pale, painted: { tint: [r, g, b], rust: 0, dust: 0.6, low: [0.9, 0.7], metal: 0.1 } });
-  const few = [['wash_truck', [{ x: -18, z: 88, yaw: 2.2 }], car(1.7, 1.7, 1.66)], ['pickup', [{ x: 41, z: 58, yaw: 0.5 }, { x: 37.4, z: 60.6, yaw: 0.62 }, { x: 17, z: -30, yaw: 1.5 }], car(1.7, 1.68, 1.62)], ['spare_facets', [{ x: -30, z: 78, yaw: 0.3 }, { x: -34.5, z: 76.4, yaw: 0.3 }, { x: -39, z: 74.6, yaw: 0.36 }], pale],
+  const few = [['spare_facets', [{ x: -30, z: 78, yaw: 0.3 }, { x: -34.5, z: 76.4, yaw: 0.3 }, { x: -39, z: 74.6, yaw: 0.36 }], pale],
     ['cable_drum', [{ x: 48, z: -84, yaw: 0.4 }, { x: 50.8, z: -82.4, yaw: 1.4 }, { x: -33, z: -66, yaw: 0.9 }], pale], ['skip', [{ x: 60, z: -66, yaw: 0.2 }], car(0.5, 0.75, 0.8)], ['pallet_stack', [{ x: -42, z: 82, yaw: 0.5 }, { x: -45, z: 80, yaw: 0.9 }, { x: 57, z: 41, yaw: 0.1 }], pale], ['portable_loo', [{ x: 60, z: 36, yaw: -1.2 }, { x: 61.6, z: 37.6, yaw: -1.2 }], car(0.4, 0.8, 0.9)],
     ['bollard', Array.from({ length: 16 }, (_, i) => { const a = (i + 0.5) / 16 * 2 * Math.PI; return { x: 23.3 * Math.cos(a), y: 0.3, z: 23.3 * Math.sin(a) }; }).filter((p) => !(p.z > 0 && Math.abs(p.x) < 5.5)), car(2.2, 1.5, 0.25)], ['sign_blank', [{ x: 7.4, z: 121, yaw: 0 }, { x: -7.4, z: 60, yaw: 0 }], pale]];
   for (const [name, places, wear] of few) if (smalls[name]) many(smalls, name, places, wear, 130);
@@ -55,6 +58,7 @@ export async function makeBlock({ ctx, kit, shadow, pane, wp, tuft, bushes }) {
   const lampAt = GATE_LAMPS.map((l) => ({ at: wp(...headOf(l)), colour: [1, 0.72, 0.42], power: 7, reach: 34 })), S = kit.shadow({ center: wp(0, 2, FENCE), radius: 44, size: 1024, lamps: lampAt });
   const there = (name, places, wear, farAt) => { stand('gate', name, smalls, places, { farAt, wear }); }, board = { x: GATE.half + 1.5, z: FENCE + 3 };
   there('fence_bay', fence(), pale, 200); there('sign_blank', [{ ...board, yaw: 0 }], pale, 160); there('yard_lamp', GATE_LAMPS, pale, 160); there('bollard', [-1, 1].flatMap((s) => [0, 1, 2].map((k) => ({ x: s * (GATE.half - 0.6), z: FENCE + 1.5 - k * 1.5 }))), car(2.2, 1.5, 0.25), 160);
+  { const left = await strewn(ctx, AREAS.solartower, kit, leavings, { name: 'solartower', floor: FLOORS.solartower }); own.push(left); for await (const g of left.near(shadow)) (g.name === 'props-marks' ? floor : near).add(g); }   // the marks on the floor itself: it is raised as one with the distance
   near.add(await standing('block', shadow)); gate.add(await standing('gate', S));
   // dry weed the wind has rolled against the wire, in heaps, most of it on the outside
   { const rnd = (i, k) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1, heaps = fence().filter((_, i) => rnd(i, 3) < 0.34).flatMap((b, i) => Array.from({ length: 4 + Math.floor(rnd(i, 5) * 9) }, (_, k) => { const s = (rnd(i, k + 11) - 0.5) * 3.4, o = 0.2 + rnd(i, k + 23) * 0.55, size = 0.45 + rnd(i, k + 31) * 0.75; return { x: b.x + Math.cos(b.yaw) * s + Math.sin(b.yaw) * o, y: -0.03, z: b.z - Math.sin(b.yaw) * s + Math.cos(b.yaw) * o, yaw: rnd(i, k) * 6.3, scale: size }; }));
