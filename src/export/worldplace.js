@@ -18,7 +18,7 @@
 //
 // THE STAND-INS are the least the builders ask of a page: self, frames, fetch for their own files, a sun and a light that answer white. The kit is the real one.
 const fs = require('node:fs'), path = require('node:path'), { fileURLToPath } = require('node:url');
-const LEAF = require('./worldleaf.js'), YARD = require('./worldyard.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
+const SKIN = require('./worldskin.js'), LEAF = require('./worldleaf.js'), YARD = require('./worldyard.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
 
 // ---- the colours that can be read. A surface of the kit has its own mean colour (kit/surface.js LOOK) times the tint the place gives it. The rest is read in the
 // place's own source, where the shader names a colour; a mix of two is given as its middle. What has none is 'unknown', never guessed ----
@@ -109,6 +109,7 @@ const GLOW =/glow|beam|halo|steam|smoke|flare|lamps?-light|-lamps$|-air$|beacon|
 // of those, in the whole world (worldwhole.js), only this is no thing one could touch: lit air and vapour, and cards that turn to the eye. Lamp glass, lit signs and beacons are solid, in the lamps' warm colour
 const AIR = /beam|halo-(air|wet|brush|spill)|steam|smoke|flare|-air$|lamp-pools/i, WARM = [1, 0.66, 0.33], CARD = 2;   // CARD: triangles
 // what a mesh wears of the kit: what its material was asked for as, or the mesh itself, unless the place has since put a named material of its own on it
+function groundUnder({ THREE }, o) { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const m = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld); if (o.isInstancedMesh && o.count) { const q = new THREE.Matrix4(); o.getMatrixAt(0, q); m.copy(g.boundingSphere.center).applyMatrix4(q).applyMatrix4(o.matrixWorld); } return SKIN.leanAt(m.x, m.z); }
 const wearsOf = (W, o, m) => (W.told && W.told(m)) || m.userData.wears || (!m.name || /^kit-/.test(m.name) ? o.userData.wears : null);
 function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = false, wet = false, table = {}, leftOut = [] } = {}) {
   const { THREE } = W, out = [], plainName = (s) => s.replace(/^kit-/, '');
@@ -118,7 +119,8 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     if (wears && wears.name === 'mesh') key = 'wire';
     else if (place === 'grandstand' && /^bay/.test(o.name) && /^(sandstone|rockpale|rockdark)$/.test(tail)) key = 'bay-rock';
     else if (place === 'grandstand' && /^bay/.test(o.name) && tail === 'timber') key = 'bay-timber';
-    else if (wears) { const tint = wears.o.tint || [1, 1, 1], own = wears.o.colour || looksOf()[wears.as]; colour = own.map((v, i) => +(v * tint[i]).toFixed(4)); from = `kit/surface.js ${wears.as}${wears.o.colour ? ', the colour the place gives it' : ''}${wears.o.tint ? ', times the place\'s tint' : ''}`; key = `${wears.as}-${hex(colour)}`; }
+    else if (wears) { // a sand apron has the bare land's own colour and not the scan's (kit/surface.js); what has a share of its place's ground (`local`) is asked for in its middle
+      const tint = wears.o.tint || [1, 1, 1], own = wears.o.edge && wears.as === 'sand' ? SKIN.SAND : wears.o.colour || looksOf()[wears.as], ground = wears.o.local ? groundUnder(W, o).map((v) => 1 + (v - 1) * wears.o.local) : [1, 1, 1]; colour = own.map((v, i) => +(v * tint[i] * ground[i]).toFixed(4)); from = `kit/surface.js ${wears.as}${wears.o.colour ? ', the colour the place gives it' : ''}${wears.o.tint ? ', times the place\'s tint' : ''}`; key = `${wears.as}-${hex(colour)}`; }
     else if (m.name === 'heliostat-glass' || m.name === 'heliostat-slab') key = 'heliostat';
     else key = m.name ? plainName(m.name) : known(o.name) ? o.name : `${place}:${o.name.includes('-') ? tail : o.name || 'unnamed'}`;
     const mark = `${both ? '+both' : ''}${clear ? '+clear' : ''}`;

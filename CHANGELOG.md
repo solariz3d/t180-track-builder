@@ -24,6 +24,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The desert floor differs from place to place in Assetto Corsa, as it does in the hub.** The written land had one sand everywhere. Red flats round the hub, a white lake at the airfield, painted clay, pale slab and blown streaks are painted into its pictures now, by the hub's own sums; yards, sand aprons and the edges of the roads take the colour of the ground they lie in. Bushes far off are drifts of tone and not single bushes: a dot of the land is wider than one. Three more pictures for the roads, some 17 MB on the card. Land painted before this is refused by `--look`: paint it anew into an empty folder. `src/export/worldskin.js` (`sandAt`), `worldroads.js` (`byGround`), `worldyard.js`, `worldlook.js`, `tools/world-ac.cjs`.
 - **A small round place behind the hub, over a bridge.** The cars from before had nowhere of their own. The hub's back wall is open now, on the line of the way in, and a bridge goes over the pool to a round floor three steps up, with
   a bay for each car and none of them in yet. It is the hub's small sister: one storey of the same pale concrete, a roof on ribs over every bay with the middle open to the sky, sun panels on it, green hanging over both its edges, palms round its foot, and by night a lamp over each car. The bridge's line turns with the number of cars, because a
   fixed one would have met a column; the pool's jets are left out under it. `areas/protos/`, `hub/sizes.js` (`back`), `roadside/ring/jets.js`.
