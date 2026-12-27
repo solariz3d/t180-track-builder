@@ -88,4 +88,4 @@ export async function make(w, g, breathe = async () => {}) {
   fence(w, [[G.x - 2.8, G.z], [-20, G.z + 1], [-36, -28], [-39, -6], [-37, 20], [-30, 33], [0, 36]], { kind: 'wire', high: 1.2, gone: 0.05, seed: 3 }); await breathe(); fence(w, [[G.x + 2.8, G.z], [29, -32], [39, -20], [41, 4]], { kind: 'wire', high: 1.2, gone: 0.06, seed: 7 }); await breathe();
   const shopAt = [AT.shop.x - 0.6, g(AT.shop.x, AT.shop.z) + 2.4, AT.shop.z], warm = [1, 0.74, 0.44]; return { feet, paved: [{ x: H.x, z: H.z, w: HOUSE.w + 0.6, d: HOUSE.d + 0.6 }], lamps: [...[-5.6, 0, 5.6].map((x) => ({ at: [H.x + x, hy + 2.6, H.z - 1.6], power: 2.6, reach: 11, colour: warm })), { at: shopAt, power: 1.5, reach: 7, colour: warm }, { at: [G.x - 6.6, g(G.x, G.z) + 2.9, G.z - 3.6], power: 1.0, reach: 6, colour: warm }] };
 }
-export const build = (ctx, place, kit) => raise(ctx, place, kit, (w, g) => make(w, g, ctx.breathe), { name: 'garden', radius: place.footprint.r, size: 1024, step: 2.5 });
+export const build = (ctx, place, kit) => raise(ctx, place, kit, (w, g, p, rest) => make(w, g, rest), { name: 'garden', radius: place.footprint.r, size: 1024, step: 2.5 });

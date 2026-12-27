@@ -11,10 +11,12 @@
 //                                  first triangles are not leaves (a trunk): they stay first, whole, at their own size. Unsaid, it is the
 //                                  geometry's userData.wood, so a shape made in code can say it where it is made. What follows the trunk in the same
 //                                  shape (limbs, the stubs on a palm) thins as the leaves do: wood that only a near tree shows is never swapped away
+//   await leafedSoon(geometry, rest, opts)   the same shape, made with rest() between two handfuls of leaves: ask for it first, and leafed() has it at once
 //   plantsOf(n)                    the plants' own matrices once more, for the shader: { data, on(geometry), put(i, elements, from) }. After a put to
 //                                  plants already drawn: data.needsUpdate = true, or the card keeps the old ones
 //   seatOfLeaf()                   TSL: a leaf's middle in the mesh's own frame, and its rank: what thin.js's thinned() asks for
 //   thinLeaves(full)               TSL, a material's positionNode for such a plant
+//   blownLeaves(tall, { full, far })   the same, moved by the wind (wind.js): tall, metres, how high the shape stands at size 1. The mesh may be moved, not turned
 //   thinLeavesTo(reach, full)      the same for a plant that ends at `reach` metres: there it has drawn into the ground
 //   leavesAt(geometry, d, full)    how many of its triangles to draw when the nearest plant stands d metres off
 //   manyLeafed(geometry, material, matrices, { name, full })   an InstancedMesh of the plant at each matrix. The material must carry thinLeaves(full).
@@ -26,12 +28,16 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { FULL, LEAST, countAt, thinned } from './thin.js';
 import { rowsOf, bound } from './reads.js';
+import { sway, flutter } from './wind.js';
 export { FULL };
 
 const { Fn, attribute, vec3, vec4, select, smoothstep, length, positionLocal, normalLocal, transformNormal, referenceAttribute, modelWorldMatrix, cameraPosition } = TSL, made = new WeakMap(), COLUMNS = ['aPlantX', 'aPlantY', 'aPlantZ'], MORE = 8;
 const rng = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-export function leafed(src, { seed = 7, wood = src.userData.wood || 0 } = {}) {
+export const leafed = (src, o) => { const it = leafing(src, o); let s; while (!(s = it.next()).done); return s.value; };
+export async function leafedSoon(src, rest, o) { const it = leafing(src, o); let s; while (!(s = it.next()).done) await rest(); return s.value; }
+const SOME = 256;   // leaves between two stops
+function* leafing(src, { seed = 7, wood = src.userData.wood || 0 } = {}) {
   if (made.has(src)) return made.get(src);
   const pos = src.attributes.position, ix = src.index, n = Math.floor((ix ? ix.count : pos.count) / 3), leaves = n - wood; if (!n) throw new Error('kit: a plant with no triangle in it');
   if (!(wood >= 0 && leaves > 0)) throw new Error(`kit: a plant of ${n} triangles cannot have ${wood} of wood`);
@@ -39,12 +45,14 @@ export function leafed(src, { seed = 7, wood = src.userData.wood || 0 } = {}) {
   const at = (t, k) => (ix ? ix.getX(t * 3 + k) : t * 3 + k), names = Object.keys(src.attributes).filter((k) => k !== 'aLeafAt' && k !== 'aLeafIn'), offs = {}; let stride = 0; for (const k of names) { offs[k] = stride; stride += src.attributes[k].itemSize; }
   const P = rowsOf(pos), point = (v) => { const o = v * P.step + P.from; return [P.a[o], P.a[o + 1], P.a[o + 2]]; }, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), rows = names.map((k) => ({ ...rowsOf(src.attributes[k]), size: src.attributes[k].itemSize, off: offs[k] }));
   // each triangle: its corners, its middle, how far it reaches from there
-  const tris = order.map((t) => { const p = [0, 1, 2].map((k) => point(at(t, k))), c = [0, 1, 2].map((q) => (p[0][q] + p[1][q] + p[2][q]) / 3); return { v: [0, 1, 2].map((k) => at(t, k)), c, h: Math.max(...p.map((q) => far(q, c))) }; });
+  yield; const tris = []; for (const t of order) { if (tris.length % SOME === SOME - 1) yield; const p = [0, 1, 2].map((k) => point(at(t, k))), c = [0, 1, 2].map((q) => (p[0][q] + p[1][q] + p[2][q]) / 3); tris.push({ v: [0, 1, 2].map((k) => at(t, k)), c, h: Math.max(...p.map((q) => far(q, c))) }); }
+  yield;
   // the middle of all the leaves, and how far the plant reaches from it
   const mid = [0, 1, 2].map((q) => tris.slice(wood).reduce((s, t) => s + t.c[q], 0) / leaves), reach = Math.max(...tris.slice(wood).map((t) => t.h)), round = Math.max(...tris.slice(wood).map((t) => far(t.c, mid) + t.h), 1e-6);
   const f = new Float32Array(n * 3 * (stride + MORE)), data = new THREE.InterleavedBuffer(f, stride + MORE), g = new THREE.BufferGeometry();
-  tris.forEach((t, i) => { const leaf = i >= wood; for (let k = 0; k < 3; k++) { const o = (i * 3 + k) * (stride + MORE); for (const { a, step, from, size, off } of rows) { const at = t.v[k] * step + from; for (let q = 0; q < size; q++) f[o + off + q] = a[at + q]; }
-    f.set([t.c[0], t.c[1], t.c[2], leaf ? (i - wood + 0.5) / leaves : -1], o + stride); if (leaf) f.set([mid[0] - t.c[0], mid[1] - t.c[1], mid[2] - t.c[2], t.h / round], o + stride + 4); } });
+  for (const [i, t] of tris.entries()) { if (i % SOME === SOME - 1) yield; const leaf = i >= wood; for (let k = 0; k < 3; k++) { const o = (i * 3 + k) * (stride + MORE); for (const { a, step, from, size, off } of rows) { const at = t.v[k] * step + from; for (let q = 0; q < size; q++) f[o + off + q] = a[at + q]; }
+    f.set([t.c[0], t.c[1], t.c[2], leaf ? (i - wood + 0.5) / leaves : -1], o + stride); if (leaf) f.set([mid[0] - t.c[0], mid[1] - t.c[1], mid[2] - t.c[2], t.h / round], o + stride + 4); } }
+  yield;
   for (const name of names) g.setAttribute(name, new THREE.InterleavedBufferAttribute(data, src.attributes[name].itemSize, offs[name]));
   g.setAttribute('aLeafAt', new THREE.InterleavedBufferAttribute(data, 4, stride)); g.setAttribute('aLeafIn', new THREE.InterleavedBufferAttribute(data, 4, stride + 4));
   bound(g); Object.assign(g.userData, { leaves, wood, reach, middle: mid, round });
@@ -82,6 +90,9 @@ export const seatOfLeaf = () => { const a = attribute('aLeafAt', 'vec4'); return
 const placed = (s, full) => { const q = attribute('aLeafIn', 'vec4'), p = thinned(s, full).toVar(), grew = length(p.sub(s.xyz)).div(length(positionLocal.sub(s.xyz)).max(1e-6));
   return select(s.w.lessThan(0), positionLocal, p.add(turned(q.xyz).mul(q.w.mul(grew.sub(1)).clamp(0, 1)))); };
 export const thinLeaves = (full = FULL) => Fn(() => placed(seatOfLeaf().toVar(), full))();
+export const blownLeaves = (tall, { full = FULL, far = Infinity } = {}) => Fn(() => { const s = seatOfLeaf().toVar(), at = placed(s, full).toVar(), foot = modelWorldMatrix.mul(vec4(axis('aPlantX').w, axis('aPlantY').w, axis('aPlantZ').w, 1)).xyz, root = vec4(foot, length(axis('aPlantY').xyz).mul(tall)).toVar();
+  const wood = s.w.lessThan(0), P = modelWorldMatrix.mul(vec4(select(wood, at, s.xyz), 1)).xyz.toVar();   // a leaf goes as one, by where its middle is; wood by each of its points
+  return at.add(sway(P, root, far)).add(select(wood, vec3(0), normalLocal.normalize().mul(positionLocal.y.sub(s.y)).mul(0.55).mul(flutter(P, s.w, far)))); })();
 // the same for a plant that is not drawn at all past `reach` metres (its owner puts it away there): over the last seventh of the reach every piece of it draws
 // into its own middle, so none comes or goes in one frame. This is the end of a plant's reach, not the rule
 export const thinLeavesTo = (reach, full = FULL) => Fn(() => { const s = seatOfLeaf().toVar(), end = TSL.uniform(reach), k = smoothstep(end, end.mul(0.86), length(modelWorldMatrix.mul(vec4(s.xyz, 1)).xyz.sub(cameraPosition)));

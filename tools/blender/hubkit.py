@@ -415,3 +415,163 @@ def export_glb(objects, path):
         lo, hi = c.min(0), c.max(0)
         print(f'HUBKIT {o.name}: {triangles(o)} tris, x {lo[0]:.2f}..{hi[0]:.2f}, y {lo[2]:.2f}..{hi[2]:.2f}, z {-hi[1]:.2f}..{-lo[1]:.2f}')
     print(f'HUBKIT wrote {path} ({os.path.getsize(path)} bytes)')
+
+
+# ---- a sheet of pictures of its own -----------------------------------------------------------------------------------------------------------------
+# For things whose detail is in pictures and not in triangles (app/home/world/kit/baked.js reads them). One sheet for a family:
+#   s = hk.Sheet(2048); look = hk.Look('drum'); ...; look.out(colour, rough, paint, height, round=.004, metal=0)      a look: what the surface is, said in nodes
+#   s.bake(ob, (0, 0), 768)          lays ob's islands (UV0 in metres) out in the square whose left top corner is that pixel, bakes its looks there, and moves its uv onto the sheet
+#   s.scan(ob, (0, 0), 768, color, normal, arm, paint)       a scan that has pictures: they are laid in the square as they are
+#   s.write(out + '/small')          small_c.dds (BC7: colour with its contact shade, alpha rough), small_n.dds (BC3: alpha x, green y of the bumps, red where there is paint, blue where there is bare metal)
+# Where there is paint the colour is a grey of about 0.5 with its wear, and the world lays the row's paint over it.
+
+class Look:
+    """A material said in few words; every word gives a socket. Lengths in metres, colours linear, the shape's own coordinates."""
+    def __init__(self, name):
+        self.m = material(name); self.m.use_nodes = True; self.t = self.m.node_tree; self.t.nodes.clear(); self.name = name
+
+    def node(self, kind, inputs=(), out=0, **props):
+        n = self.t.nodes.new('ShaderNode' + kind)
+        for k, v in props.items(): setattr(n, k, v)
+        for k, v in (inputs.items() if isinstance(inputs, dict) else enumerate(inputs)):
+            if v is None: continue
+            if isinstance(v, bpy.types.NodeSocket): self.t.links.new(v, n.inputs[k])
+            else: n.inputs[k].default_value = (*v, 1) if isinstance(v, tuple) and len(v) == 3 and n.inputs[k].type == 'RGBA' else v
+        return n.outputs[out]
+
+    def do(self, op, a, b=None, c=None): return self.node('Math', [a, b, c], operation=op)
+    def add(self, *v): return v[0] if len(v) == 1 else self.do('ADD', v[0], self.add(*v[1:]))
+    def mul(self, *v): return v[0] if len(v) == 1 else self.do('MULTIPLY', v[0], self.mul(*v[1:]))
+    def less(self, v): return self.do('SUBTRACT', 1.0, v)
+    def step(self, a, b, v): return self.node('MapRange', {0: v, 1: a, 2: b}, interpolation_type='SMOOTHSTEP')
+    def mix(self, a, b, k): return self.node('Mix', {0: k, 6: a, 7: b}, out=2, data_type='RGBA')
+    def shade(self, colour, v): return self.node('VectorMath', {0: colour, 3: v}, operation='SCALE')
+    def grey(self, v): return self.node('CombineColor', [v, v, v])
+
+    def at(self, scale=(1, 1, 1), shift=None, uv=None):
+        """Where: the shape's own metres (or a UV layer's), stretched, and moved for each loose part by `shift` (a socket)."""
+        v = self.node('UVMap', uv_map=uv) if uv else self.node('TexCoord', out='Object')
+        if shift is not None: v = self.node('VectorMath', {0: v, 1: self.node('CombineXYZ', [self.mul(shift, 37.0), self.mul(shift, 91.0), self.mul(shift, 53.0)])}, operation='ADD')
+        return self.node('VectorMath', {0: v, 1: scale}, operation='MULTIPLY')
+
+    def xyz(self): v = self.node('SeparateXYZ', [self.node('TexCoord', out='Object')]); n = v.node; return n.outputs[0], n.outputs[1], n.outputs[2]
+    def noise(self, scale, detail=5, at=None, rough=.55): return self.node('TexNoise', {'Vector': at or self.at(), 'Scale': float(scale), 'Detail': float(detail), 'Roughness': rough})
+    def cells(self, scale, at=None): return self.node('TexVoronoi', {'Vector': at or self.at(), 'Scale': float(scale)})
+    def part(self): return self.node('NewGeometry', out='Random Per Island')
+    def open(self, reach): return self.node('AmbientOcclusion', {'Distance': reach}, out='AO', samples=24)
+
+    def edge(self, r):
+        """0 to 1: how near a sharp edge."""
+        g = self.node('NewGeometry', out='Normal'); b = self.node('Bevel', {'Radius': r}, samples=12)
+        return self.step(.01, .22, self.less(self.node('VectorMath', [b, g], out='Value', operation='DOT_PRODUCT')))
+
+    def out(self, colour, rough, paint=0.0, height=None, round=.003, metal=0.0):
+        n = self.node('Bevel', {'Radius': round}, samples=12)
+        if height is not None: n = self.node('Bump', {'Height': height, 'Distance': 1.0, 'Strength': 1.0, 'Normal': n})
+        self.ways = {'c': self.node('Emission', {0: colour}), 'r': self.node('Emission', {0: self.node('CombineColor', [rough, paint, metal])}), 'n': self.node('BsdfDiffuse', {'Normal': n})}
+        self.end = self.t.nodes.new('ShaderNodeOutputMaterial'); self.pic = self.t.nodes.new('ShaderNodeTexImage'); self.m['look'] = 1; Look.all[self.m.name] = self
+        return self.m
+    all = {}
+
+
+class Sheet:
+    def __init__(self, side=2048, samples=32):
+        self.side = side
+        self.c, self.n = np.zeros((side, side, 4), np.float32), np.zeros((side, side, 4), np.float32)
+        self.c[:] = (.2, .2, .2, .9); self.n[:] = (.5, .5, 0, 0)
+        s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = samples; s.cycles.use_denoising = False
+        p = bpy.context.preferences.addons['cycles'].preferences
+        for kind in ('OPTIX', 'CUDA', 'HIP'):
+            try: p.compute_device_type = kind
+            except TypeError: continue
+            p.get_devices()
+            for d in p.devices: d.use = d.type == kind
+            if any(d.use for d in p.devices): s.cycles.device = 'GPU'; break
+
+    def layout(self, ob, margin=.006):
+        """Every island side by side in the unit square, all by one scale: a part whose uv was made smaller stays so."""
+        self.alone(ob); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
+        bpy.ops.uv.pack_islands(rotate=True, rotate_method='CARDINAL', margin_method='FRACTION', margin=margin, shape_method='AABB'); bpy.ops.object.mode_set(mode='OBJECT')
+
+    def alone(self, ob):
+        bpy.context.view_layer.objects.active = ob
+        for o in bpy.context.scene.objects: o.select_set(o is ob)
+
+    def onto(self, ob, at, px):
+        """The uv of the unit square to that square of the sheet."""
+        uv = ob.data.uv_layers['UVMap'].data; a = np.empty(len(uv) * 2, np.float32); uv.foreach_get('uv', a); a = a.reshape(-1, 2)
+        a[:, 0] = (at[0] + a[:, 0] * px) / self.side; a[:, 1] = 1 - (at[1] + (1 - a[:, 1]) * px) / self.side; uv.foreach_set('uv', a.ravel())
+
+    def lay(self, at, px, c, n):
+        x, y = at; self.c[y:y + px, x:x + px] = c; self.n[y:y + px, x:x + px] = n
+
+    def bake(self, ob, at, px, near=(), ground=True, laid=False):
+        """near: what else stands there and keeps the light off it. ground: it stands on the ground. laid: its islands lie in the unit square already."""
+        ob.data.uv_layers.active = ob.data.uv_layers['UVMap']; ob.data.uv_layers['UVMap'].active_render = True
+        if not laid: self.layout(ob)
+        floor = mesh([(-9, -9, -.002), (9, -9, -.002), (9, 9, -.002), (-9, 9, -.002)], [(0, 1, 2, 3)], 'floor') if ground else None
+        for o in bpy.context.scene.objects: o.hide_render = not (o is ob or o in near or o is floor)
+        self.alone(ob); b = bpy.context.scene.render.bake; b.margin = max(4, px // 96); b.margin_type = 'EXTEND'; got = {}
+        looks = [Look.all[m.name] for m in ob.data.materials]
+        for way in 'crn':
+            im = bpy.data.images.new('bake', px, px, float_buffer=True, is_data=True)
+            for k in looks: k.pic.image = im; k.t.nodes.active = k.pic; k.t.links.new(k.ways[way], k.end.inputs[0])
+            bpy.ops.object.bake(type='NORMAL' if way == 'n' else 'EMIT')
+            a = np.empty(px * px * 4, np.float32); im.pixels.foreach_get(a); got[way] = a.reshape(px, px, 4)[::-1].copy(); bpy.data.images.remove(im)
+        c, r, n = got['c'], got['r'], got['n']; none = c[:, :, 3] < .5
+        c[none, :3] = c[~none, :3].mean(0); r[none] = (.9, 0, 0, 0); n[none] = (.5, .5, 1, 0)
+        self.lay(at, px, np.dstack([c[:, :, :3], r[:, :, 0]]), np.dstack([n[:, :, :2], r[:, :, 1:3]])); self.onto(ob, at, px)
+        if floor: bpy.data.objects.remove(floor)
+        print(f'HUBKIT sheet {ob.name}: {px} px, {100 * (1 - none.mean()):.0f}% of it used', flush=True); return ob
+
+    def scan(self, ob, at, px, color, normal, arm, paint=None):
+        """paint(linear colour) -> (colour, how much of it is paint 0..1), where a scan's own paint is to be the row's."""
+        S = _surfaces(); c, n, q = (self.picture(f, px) for f in (color, normal, arm)); lin = S.to_linear(c); lin, k = paint(lin) if paint else (lin, np.zeros(lin.shape[:2]))
+        self.lay(at, px, np.dstack([lin * (.4 + .6 * q[:, :, :1]), q[:, :, 1]]), np.dstack([n[:, :, :2], k, q[:, :, 2]])); self.onto(ob, at, px); return ob
+
+    @staticmethod
+    def picture(path, px):
+        im = bpy.data.images.load(path); im.colorspace_settings.name = 'Non-Color'
+        if tuple(im.size) != (px, px): im.scale(px, px)
+        a = np.empty(px * px * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); return a.reshape(px, px, 4)[::-1, :, :3]
+
+    def write(self, path, look=None):
+        """The two files. look: a folder for the same as .png, for the eye."""
+        S = _surfaces(); S.SIDE = self.side; c = S.levels(self.c.clip(0, 1)); n = S.levels(np.dstack([self.n[:, :, :2] * 2 - 1, self.n[:, :, 2:]]))
+        S.write_dds(path + '_c.dds', b'DX10', S.bc7, [np.dstack([S.to_srgb(m[:, :, :3]), m[:, :, 3:]]).clip(0, 1) * 255 for m in c])
+        S.write_dds(path + '_n.dds', b'DXT5', _bumps, [np.dstack([m[:, :, :2] * .5 + .5, m[:, :, 2:]]).clip(0, 1) * 255 for m in n])
+        if look:
+            for name, a in (('c', S.to_srgb(self.c[:, :, :3])), ('n', self.n[:, :, :3])):
+                im = bpy.data.images.new(name, self.side, self.side); im.pixels.foreach_set(np.dstack([a.clip(0, 1), np.ones(a.shape[:2])])[::-1].astype(np.float32).ravel()); im.filepath_raw = os.path.join(look, os.path.basename(path) + f'_{name}.png'); im.file_format = 'PNG'; im.save()
+        print(f'HUBKIT wrote {path}_c.dds and _n.dds, {self.side} px', flush=True)
+
+
+def _surfaces():
+    """kit/surfaces.py: how a picture is packed for the card."""
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kit')
+    if d not in sys.path: sys.path.insert(0, d)
+    import surfaces; return surfaces
+
+
+def _bumps(a):
+    """BC3 of (x, y, paint, metal): x in the alpha block; y in green, paint in red and metal in blue share the colour block's line."""
+    S = _surfaces(); x = S.blocks(a).astype(np.float64); ea, ia = S.line(x[:, :, 0], 7, 255); q = x[:, :, [2, 1, 3]]; top = np.array([31, 63, 31])
+    mid = q.mean(1, keepdims=True); d = q - mid; axis = np.linalg.eigh(np.einsum('nki,nkj->nij', d, d))[1][:, :, 2]; t = np.einsum('nkc,nc->nk', d, axis)
+    e0, e1 = mid[:, 0] + axis * t.max(1)[:, None], mid[:, 0] + axis * t.min(1)[:, None]; n = len(x); best = np.full(n, np.inf); ends = np.zeros((n, 2, 3), np.uint64); ig = np.zeros((n, 16), np.int64)
+    for _ in range(3):
+        a0, a1 = (np.clip(np.round(e * top / 255), 0, top) for e in (e0, e1)); v0, v1 = a0 * 255 / top, a1 * 255 / top; dv = v1 - v0
+        i = np.round(np.clip(np.einsum('nkc,nc->nk', q - v0[:, None], dv) / np.maximum((dv * dv).sum(1), 1e-6)[:, None], 0, 1) * 3); err = ((v0[:, None] + dv[:, None] * i[:, :, None] / 3 - q) ** 2).sum((1, 2))
+        m = err < best; best[m] = err[m]; ends[m, 0], ends[m, 1], ig[m] = a0[m], a1[m], i[m]; e0, e1 = S.refit(q, i / 3)
+    c = [ends[:, k, 0] << np.uint64(11) | ends[:, k, 1] << np.uint64(5) | ends[:, k, 2] for k in range(2)]
+    ia = np.array([0, 2, 3, 4, 5, 6, 7, 1], np.uint64)[ia]; ig = np.array([0, 2, 3, 1], np.uint64)[ig]; alpha = ea[:, 0] | ea[:, 1] << np.uint64(8); color = c[0] | c[1] << np.uint64(16)
+    for k in range(16): alpha |= ia[:, k] << np.uint64(16 + 3 * k); color |= ig[:, k] << np.uint64(32 + 2 * k)
+    return np.stack([alpha, color], 1).astype('<u8').tobytes()
+
+
+def plain_uv(far, near):
+    """A light shape made by hand takes its colours from the near one's pictures: each face the one spot nearest its middle."""
+    me = near.data; tree = BVHTree.FromPolygons([v.co for v in me.vertices], [f.vertices for f in me.polygons]); src = me.uv_layers['UVMap'].data; uv = (far.data.uv_layers.get('UVMap') or far.data.uv_layers.new(name='UVMap')).data
+    for f in far.data.polygons:
+        _, _, i, _ = tree.find_nearest(f.center); q = me.polygons[i]; m = sum((src[k].uv for k in q.loop_indices), Vector((0, 0))) / q.loop_total
+        for k in f.loop_indices: uv[k].uv = m
+    return far

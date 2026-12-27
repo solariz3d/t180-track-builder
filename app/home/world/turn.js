@@ -1,4 +1,4 @@
-// app/home/world/turn.js: THE CHOSEN CAR's TURN (L361 A), the slow turn, the right-drag and the fling, with no DOM and no GPU.
+// app/home/world/turn.js: THE CHOSEN CAR's TURN (L361 A), the slow turn, the drag and the fling, with no DOM and no GPU.
 // node --test app/test/world-turn.test.js
 //
 // THE DRAG IS SMOOTH TO THE PIXEL (his 14:52, 12-12: "the single pixel move of the right click turn is too jagged"): a drag moves a TARGET angle, and
@@ -9,7 +9,7 @@
 //
 //   const t = createTurn({ reduced, baseAt })   reduced() true under reduced motion; baseAt(now) optional: the slow turn's rate (rad/s) at that
 //                                          time, for a world whose car wanders (the Reflection Point, his 18:17); BASE when absent
-//   t.down(angle, now)        a right-drag starts at the drawn angle (now in ms)
+//   t.down(angle, now)        a drag starts at the drawn angle (now in ms)
 //   t.move(px, now)           the mouse moved px CSS pixels (the target turns px * RAD_PER_PX)
 //   t.up(angle, now)          the drag ends: the fling's speed from the drawn angle's history
 //   t.step(angle, dt, now)    one frame (dt in s): -> the new drawn angle

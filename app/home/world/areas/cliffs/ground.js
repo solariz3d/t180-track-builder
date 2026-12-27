@@ -16,7 +16,7 @@ const LONE = [ // a few who left the paths: [points, how fresh]
   [[[70, 13.4], [58, 14.6], [44, 13], [30, 10], [14, 9.4], [2, 9], [-7, 11]], 0.9], [[[61.5, 17.6], [52, 11], [44, 5], [40, 0]], 0.95], [[[-3, 30], [3, 22], [9, 13], [12, 4]], 0.7],
 ];
 
-export function buildGround({ ctx, place, at }) {
+export async function buildGround({ ctx, place, at, rest = async () => {} }) {
   const { THREE, TSL } = ctx, { Fn, vec2, vec3, float, attribute, uv, positionWorld, fwidth, length, dot, smoothstep, mix, mx_noise_float } = TSL, U = ctx.light.U, group = new THREE.Group(), own = [];
   const spline = (p, gap) => { const c = new THREE.CatmullRomCurve3(p.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'); return c.getSpacedPoints(Math.max(2, Math.round(c.getLength() / gap))).map((q) => [q.x, q.z]); };
   const side = (P, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
@@ -39,7 +39,7 @@ export function buildGround({ ctx, place, at }) {
   { const pos = [], t = [], w = [], ix = []; let q = 5; const rnd = () => { q = (Math.imul(q, 1103515245) + 12345) >>> 0; return (q >>> 8 & 0xffff) / 65536; };
     const foot = (x, z, dx, dz, left, k) => { if (k < 0.05 || (x > -77 && x < -9.6 && z > 4 && z < 18.1)) return; const L = 0.31, W = 0.22, b = pos.length / 3; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const X = x + dx * v * L - dz * u * W, Zz = z + dz * v * L + dx * u * W; pos.push(X, at(X, Zz) + 0.045, Zz); t.push(u * W * left, v * L); w.push(k, left, dx, dz); } ix.push(b, b + 1, b + 2, b, b + 2, b + 3); };
     const walk = (line, k, off = 0, turn = 1) => { const P = spline(line, 0.7); if (turn < 0) P.reverse(); P.forEach(([x, z], i) => { const [dx, dz] = side(P, i), s = i % 2 ? 1 : -1, o = off + s * 0.1 + (rnd() - 0.5) * 0.12, c = (rnd() - 0.5) * 0.4 + s * 0.1, ux = dx * Math.cos(c) - dz * Math.sin(c), uz = dz * Math.cos(c) + dx * Math.sin(c); foot(x - dz * o, z + dx * o, ux, uz, s, k * Math.min(1, (i + 1) / 6, (P.length - i) / 9) * (0.3 + 0.7 * rnd())); }); };
-    for (const [line, k] of LONE) walk(line, k); for (const [line, half, worn] of WALKS) for (let i = 0; i < 4; i++) walk(line.map(([x, z], j) => [x + (j && j < line.length - 1 ? (rnd() - 0.5) * half : 0), z]), worn * 0.7, (rnd() + rnd() - 1) * half * 1.7, i % 2 ? 1 : -1);
+    for (const [line, k] of LONE) { walk(line, k); await rest(); } for (const [line, half, worn] of WALKS) for (let i = 0; i < 4; i++, await rest()) walk(line.map(([x, z], j) => [x + (j && j < line.length - 1 ? (rnd() - 0.5) * half : 0), z]), worn * 0.7, (rnd() + rnd() - 1) * half * 1.7, i % 2 ? 1 : -1);
     mesh(pos, t, w, ix, Fn(() => { const P = positionWorld, p = uv(), w = attribute('aW', 'vec4'), k = w.x, d = w.zw, s = vec2(dot(to, vec2(d.y.negate(), d.x)).mul(w.y), dot(to, d)), far = smoothstep(0.16, 0.04, fwidth(p.y).max(fwidth(p.x)));
       // the ball of the foot and the heel, joined; sand pushed up round them
       const e = (p) => { const oval = (c, r) => length(p.sub(vec2(...c)).div(vec2(...r))); return oval([0.005, 0.068], [0.052, 0.082]).min(oval([-0.003, -0.085], [0.04, 0.056])).min(oval([0.011, -0.01], [0.034, 0.085]).add(0.15)); }, inn = (x) => smoothstep(1.6, 0.2, x), h = (x) => inn(x).mul(-0.021).mul(k.mul(0.5).add(0.5)).add(smoothstep(1.1, 1.6, x).mul(smoothstep(2.4, 1.6, x)).mul(0.006));

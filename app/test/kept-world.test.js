@@ -57,10 +57,23 @@ test('one byte changed in any source of the real desert is another desert', asyn
   const files = new Map(), from = url.pathToFileURL(path.join(W, 'outside/made_worker.js')).href, read = async (u) => { if (!files.has(u)) { const p = url.fileURLToPath(u); files.set(u, fs.existsSync(p) ? new Uint8Array(fs.readFileSync(p)) : null); } return files.get(u); };
   const key = await keyOf({ code: [from], get: read }), all = [...files.keys()].filter((u) => files.get(u)); assert.ok(all.length > 50, `${all.length} files`); assert.ok(all.some((u) => u.endsWith('/landdraw.js')));
   for (const f of all) assert.notEqual(await keyOf({ code: [from], get: async (u) => { const b = await read(u); return u === f ? Uint8Array.from([...b, 32]) : b; } }), key, f);
-  // code a worker is given by its address is no import, and the key would not see it: the one worker the sums start is their own file
-  for (const u of all) for (const [, what] of new TextDecoder().decode(files.get(u)).matchAll(/new Worker\(\s*([^,)]+)/g)) assert.equal(what.trim(), 'import.meta.url', u);
+  // code a worker is given by its address is no import, and the key would not see it. And the built app does not answer a worker that asks for another worker's file: the page starts them all
+  for (const u of all) assert.doesNotMatch(new TextDecoder().decode(files.get(u)), /new Worker\(/, u);
 });
 test('an import is found however it is written', () => assert.deepEqual(importsOf("import a from './a.js';import'./b.js';export*from\"../c.js\";\nimport {\n  d,\n} from './d.js'; await import( './e.js' ); import three from 'three';"), ['./a.js', './b.js', '../c.js', './d.js', './e.js']));
+
+// ---- the second worker, which the page starts ----
+const asking = async (start) => { const was = globalThis.Worker, all = []; globalThis.Worker = class { constructor(at) { if (all.length) start(); this.at = String(at); this.told = []; this.ended = false; all.push(this); } postMessage(m) { this.told.push(m); } terminate() { this.ended = true; } };
+  try { const { askMade } = require('../home/world/outside/made_ask.js'), asked = askMade(), { port1, port2 } = new MessageChannel(); all[0].onmessage({ data: { beside: port2 } }); port1.close(); return { all, asked }; } finally { globalThis.Worker = was; } };
+test('asked for a second worker, the page starts one of the same file and hands it the line', async () => { const { all } = await asking(() => {}); assert.equal(all.length, 2); assert.equal(all[1].at, all[0].at); assert.ok(all[1].told[0].half instanceof MessagePort); });
+test('the second worker ends when the first part is told, and when the page stops', async () => {
+  const a = await asking(() => {}); a.all[0].onmessage({ data: { first: {}, from: 'made' } }); assert.deepEqual(a.all.map((w) => w.ended), [false, true]);
+  const b = await asking(() => {}); b.asked.stop(); assert.deepEqual(b.all.map((w) => w.ended), [true, true]);
+});
+test('a second worker that does not start is told to the first, which then works alone', async () => {
+  const a = await asking(() => { throw new Error('no more threads'); }); assert.deepEqual(a.all[0].told[1], { alone: 'no more threads' }); assert.equal(a.all[0].ended, false);
+  const b = await asking(() => {}); b.all[1].onerror({}); assert.deepEqual(b.all[0].told[1], { alone: 'it did not start' }); assert.equal(b.all[0].ended, false);
+});
 
 // ---- the desert itself ----
 let desert = null; const made = () => { if (!desert) { const Made = require('../home/world/outside/made.js'), land = require('./landfile.js').openedLand(require('../home/world/outside/ground.js').mouthsHere()); desert = { land, Made, ...Made.firstOf({ land, seed: 51, keep: 90 }) }; } return desert; };

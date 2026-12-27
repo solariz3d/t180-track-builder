@@ -80,12 +80,13 @@ export function even(p, step = 6, pass = 0) {
 const circle = (c, r, step = 4) => { const n = Math.ceil(2 * Math.PI * r / step); return Array.from({ length: n + 1 }, (_, i) => { const a = (i % n) / n * 2 * Math.PI; return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]; }); };
 /** where two lines cross: [{ at, i, j, s, t, sin }], s and t the metres along each, sin of the angle between them */
 export function crossings(p, q) {
-  const out = [], sp = runs(p), sq = runs(q);
-  for (let i = 1; i < p.length; i++) for (let j = 1; j < q.length; j++) {
-    const a = p[i - 1], b = p[i], c = q[j - 1], d = q[j]; if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) < Math.min(a[0], b[0]) || Math.max(a[1], b[1]) < Math.min(c[1], d[1]) || Math.max(c[1], d[1]) < Math.min(a[1], b[1])) continue;
+  const out = [], sp = runs(p), sq = runs(q), box = new Float64Array(4 * q.length);   // the box round each piece of q, worked out once: this is asked some million times as the file loads
+  for (let j = 1; j < q.length; j++) box.set([Math.min(q[j - 1][0], q[j][0]), Math.max(q[j - 1][0], q[j][0]), Math.min(q[j - 1][1], q[j][1]), Math.max(q[j - 1][1], q[j][1])], 4 * j);
+  for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]); for (let j = 1, o = 4; j < q.length; j++, o += 4) {
+    if (x1 < box[o] || box[o + 1] < x0 || z1 < box[o + 2] || box[o + 3] < z0) continue; const c = q[j - 1], d = q[j];
     const r = [b[0] - a[0], b[1] - a[1]], e = [d[0] - c[0], d[1] - c[1]], k = r[0] * e[1] - r[1] * e[0]; if (!k) continue;
     const t = ((c[0] - a[0]) * e[1] - (c[1] - a[1]) * e[0]) / k, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / k; if (t < 0 || t >= 1 || u < 0 || u >= 1) continue;
-    out.push({ at: [a[0] + r[0] * t, a[1] + r[1] * t], i, j, s: mix(sp[i - 1], sp[i], t), t: mix(sq[j - 1], sq[j], u), sin: Math.abs(k) / Math.hypot(...r) / Math.hypot(...e) }); }
+    out.push({ at: [a[0] + r[0] * t, a[1] + r[1] * t], i, j, s: mix(sp[i - 1], sp[i], t), t: mix(sq[j - 1], sq[j], u), sin: Math.abs(k) / Math.hypot(...r) / Math.hypot(...e) }); } }
   return out;
 }
 

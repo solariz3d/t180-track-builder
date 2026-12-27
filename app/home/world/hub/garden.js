@@ -24,9 +24,11 @@ import { grower, place, leafMaterial, leafSteps } from './garden_leaf.js';
 import { hubEndsAt } from './garden_wild_grow.js';
 import { whole } from '../roadside/lay.js';
 import { skin } from '../kit/wood.js';
+import { blows } from '../kit/wind.js';
 const { Fn, float, vec3, positionWorld, cameraPosition, normalize, dot, length, atan, mix, pow, max, smoothstep, time } = TSL;
 
 export const WELL = { out: 11.5, wall: 0.24, h: 0.6, pool: [3.3, 6.1], water: 0.42, inner: 6.4 };   // the well's bed: its outer radius, wall and lip; the pool's two edges and its water; where the bed round it begins
+const BARK_SIZE = 1.8;   // m: a repeat of the bark's picture (assets/trees/surfaces.json)
 const SECTORS = 8, PLANTER = { half: 0.55, h: 0.8 };
 const turnTo = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));                                // from b to a, -pi..pi
 
@@ -73,9 +75,9 @@ export function* greenSteps(ctx, S, troughs = [...shellTroughs(S), ...roofTrough
       for (let k = 1; k <= 5; k++) pts.push(V3(w * k / 5 + (r() - 0.5) * 0.08, y - l * k / 5, -0.04 * k * r())); strand(place(a, R, 0), pts, r() < 0.7 ? 2 : 0, 0.13 + r() * 0.05, 0.09); }); }
 
   yield;
-  // ---- the floor: planters. A walk of 2.2 m to either side of every bay's own line stays open, and the gate's way ----
+  // ---- the floor: planters. A walk of 2.2 m to either side of every bay's own line stays open, the gate's way, and the way to the bridge at the back as far as the pillars beside it ----
   const cams = S.bays.map((phi) => toWorld(frameAt(phi, N, rr), CAM_LOCAL)), planters = [];   // { a, R, hl, y1 }: middle, half its length along the circle
-  { const outer = S.columns.filter((c) => c.ring === 'outer').map((c) => wrap(c.a)).sort((p, q) => p - q), R = rr + 14.9, keep = [...S.bays.map((a) => [a, 2.2 / R]), [G.a, 9.5 / R], [S.wayIn.a, 2.2 / R]];
+  { const outer = S.columns.filter((c) => c.ring === 'outer').map((c) => wrap(c.a)).sort((p, q) => p - q), R = rr + 14.9, keep = [...S.bays.map((a) => [a, 2.2 / R]), [G.a, 9.5 / R], [S.back.a, (S.back.pillarAt + 0.6) / R]];
     outer.forEach((a, i) => { const b = i + 1 < outer.length ? outer[i + 1] : outer[0] + TAU; let runs = [[a + 0.9 / R, b - 0.9 / R]];
       for (const [k, h] of keep) runs = runs.flatMap(([u, v]) => { const c = k + TAU * Math.round(((u + v) / 2 - k) / TAU); return c + h <= u || c - h >= v ? [[u, v]] : [[u, c - h], [c + h, v]].filter(([p, q]) => q > p); });
       for (const [u, v] of runs) if ((v - u) * R >= 2.2) planters.push({ a: (u + v) / 2, R, hl: (v - u) * R / 2 }); });
@@ -135,8 +137,12 @@ export function* greenSteps(ctx, S, troughs = [...shellTroughs(S), ...roofTrough
     ...planters.map((q) => ({ kind: 'box', x: q.R * Math.cos(q.a), z: q.R * Math.sin(q.a), hr: PLANTER.half, ht: q.hl, a: q.a, y0: 0, y1: PLANTER.h }))];
 
   // ---- the beds and the wood ----
-  const bareWood = (list) => { const pos = [], nor = []; for (const { path } of list) { const r = path[0][3], k = skin(path, { sides: r > 0.12 ? 10 : r > 0.05 ? 7 : 5 }); for (const v of k.ix) { pos.push(k.p[v * 3], k.p[v * 3 + 1], k.p[v * 3 + 2]); nor.push(k.n[v * 3], k.n[v * 3 + 1], k.n[v * 3 + 2]); } }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return geo; };
+  // uv, in repeats of the bark: round the limb a whole number of them where it is thick, so no seam shows, and on a thin one a part of one, finer; along it as much as keeps the picture's shape
+  const bareWood = (list) => { const pos = [], nor = [], at = [], held = []; for (const { path, root } of list) { const r = path[0][3], sides = r > 0.12 ? 20 : r > 0.05 ? 10 : 6, k = skin(path, { sides }), R = path.map((q) => q[3]).sort((a, b) => a - b)[path.length >> 1], once = TAU * R / BARK_SIZE, n = once > 0.6 ? Math.max(1, Math.round(once)) : once * 1.3, up = [0], own = r * 7.3 % 1;
+      for (let j = 1; j < path.length; j++) up.push(up[j - 1] + Math.hypot(path[j][0] - path[j - 1][0], path[j][1] - path[j - 1][1], path[j][2] - path[j - 1][2]) * n / (TAU * Math.max(R * 0.35, (path[j][3] + path[j - 1][3]) / 2)));
+      const uvOf = (v) => { const j = Math.floor(v / (sides + 1)); return j < path.length ? [own + n * (v % (sides + 1)) / sides, up[j]] : [own + n / 2, up[path.length - 1] + n / TAU]; };
+      for (const v of k.ix) { held.push(...root); at.push(...uvOf(v)); pos.push(k.p[v * 3], k.p[v * 3 + 1], k.p[v * 3 + 2]); nor.push(k.n[v * 3], k.n[v * 3 + 1], k.n[v * 3 + 2]); } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(at, 2)); geo.setAttribute('aRoot', new THREE.Float32BufferAttribute(held, 4)); return geo; };   // aRoot: its tree's, for the wind (../kit/wind.js)
   const clean = (q) => { q = q.index ? q.toNonIndexed() : q; if (q.attributes.uv) q.deleteAttribute('uv'); return q; };
   const wood = (room, mats) => { const W = WELL, add = (geo, m, name) => { const o = new THREE.Mesh(geo, m); o.name = name; room.add(o); return o; };
     // a wall's section swept round the middle, eased at its two top corners; a flat bed of soil
@@ -150,7 +156,7 @@ export function* greenSteps(ctx, S, troughs = [...shellTroughs(S), ...roofTrough
     const round = (Q) => [atan(Q.z, Q.x).mul(length(Q.xz)), Q.y];
     add(mergeGeometries([lathe(W.out - W.wall, W.out, W.h), lathe(W.pool[0] - 0.18, W.pool[0], W.h - 0.02), lathe(W.pool[1], W.pool[1] + 0.22, W.h - 0.02), ...planters.flatMap(box)], false), mats.concreteMat(round), 'hub-garden-walls').userData.hides = true;   // (depth_first.js)
     add(mergeGeometries([flat(W.pool[1] + 0.22, W.out - W.wall, W.h - 0.05), flat(0, W.pool[0] - 0.18, W.h - 0.05), ...planters.map((q) => flat(q.R - PLANTER.half + 0.1, q.R + PLANTER.half - 0.1, PLANTER.h - 0.05, q.a - q.hl / q.R, 2 * q.hl / q.R, 10))], false), mats.soilMat(), 'hub-garden-soil');
-    add(bareWood(g.wood), mats.barkMat(), 'hub-garden-wood');
+    add(bareWood(g.wood), mats.barkMat(), 'hub-garden-wood').userData.blows = blows(() => g.wood.flatMap((w) => w.root));
     // the pool: dark still water that takes the sky the flatter it is seen, moved a little by the air
     const m = mats.basic(), { uAmb, sunCol, toSun, openAt, sunVis, haze } = mats.sun; m.colorNode = Fn(() => { const Q = positionWorld, t = time.mul(0.35), w = (k, v) => mx_noise_float(vec3(Q.x.mul(k).add(t.mul(v)), Q.z.mul(k).sub(t), t.mul(0.5)));
       const n = normalize(vec3(w(3.1, 1).mul(0.035).add(w(9, 0.6).mul(0.018)), 1, w(3.7, -0.8).mul(0.035).add(w(8, -1).mul(0.018)))), v = normalize(Q.sub(cameraPosition)), R = v.sub(n.mul(dot(v, n).mul(2))), F = pow(float(1).sub(max(dot(v.negate(), n), 0)), float(5)).mul(0.95).add(0.05);
@@ -168,5 +174,6 @@ export const build = (ctx, S, mats, troughs) => whole(steps(ctx, S, mats, trough
 export function* steps(ctx, S, mats, troughs) { hubEndsAt(S.lower.r1);   // the desert's plants keep off the building, whatever its size
   const g = yield* greenSteps(ctx, S, troughs), group = new THREE.Group(); group.name = 'hub-garden'; yield; g.wood(group, mats); yield; yield* g.leaves(group, mats);
   const dispose = () => { const seen = new Set(); group.traverse((o) => { if (!o.isMesh) return; for (const x of [o.geometry, o.material]) if (!seen.has(x)) { seen.add(x); x.dispose(); } if (o.isInstancedMesh) o.dispose(); }); };
-  return { group, footprints: g.solids, dispose, info: { leaves: g.count, planters: g.planters.length, edgeTrees: g.edgeTrees } };
+  const ready = Promise.all(group.children.map((o) => o.material && o.material.userData.ready));   // the bark's and the leaves' pictures are on hand
+  return { group, footprints: g.solids, dispose, ready, info: { leaves: g.count, planters: g.planters.length, edgeTrees: g.edgeTrees } };
 }

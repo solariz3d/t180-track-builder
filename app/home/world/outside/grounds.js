@@ -51,7 +51,7 @@ export function patternsAt({ on, nzg, dCam }) {
   If(far.greaterThan(NONE), () => { const b1 = at(2, on((v) => v.div(940))).r, b2 = at(2, on((v) => vec2(v.x.mul(0.8).add(v.y.mul(0.6)), v.y.mul(0.8).sub(v.x.mul(0.6))).div(1370))).g; grown.assign(b1.mul(0.75).max(b2).mul(far).mul(float(1).sub(slab.max(chalk).mul(0.85)))); });
   const lean = leaning(c).toVar();
   const put = (sand) => { let s = sand.mul(lean); s = s.mul(mix(vec3(1), vec3(1.17, 1.24, 1.32), streak)); s = mix(s, vec3(...SLAB), slab.mul(SLAB_K)); s = mix(s, vec3(0.52, 0.195, 0.115), rust.mul(0.55)); s = mix(s, vec3(0.72, 0.53, 0.42), chalk.mul(0.5)); return mix(s, vec3(0.155, 0.125, 0.065), grown.mul(0.85)); };
-  put.whole = lean; put.half = mix(vec3(1), lean, 0.5); return put;   // half the lean, for what fell off the walls and lies in the sand
+  put.whole = lean; put.half = mix(vec3(1), lean, 0.5); put.hard = slab.max(chalk).max(rust); return put;   // half the lean, for what fell off the walls and lies in the sand. hard: how bare it is, 0 to 1, for no wind ripples lie on rock or clay
 }
 // what tools/hub-grounds.cjs works out beforehand, by the same sums: noise(x, y) the drift picture's four tones at a place
 export const SLAB = [0.70, 0.47, 0.335], SLAB_K = 0.62;

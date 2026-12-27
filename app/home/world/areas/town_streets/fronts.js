@@ -14,7 +14,7 @@ import { SALOON } from './saloon.js';
 
 const F = 0.16, T = 0.42, PANE = -0.2, BACK = 1.7;   // m: the pavement's top; a front wall's thickness; how far a pane sits in it; where the house behind the front begins
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], arch = (x, y0, half, spring) => [[x - half, y0], [x + half, y0], ...Array.from({ length: 13 }, (_, i) => [x + half * Math.cos(i * Math.PI / 12), spring + half * Math.sin(i * Math.PI / 12)])];
-const face = (w, wears, pts, holes, t = T) => w.put(wears, new THREE.ExtrudeGeometry(w.outline(pts, holes), { depth: t, bevelEnabled: false }).translate(0, 0, -t));
+const face = (w, wears, pts, holes, t = T) => w.put(wears, () => new THREE.ExtrudeGeometry(w.outline(pts, holes), { depth: t, bevelEnabled: false }).translate(0, 0, -t));
 const spread = (from, to, about) => { const n = Math.max(1, Math.round((to - from) / about)); return Array.from({ length: n + 1 }, (_, i) => from + (to - from) * i / n); };
 
 // a front is painted, the house behind it is what it was built of; what a side that can be seen has on it: windows (up: one floor or two) and a name painted long ago

@@ -21,9 +21,10 @@ const DIST = /^(rampOut|ramp|half|edge|rr)\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/, DE
 
 // the room's measures, from W.solar.info(): rr; edge, the open side; ramp { rc, rout, a0, rise } (rc its lane's middle, a0 the bearing it starts at, rise metres in its one
 // turn; its eased ends put the deck within about 0.2 m of an even climb); gate, the gateway's bearing; gapStep, from one opening between the ring's
-// pillars to the next (the gateway's middle is one); trees, the bearings of the trees on the planted edge; cols, the bearings of the lines of columns
+// pillars to the next (the gateway's middle is one); trees, the bearings of the trees on the planted edge; cols, the bearings of the lines of columns;
+// back, the bearing of the way out at the hub's back
 function measuresOf(info) {
-  const r = info.ramp, m = { rr: +info.rr, half: +info.edge, rampOut: +r.rout, ramp: +r.rc, a0: +r.a0, rise: +r.rise, gate: +info.gate, gapStep: +info.gapStep, trees: [...info.trees], cols: [...info.cols] };
+  const r = info.ramp, m = { rr: +info.rr, half: +info.edge, rampOut: +r.rout, ramp: +r.rc, a0: +r.a0, rise: +r.rise, gate: +info.gate, back: +info.back, gapStep: +info.gapStep, trees: [...info.trees], cols: [...info.cols] };
   for (const [k, v] of Object.entries(m)) if (Array.isArray(v) ? !v.every(Number.isFinite) || (k === 'cols' && !v.length) : !Number.isFinite(v)) throw new Error(`the idle cameras: the room does not give its ${k}`);
   return m;
 }
@@ -71,7 +72,17 @@ function pointAt(pair, u, ctx, m) {
 }
 const vfov = (lens) => 2 * Math.atan(10.125 / lens) / D2R;   // a 36 x 20.25 mm frame (the research's table)
 const unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-function poseOf(shot, u, ctx, m) {
+// a shot with bearings to keep out of (`off`): the sun's bearing, turned as little as brings the camera's whole way clear of them
+function clearSun(shot, ctx, m) {
+  const off = shot.off.map(([mid, side]) => [mid === 'back' ? m.back / D2R : mid, side]);
+  const [a, b] = shot.cam.map((p) => p[1]), lo = Math.min(a, b), hi = Math.max(a, b), sun = ctx.sun / D2R, wrap = (d) => ((d + 180) % 360 + 360) % 360 - 180;
+  const hits = (s) => off.some(([mid, side]) => Math.abs(wrap(s + (lo + hi) / 2 - mid)) < side + (hi - lo) / 2 - 1e-6);
+  if (!hits(sun)) return ctx;
+  const ways = off.flatMap(([mid, side]) => [-1, 1].map((k) => sun + wrap(mid + k * (side + (hi - lo) / 2) - (lo + hi) / 2 - sun))).filter((s) => !hits(s)).sort((p, q) => Math.abs(p - sun) - Math.abs(q - sun));
+  return ways.length ? { ...ctx, sun: ways[0] * D2R } : ctx;
+}
+function poseOf(shot, u, was, m) {
+  const ctx = shot.off ? clearSun(shot, was, m) : was;
   const pos = pointAt(shot.cam, u, ctx, m), at = pointAt(shot.look, u, ctx, m);
   return { pos, dir: unit([at[0] - pos[0], at[1] - pos[1], at[2] - pos[2]]), fov: vfov(shot.lens) };
 }
@@ -79,7 +90,7 @@ const lerp = (a, b, w) => a + (b - a) * w;
 
 // what is wrong with a table, one line each (an empty list: it runs)
 function checkShots(shots) {
-  const bad = [], dummy = { rr: 30, half: 48, rampOut: 19.65, ramp: 16.2, a0: 0, rise: 7.85, gate: 0, gapStep: 0.1, trees: [], cols: [0] };
+  const bad = [], dummy = { rr: 30, half: 48, rampOut: 19.65, ramp: 16.2, a0: 0, rise: 7.85, gate: 0, back: Math.PI, gapStep: 0.1, trees: [], cols: [0] };
   if (!Array.isArray(shots) || !shots.length) return ['SHOTS is not a list of shots'];
   shots.forEach((s, i) => {
     const at = `shot ${i + 1} (${(s && s.name) || 'no name'})`;
@@ -91,6 +102,7 @@ function checkShots(shots) {
     if (s.needs !== undefined && !(Array.isArray(s.needs) && s.needs.every((x) => typeof x === 'string' && x))) bad.push(`${at}: needs is not a list of the areas' names`);
     if (s.least !== undefined && !(Number.isInteger(s.least) && s.least > 0)) bad.push(`${at}: least ${s.least} is not a number of cars`);
     if (s.air !== undefined && !(s.air >= 1)) bad.push(`${at}: air ${s.air} is not 1 m or more`);
+    if (s.off !== undefined && !(Array.isArray(s.off) && s.off.every((q) => Array.isArray(q) && q.length === 2 && (q[0] === 'back' || Number.isFinite(q[0])) && q[1] > 0) && Array.isArray(s.cam) && s.cam.every((p) => p && p[0] === 'sun'))) bad.push(`${at}: off is not [bearing, degrees to either side] pairs of a shot whose camera goes with the sun`);
     for (const k of ['ev', 'evNight']) if (s[k] !== undefined && !Number.isFinite(s[k])) bad.push(`${at}: ${k} ${s[k]} is not a number`);
     for (const k of ['cam', 'look']) {
       if (!Array.isArray(s[k]) || s[k].length !== 2) { bad.push(`${at}: ${k} is not [from, to]`); continue; }

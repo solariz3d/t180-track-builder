@@ -55,15 +55,16 @@ const ERR = {   // launch.rs's kinds, each in words (moved from page.js, L315)
 const MARKUP = `
 <section class="dm-panel dm-pick" aria-label="car and track">
   <div class="dm-obj">
+    <div class="modes dm-kind" data-k="kind" role="group" aria-label="which cars" hidden><button class="mode" data-k="kind-t180">T-180s</button><button class="mode" data-k="kind-proto">Protos</button><button class="mode" data-k="kind-novice">Novice</button></div>
     <div class="lab">Car</div><span class="disp dm-name" data-k="car-name">No car</span>
-    <div class="dm-row"><label class="picker"><span>Skin</span><select data-k="skin" aria-label="skin"></select></label>
-      <details class="more chooser" data-k="car-choose"><summary title="pick another T-180 car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details></div>
+    <div class="dm-row"><div class="picker"><span>Skin</span><span class="pick" data-k="skin"><span class="pick-one"></span><details class="more" hidden><summary aria-label="skin"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="skin"></div></div></details></span></div>
+      <details class="more chooser" data-k="car-choose"><summary title="pick another car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details></div>
     <span class="dm-meta" data-k="car-meta"></span>
     <div class="dm-engine" data-k="engine" role="group" aria-label="the engine" hidden></div>
   </div>
   <div class="dm-obj">
     <div class="lab">Track</div><span class="disp dm-name" data-k="track-name">No track</span>
-    <div class="dm-row"><label class="picker"><span>Layout</span><select data-k="layout" aria-label="layout"></select></label>
+    <div class="dm-row"><div class="picker"><span>Layout</span><span class="pick" data-k="layout"><span class="pick-one"></span><details class="more" hidden><summary aria-label="layout"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="layout"></div></div></details></span></div>
       <details class="more chooser" data-k="track-choose"><summary title="pick another T-180 track">Change track</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="tracks" data-k="track-rows"></div></div></details></div>
     <span class="dm-meta" data-k="track-meta"></span>
   </div>
@@ -108,8 +109,8 @@ const MARKUP = `
 </section>
 <section class="dm-panel dm-cond" aria-label="conditions">
   <div class="cell dm-wide"><span class="lab">Time</span><div class="level"><input type="range" data-k="time" min="480" max="1080" step="5" aria-label="time of day"><output class="disp" data-k="time-v"></output></div></div>
-  <label class="cell picker"><span class="lab">Weather</span><select data-k="weather" aria-label="weather"></select></label>
-  <label class="cell picker"><span class="lab">Track state</span><select data-k="trackState" aria-label="track state"></select></label>
+  <div class="cell picker"><span class="lab">Weather</span><span class="pick" data-k="weather"><span class="pick-one"></span><details class="more" hidden><summary aria-label="weather"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="weather"></div></div></details></span></div>
+  <div class="cell picker"><span class="lab">Track state</span><span class="pick" data-k="trackState"><span class="pick-one"></span><details class="more" hidden><summary aria-label="track state"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="track state"></div></div></details></span></div>
   <div class="cell dm-wide"><span class="lab">Air</span><div class="level"><input type="range" data-k="airTemp" min="0" step="1" aria-label="air temperature"><output data-k="airTemp-v"></output></div></div>
   <div class="cell dm-wide"><span class="lab">Road <label class="ck"><input type="checkbox" data-k="roadTempCustom"> set</label></span><div class="level"><input type="range" data-k="roadTemp" min="0" step="1" aria-label="road temperature"><output data-k="roadTemp-v"></output></div></div>
   <div class="cell"><span class="lab">Wind</span><details class="more" data-k="wind-fold"><summary data-k="wind-sum" title="the wind's speed and direction">Calm ▾</summary><div class="more-menu"><div class="pickers">
@@ -169,30 +170,66 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // on foot round the hub: the world says when it can be walked and when he walks (world.js 'world-walk'); the mode is out of the way meanwhile
   let walker = null; const onWalk = (e) => { walker = e.detail.can ? e.target : null; $('walk').hidden = !walker; if (walker && walker.enginePanel) walker.enginePanel($('engine')); root.classList.toggle('dm-away', !!(e.detail.on || e.detail.view)); root.classList.toggle('dm-view', !!e.detail.view); const c = e.detail.on && e.detail.car; $('take').textContent = [c && (c === 'other' ? 'E · choose this car' : 'E · back to the menu'), c && e.detail.engine, e.detail.on && e.detail.music].filter(Boolean).join('\n'); };
   slot.addEventListener('world-walk', onWalk);
+  let protoLast = null, protoWaits = false;   // the proto chosen last, for the next time; the world has not set out for it yet (world.js 'world-protos')
+  const onProtos = (e) => { if (e.detail.waiting === protoWaits) return; protoWaits = e.detail.waiting; paintChoice(home.state); };
+  slot.addEventListener('world-protos', onProtos);
   host.append(root);
   const $ = (k) => root.querySelector(`[data-k="${k}"]`);
   const $$ = (s) => [...root.querySelectorAll(s)];
 
   // ---- the selects and the drop-down choosers (the builder's <details class="more">, as File ▸ Open… is) ----
-  function fill(sel, items, current) {
-    const key = JSON.stringify(items.map((i) => [i.value, i.text]));
-    if (sel.dataset.key !== key) { sel.textContent = ''; for (const i of items) sel.append(new Option(i.text, i.value)); sel.dataset.key = key; }
-    sel.value = current == null ? '' : current;
-    sel.disabled = items.length < 2;
+  // one of a few (skin, layout, weather, track state): the page draws the list itself, as Change car does, so a skin's row can have its picture. With a single one to choose from its name stands there as plain
+  // words: a box that is switched off looks broken. path: a picture of it, read when the list is first opened
+  function choose(k, items, current, pick) {
+    const box = $(k), menu = box.querySelector('details'), list = box.querySelector('.menu-rows'), one = box.querySelector('.pick-one'), key = JSON.stringify(items.map((i) => [i.value, i.text, i.path || '']));
+    const now = items.find((i) => i.value === current) || null, name = now ? now.text : items.length === 1 ? items[0].text : '';
+    const many = items.length > 1; if (!many) menu.open = false; menu.hidden = !many; one.hidden = many; one.textContent = name || (items.length ? '' : 'none'); one.title = one.textContent;
+    const head = menu.querySelector('summary'); head.textContent = `${name || 'Choose'} ▾`; head.title = name; head.setAttribute('aria-label', `${list.getAttribute('aria-label')}: ${name || 'none chosen'}`);
+    if (list.dataset.key !== key) {
+      list.dataset.key = key; delete list.dataset.read;
+      list.replaceChildren(...items.map((it) => {
+        const r = el('div', 'menu-row'); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.value; r.title = it.text;
+        const on = el('span', 'pick-on', '✓'); on.setAttribute('aria-hidden', 'true'); r.append(on);
+        if (it.path) { const img = el('img'); img.alt = ''; img.dataset.path = it.path; r.append(img); }
+        r.append(el('span', null, it.text)); return r; }));
+    }
+    for (const r of list.children) { r.setAttribute('aria-selected', String(r.dataset.value === current)); r.onclick = () => { menu.open = false; head.focus(); pick(r.dataset.value); }; }
+    if (menu.open) pictures(list);
+  }
+  // one after another, so a car with thirty skins does not ask for thirty files at once; the list may have been filled anew meanwhile
+  async function pictures(list) {
+    if (list.dataset.read === list.dataset.key) return; const key = list.dataset.read = list.dataset.key;
+    for (const img of [...list.querySelectorAll('img[data-path]')]) { const src = await home.image(img.dataset.path); if (list.dataset.key !== key) return; if (src) img.src = src; else img.classList.add('none'); }
   }
   function rows(list, items, current, pick) {
     const key = JSON.stringify([items.map((i) => [i.value, i.text]), current]);
     if (list.dataset.key === key) return;
     list.dataset.key = key;
-    list.replaceChildren(...(items.length ? items.map((it) => {
-      const r = el('div', 'menu-row', it.text); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.value;
-      r.setAttribute('aria-selected', String(it.value === current));
-      r.onclick = () => { list.closest('details').open = false; pick(it.value); };
-      return r;
-    }) : [el('div', 'menu-row-none', 'nothing installed')]));
+    list.replaceChildren(...(items.length ? items.map((it) => rowFor(list, it, current, pick)) : [el('div', 'menu-row-none', 'nothing installed')]));
+  }
+  function rowFor(list, it, current, pick) {
+    const r = el('div', 'menu-row', it.text); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.value;
+    r.setAttribute('aria-selected', String(it.value === current));
+    r.onclick = () => { list.closest('details').open = false; pick(it.value); };
+    return r;
+  }
+  // one list in headed sections, [{ name, items, pick }]: a section with nothing in it is not shown, and one alone needs no heading
+  function sections(list, parts, current) {
+    const some = parts.filter((p) => p.items.length);
+    if (some.length < 2) return rows(list, some.length ? some[0].items : [], current, some.length ? some[0].pick : null);
+    const key = JSON.stringify([some.map((p) => [p.name, p.items.map((i) => [i.value, i.text])]), current]);
+    if (list.dataset.key === key) return;
+    list.dataset.key = key;
+    list.replaceChildren(...some.map((p) => {
+      const g = el('div', 'dm-section'), head = el('div', 'lab', p.name); g.setAttribute('role', 'group'); g.setAttribute('aria-label', p.name); head.setAttribute('aria-hidden', 'true');
+      g.append(head, ...p.items.map((it) => rowFor(list, it, current, p.pick)));
+      return g;
+    }));
   }
   // the folds (the grid, the car and the rules, the wind) are the same drop-down: one open at a time, Escape and a press outside close it
-  const menus = [$('car-choose'), $('track-choose'), $('presets'), $('grid-fold'), $('rules-fold'), $('wind-fold')];
+  const picks = ['skin', 'layout', 'weather', 'trackState'].map((k) => $(k).querySelector('details'));
+  for (const d of picks) d.addEventListener('toggle', () => { if (d.open) pictures(d.querySelector('.menu-rows')); });
+  const menus = [...picks, $('car-choose'), $('track-choose'), $('presets'), $('grid-fold'), $('rules-fold'), $('wind-fold')];
   for (const d of menus) {
     d.addEventListener('toggle', () => { if (!d.open) return; for (const o of menus) if (o !== d) o.open = false; const r = d.querySelector('.menu-row[aria-selected="true"]') || d.querySelector('.menu-row, input'); if (r) r.focus(); });
     const list = d.querySelector('.menu-rows');
@@ -210,22 +247,31 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // ---- painting ----
   const NOLAYOUT = '';
   function paintChoice(st) {
-    const car = home.car(), track = home.track(), layout = home.layout();
+    const track = home.track(), layout = home.layout(), novice = st.proto ? st.novices.find((c) => c.id === st.proto.car) || null : null, proto = novice || (st.proto ? st.protos.find((c) => c.id === st.proto.car) || null : null), car = proto || home.car();
+    if (proto && !novice) protoLast = proto.id;
+    $('kind').hidden = !st.protos.length && !st.novices.length; $('kind-proto').hidden = !st.protos.length; $('kind-novice').hidden = !st.novices.length; $('kind-novice').setAttribute('aria-pressed', String(!!novice)); $('kind-novice').title = 'the car to begin with, on its own plate in the hub'; $('kind-t180').setAttribute('aria-pressed', String(!proto)); $('kind-proto').setAttribute('aria-pressed', String(!!proto && !novice)); $('kind-proto').title = 'the cars from before the T-180s, in their own place behind the hub';
+    root.classList.toggle('dm-proto', !!proto);
     // one row a car: an `_active` folder is under its car (controller.js pairActives) and has no row or button; a row picks the car itself
-    const chosen = home.carEntry(); rows($('car-rows'), st.cars.map((c) => ({ value: c.id, text: c.name })), chosen ? chosen.id : null, (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); });
-    fill($('skin'), car ? car.skins.map((s) => ({ value: s.id, text: s.name })) : [], st.choice.skin);
+    const chosen = proto || home.carEntry(), items = (cars) => cars.map((c) => ({ value: c.id, text: c.name }));
+    sections($('car-rows'), [
+      { name: 'T-180s', items: items(st.cars), pick: (id) => { home.selectCar(id); if (fx && fx.sweep) fx.sweep(slot); } },
+      { name: 'Protos', items: items(st.protos), pick: (id) => home.selectProto(id) },
+      { name: 'Novice', items: items(st.novices), pick: (id) => home.selectProto(id) },
+    ], chosen ? chosen.id : null);
+    choose('skin', car ? car.skins.map((s) => ({ value: s.id, text: s.name, path: s.previewPath })) : [], proto ? st.proto.skin : st.choice.skin, (id) => { if (home.state.proto) home.selectProtoSkin(id); else home.selectSkin(id); if (fx && fx.sweep) fx.sweep(slot); });
     rows($('track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name })), track && track.id, (id) => home.selectTrack(id));
-    fill($('layout'), track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null);
+    choose('layout', track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null, (id) => home.selectLayout(id === NOLAYOUT ? null : id));
     $('car-name').textContent = car ? car.name : 'No car';
-    $('car-meta').textContent = car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
+    $('car-meta').textContent = proto && protoWaits ? (novice ? 'Getting it ready…' : 'Getting the protos ready…') : car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
     $('track-name').textContent = track ? track.name : 'No track';
     $('track-meta').textContent = track ? [`${track.layouts.length} layout${track.layouts.length === 1 ? '' : 's'}`, layout && layout.length, layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : null].filter(Boolean).join(' · ') : '';
   }
+  const nameOf = (id) => (home.findCar(id) || [...home.state.protos, ...home.state.novices].find((c) => c.id === id) || {}).name || id;
   const focused = (e) => doc.activeElement === e;
   const val = (k, v) => { const e = $(k); if (!focused(e)) e.value = String(v); };
   function paintSession(st, ds) {
     const r = st.race, o = ds.opts;
-    $$('.mode').forEach((m) => m.setAttribute('aria-pressed', String(m.dataset.mode === r.mode)));
+    $$('.mode[data-mode]').forEach((m) => m.setAttribute('aria-pressed', String(m.dataset.mode === r.mode)));
     $$('[data-for]').forEach((x) => { x.hidden = x.dataset.for !== r.mode; });
     $('untimed').checked = o.untimed; val('minutes', r.minutes); $('minutes').disabled = o.untimed;
     $('ghost').checked = o.ghost; $('ghostNoRecord').checked = o.ghostNoRecord; $('ghostNoRecord').disabled = !o.ghost; val('ghostAdvantage', o.ghostAdvantage); $('ghostAdvantage').disabled = !o.ghost;
@@ -246,8 +292,8 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   function paintConditions(st, ds) {
     const r = st.race, o = ds.opts;
     val('time', minutesOf(r.time)); $('time-v').textContent = r.time;
-    fill($('weather'), H().WEATHERS.map((w) => ({ value: w.id, text: w.name })), r.weather); $('weather').disabled = false;
-    fill($('trackState'), D().TRACK_STATES.map((t) => ({ value: t.id, text: t.name })), o.trackState); $('trackState').disabled = false;
+    choose('weather', H().WEATHERS.map((w) => ({ value: w.id, text: w.name })), r.weather, (id) => home.setWeather(id));
+    choose('trackState', D().TRACK_STATES.map((t) => ({ value: t.id, text: t.name })), o.trackState, (id) => session.set('trackState', id));
     $('airTemp').max = String(D().AIR_TOP); $('roadTemp').max = String(D().ROAD_TOP);
     val('airTemp', o.airTemp); $('airTemp-v').textContent = `${o.airTemp} °C`;
     $('roadTempCustom').checked = o.roadTempCustom; $('roadTemp').disabled = !o.roadTempCustom; val('roadTemp', o.roadTemp);
@@ -260,7 +306,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     from.title = cm.status === 'done' ? 'from your Content Manager\'s Quick Drive' : cm.status === 'error' || cm.status === 'unavailable' ? `Content Manager's values were not read: ${cm.error}` : '';
   }
   function paintStats(ds) {
-    const s = ds.stats, lap = H().lapText, carName = (id) => (home.findCar(id) || {}).name || id;
+    const s = ds.stats, lap = H().lapText, carName = nameOf;
     const reading = s.status === 'reading';
     $('st-best').textContent = reading ? '…' : s.best ? lap(s.best.ms) : '–';
     $('st-track').textContent = reading ? '…' : s.trackBest ? lap(s.trackBest.ms) : '–';
@@ -286,7 +332,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       line('bad', 'No result came back'); line('dim', 'The session ended without writing one (closed before a lap, or cancelled), or the hub lost track of it.');
     }
     if (st.last && L.status !== 'starting') {
-      const s = st.last.summary, sess = s.sessions[0], car = s.car && (home.findCar(s.car) || {}).name;
+      const s = st.last.summary, sess = s.sessions[0], car = s.car && nameOf(s.car);
       line('dim', L.status !== 'idle' && L.status !== 'done' ? 'Before that' : `Read at ${hhmm(st.last.at)}`);
       line('disp v', s.best || 'No timed lap');
       line('dim', [car || s.car, home.trackLabel(s.track), sess ? `${sess.kind}, ${sess.laps} laps` : null].filter(Boolean).join(' · '));
@@ -344,10 +390,11 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
 
   // ---- input ----
   const num = (k, f) => { $(k).onchange = (e) => f(e.target.value); };
-  $('skin').onchange = (e) => { home.selectSkin(e.target.value); if (fx && fx.sweep) fx.sweep(slot); };
-  $('layout').onchange = (e) => home.selectLayout(e.target.value === NOLAYOUT ? null : e.target.value);
+  $('kind-t180').onclick = () => home.selectProto(null);
+  $('kind-proto').onclick = () => { const all = home.state.protos, on = home.state.proto; if (all.length && !(on && all.some((c) => c.id === on.car))) home.selectProto((all.find((c) => c.id === protoLast) || all[Math.floor((Math.min(all.length, 9) - 1) / 2)]).id); };
+  $('kind-novice').onclick = () => { const all = home.state.novices, on = home.state.proto; if (all.length && !(on && all.some((c) => c.id === on.car))) home.selectProto(all[0].id); };
   $('walk').onclick = () => { if (walker) walker.walk(); };
-  $$('.mode').forEach((m) => { m.onclick = () => home.setMode(m.dataset.mode); });
+  $$('.mode[data-mode]').forEach((m) => { m.onclick = () => home.setMode(m.dataset.mode); });
   $('untimed').onchange = (e) => session.set('untimed', e.target.checked);
   num('minutes', (v) => home.setMinutes(v)); num('laps', (v) => home.setLaps(v)); num('ai', (v) => home.setAi(v));
   for (const k of ['ghostAdvantage', 'ballast', 'restrictor', 'fuelRate', 'tyreWear', 'windMin', 'windMax', 'windDirection']) num(k, (v) => session.set(k, v));
@@ -358,8 +405,6 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   slider('airTemp', 'airTemp-v', (v) => session.set('airTemp', v), (v) => `${v} °C`);
   slider('roadTemp', 'roadTemp-v', (v) => session.set('roadTemp', v), (v) => `${v} °C`);
   slider('time', 'time-v', (v) => home.setTime(fmt(v)), fmt);
-  $('weather').onchange = (e) => home.setWeather(e.target.value);
-  $('trackState').onchange = (e) => session.set('trackState', e.target.value);
   $('ds-rescan').onclick = () => home.scan();
   $('ds-cm-use').onclick = async () => {
     const b = $('ds-cm-use'); b.disabled = true; $('ds-cm-say').textContent = '';
@@ -395,7 +440,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // ---- start: paint on every change of either state; the stats follow the choice; his CM's temperatures once ----
   let statsKey = null;
   const onHome = (st) => {
-    const key = JSON.stringify([st.choice.car, st.choice.track, st.choice.layout]);
+    const key = JSON.stringify([st.choice.car, st.choice.track, st.choice.layout, st.proto && st.proto.car]);
     if (st.scan.status === 'done' && key !== statsKey) { statsKey = key; session.loadStats(); }
     paint();
   };
@@ -410,7 +455,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     unmount() {
       offs.forEach((f) => f()); clearInterval(pollTimer); clearTimeout(sayTimer);
       doc.removeEventListener('keydown', onKey); doc.removeEventListener('keydown', onEsc, true); doc.removeEventListener('pointerdown', onOutside, true);
-      slot.removeEventListener('contextmenu', noMenu); slot.removeEventListener('world-walk', onWalk); if (lookWatch) lookWatch.disconnect();
+      slot.removeEventListener('contextmenu', noMenu); slot.removeEventListener('world-walk', onWalk); slot.removeEventListener('world-protos', onProtos); if (lookWatch) lookWatch.disconnect();
       root.remove(); if (!world) slot.remove();
     },
   };

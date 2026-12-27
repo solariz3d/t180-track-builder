@@ -22,7 +22,7 @@ function great(w, ground) { const { x, z, turn, up, R, high } = GREAT, g = groun
   w.at(x, c, z, { ry: turn, rx: -up }, () => { own = ear(w, { R, lip: 1.25, ball: 22, thick: 1.7, bite: { at: 0.92, wide: 0.4, deep: 5.2 }, seed: 5 });
     // its shoulders: one block with it, from the ground to a little over its middle, where the first day's casting ended
     const q = R + 1, S = 2.6, a0 = Math.asin(S / q), pts = [[-18, -15.8], [-16.7, S], [-q * Math.cos(a0), S]]; for (let i = 1; i < 40; i++) { const a = PI - a0 + (PI + 2 * a0) * i / 40; pts.push([q * Math.cos(a), q * Math.sin(a)]); } pts.push([q * Math.cos(a0), S], [16.7, S], [18, -15.8]);
-    const run = runs(8), block = () => new THREE.ExtrudeGeometry(w.outline(pts), { depth: 3.7, bevelEnabled: false }).translate(0, 0, -3.35); cast(w, block(), null, (X, Y) => Math.max(0, Math.min(1, 1.1 - (S - Y) / run(X / 0.8, 1, 9))) * 0.9); });
+    const run = runs(8), block = () => new THREE.ExtrudeGeometry(w.outline(pts), { depth: 3.7, bevelEnabled: false }).translate(0, 0, -3.35); cast(w, block, null, (X, Y) => Math.max(0, Math.min(1, 1.1 - (S - Y) / run(X / 0.8, 1, 9))) * 0.9); });
   w.at(x, 0, z, turn, () => { const low = g - 2.2;
     for (const k of [-8.6, -4.4, 0, 4.4, 8.6]) { const reach = Math.sqrt(R * R - k * k) * 0.94, line = []; for (let i = 0; i <= 10; i++) { const v = reach * (1 - 2 * i / 10) * (k > 8 && i === 0 ? 0.72 : 1), m = own.mid(k, v), y = c + v * cos + m * sin; if (y > low + 0.2) line.push([-v * sin + m * cos, y]); } const far = -9.5 - reach * 0.32; w.side('cast', [...line, [line[line.length - 1][0], low], [far, low], [far, g + 1.6]], 0.75, k, 0, 0, { ry: -PI / 2 }); }
     for (const [y, b] of [[g + 1.2, -11.6], [g + 7.4, -8.2]]) w.box('cast', 17.6, 0.7, 0.6, 0, y, b);
@@ -78,11 +78,11 @@ export async function make(w, ground, rest = () => {}) { w.stood = []; great(w, 
   put(w, 'sign', -34, 92, 0.16, { text: ['SILENCE', 'PLEASE'], w: 3.6, h: 1.7, foot: 1.2 }); wires(w, [[-67, 11], [-73, -20], [-80, -54]], { high: 6.4, arms: 0, down: [2], seed: 4 });
   const [bx, bz] = spot(GREAT, -6, 1.5), [cx, cz] = spot(GREAT, 7, 2.5), F = FALLEN, g = ground(F.x, F.z);
   const inside = sheet(24, 5, (i, j) => { const a = i * TAU, q = j * 3.3; return [F.x + 1.2 + q * Math.cos(a), g + 0.55 + 0.5 * (1 - j * j), F.z + 1.4 + q * Math.sin(a)]; });
-  await rest(); return { lamps: [lamp], sheets: [heap(ground, bx, bz, 15, 8, GREAT.turn, 1.35), heap(ground, cx, cz, 10, 6, GREAT.turn - 0.3, 0.85), heap(ground, 71, 9, 12, 7, -0.6, 1.2), heap(ground, 10, -5, 11, 6.5, 0.3, 1.05), heap(ground, F.x + 3, F.z + 3.4, 7, 4.5, 0.8, 0.7), inside], ruts: [
-    ...tracks([[-46, 84.5], [-38, 78], [-27, 66], [-8, 44], [6, 26], [17, 10], [25, -3], [26, -15], [17, -30], [-6, -38], [-30, -40]], ground, 5), ...tracks([[-20, 58], [0, 42], [22, 22], [46, 10], [64, 18], [72, 34], [60, 50], [38, 52], [10, 46], [-12, 64], [-28, 84], [-37, 99]], ground, 8)] }; }
+  await rest(); const sheets = [heap(ground, bx, bz, 15, 8, GREAT.turn, 1.35), heap(ground, cx, cz, 10, 6, GREAT.turn - 0.3, 0.85), heap(ground, 71, 9, 12, 7, -0.6, 1.2), heap(ground, 10, -5, 11, 6.5, 0.3, 1.05), heap(ground, F.x + 3, F.z + 3.4, 7, 4.5, 0.8, 0.7), inside]; await rest();
+  const ruts = tracks([[-46, 84.5], [-38, 78], [-27, 66], [-8, 44], [6, 26], [17, 10], [25, -3], [26, -15], [17, -30], [-6, -38], [-30, -40]], ground, 5); await rest(); ruts.push(...tracks([[-20, 58], [0, 42], [22, 22], [46, 10], [64, 18], [72, 34], [60, 50], [38, 52], [10, 46], [-12, 64], [-28, 84], [-37, 99]], ground, 8)); return { lamps: [lamp], sheets, ruts }; }
 
 export async function build(ctx, place, kit) { let sheets = null, ruts = null;
-  const r = await raise(ctx, place, kit, async (w, ground) => { const got = await make(w, ground, ctx.breathe); ({ sheets, ruts } = got); return { lamps: got.lamps }; }, { name: 'ears', radius: 104, size: 2048, shade: true }); r.tick = null;   // nothing here moves
+  const r = await raise(ctx, place, kit, async (w, ground, p, rest) => { const got = await make(w, ground, rest); ({ sheets, ruts } = got); return { lamps: got.lamps }; }, { name: 'ears', radius: 104, size: 2048, shade: true }); r.tick = null;   // nothing here moves
   // the heaps are there from any distance, the wheel tracks only near by
   if (sheets) { const s = sandy(ctx, sheets, 'ears'); await ctx.breathe(); const t = sandy(ctx, ruts, 'ears-ruts'); await ctx.breathe(); const [n, m] = [s, t].map((q) => q.mesh.geometry.index.count / 3), off = r.dispose, near = r.near; r.group.add(s.mesh); r.stats.tris += n + m; r.stats.farTris += n; r.near = async () => { const g = await near(); g.add(t.mesh); return g; }; r.dispose = () => { off(); [...s.own, ...t.own].forEach((o) => o.dispose()); }; }
   return r; }

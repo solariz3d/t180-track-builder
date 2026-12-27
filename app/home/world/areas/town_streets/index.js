@@ -28,13 +28,13 @@ const stops = () => TOWN_MOUTHS.flatMap(({ road: name, r }) => [0, 1].flatMap((e
 export async function build(ctx, place, kit) {
   const group = new THREE.Group(), feet = [{ ...ends(0), w: 98, d: 272 }, { ...ends(224), w: 350, d: 200 }]; if (!kit) return { group, footprints: [], dispose() {} };
   function ends(s) { const [x, z] = own(s, s ? 100 : 93); return { x, z }; }
-  const ground = ctx.land.local(place), plane = floor, big = new Town(plane, ground), small = new Town(plane, ground), plain = new Town(plane, ground), local = (q) => toLocal(place, ...q), world = (x, y, z) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; };
+  const ground = ctx.land.local(place), plane = floor, big = new Town(plane, ground, { later: true }), { line } = big, small = new Town(plane, ground, { line }), plain = new Town(plane, ground, { line }), rest = () => big.settle(ctx.breathe), local = (q) => toLocal(place, ...q), world = (x, y, z) => { const q = toWorld(place, x, z); return [q[0], place.y + y, q[1]]; };
   // the board stands on the left of whoever turns in from the ring, so it faces them past the bend's outside
   const entry = beside(road('town, in from the ring'), 0, 40, 5), far = { tower: { at: local(ENDS.tower.at) }, round: { at: local(ENDS.round.at) }, board: { at: entry.at, turn: entry.turn + Math.PI } }; feet.push(...[far.tower, far.round, far.board].map(({ at: [x, z] }) => ({ x, z, r: 8 })));
   // the town's shapes are worked out once and kept (kept/tape.js)
   const tape = ctx.tapes ? await ctx.tapes.open('place-town', [import.meta.url]) : null, all = [big, small, plain]; for (const w of all) w.tape = tape;
-  fromAfar(plain, far); await ctx.breathe(); mainStreet(big); await ctx.breathe(); lime(big); landmarks(big, far); await ctx.breathe(); signs(small, stops()); await ctx.breathe(); stakes(small); furniture(small); await ctx.breathe(); await shops(big, small, () => ctx.breathe()); left(small); await ctx.breathe();
-  { const at = stands(); for (const [i, paint] of PARKED) { const [x, z, turn] = at[i % at.length]; small.at(x, 0.05, z, turn, () => truck(small, paint)); await ctx.breathe(); } }
+  fromAfar(plain, far); await rest(); mainStreet(big); await rest(); lime(big); landmarks(big, far); await rest(); signs(small, stops()); await rest(); stakes(small); furniture(small); await rest(); await shops(big, small, rest); left(small); await rest();
+  { const at = stands(); for (const [i, paint] of PARKED) { const [x, z, turn] = at[i % at.length]; small.at(x, 0.05, z, turn, () => truck(small, paint)); await rest(); } }
   for (const w of all) w.tape = null; if (tape) tape.end(ctx.breathe);
 
   const lamps = SPILL.map(([s, d]) => { const [x, z] = own(s, d); return { at: world(x, plane(x, z) + 2.9, z), power: 3.4, reach: 13, colour: [1, 0.62, 0.3] }; }), mid = own(0, 93);

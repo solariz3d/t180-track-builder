@@ -11,6 +11,14 @@
 // NEAR AND FAR. new Works({ plain: true }) keeps a second, plainer set of the same shapes for a stop seen from beyond its swap: round things with few sides, words as flat strokes, and
 // nothing that shows too little for its triangles (worth(), below). Two ways to say it for a piece yourself, in the frame one is in:
 //   w.fine(() => ...)   there only near by                w.afar(() => ...)   there only from far, whatever its size
+//
+// A FEW AT A TIME. A place is thousands of shapes, put down in one go: up to 0.1 s in which no frame is drawn. new Works({ later: true }) only notes what is put down, each with the frame, the sky and the set it
+// was put down in, and makes the shapes afterwards, in the order they came:
+//   await w.settle(breathe)   makes them, handing the frame back whenever the time a piece of work may take is used up (breathe.spell). Between two parts of a place, and at its end
+//   w.of, w.away              are whole whenever they are asked for: what is still to be made is made then, at once
+//   w.work(() => ...)         a shape that has to be worked out before it can be put down: it waits its turn as well. So does every shape given as () => shape; one that is handed over made has cost its time already
+//   w.into(list, () => ...)   what is put down in there is also added to the list, as [wears, shape], when it is made
+//   new Works({ line: w.line })   a second set whose shapes wait in the same line
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { ofWorn, wornBy } from '../../kit/worn.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
@@ -41,15 +49,26 @@ function worth(wears, g) { const p = g.attributes.position, a = new THREE.Vector
   const shows = skin / 4, each = shows / (p.count / 3); return power ? each * power > 0.0025 : each > 0.007 && (top - low > 0.03 || shows > 3); }
 
 export class Works {
-  constructor({ plain = false, tape = null } = {}) { this.tape = tape; this.m = new THREE.Matrix4(); this.sky = 1; this.of = new Map(); this.away = plain ? new Map() : this.of; this.only = null; }
+  constructor({ plain = false, tape = null, later = false, line = null } = {}) { this.tape = tape; this.m = new THREE.Matrix4(); this.sky = 1; this.full = new Map(); this.plain = plain ? new Map() : this.full; this.only = null; this.got = null; this.line = line || (later ? { waits: [], busy: false, from: performance.now() } : null); }
+  get of() { this.now(); return this.full; }
+  get away() { this.now(); return this.plain; }
+  now() { const l = this.line; if (!l || l.busy) return; const all = l.waits; for (const q of all) q.to.lay(q); l.waits = []; }
+  async settle(breathe) { const l = this.line; if (!l) { await breathe(); return; } const spell = () => (breathe.spell ? breathe.spell() : 1), rest = async () => { if (performance.now() - l.from < spell()) return; await breathe(); l.from = performance.now(); };
+    await rest(); while (l.waits.length) { const all = l.waits; l.waits = []; for (let i = 0; i < all.length; i++) { all[i].to.lay(all[i]); if (performance.now() - l.from >= spell()) { l.waits = [...all.slice(i + 1), ...l.waits]; break; } } await rest(); } }
+  later(q) { const l = this.line, o = { ...q, to: this, m: this.m, sky: this.sky, only: this.only, got: this.got }; if (l && !l.busy) { o.m = this.m.clone(); l.waits.push(o); } else this.lay(o); return this; }
+  work(fn) { return this.later({ fn }); }
+  into(list, fn) { const was = this.got; this.got = list; fn(this); this.got = was; return this; }
   fine(fn) { const was = this.only; if (was === 'far') return this; this.only = 'near'; fn(this); this.only = was; return this; }
-  afar(fn) { const was = this.only; if (this.away === this.of || was === 'near') return this; this.only = 'far'; fn(this); this.only = was; return this; }
+  afar(fn) { const was = this.only; if (this.plain === this.full || was === 'near') return this; this.only = 'far'; fn(this); this.only = was; return this; }
   // g: a shape, or () => one, which is not asked for where a tape has it from an earlier opening (kept/tape.js)     plain: () => the same shape in fewer triangles, for the far set
-  put(wears, g, plain = null) { const into = (heap, q) => { if (!heap.has(wears)) heap.set(wears, []); heap.get(wears).push(q); }, full = this.only === 'far' ? null : this.ready(g); if (full) into(this.of, full);
-    if (this.away !== this.of && this.only !== 'near') { const q = plain ? this.ready(plain) : full || this.ready(g); if (this.only === 'far' || worth(wears, q)) into(this.away, q); } return this; }
-  ready(g) { const make = () => this.made(typeof g === 'function' ? g() : g); return this.tape ? this.tape.shape(make) : make(); }
-  made(g) { if (g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-    g.applyMatrix4(this.m); geo(g, { box: true }); if (this.sky < 1) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setX(i, this.sky); }
+  put(wears, g, plain = null) { return this.later({ wears, g, plain }); }
+  lay(o) { if (o.fn) { this.run(o); return; } const { wears, g, plain, only } = o, into = (heap, q) => { if (!heap.has(wears)) heap.set(wears, []); heap.get(wears).push(q); }, full = only === 'far' ? null : this.ready(g, o); if (full) { into(this.full, full); if (o.got) o.got.push([wears, full]); }
+    if (this.plain !== this.full && only !== 'near') { const q = plain ? this.ready(plain, o) : full || this.ready(g, o); if (only === 'far' || worth(wears, q)) into(this.plain, q); } }
+  // in the frame it was asked for in, and what it puts down is made at once
+  run({ fn, m, sky, only, got }) { const l = this.line, was = [this.m.clone(), this.sky, this.only, this.got, l && l.busy]; this.m.copy(m); this.sky = sky; this.only = only; this.got = got; if (l) l.busy = true; try { fn(this); } finally { this.m.copy(was[0]); [, this.sky, this.only, this.got] = was; if (l) l.busy = was[4]; } }
+  ready(g, o) { const make = () => this.made(typeof g === 'function' ? g() : g, o); return this.tape ? this.tape.shape(make) : make(); }
+  made(g, { m, sky }) { if (g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    g.applyMatrix4(m); geo(g, { box: true }); if (sky < 1) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setX(i, sky); }
     return g; }
   at(x, y, z, turn, fn) { const was = this.m.clone(), { ry = 0, rx = 0, rz = 0 } = typeof turn === 'number' ? { ry: turn } : turn || {}; this.m.multiply(new THREE.Matrix4().compose(V([x, y, z]), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')).clone(), ONE)); fn(this); this.m.copy(was); return this; }
   box(s, w, h, d, x = 0, y = 0, z = 0, { ry = 0, rx = 0, rz = 0 } = {}) { return this.put(s, () => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry); return g.translate(x, y + h / 2, z); }); }
@@ -135,7 +154,7 @@ const plainly = (g) => { const A = g.attributes.color.array; for (let i = 0; i <
 // dress() does it in one go. dressSoon(breathe, ...the same) hands the frame back between two surfaces, once the time a piece of work may take is used up (breathe.spell): for a place that comes in
 // while somebody looks
 export const dress = (...a) => { const it = dressing(...a); let s; while (!(s = it.next()).done); return s.value; };
-export async function dressSoon(breathe, ...a) { const it = dressing(...a); let s, from = performance.now(); while (!(s = it.next()).done) if (performance.now() - from >= (breathe.spell ? breathe.spell() : 1)) { await breathe(); from = performance.now(); } return s.value; }
+export async function dressSoon(breathe, ...a) { if (a[0].line) await a[0].settle(breathe); const it = dressing(...a); let s, from = performance.now(); while (!(s = it.next()).done) if (performance.now() - from >= (breathe.spell ? breathe.spell() : 1)) { await breathe(); from = performance.now(); } return s.value; }
 function* dressing(w, kit, S, { far = false, name = 'stop', more = {} } = {}) {
   const group = new THREE.Group(), own = [], paint = [], shiny = [], plain = [], light = kit.light; group.name = `${name}-${far ? 'far' : 'near'}`;
   // (from far the depth steps are wider than a pane or a letter stands off its wall: these are drawn as if they stood nearer)

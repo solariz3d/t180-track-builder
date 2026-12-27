@@ -1,0 +1,17 @@
+[
+  {"to":"old_tyre/old_tyre.gltf","url":"https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/old_tyre/old_tyre_1k.gltf"},
+  {"to":"old_tyre/textures/old_tyre_diff_1k.jpg","url":"https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/old_tyre/old_tyre_diff_1k.jpg"},
+  {"to":"old_tyre/textures/old_tyre_arm_1k.jpg","url":"https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/old_tyre/old_tyre_arm_1k.jpg"},
+  {"to":"old_tyre/old_tyre.bin","url":"https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/old_tyre/old_tyre.bin"},
+  {"to":"old_tyre/textures/old_tyre_nor_gl_1k.jpg","url":"https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/old_tyre/old_tyre_nor_gl_1k.jpg"},
+  {"to":"metal_jerrycan/metal_jerrycan.gltf","url":"https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/metal_jerrycan/metal_jerrycan_1k.gltf"},
+  {"to":"metal_jerrycan/textures/metal_jerrycan_nor_gl_1k.jpg","url":"https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/metal_jerrycan/metal_jerrycan_nor_gl_1k.jpg"},
+  {"to":"metal_jerrycan/textures/metal_jerrycan_diff_1k.jpg","url":"https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/metal_jerrycan/metal_jerrycan_diff_1k.jpg"},
+  {"to":"metal_jerrycan/textures/metal_jerrycan_arm_1k.jpg","url":"https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/metal_jerrycan/metal_jerrycan_arm_1k.jpg"},
+  {"to":"metal_jerrycan/metal_jerrycan.bin","url":"https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/metal_jerrycan/metal_jerrycan.bin"},
+  {"to":"rusted_wheel_rim_01/rusted_wheel_rim_01.gltf","url":"https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rusted_wheel_rim_01/rusted_wheel_rim_01_1k.gltf"},
+  {"to":"rusted_wheel_rim_01/textures/rusted_wheel_rim_01_arm_1k.jpg","url":"https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rusted_wheel_rim_01/rusted_wheel_rim_01_arm_1k.jpg"},
+  {"to":"rusted_wheel_rim_01/rusted_wheel_rim_01.bin","url":"https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rusted_wheel_rim_01/rusted_wheel_rim_01.bin"},
+  {"to":"rusted_wheel_rim_01/textures/rusted_wheel_rim_01_nor_gl_1k.jpg","url":"https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rusted_wheel_rim_01/rusted_wheel_rim_01_nor_gl_1k.jpg"},
+  {"to":"rusted_wheel_rim_01/textures/rusted_wheel_rim_01_diff_1k.jpg","url":"https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rusted_wheel_rim_01/rusted_wheel_rim_01_diff_1k.jpg"}
+]

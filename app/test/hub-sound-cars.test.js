@@ -59,3 +59,11 @@ test('the foot held longer goes further down, and let go the revs come back', ()
 test('a loop that holds just what a cut one needs is cut too, not handed on whole with its ends apart', () => { const x = Float32Array.from({ length: 4500 }, (_, i) => Math.sin(i * 0.0317)), y = joined(x, 4000, 500); assert.equal(y.length, 4000); assert.ok(Math.abs(y[0] - y[3999]) < 2 * 0.0317 * 1.5, `${y[0]} ${y[3999]}`); });
 test('a cut loop meets itself with no step', () => { const n = 4000, x = Float32Array.from({ length: 6000 }, (_, i) => Math.sin(i * 0.0317)), y = joined(x, n, 500); assert.equal(y.length, n); let most = 0; for (let i = 1; i < 1000; i++) most = Math.max(most, Math.abs(y[i] - y[i - 1])); assert.ok(Math.abs(y[0] - y[n - 1]) < 2 * 0.0317 * 1.5, `${y[0]} ${y[n - 1]}`); assert.ok(most < 0.07); });
 test('how often an idle fires is heard where it is clear, and is left unsaid where it is not', () => { const f = 44100, wave = (...parts) => Float32Array.from({ length: f * 3 }, (_, i) => parts.reduce((a, [o, g]) => a + g * Math.sin(2 * Math.PI * (1500 / 60) * o * i / f), 0)), of = (x) => firesOf([{ x, freq: f, root: 1500 }]); assert.equal(of(wave([5, 0.5], [2.5, 0.2], [7.5, 0.1])), 5); assert.equal(of(wave([6, 0.3], [8, 0.27])), null); assert.equal(of(new Float32Array(f)), null); assert.equal(firesOf([]), null); });
+
+test('a room made ready before the first start is the one the start uses, and it sleeps until then', async () => {
+  const h = hub(); h.cars.open(); h.cars.open(); await settled(); assert.equal(h.room.opened, 1); assert.equal(h.room.asleep, true);
+  await h.cars.turn(0); assert.equal(h.room.opened, 1); assert.equal(h.room.asleep, false); assert.deepEqual(h.runs(), [0]); });
+test('a room that did not open ahead of time silences no car: the start opens it again', async () => {
+  let n = 0; const e = { start() {}, run() {}, off() {}, press() {}, done: () => true, dispose() {} }, logged = [];
+  const cars = makeCars({ room: async () => { if (!n++) throw new Error('no device'); return { engine: async () => e, quiet() {}, sleep() {} }; }, voice: async () => ({}), log: (i, why) => logged.push(why) });
+  await assert.rejects(cars.open(), /no device/); await cars.turn(0); assert.equal(cars.state(0), 'running'); assert.deepEqual(logged, []); });
