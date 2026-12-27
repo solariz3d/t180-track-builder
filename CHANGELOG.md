@@ -310,7 +310,8 @@ All notable changes to this project are recorded here. The format follows
 
 - **More of the stops along the roads have a yard of their own shape too, one piece with the road.** They lay on a rectangle of tar with two straight strips to the highway, all alike, and a car crossed sand to get in.
   The motel's court runs out wide to the road behind a thin strip of sand;
-  the drive-in cinema, which no road reached, is a fan of trodden earth behind one way that parts in two, with a worn lane behind each row of banks.
+  the drive-in cinema, which no road reached, is a fan of trodden earth behind one way that parts in two, with a worn lane behind each row of banks;
+  LONG HAUL lies open along its front for lorries, with a bank of sand and a row of stones at the corner.
   Each is drawn after a real place of its kind seen from above. The buildings stand where they stood. `hub/roads_yards.js`, `outside/network.js`, `roadside/ring/ranks.js`, the places' own files.
 - **HALO is one piece with its road.** The station stood on a kerbed box with two straight strips laid up to it. Its yard has one worn outline now, open to the highway at two curved mouths with an island of sand and the
   sign between them, as real stations have; a clean floor lies under the roof only, and the sand is swept from the highway before it. No building moved and the land is as it was. `hub/roads_yards.js`: a row in `YARDS` for each place.
