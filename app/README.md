@@ -111,8 +111,7 @@ close if it fails. "Previous versions…" beside Open… opens one as an unsaved
 `app/texture/index.js` (the per-word textures panel), `app/onboarding/defaults.js` (the piece palette's first-run pickers).
 **Kept, and why:** `app/shell.js`: its keys moved to `app/core/keys.js` and the page no longer loads it, but 23 test files and three scripts (bench, prove_render, soak) drive the
 shared preview, validation and export code through it (porting them to the core shell is its own lap); `app/palette/panels.js` (mounts every panel);
-`app/texture/panel.js` (the core's road surface uses its `nameFromFile`); `app/texmaker/` (the texture maker: it was reachable only
-through the removed per-word panel, so it is mounted nowhere now; whether the equation page gets it is the user's call);
+`app/texture/panel.js` (the core's road surface uses its `nameFromFile`); `app/texmaker/` (the texture maker, which the hub's Textures mode mounts; the equation page offers its textures under Road surface);
 `app/markers/` (already mounted nowhere before D239, out of this lap's scope); and every `src/` word module the exporter uses
 (`src/export/fromwords.js exportSegments`, `src/doc/*`).
 
