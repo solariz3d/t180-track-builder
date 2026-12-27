@@ -22,6 +22,7 @@
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { ofWorn, wornBy } from '../../kit/worn.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
+import { mx_noise_float } from '../../noise_short.js';
 import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { geo, partOf, listOf } from '../../kit/index.js';
 
@@ -120,7 +121,7 @@ const FLAT = { soffit: [0.7, 0.69, 0.66], asphalt: [0.066, 0.064, 0.063], concre
 // what shines: [colour, power by night, and by day too (under the ground)]. A coloured tube is kept low: much over this and every colour burns to white
 const SHINES = { tubewhite: [[1, 0.9, 0.72], 2.4], ceiling: [[1, 0.95, 0.86], 5], tubeteal: [[0.02, 0.9, 0.75], 1.4], tubecoral: [[1, 0.1, 0.04], 1.7], tubegold: [[1, 0.28, 0.04], 1.7], bulb: [[1, 0.74, 0.42], 8], globe: [[1, 0.86, 0.6], 3.2], minelamp: [[1, 0.74, 0.42], 7, true] };
 
-const { Fn, float, vec2, vec3, uv, floor, fract, mod, smoothstep, mix, hash, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow, sin, mx_noise_float } = TSL;
+const { Fn, float, vec2, vec3, uv, floor, fract, mod, smoothstep, mix, hash, positionWorld, cameraPosition, normalWorld, normalize, reflect, dot, pow, sin } = TSL;
 const basic = (name) => { const m = new THREE.MeshBasicNodeMaterial(); m.name = name; m.setupEnvironment = () => null; return m; };
 // bricks in a running bond, each burnt a little differently, pale joints; past the distance where a joint is under a pixel only the mean is left
 function brick(light, S) { const m = basic('stops-brick'); m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), q = uv(), row = floor(q.y.div(0.078)), c = vec2(q.x.div(0.235).add(mod(row, 2).mul(0.5)), q.y.div(0.078)), id = floor(c), f = fract(c), px = TSL.fwidth(q.y).div(0.078), near = smoothstep(0.75, 0.2, px);

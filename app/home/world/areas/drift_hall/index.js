@@ -27,7 +27,7 @@ export async function build(ctx, place, kit) {
   const on = smoothstep(...NIGHT, L.U.night), sun = () => vec3(L.U.sunCol).mul(L.U.oSun);
 
   // S: the place's own shadow, or null from afar, where a point has the sun if it sees much of the sky
-  const rock = (S) => { const m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; m.name = 'drift-hall-rock'; own.push(m);
+  const rock = (S) => { const m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; m.name = 'drift-hall-rock'; m.thinShadows = false; own.push(m);   // (with its own shadow its rock reads sixteen pictures already, as many as a material may, like the caves': roadside/castshade.js)
     m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), k = stone.rock(P, N), R = attribute('aRoom', 'vec3'), land = L.shadeOf(P), alb = k.alb.mul(k.ao).toVar(), open = R.x.mul(1.6).min(1);
       const back = sun().mul(L.U.toSun.y.max(0)).mul(vec3(0.62, 0.36, 0.22)).add(vec3(L.U.oAmb).mul(0.5)).mul(R.y.mul(0.34).add(open.oneMinus().mul(0.05))).mul(land.y);   // what the sunlit ground outside sends in, and what goes round inside
       const c = L.lit(alb, k.N, P, vec2(land.x.mul(S ? S.at(P, N) : smoothstep(0.3, 0.6, R.x)), land.y.mul(open))).add(alb.mul(back)).add(alb.mul(vec3(...LAMP)).mul(R.z).mul(on).mul(1.5)); return L.fog(c, P); })(); return m; };

@@ -158,10 +158,11 @@ test('the AI count is held under the layout\'s pit boxes less the player\'s, and
   assert.equal(h.state.race.ai, 1);
 });
 
-test('time of day snaps to five minutes inside 08:00 to 18:00; text that is not a time is ignored', () => {
+test('time of day snaps to five minutes over the whole day, midnight to 23:55; text that is not a time is ignored', () => {
   assert.equal(parseTime('14:02'), '14:00');
-  assert.equal(parseTime('7:30'), '08:00');
-  assert.equal(parseTime('23:59'), '18:00');
+  assert.equal(parseTime('0:00'), '00:00');
+  assert.equal(parseTime('7:30'), '07:30');
+  assert.equal(parseTime('23:59'), '23:55');
   assert.equal(parseTime('nope'), null);
   assert.equal(parseTime('12:75'), null);
   const h = createHomeController({ invoke: mock().invoke });

@@ -35,7 +35,7 @@ test('the rock of both rooms is whole: every point and normal finite, no triangl
 });
 test('the lip of a mouth works out the edge of the hole with the same sums as the land that cuts it', async () => {
   const LIP = await import('../home/world/areas/cave/lip.js'), read = (f) => require('fs').readFileSync(require('path').join(__dirname, '../home/world', f), 'utf8'), numbers = (s) => s.match(/\d*\.\d+/g).map(Number).sort();
-  const land = read('outside/landdraw.js').match(/const ragged = [^\n]*?\.min\(0\.995\)/)[0], lip = read('areas/cave/lip.js').match(/const ragged = [^\n]*;/)[0];
+  const land = read('outside/landdraw.js').match(/const torn = [^\n]*?\.min\(0\.995\)/)[0], lip = read('areas/cave/lip.js').match(/const ragged = [^\n]*;/)[0];
   assert.deepEqual([...new Set(numbers(lip))], [...new Set(numbers(land))], 'landdraw.js cuts the mouths with other numbers than lip.js covers them with');
   for (const name of ['cave', 'cliffs']) { const p = P.AREAS[name], o = p.opening; assert.equal(LIP.edgeAt(p, 0, 2, 0), true, 'the middle of the mouth is open'); assert.equal(LIP.edgeAt(p, 0, o.h + 1, 0), false); assert.equal(LIP.edgeAt(p, o.w / 2 + 1, 2, 0), false);
     const g = LIP.makeLip(THREE, { place: p, faceAt: (x, z) => (z > 0 ? 0 : -z * 12), cell: 4 }); for (const k of ['position', 'normal', 'color']) assert.ok(g.attributes[k].array.every(Number.isFinite), `${name}: a ${k} of the lip is not a number`); }

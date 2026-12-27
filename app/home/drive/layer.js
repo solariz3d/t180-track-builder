@@ -108,7 +108,7 @@ const MARKUP = `
   </div>
 </section>
 <section class="dm-panel dm-cond" aria-label="conditions">
-  <div class="cell dm-wide"><span class="lab">Time</span><div class="level"><input type="range" data-k="time" min="480" max="1080" step="5" aria-label="time of day"><output class="disp" data-k="time-v"></output></div></div>
+  <div class="cell dm-wide"><span class="lab">Time</span><div class="level"><input type="range" data-k="time" min="0" max="1435" step="5" aria-label="time of day"><output class="disp" data-k="time-v"></output></div></div>
   <div class="cell picker"><span class="lab">Weather</span><span class="pick" data-k="weather"><span class="pick-one"></span><details class="more" hidden><summary aria-label="weather"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="weather"></div></div></details></span></div>
   <div class="cell picker"><span class="lab">Track state</span><span class="pick" data-k="trackState"><span class="pick-one"></span><details class="more" hidden><summary aria-label="track state"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="track state"></div></div></details></span></div>
   <div class="cell dm-wide"><span class="lab">Air</span><div class="level"><input type="range" data-k="airTemp" min="0" step="1" aria-label="air temperature"><output data-k="airTemp-v"></output></div></div>

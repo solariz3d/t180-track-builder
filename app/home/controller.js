@@ -69,7 +69,7 @@
 
 const STORE_KEY = 't180.home.v1';
 const MODES = Object.freeze(['practice', 'hotlap', 'race']);
-const TIME_MIN = 8 * 60, TIME_MAX = 18 * 60, TIME_STEP = 5;   // AC's sun runs 08:00 to 18:00 (inferred from CM's Quick Drive slider)
+const TIME_MIN = 0, TIME_MAX = 24 * 60 - 5, TIME_STEP = 5;   // the whole day, as CM's own slider has it with Custom Shaders Patch; without the patch launch.rs refuses what lies outside 08:00 to 18:00
 const AI_DEFAULT_MAX = 23;   // when a layout does not say its pit boxes; a layout's own count wins (one box is the player's)
 const LIMITS = Object.freeze({ laps: [1, 99], minutes: [1, 240], aiLevel: [70, 100] });   // aiLevel: launch.rs refuses under 70, CM's floor (L318 B §5.1, b-l318-launch acec523)
 const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 95, weather: '3_clear', fx: true, world: 'og', sound: 0.35, music: 0.3, wind: 0.5 });   // 95: launch.rs's default, his CM's strongest (B §4); 3_clear: B's
@@ -414,7 +414,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     if (blocked()) return null;
     const r = state.race, l = layout();
     // B's RaceSpec (src-tauri/src/launch.rs, camelCase): skin and layout empty for none; minutes and laps only where the session takes them (u32 fields with
-    // a default, so they are left out, never null); aiCount 0 but in a race; hour a number, 8 to 18, minutes as its fraction
+    // a default, so they are left out, never null); aiCount 0 but in a race; hour a number, 0 to under 24, minutes as its fraction
     const [h, m] = r.time.split(':').map(Number);
     const mine = driven(), out = { car: mine.car, skin: mine.skin || '', track: state.choice.track, layout: (l && l.id) || '', session: r.mode, aiCount: r.mode === 'race' ? clamp(r.ai, [1, aiMax()]) : 0, hour: h + m / 60, weather: r.weather };
     if (r.mode === 'practice') out.minutes = r.minutes;

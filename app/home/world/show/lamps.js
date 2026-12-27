@@ -28,15 +28,16 @@ export function facesMaterial({ THREE, TSL, u, attachments }) {
 }
 
 export function glareMaterial({ THREE, TSL, u, attachments }) {
-  const { Fn, float, vec3, vec4, select, mix, smoothstep, pow, max, dot, normalize, length, uv, varying, instanceIndex, cameraPosition, modelWorldMatrixInverse, Discard } = TSL;
+  const { Fn, float, vec3, vec4, select, mix, smoothstep, pow, min, max, dot, normalize, length, uv, varying, instanceIndex, cameraPosition, modelWorldMatrixInverse, Discard } = TSL;
   const k = kit(THREE, TSL, attachments), m = new THREE.SpriteNodeMaterial(k.transparent), L = u.at.element(instanceIndex), K = u.kind.element(instanceIndex), isTail = K.x.greaterThan(0.5);
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(L.xyz), way = normalize(eye), facing = way.z.mul(K.z), into = max(facing, 0);   // how far one looks into it
   const level = select(isTail, u.tail, u.head), seen = smoothstep(-0.05, 0.2, facing);
-  m.positionNode = L.xyz.add(way.mul(L.w.mul(0.6).add(0.08)));   // stood off toward the eye, clear of its own glass
-  const glare = pow(into, 5), wide = select(isTail, L.w.mul(2.2).add(0.16), L.w.mul(2).add(0.2).add(glare.mul(0.35)));
+  const small = min(L.w, 0.08);   // a long strip is many lamps, and each has the glow of a small one
+  m.positionNode = L.xyz.add(way.mul(small.mul(0.6).add(0.08)));   // stood off toward the eye, clear of its own glass
+  const glare = pow(into, 5), wide = select(isTail, small.mul(1.6).add(0.14), small.mul(1.2).add(0.12).add(glare.mul(0.12)));
   m.scaleNode = wide.mul(level.mul(0.5).add(0.5)).mul(2);
   const vB = varying(level.mul(level).mul(seen).mul(K.y).mul(select(isTail, u.more.mul(0.9).add(0.55), glare.mul(0.8).add(0.3))).mul(mix(1, 0.5, u.day))), vC = varying(colours(TSL, u, isTail));
-  m.colorNode = Fn(() => { const r = length(uv().sub(0.5)).mul(2).toVar(), soft = max(float(1).sub(r), 0), a = pow(soft, 5).mul(1.6).add(pow(soft, 2).mul(0.22)).mul(vB).toVar();
-    Discard(a.lessThan(0.003)); return vec4(mix(vC, vec3(1), pow(soft, 8).mul(vB).clamp(0, 0.6)).mul(a).mul(2.2), a.mul(0.2).clamp(0, 0.6)); })();
+  m.colorNode = Fn(() => { const r = length(uv().sub(0.5)).mul(2).toVar(), soft = max(float(1).sub(r), 0), a = max(pow(soft, 5).mul(1.6).add(pow(soft, 3).mul(0.16)).mul(vB).sub(0.002), 0).toVar();   // it goes down to nothing: cut off while there is light left, its rim is a ring in the dark
+    Discard(a.lessThanEqual(0)); return vec4(mix(vC, vec3(1), pow(soft, 8).mul(vB).clamp(0, 0.6)).mul(a).mul(2.2), a.mul(0.2).clamp(0, 0.6)); })();
   return k.rest(m);
 }

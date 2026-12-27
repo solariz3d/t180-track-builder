@@ -5,11 +5,12 @@
 //   works: what is there from near and from afar; fine: a second Works, only for near; stand: the pieces that wear something made here (skin, bare metal, the painted wall, green light)
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
+import { mx_noise_float } from '../../noise_short.js';
 import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { Works, strokes } from './parts.js';
 import { island, pump, bench } from './things.js';
 
-const { Fn, float, vec2, vec3, attribute, floor, fract, hash, mix, smoothstep, step, sin, cos, pow, exp, abs, length, dot, reflect, normalize, positionWorld, normalWorld, cameraPosition, fwidth, time, mx_noise_float } = TSL, PI = Math.PI, TAU = PI * 2, sides = [-1, 1];
+const { Fn, float, vec2, vec3, attribute, floor, fract, hash, mix, smoothstep, step, sin, cos, pow, exp, abs, length, dot, reflect, normalize, positionWorld, normalWorld, cameraPosition, fwidth, time } = TSL, PI = Math.PI, TAU = PI * 2, sides = [-1, 1];
 // paint: red, green, blue and how polished (1: bare metal)
 const PAINT = { silver: [0.74, 0.76, 0.79, 1], steel: [0.32, 0.33, 0.36, 0.7], skin: [0.33, 0.37, 0.345, 0.35], eye: [0.006, 0.006, 0.009, 0.9], rubber: [0.02, 0.02, 0.021, 0], pale: [0.70, 0.66, 0.56, 0.2], pine: [0.045, 0.15, 0.075, 0.2] };
 // light: its colour and its power by night. Low on purpose: brighter, green burns to cream

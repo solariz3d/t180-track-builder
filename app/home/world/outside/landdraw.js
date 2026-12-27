@@ -11,6 +11,7 @@
 //   mouthsOf(areas)                 the plan's openings as sums: { local(P) nodes, inside(x, z), hole(P), sun(P, toSun), ... }
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
+import { mx_noise_float } from '../noise_short.js';
 import * as LAND from './land.js';
 import { ROADS, BRIDGES } from './network.js';
 import { fallAt } from './roadline.js';
@@ -25,16 +26,18 @@ const { Fn, float, vec2, vec3, length, smoothstep, texture, abs, max, min, sqrt,
 // ---- the shade: for each point of a 10 m grid the height the rock's shadow reaches (red) and how much sky it leaves (green). A thing is in the sun where it stands
 // above the shadow, whatever it is: sand, a pylon's top, an arch. Worked out at once the first time and after a jump; as the clock moves, a little a frame, by the
 // time it takes (BUDGET): first the heights, LINES of the walk between two looks at the clock, then the rows of the picture, ROWS between two looks. The rows done
-// in a frame go to the card in that frame and alone, MOST at the most: the whole is 13 MB, and sent at once it holds the frame up.
+// in a frame go to the card in that frame and alone, MOST at the most: the whole is 19 MB, and sent at once it holds the frame up. Nor as fast as the frames come: the browser takes some
+// 7 MB in a fifth of a second and then holds the page until the card has caught up, 10 to 20 ms a frame. So they are spread evenly over SPREAD, by the clock and not by the frame.
 // IT CREEPS AND NEVER STEPS: the picture holds two of these heights, the shadow shown and the next (red and blue). The next is written where nobody reads it, and once it is all
 // in, what is read runs from the one to the other over RAMP. So an edge moves a little every frame, and neither the step of the clock nor the rows being sent are ever seen ----
 const CELL = 10, BUDGET = 0.6 /* ms a frame for a shadow under way */, LINES = 8, ROWS = 4, MOST = 32;   // (32 rows: 393 KB)
+const SPREAD = 2000;   // ms for all the rows of a new shadow. With RAMP it has to stay under the time between two steps of the clock
 const RAMP = 7000;   // ms from one shadow to the next: less than the time between two steps of the clock (hub/sun.js), or the next would wait
 export function makeShade(land, hub = []) {
   const g = land.grid(CELL), N = g.N, S = new Float32Array(N * N), data = new Uint16Array(N * N * 4), half = THREE.DataUtils.toHalfFloat, k = CELL / LAND.SKY_CELL;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = i * k, z = j * k, a = Math.min(LAND.SKY_N - 2, x | 0), b = Math.min(LAND.SKY_N - 2, z | 0), u = x - a, w = z - b, q = b * LAND.SKY_N + a, s = land.sky; data[4 * (j * N + i) + 1] = half(((s[q] * (1 - u) + s[q + 1] * u) * (1 - w) + (s[q + LAND.SKY_N] * (1 - u) + s[q + LAND.SKY_N + 1] * u) * w) / 255); }
   const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.HalfFloatType); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-  let job = null, shown = null;   // job: { it: the walk, at: the next row to send, -1 while the heights are worked out, whole: the card could not take rows }
+  let job = null, shown = null;   // job: { it: the walk, at: the next row to send, -1 while the heights are worked out, from: when the first was sent, whole: the card could not take rows }
   let side = 0, since = null;   // which of the two is shown, red 0 or blue 1; when the run to the other began, null while there is none
   const way = TSL.uniform(0).setGroup(TSL.renderGroup);   // 0: red alone, 1: blue alone
   // the ground with the casters standing on it, raised once as each comes, by shadowField's own rule for them: given a list it copies the whole grid (6.6 MB) before
@@ -49,7 +52,7 @@ export function makeShade(land, hub = []) {
   const write = () => { since = null; way.value = side; for (let i = 0; i < S.length; i++) { put(i, 0); put(i, 1); } tex.needsUpdate = true; };
   const setSun = (d, now = false) => { const dir = [d.x, Math.max(d.y, 0.004), d.z], jump = !shown || shown[0] * dir[0] + shown[1] * dir[1] + shown[2] * dir[2] < Math.cos(2 * Math.PI / 180); shown = dir;
     if (jump || now) { job = null; LAND.shadowField(top, dir, S).next(); write(); } else start(); };   // (with no number of lines given, the one next() is the whole walk)
-  const start = () => { job = { it: LAND.shadowField(top, shown, S, LINES), at: -1, whole: false }; };   // in the place of one under way: that one's rows on the card are all sent over again
+  const start = () => { job = { it: LAND.shadowField(top, shown, S, LINES), at: -1, from: null, whole: false }; };   // in the place of one under way: that one's rows on the card are all sent over again
   // rows [from, to) into the card's own texture, as upload.js sends its bands: three's version of the picture is left alone, so it sends nothing itself. `data` always
   // holds what was sent, so if three has still to send the whole of an earlier one, that is right too. False: no texture there to write to (none yet, or WebGL 2)
   const into = { texture: null, origin: { x: 0, y: 0, z: 0 } }, lay = { offset: 0, bytesPerRow: N * 8, rowsPerImage: 0 }, size = { width: N, height: 0, depthOrArrayLayers: 1 };
@@ -62,7 +65,8 @@ export function makeShade(land, hub = []) {
     if (job.at < 0) { while (!job.it.next().done) if (performance.now() - t0 >= BUDGET) return; job.at = 0; return; }
     if (since !== null) return;   // both are being read: the next waits
     if (job.at === N) { tex.needsUpdate = true; job = null; since = t0; return; }
-    const from = job.at, most = Math.min(N, from + MOST); do { const to = Math.min(most, job.at + ROWS); for (let i = job.at * N; i < to * N; i++) put(i, !side); job.at = to; } while (job.at < most && performance.now() - t0 < BUDGET);
+    if (job.from === null) job.from = t0;
+    const from = job.at, most = Math.min(N, from + MOST, ROWS * Math.ceil((t0 - job.from) / SPREAD * N / ROWS)); if (most <= from) return; do { const to = Math.min(most, job.at + ROWS); for (let i = job.at * N; i < to * N; i++) put(i, !side); job.at = to; } while (job.at < most && performance.now() - t0 < BUDGET);
     if (!job.whole) job.whole = !send(renderer, from, job.at); if (job.at === N && !job.whole) { job = null; since = t0; } };
   const cast = (list) => { raise(list); if (shown) start(); };
   const of = Fn(([P]) => { const q = P.xz.add(LAND.HALF).div(CELL).add(0.5), tap = (x, z) => texture(tex, q.add(vec2(x, z)).div(N)).level(0), a = tap(0.42, 0.14), b = tap(-0.14, 0.42), c = tap(-0.42, -0.14), d = tap(0.14, -0.42);
@@ -360,14 +364,16 @@ export function drawLake({ lake, mat }) {
 // ---- the mouths in the rock. A height file cannot hold a roof over a floor, so the land's own face is left undrawn inside the arch (hole), and a room stands
 // behind it: floor, sides, roof and back in one surface, with the shaft's sides where there is one ----
 const D2R = Math.PI / 180;
+// the arches' own edge, broken, always inside the room behind it: x how high, y how wide. One for all the mouths, for it asks only where the point lies: whoever asks several works it out once
+const torn = (P) => mx_noise_float(P.mul(0.075)).mul(0.13).add(mx_noise_float(P.mul(0.31)).mul(0.035)).add(0.89).min(0.995);
+export const raggedAt = (P) => vec2(torn(P), torn(P.zxy)).toVar();
 export function mouthsOf(areas = AREAS) {
   return Object.values(areas).filter((p) => p.opening).map((p) => {
     const o = p.opening, h = p.heading * D2R, c = Math.cos(h), s = Math.sin(h), sh = p.shaft, big = !!sh;
     const local = (P) => { const dx = P.x.sub(p.x), dz = P.z.sub(p.z); return vec3(dx.mul(s).sub(dz.mul(c)), P.y.sub(p.y), dx.mul(c).add(dz.mul(s))); };
     const turn = (d) => vec3(d.x.mul(s).sub(d.z.mul(c)), d.y, d.x.mul(c).add(d.z.mul(s)));
     const arch = (x) => { const t = abs(x).div(o.w / 2), k = max(t.sub(1 - o.arch), 0).div(o.arch); return sqrt(max(float(1).sub(k.mul(k)), 0)).mul(o.h); };
-    const ragged = (P) => TSL.mx_noise_float(P.mul(0.075)).mul(0.13).add(TSL.mx_noise_float(P.mul(0.31)).mul(0.035)).add(0.89).min(0.995);   // the arch's own edge, broken, always inside the room behind it
-    const hole = (P) => { const q = local(P); let on = q.y.greaterThan(o.through ? select(q.z.lessThan(-0.8), float(0.25), float(0.62)) : 0.25).and(q.z.lessThan(4)).and(q.z.greaterThan(-14)).and(q.y.lessThan(arch(q.x.div(ragged(P.zxy).mul(0.5).add(0.5))).mul(ragged(P))));
+    const hole = (P, ragged = raggedAt(P)) => { const q = local(P); let on = q.y.greaterThan(o.through ? select(q.z.lessThan(-0.8), float(0.25), float(0.62)) : 0.25).and(q.z.lessThan(4)).and(q.z.greaterThan(-14)).and(q.y.lessThan(arch(q.x.div(ragged.y.mul(0.5).add(0.5))).mul(ragged.x)));
       if (sh) on = on.or(length(vec2(q.x.sub(sh.x), q.z.sub(sh.z))).lessThan(sh.r).and(q.y.greaterThan(8))); return on; };
     // the room's size at a depth t (0 the mouth, 1 the back): a cave opens out behind its mouth, an alcove closes down to its back
     const size = (t) => { const end = t > 0.8 ? Math.sqrt(Math.max(0, 1 - ((t - 0.8) / 0.2) ** 2)) : 1; return o.bored ? [o.w, o.h] : big ? [o.w * (1 + 0.42 * Math.sin(Math.PI * Math.min(1, t * 1.05))) * end, o.h * (1 + 0.36 * Math.sin(Math.PI * Math.min(1, t * 1.1))) * (0.25 + 0.75 * end)] : [o.w * (1 - 0.12 * t * t) * (0.55 + 0.45 * end), o.h * (1 - 0.62 * t * t) * (0.3 + 0.7 * end)]; };

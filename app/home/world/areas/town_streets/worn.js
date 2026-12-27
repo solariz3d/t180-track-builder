@@ -7,6 +7,7 @@
 //   FRONT                      where the windows upstairs are and what hangs over: soot and shadow lines are drawn from it, so saloon.js builds from the same numbers
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
+import { mx_noise_float } from '../../noise_short.js';
 
 export const FRONT = { up: [-4.125, -1.375, 1.375, 4.125], wide: 1.15, sill: 5.4, head: 7.65, over: [[8.95, 0.8], [4.55, 0.24]], ledge: [5.24, 0.17], half: 5.5, room: { x: 5.1, floor: 0.3, top: 4.1, back: -6.5 } };   // m; over: [its underside, how far it stands out]
 export const PAINTS = { trim: 0, sash: 1, varnish: 2, cream: 3, dark: 4, gold: 5 };
@@ -16,7 +17,7 @@ export function tag(w, wears, g, k = 0) { return w.work(() => {
   if (g.index) g = g.toNonIndexed(); const at = g.attributes.position.array.slice(), n = g.attributes.normal.array.slice(); w.put(wears, g); const list = w.of.get(wears), c = list[list.length - 1].attributes.color;
   for (let i = 0; i < c.count; i++) c.setXYZW(i, at[i * 3], at[i * 3 + 1], at[i * 3 + 2], k === 'wall' ? (n[i * 3 + 2] > 0.9 ? 1 : 2) : k); }); }
 
-const { Fn, float, vec2, vec3, vec4, uv, attribute, floor, fract, mod, step, smoothstep, mix, hash, abs, sin, exp, pow, min, max, length, dot, cross, normalize, reflect, positionWorld, normalWorld, cameraPosition, mx_noise_float } = TSL;
+const { Fn, float, vec2, vec3, vec4, uv, attribute, floor, fract, mod, step, smoothstep, mix, hash, abs, sin, exp, pow, min, max, length, dot, cross, normalize, reflect, positionWorld, normalWorld, cameraPosition } = TSL;
 const basic = (name, more) => { const m = new THREE.MeshBasicNodeMaterial(more); m.name = `town-${name}`; m.setupEnvironment = () => null; return m; };
 const place = () => attribute('color', 'vec4'), UP = vec3(0, 1, 0), within = (v, a, b) => step(a, v).mul(step(v, b)), soft = (v, a, b, e) => smoothstep(a - e, a + e, v).mul(smoothstep(b + e, b - e, v)), noise = (x, y, z = 0) => mx_noise_float(vec3(x, y, z));
 const sunDir = (light) => vec3(light.U.toSun), sunlight = (light) => vec3(light.U.sunCol).mul(light.U.oSun), dusk = (light) => smoothstep(0.35, 0.8, light.U.night);

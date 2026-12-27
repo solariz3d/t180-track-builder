@@ -5,6 +5,7 @@
 //   bob      moves every frame, and nothing else does: it is marked userData.swings (areas/index.js MOVES)
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
+import { mx_noise_float } from '../../noise_short.js';
 import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { raise, rnd } from '../../props/index.js';
 import { sheet, sandy } from '../old_race/sand.js';
@@ -12,7 +13,7 @@ import { LAT } from '../../outside/stars.js';
 import { LINE, REACH, BOWL, CREST, FEET, HEAD, WAY, LEGS, HOURS, TOP, SIDE, CLIMB, WIDE, SWING, PERIOD, at, bank, drawn, BASE } from './sums.js';
 
 const PI = Math.PI, TAU = 2 * PI, V = (a) => new THREE.Vector3(...a);
-const { Fn, float, vec2, vec3, uniform, positionWorld, cameraPosition, normalWorld, normalize, dot, cross, length, smoothstep, mix, atan, fract, floor, hash, sin, cos, exp, dFdx, dFdy, reflect, pow, mx_noise_float } = TSL;
+const { Fn, float, vec2, vec3, uniform, positionWorld, cameraPosition, normalWorld, normalize, dot, cross, length, smoothstep, mix, atan, fract, floor, hash, sin, cos, exp, dFdx, dFdy, reflect, pow } = TSL;
 
 // ---- the tripod ----
 // a mast of three pipes with a zigzag between them, from a to b
