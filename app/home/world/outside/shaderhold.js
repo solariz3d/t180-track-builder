@@ -12,6 +12,8 @@
 //   await held.during(run)    only what is compiled while run()'s promise is open waits: a car he has asked for never does
 //   held.close()              three's own way again
 export const SHARE = 40, MOST = 1000, FREE = 1.5, KINDS = 3;   // times a stage's own length; ms; ms of a stage no rest follows, no more than any other piece of work puts on a frame; three's shaderStages: fragment, vertex, compute
+// whether the eye rests: it has stood still for `long` ms. Not counted as moving while a car is asked for and still made ready: the camera circles the one it stands at then, and what he waits for is in the same line as all the rest
+export function eyeRest({ long, now = () => performance.now() }) { let stirred = 0; return { saw(moved, asked = false) { if (moved && !asked) stirred = now(); }, still: () => now() - stirred >= long }; }
 export function holdShaders({ renderer, moving, stop = () => false, now = () => performance.now(), share = SHARE, most = MOST }) {
   const nodes = renderer._nodes; if (!nodes || typeof nodes.getForRenderAsync !== 'function') throw new Error('shaderhold: this three writes its shaders another way');
   const own = Object.hasOwn(nodes, 'getForRenderAsync'), was = nodes.getForRenderAsync; let open = 0, last = -Infinity, rest = 0;

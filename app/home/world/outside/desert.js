@@ -66,7 +66,7 @@ import { openStars } from './stars_draw.js';
 import { smallSheet, smallTiles, smallEdge } from './landsmall.js';
 import { createTurns, createStep, roomLeft } from './turns.js';
 import { afterThis } from '../pageturn.js';
-import { holdShaders, SHARE } from './shaderhold.js';
+import { eyeRest, holdShaders, SHARE } from './shaderhold.js';
 import { openClearing } from './clearing.js';
 import { openTapes } from '../kept/tape.js';
 import { openDust } from './dust.js';
@@ -340,7 +340,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     frame: (f) => { const W = host(), ask = () => (document.visibilityState === 'visible' ? requestAnimationFrame((t) => { pulse.saw(t); f(t); }) : setTimeout(() => f(performance.now()), 30)); const go = () => { const w = W && (W.away || W.flight); if (w) w.then(go); else ask(); }; go(); } });   // (away: a race has the card, and nothing more is made until it is over; flight: the camera is on its way to another car, a few seconds, and has every frame to itself)
   const frame = () => (!rushing() ? turns.next() : performance.now() - ranFrom < RUSH ? Promise.resolve() : performance.now() - seenAt > SEEN || performance.now() - ranFrom > LONG ? aPicture() : turnOfPage());
   // how long a piece of a place's own work may take before it asks for a frame, ms: short while the eye moves or turns, when a late frame is seen; PIECE once it has RESTED
-  const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); let stirred = 0; const resting = () => { const W = host(); return performance.now() - stirred >= RESTED && !(W && W.busy && W.busy()); }; frame.spell = () => (rushing() ? RUSH : resting() && !turning() ? PIECE : 1);   // busy: a page whose hand is at work while its eye stands still (the builder)
+  const RESTED = 500 /* ms */, eyeWas = new THREE.Matrix4(); const eye = eyeRest({ long: RESTED }), resting = () => { const W = host(); return eye.still() && !(W && W.busy && W.busy()); }; frame.spell = () => (rushing() ? RUSH : resting() && !turning() ? PIECE : 1);   // busy: a page whose hand is at work while its eye stands still (the builder)
   // A PLACE'S SHADERS ARE BUILT A FEW AT A TIME (shaderline.js): each takes a processor of the PC while it is built, and a frame is late when none is left. FEW while nothing moves, one fewer while
   // the eye does. Three itself asks for sixteen, and even twice FEW stopped the page for up to 0.4 s with nobody moving. And the next place is made while the last one's shaders are built (ahead),
   // unless it is he who moves the eye, and not the idle cameras: on a drive as the places came in that gave two to four times the late frames, and no place sooner
@@ -428,7 +428,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   let arrive = null, tapes = null, camNow = null, areasDone = null, afar = null, behind = null, sees = null;
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; if (camera.layers.mask & 1) wild.look(camera); const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera; dust.tick(performance.now() / 1000);
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
-    const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); stirred = now; }
+    const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); eye.saw(true, !!(W && W.asked && W.asked())); }
     const by = eyeFor(camera); drawn.look(eyeNow.setFromMatrixPosition(by.matrixWorld)); beside.look(eyeNow); if (beside.stood) thrown.look(eyeNow, renderer); ring.look(eyeNow); beyond.look(eyeNow); shade.step(renderer); turnStars(now); follow(); if (shaders) shaders.go(); if (arrive && main) arrive.look(camera); if (loader) { loader.tick(dt, by, camera); if (now - wokenAt > WAKE) { wokenAt = now; loader.wake(); } }
     if (wantAreas && !areasDone) areasDone = startAreas(renderer).catch((e) => console.error(`the areas could not be loaded: ${e && e.stack || e}`)); };
   scene.onBeforeRender = function (renderer, sc, camera, ...rest) { beat.call(this, renderer, sc, camera, ...rest); if (!behind) return; const W = host(); if (W && camera === W.camera) { if (!(sees && sees.before())) behind.before(); } else if (camera.layers.mask & 1) { behind.after(); if (sees) sees.after(); } };   // (last, once everything is chosen)

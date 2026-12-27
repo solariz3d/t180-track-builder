@@ -691,6 +691,7 @@ class T180World extends HTMLElement {
     const plateOf = (k) => (k < protos.length ? k : k - protos.length), readyAt = (k) => (k < protos.length ? !!plates && protoCars.ready(k) : noviceCars.ready(plateOf(k)));
     // W.flight: null, or while the camera flies to a car or back a promise that is done when it is there. What is made in the background waits for it
     let landed = null; const inFlight = (yes) => { if (yes === !!W.flight) return; if (yes) W.flight = new Promise((r) => { landed = r; }); else { W.flight = null; landed(); } }; W.flight = null; this._cleanup.push(() => inFlight(false));
+    W.asked = () => startTo !== null;   // a car behind the hub or the beginners' is asked for and still made ready
     if (W.solar && (protos.length || noviceCars)) { const S = hubSizes(N); trip = createFlight({ S, P: [...(protos.length ? [protosPlan({ edge: S.gate.r1, back: S.back.a, cars: protos.length })] : []), ...(noviceCars ? [beginners(S)] : [])], fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE });
       W.trip = { state: () => { const s = trip.state(); return s.novice ? { ...s, at: 'hub' } : s; } };   // whether he is on his way to the place behind the hub: the beginners' car stands in the hub
       if (protos.length) { protoCars.near(Math.floor((protos.length - 1) / 2)); protoCars.whole.then(() => { if (!this._disposed) sayProtos(); }); } }

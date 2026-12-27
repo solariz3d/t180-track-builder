@@ -41,3 +41,11 @@ test('the share may be a function, asked after each long stage: a shorter wait w
   const held = holdShaders({ renderer, moving: () => true, now: () => now, share: () => share }), turn = async () => { now += 1; };
   for (const s of [40, 10]) { share = s; await held.during(async () => { await nodes.getForRenderAsync({}, turn); const t = now; await nodes.getForRenderAsync({}, turn); waits.push(now - t); }); }
   assert.ok(waits[0] > 350 && waits[1] < 250 && waits[1] > 60, String(waits)); });
+
+test('an eye that circles while a car is asked for counts as resting, and one that moves by itself does not', async () => {
+  const { eyeRest } = await load(); let t = 0; const eye = eyeRest({ long: 500, now: () => t });
+  for (t = 1000; t <= 3000; t += 10) eye.saw(true); assert.equal(eye.still(), false, 'it moves');
+  for (; t <= 3600; t += 10) eye.saw(true, true); assert.equal(eye.still(), true, 'it circles, and he waits');
+  eye.saw(true); assert.equal(eye.still(), false, 'the flight sets off');
+  t += 499; assert.equal(eye.still(), false); t += 1; assert.equal(eye.still(), true, 'it has stood for as long as it takes');
+});
