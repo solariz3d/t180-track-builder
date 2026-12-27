@@ -8,9 +8,9 @@
 // NEAR AND FAR. A mesh is there between two distances measured to its own middle. Things are cut into squares, and a fine version stays until the coarse one over the same square is there (seal).
 // WHAT STANDS MANY TIMES (mirrors, plants, posts, stones) is written out, each where it stands. The game's patch could draw such things from a list, but it wants each shape in a file that only a
 // program with a window makes, so the list is not the quicker way.
-// WHAT IS DRIVEN ON. Of all that is hit, a face that looks up is road (1ROAD_) and any other is a wall (1WALL_). Leaves are never hit.
+// WHAT IS DRIVEN ON. Of all that is hit, a face that looks up is road (1ROAD_), or a dirt road (1DIRT_, dirtroad.js) if it is made of earth, and any other is a wall (1WALL_). Leaves are never hit.
 'use strict';
-const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { kindOf } = require('./look/table.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js');
+const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { kindOf } = require('./look/table.js'), { KEY: DIRT } = require('./dirtroad.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js');
 
 // the roads made one surface where they meet (worldjoins.js), once for a world
 const HIT = require('./worldhit.js'), JOINS = require('./worldjoins.js'), roadsOf = (w) => w.joined || (w.joined = JOINS.joined(w.roads));
@@ -136,14 +136,16 @@ const LOW = 0.03;   // m: a steep face no higher is no wall: the rim of a thin s
 // every point of the roads, and the middle of every triangle: where no ground may stand over them
 function tarPoints(w) { const out = []; for (const { lengths } of [...w.roads, ...w.joined || []]) for (const { attributes: { position: [P] }, index: I } of lengths) { for (const v of P) out.push(v); for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) out.push((P[3 * I[t] + k] + P[3 * I[t + 1] + k] + P[3 * I[t + 2] + k]) / 3); } return out; }
 function hitMeshes(name, pieces) {
-  const road = [], wall = []; for (const p of pieces) { const { positions: P, indices: I } = p, up = [], side = []; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], e = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], f = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n); if (!(l > 1e-9)) continue;
+  const road = [], dirt = [], wall = []; for (const p of pieces) { const { positions: P, indices: I } = p, up = [], side = []; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], e = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], f = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n); if (!(l > 1e-9)) continue;
     const v = n[1] / l; if (v > UP) up.push(I[t], I[t + 1], I[t + 2]); else if (p.both && v < -UP) up.push(I[t], I[t + 2], I[t + 1]); else if (v < -UP || Math.max(P[a + 1], P[b + 1], P[c + 1]) - Math.min(P[a + 1], P[b + 1], P[c + 1]) > LOW) side.push(I[t], I[t + 1], I[t + 2]); }
-    const q = { ...p, materialKey: 'hit', both: false, clear: false }; if (up.length) road.push({ ...q, indices: Uint32Array.from(up) }); if (side.length) wall.push({ ...q, indices: Uint32Array.from(side) }); }
-  return [['1ROAD', road], ['1WALL', wall]].flatMap(([kind, l]) => PLACE.meshesOf(l, { limit: LIMIT, cell: BIG }).map((m, i) => ({ type: 'mesh', name: `${kind}_${name}_${i}`, skin: 'hit', positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, castShadows: false, visible: false, transparent: false, renderable: false })));
+    const q = { ...p, materialKey: 'hit', both: false, clear: false }; if (up.length) (p.earth || (kindOf(p.materialKey) || {}).id === 'earth' ? dirt : road).push({ ...q, indices: Uint32Array.from(up) }); if (side.length) wall.push({ ...q, indices: Uint32Array.from(side) }); }
+  return [['1ROAD', road], [`1${DIRT}`, dirt], ['1WALL', wall]].flatMap(([kind, l]) => PLACE.meshesOf(l, { limit: LIMIT, cell: BIG }).map((m, i) => ({ type: 'mesh', name: `${kind}_${name}_${i}`, skin: 'hit', positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, castShadows: false, visible: false, transparent: false, renderable: false })));
 }
+// the roads as they are driven: tar, and the earth of the others and of the strip of sand beside every road
+const drivenRoads = (all) => hitMeshes('ROADS', [all, all.verge].flatMap((both) => both.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1 }).map((p) => ({ ...p, earth: both === all.verge || i === 0 })))));
 async function groundOf(w, { leftOut = [] } = {}) {
   const table = {}, solid = (l) => l.filter((p) => !p.leafy && !/\+clear$/.test(p.materialKey) && p.materialKey !== 'water'), pieces = (o, opt) => solid(PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }))), hits = [];
-  const all = roadsOf(w); hits.push(...hitMeshes('ROADS', [all, all.verge].flatMap((both) => both.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1 })))));
+  const all = roadsOf(w); hits.push(...drivenRoads(all));
   for (const mat of ['stone', 'concrete', 'steel']) hits.push(...hitMeshes(`SIDE_${mat}`, ROADS.sidePieces(w.sides.bags.filter((b) => b.mat === mat), 'far').pieces));
   // a place's far version is never driven on: it paves over ramps. A heavy one is hit where a car can come to it (worldhit.js); under: the floors no land may stand over
   const under = [], heavy = [], roads = HIT.levelsOf(tarPoints(w)), at = (x, z) => w.land.at(x, z);
@@ -156,4 +158,4 @@ async function groundOf(w, { leftOut = [] } = {}) {
   return { hits, spots, at: onDrive(w, 330), under, heavy };
 }
 
-module.exports = { LIFT, farther, allOf, onRoads, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, goesTo, WHERE };
+module.exports = { LIFT, farther, allOf, onRoads, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, drivenRoads, goesTo, WHERE };
