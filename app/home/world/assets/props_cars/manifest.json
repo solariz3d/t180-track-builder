@@ -1,0 +1,12 @@
+{
+  "area": "props_cars",
+  "caps": {"fileBytes":5000000,"videoBytes":5000000},
+  "files": [
+    {"file":"cars.glb","source":"tools/blender/props_cars/","licence":"own","author":"T-180"},
+    {"file":"cars_c.dds","source":"tools/blender/props_cars/","licence":"own","author":"T-180"},
+    {"file":"cars_n.dds","source":"tools/blender/props_cars/","licence":"own","author":"T-180"},
+    {"file":"haul.glb","source":"tools/blender/props_cars/","licence":"own","author":"T-180"},
+    {"file":"haul_c.dds","source":"tools/blender/props_cars/","licence":"own","author":"T-180"},
+    {"file":"haul_n.dds","source":"tools/blender/props_cars/","licence":"own","author":"T-180"}
+  ]
+}

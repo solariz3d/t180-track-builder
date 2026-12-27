@@ -31,10 +31,10 @@ SETS = {   # what stands in the picture: node, x, y, z, turned by (degrees)
  'yard': [('shell', 0, 0, 0, 0), ('shell_low', 0, 1.19, .1, 2), ('shell', .05, 2.13, -.1, -3), ('shell_low', -2.3, 0, 0, 180), ('shell_low', -2.25, .94, .1, 178), ('shell', -2.3, 1.88, 0, 181)] + [('pressed', 2.6, .30 * i, .1 * (i % 2), 4 * (i % 3) - 4) for i in range(6)] + [('saloon_door', 3.4, -.4, 2.6, 60)],
  'lorry': [('lorry', 0, 0, 0, 0), ('lorry_glass', 0, 0, 0, 0), ('lorry_box', 0, 0, 0, 0)] + [('truck_wheel', k * x, .5, z, 0 if k > 0 else 180) for k in (-1, 1) for x, z in ((.95, 3.75), (.72, -2.7), (1.03, -2.7), (.72, -3.75), (1.03, -3.75))],
  'bed': [('lorry', 0, 0, 0, 0), ('lorry_glass', 0, 0, 0, 0), ('lorry_bed', 0, 0, 0, 0)] + [('truck_wheel', k * x, .5, z, 0 if k > 0 else 180) for k in (-1, 1) for x, z in ((.95, 3.75), (.72, -2.7), (1.03, -2.7), (.72, -3.75), (1.03, -3.75))],
- 'pickup': [('pickup', 0, 0, 0, 0), ('pickup_glass', 0, 0, 0, 0)], 'caravan': [('caravan', 0, 0, 0, 0), ('caravan_door', 1.06, 0, -.76, 25)]}
+ 'pickup': [('pickup', 0, 0, 0, 0), ('pickup_glass', 0, 0, 0, 0)], 'caravan': [('truck_wheel', k * .93, .33, -1.40, 0 if k > 0 else 180) for k in (-1, 1)] + [('caravan', 0, 0, 0, 0), ('caravan_door', 1.06, 0, -.76, 25)]}
 show = SETS[opt('--set', 'saloon')]; own = list(D)
 for n, x, y, z, turn in show:
-    w = D[n].copy(); w.location = (x, -z, y); w.rotation_mode = 'XYZ'; w.rotation_euler = (0, 0, math.radians(turn)); S.collection.objects.link(w)
+    w = D[n].copy(); w.scale = (.66,) * 3 if n == 'truck_wheel' and show[0][0] == 'truck_wheel' else (1, 1, 1); w.location = (x, -z, y); w.rotation_mode = 'XYZ'; w.rotation_euler = (0, 0, math.radians(turn)); S.collection.objects.link(w)
 for o in own: o.hide_render = True
 wheel = None
 if wheel:

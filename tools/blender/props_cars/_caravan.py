@@ -6,7 +6,7 @@ from _elders import dusk_at
 SIDE = [(-2.30, .50), (2.12, .50), (2.46, .78), (2.62, 1.30), (2.55, 1.92), (2.24, 2.34), (1.62, 2.52), (-1.68, 2.52), (-2.28, 2.32), (-2.58, 1.84), (-2.62, 1.05), (-2.50, .64)]
 BELT, WIDE = 1.15, 1.06
 WINDOWS = {1: [(1.45, 1.38, 1.05, .62), (-1.55, 1.42, .95, .56)], -1: [(.90, 1.38, 1.20, .62), (-1.40, 1.42, .80, .50)]}   # by side: its middle (z), its sill, how wide, how high
-DOOR = (-.76, -.10, .60, 2.30); ARCH = (-.25, .33, .43)
+DOOR = (-.76, -.10, .60, 2.30); ARCH = (-1.40, .33, .43)
 
 
 def shape(fine=1):
@@ -26,9 +26,10 @@ def shape(fine=1):
         for f in o.data.polygons:
             if names[f.material_index] == 'white' and f.center.z < BELT: f.material_index = names.index('paint')
         tidy(o)
-    P, D = [out], [door]; edge = [(z, y) for z, y in rounded(SIDE, .30, A(6, 3))]
+    P, D = [out], [door]; edge = rounded(SIDE, .30, A(6, 3)); i = next(j for j in range(len(edge)) if edge[j][1] < .501 and edge[(j + 1) % len(edge)][1] < .501); half = math.sqrt(ARCH[2] ** 2 - (.5 - ARCH[1]) ** 2)
+    edge = [(ARCH[0] + half, .50), *edge[i + 1:], *edge[:i + 1], (ARCH[0] - half, .50)]   # it stops at the wheel's arch
     for k in (-1, 1):   # the strips: at the corner all round, and the bright one along the belt
-        P.append(hk.tube([B((k * (WIDE - .002), 1.5 + (y - 1.5) * 1.002, z * 1.001)) for z, y in edge], .014, A(5, 4), 'zinc', closed=True, cap=False))
+        P.append(hk.tube([B((k * (WIDE - .002), 1.5 + (y - 1.5) * 1.002, z * 1.001)) for z, y in edge], .014, A(5, 4), 'zinc'))
         for a, b in (((-2.60, DOOR[0] - .02), (DOOR[1] + .02, 2.56)) if k > 0 else ((-2.60, 2.56),)): P.append(hk.box((.012, b - a, .05), .004, 'chrome', Matrix.Translation(B((k * (WIDE + .006), BELT, (a + b) / 2)))))
         for z, y, w, h in WINDOWS[k]: P += frame(k, z, y, w, h, A)
         P.append(hk.tube([B((k * .62, .53, 2.30)), B((k * .05, .50, 3.40))], .042, A(8, 5), 'iron')); P += dusk_at(k * .80, .84, -2.575, .085); P.append(hk.box((.05, 4.6, .09), .006, 'iron', Matrix.Translation(B((k * .62, .455, -.1)))))

@@ -45,6 +45,7 @@ def elder(M, fine=1):
     for k in (-1, 1):
         w = wing(x0, x1, ra, ax, yc, a0, a1, A, k); x, y, rr, za, zb = M['lamp']; q = barrel(k * x, y, rr, za, zb, A); s = Skin(q); cut(q, prism([(k * x + rr * .77 * math.cos(TAU * j / 20), y + rr * .77 * math.sin(TAU * j / 20)) for j in range(20)], 'front', zb - .13, 9, 'dark')); parts += [w, tidy(q), *lamp(s, k * x, y, rr * .79, A, k < 0)]
         end = ax + (ra + .03) * math.cos(math.radians(a1)); b = M['cab'][0][1] + .02; parts.append(hk.box((x1 - x0 - .04, end - b, .035), .008, 'paint', Matrix.Translation(B((k * (x0 + x1) / 2, yc - (ra + .06) * .10, (end + b) / 2)))))
+        y = yc - (ra + .06) * .10; top = M['cab'][0][0] + .03; parts.append(hk.box((.02, end - b - .02, top - y), .004, 'paint', Matrix.Translation(B((k * (M['cab'][0][3] - .035), (top + y) / 2, (end + b) / 2)))))
     zb, yb_, xb_, hb = M['bump']; parts.append(bar([(-xb_, yb_, zb - .10), (-xb_ * .8, yb_, zb - .01), (0, yb_, zb), (xb_ * .8, yb_, zb - .01), (xb_, yb_, zb - .10)], .05, hb, 'zinc', .5, A(8, 6))); parts += [hk.box((.07 * g + .02, .5 * g, .11 * g + .02), .008, 'iron', Matrix.Translation(B((k * .40 * (.6 + .4 * g), yb_, zb - .28 * g)))) for k in (-1, 1)]
     parts += [out, *fan, visor(skin, *M['visor'][:2], M['visor'][2], .04 * g, A)]
     # inside: floor, bench, wheel, board

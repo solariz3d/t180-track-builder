@@ -286,7 +286,8 @@ file in both places.
 - THE WORLD BETWEEN THE PLACES: one large thing on each stretch of road, small ones round it, then quiet.
   - `app/home/world/props/index.js`: the kit for the world between the places: `raise` makes a stretch of road an area (near, far, shadow, lamps), `put` one thing on the land, `heap` many as one draw, `fence`, `wires`
   - `app/home/world/props/shapes.js`: the small things, one master each, with their sizes (`PROPS`), and the painted letters and figures
-  - `app/home/world/props/cars.js`: the dead cars by kind, the lorry, the caravan
+  - `app/home/world/props/cars.js`: the dead cars by kind, the lorry, the caravan: `SET` and `HAUL` name the two files made in Blender; coupe, van and racer are still code
+  - `tools/blender/props_cars/`: `cars.py` and `haul.py` make those two files through `_make.py` (what is in each, how it wears, its far shapes). `_shell.py` cuts a body, `_saloon.py` the saloon and the family's face, `_elders.py` lorry and pickup, `_caravan.py`, `_wear.py` seams, rust and the sheet; `cars_still.py`: a picture of any of them
   - `app/home/world/props/painter.js`: the painter's walls: `painting` puts one on a wall, round a tank or on a rock; the sheet is fetched once for all
   - `app/home/world/assets/props/painter.dds`: the painter's sheet, all the walls in one picture, made by `tools/hub-painter.cjs`
   - `app/home/world/assets/props/manifest.json`: what lies in that folder, where it came from and its licence, for `tools/hub-assets.cjs`
@@ -317,7 +318,7 @@ file in both places.
   - `app/home/world/areas/north_arch/index.js`: two places by name: `north_arch`, the arch the north-east road runs under, with the marks beside the way; `north_pool`, the pool, palms, reeds and camp at that road's end; and the skin the rock wears
   - `app/home/world/areas/north_arch/rock.js`: the sums of both: the arch between two walls, fallen blocks, the pool's bank and water, every height asked of the land (pure)
   - `app/home/world/areas/breakers/index.js`: the breaker's yard by the drift track: where everything in it stands (`AT`), the crane, the stacks, the fence of doors, the gate, the tyres, its lamps
-  - `app/home/world/areas/breakers/hulks.js`: what is left of a car, in few triangles: the bare shell, the pressed one, a door, an engine, a worn tyre
+  - `app/home/world/areas/breakers/hulks.js`: what is left of a car: the bare shell, the pressed one and a door (the saloon of `props/cars.js`, cut and crushed), an engine, a worn tyre
   - `app/home/world/areas/first_line/index.js`: the old survey stakes that go straight at the tower of rock where the road to the south face bends: the two rows (`ROWS`), how a stake grows toward the rock (`sizeAt`), the tripod over its mark, what was left beside it
   - `app/home/world/areas/pendulum/index.js`: the pendulum in the south: the tripod (`tripod`, `mast`), the bowl of sand with its strokes, shadow and lantern light in one shader (`sandOf`), the bob and its line (`bobOf`), which alone move
   - `app/home/world/areas/pendulum/sums.js`: its sums: where the bob is at a moment and how its line has turned (`at`), the bowl and its bank (`bank`, `ramp`), and the same as ground for the bake (`dig`) (pure). `app/test/hub-pendulum.test.js`
