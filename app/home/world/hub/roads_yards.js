@@ -33,14 +33,18 @@ function offRoad(road, place, reach) { const p = road.p.map((q) => toLocal(place
   const to = (x, z) => { let best = Infinity, side = 1; for (const [[ax, az], [bx, bz]] of near) { const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < best) { best = d; side = Math.sign(dx * (z - az) - dz * (x - ax)) || 1; } } return best * side; }, own = Math.sign(to(0, 0)); return (x, z) => own * to(x, z); }
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function yardOf({ yard, place, road, land }) {
+/** the yard in one go */
+export function yardOf(what) { const it = yardSteps(what); let s; while (!(s = it.next()).done); return s.value; }
+/** the same a row of its grid at a time, for whoever lays it while something moves: it hands back between two rows, and its last step returns the yard */
+export function* yardSteps({ yard, place, road, land }) {
   const { out } = shapeOf(yard), xs = out.map((q) => q[0]), zs = out.map((q) => q[1]), x0 = Math.min(...xs) - 3, z0 = Math.min(...zs) - 3, nx = Math.ceil((Math.max(...xs) + 3 - x0) / STEP) + 1, nz = Math.ceil((Math.max(...zs) + 3 - z0) / STEP) + 1, off = offRoad(road, place, 160), edge = road.w / 2;
   // the grid, each point with how far inside the outline it is and how far short of the place where the road's own tar takes over; what lies past either is cut away along it
-  const at = Array.from({ length: nx * nz }, (_, i) => { const x = x0 + (i % nx) * STEP, z = z0 + Math.floor(i / nx) * STEP, o = off(x, z); return { x, z, d: within(yard, x, z), r: o - (edge - PAST), o }; }), P = [], N = [], R = [], W = [], L = [], index = [], ids = new Map();
+  const at = []; for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { const x = x0 + i * STEP, z = z0 + j * STEP, o = off(x, z); at.push({ x, z, d: within(yard, x, z), r: o - (edge - PAST), o }); } yield; }
+  const P = [], N = [], R = [], W = [], L = [], index = [], ids = new Map();
   const put = (q) => { const k = `${q.x.toFixed(3)},${q.z.toFixed(3)}`; if (ids.has(k)) return ids.get(k); const w = toWorld(place, q.x, q.z), n = land.normalAt(w[0], w[1], 4), c = Math.cos((90 - place.heading) * Math.PI / 180), i = P.length / 3, by = q.o - edge, far = ease(0, FADE, by), rim = ease(DEEP + 2, 0, q.d);
     const y = land.at(w[0], w[1]) - place.y + RAISE; P.push(q.x, y, q.z); N.push(...n); R.push(HALF - Math.min(DEEP, q.d), q.x + 0.3 * q.z, HALF, 1); W.push(yard.fresh + (yard.old - yard.fresh) * far, 0.03 + (0.13 + 0.12 * rim) * far); L.push(1 - ease(LIFTS[1], LIFTS[0], by)); ids.set(k, i); return i; };
   const cut = (poly, f) => { const o = []; poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], fa = f(a), fb = f(b); if (fa >= 0) o.push(a); if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); o.push(Object.fromEntries(Object.keys(a).map((k) => [k, a[k] + (b[k] - a[k]) * t]))); } }); return o; };
-  for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) { const a = at[j * nx + i], b = at[j * nx + i + 1], c = at[(j + 1) * nx + i], d = at[(j + 1) * nx + i + 1]; for (const tri of [[a, c, b], [b, c, d]]) { if (tri.every((q) => q.d < -SPILL) || tri.every((q) => q.r < 0)) continue; const poly = cut(cut(tri, (q) => q.d + SPILL), (q) => q.r); if (poly.length < 3) continue; const v = poly.map(put); for (let k = 1; k + 1 < v.length; k++) if (v[0] !== v[k] && v[k] !== v[k + 1] && v[0] !== v[k + 1]) index.push(v[0], v[k], v[k + 1]); } }
+  for (let j = 0; j + 1 < nz; j++, yield) for (let i = 0; i + 1 < nx; i++) { const a = at[j * nx + i], b = at[j * nx + i + 1], c = at[(j + 1) * nx + i], d = at[(j + 1) * nx + i + 1]; for (const tri of [[a, c, b], [b, c, d]]) { if (tri.every((q) => q.d < -SPILL) || tri.every((q) => q.r < 0)) continue; const poly = cut(cut(tri, (q) => q.d + SPILL), (q) => q.r); if (poly.length < 3) continue; const v = poly.map(put); for (let k = 1; k + 1 < v.length; k++) if (v[0] !== v[k] && v[k] !== v[k + 1] && v[0] !== v[k + 1]) index.push(v[0], v[k], v[k + 1]); } }
   return { position: new Float32Array(P), normal: new Float32Array(N), road: new Float32Array(R), wear: new Float32Array(W), lift: new Float32Array(L), index: new Uint32Array(index) };
 }
 
