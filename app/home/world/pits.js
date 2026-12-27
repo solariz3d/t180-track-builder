@@ -19,6 +19,7 @@ const BY = {
   longhaul: [[0, 5], [0, 10], [0, 15]], lastgas: [[0, -5], [0, 5], [0, 10]], visitors: [[0, -10], [0, -5], [0, 5]],
   halo: [[0, 5], [-15, 0], [-15, 5]],
   workshop: [[3, 7], [18, 7]],
+  store_east: [[20, 0], [36, 0]],                // both before it: behind it the road's verge lies a quarter of a metre over the court
 };
 const STORE = [[-20, 0], [20, 0]];            // along a store's free lane (spots.js LANE), one behind the other: it is one car wide and a half
 const turned = (h) => ((h + 180) % 360 + 360) % 360 - 180;
