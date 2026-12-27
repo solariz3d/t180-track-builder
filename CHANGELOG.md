@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Two buildings stand out by the river roads, kin to the hub, that nobody goes in:** a crescent of planted terraces round a pool, by the road down the river, and three open vaults of concrete behind a smaller pool, by the road up it. They are cast concrete with the marks of its boards, with solar panels, water that runs and a light on by night. The desert round the hub had nothing of its kind in it. Their wear, joints and glass are in pictures of their own made in Blender, so they go into Assetto Corsa as they are. `app/home/world/areas/round/`, `tools/blender/round/round.py`.
+
 ### Fixed
 
 - **What is seen from where is measured again on the land with the wider roads,** so an idle shot draws only what it shows, and only the places somebody can see are made first. The rows of the hub, its roof and the way to the protos are shorter by 38 places that stand behind rock from everywhere there: the old measurement had counted a thing the card was never asked about as seen. Eight shots go with the sun or the chosen car, and were known from one hour or one car only; `tools/shows.cjs` finds such shots by itself now, lays out their eyes from all round, and packs nothing without them. `areas/shows.json`, `outside/shotsees.json`.
@@ -414,6 +418,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The pool round the hub's foot has fountains that show:** a jet as high as the first deck in every fourth place, and low arcs from the outer edge toward the building between them. There were 76 thin upright ones that could not be told from posts. `roadside/ring/jets.js`, `pools.js` `PLAN.foot`.
 - **The world written for Assetto Corsa is lighter to draw round the hub and its big places.** Every place had one full version to 470 m and then one for afar, the hub's garden stood whole to 2.5 km, and desert plants kept all their leaves and their shade to 440 m. Now the garden, the ring's trees and the plants thin with distance by the hub's own rule, and a heavy place gets the middle versions the hub draws at 120 and 300 m where those spare a quarter or more. Counted from the files, a view at the hub holds a fifth fewer triangles, one at the farms a third to a half. Not yet timed in the game. `src/export/worldwrite.js` `GARDEN`, `ROW`, `MIDDLE`, `PLANT`; `src/export/worldplace.js` `drawsOf`. To go back: `MIDDLE.at` empty and one step each in the others.
 
 - **The roads of the desert are 76 cm (2.5 feet) wider, in the hub and in Assetto Corsa**: 8.6 m is 9.36, 8 is 8.76, the main road 9.76, 38 cm on each side of the same middle line. The land, walls, rails, posts, lamps, bridges and ditches follow, and lines on the tar are as wide as they were. The race circuit's loop road, town streets, dirt roads and the short ways into the race circuit and the drift track are as wide as before. One number holds it, `outside/widths.js` `MORE`; after a change of it the land is made anew (`tools/hub-land.cjs`).
