@@ -148,6 +148,35 @@ test('the page: the Textures tab enters the mode as Build opens the builder, no 
   assert.match(html, /<button id="hub-slab" type="button" hidden /); assert.match(html, /<section id="textures-mode" hidden /);
   const at = (s) => html.indexOf(s);
   assert.ok(at('src="../closer.js"') < at('src="textures/mode.js"') && at('src="../lib/cjs.js"') < at('src="textures/mode.js"') && at('src="textures/mode.js"') < at('src="page.js"'), 'closer, nav, cjs and the mode load before the page');
-  assert.match(page, /installCloseHandler\(win, \(\) => null, closeOpts\)/);
   assert.match(page, /T180HubTextures\.mountTexturesMode\(\{ doc: document, layer: \$\('#textures-mode'\), slab: \$\('#hub-slab'\), loadCjs: loadApp, nav: H, closer: \{ makeCloseHandler \}/);
+});
+
+// AMENDED: the rule changed: while the builder lies over the hub the cleaning up is the builder's, so this asks what the close does, not how it is written
+/** page.js's own close lines, run with the real closer: x() presses the window's X and says whether the window went */
+function pageClose() {
+  const page = read(HOME, 'page.js').replace(/\r\n/g, '\n'), from = page.indexOf('let textures = null;'), to = page.indexOf('try { if (typeof wireTitlebar');
+  assert.ok(from > 0 && to > from, 'the close lines stand in page.js');
+  let handler = null, gone = 0;
+  const win = { onCloseRequested: (h) => { handler = h; return Promise.resolve(() => {}); }, destroy: async () => { gone++; } };
+  const set = new Function('win', 'installCloseHandler', `${page.slice(from, to)}\nreturn (t, b) => { textures = t; builder = b; };`)(win, closer.installCloseHandler);
+  assert.equal(typeof handler, 'function', 'the page registers its close handler');
+  return { set, x: async () => { const was = gone; await handler({ preventDefault() {} }); return gone > was; } };
+}
+test('the hub\'s X asks the Textures mode\'s own question and saves by its save', async () => {
+  const p = pageClose(); let answer = 'cancel', kept = false, saves = 0;
+  assert.equal(await p.x(), true, 'Textures never opened: it closes');
+  p.set({ closeAsk: async () => answer, save: () => { saves++; return kept; } }, null);
+  assert.equal(await p.x(), false, 'Cancel stays'); assert.equal(saves, 0);
+  answer = 'save'; assert.equal(await p.x(), false, 'a save that was refused stays'); assert.equal(saves, 1);
+  kept = true; assert.equal(await p.x(), true, 'saved: it closes'); assert.equal(saves, 2);
+  answer = null; assert.equal(await p.x(), true, 'nothing unsaved: it closes'); assert.equal(saves, 2);
+});
+test('while the builder lies over the hub the X asks, saves and cleans up by the builder; once it is gone, by Textures again', async () => {
+  const p = pageClose(), did = [];
+  const textures = { closeAsk: async () => { did.push('textures asks'); return 'cancel'; }, save: () => { did.push('textures saves'); return true; } };
+  const asks = { ask: async () => { did.push('builder asks'); return 'save'; }, save: async () => { did.push('builder saves'); return true; }, cleanup: async () => { did.push('builder cleans up'); } };
+  p.set(textures, { asks });
+  assert.equal(await p.x(), true); assert.deepEqual(did.splice(0), ['builder asks', 'builder saves', 'builder cleans up']);
+  p.set(textures, { asks: null });
+  assert.equal(await p.x(), false); assert.deepEqual(did, ['textures asks']);
 });
