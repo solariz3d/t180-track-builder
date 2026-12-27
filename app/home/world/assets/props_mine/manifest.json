@@ -1,0 +1,9 @@
+{
+  "area": "props_mine",
+  "caps": {"fileBytes":14000000,"videoBytes":14000000},
+  "files": [
+    {"file":"mine.glb","source":"tools/blender/props_mine/","licence":"own","author":"T-180"},
+    {"file":"mine_c.dds","source":"tools/blender/props_mine/","licence":"own","author":"T-180"},
+    {"file":"mine_n.dds","source":"tools/blender/props_mine/","licence":"own","author":"T-180"}
+  ]
+}

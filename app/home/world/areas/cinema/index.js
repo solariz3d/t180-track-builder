@@ -4,6 +4,7 @@
 // Three rows of low banks lift the cars' noses to it. In and out by one way that parts behind its mouth at the rim road (hub/roads_yards.js); between the rows and along the edges the ground is free.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { raise, put, stand, painting, word, rnd, under, mark, prints } from '../../props/index.js';
+import { tuft, litter } from '../../props/dry.js';
 import { sheet, sandy } from '../old_race/sand.js';
 import { ROADS } from '../../outside/network.js';
 import { YARDS, yardSoon, yardMesh } from '../../hub/roads_yards.js';
@@ -43,8 +44,6 @@ function board(w, x, z, ground) { w.at(x, ground(x, z), z, PI, () => { one(w, 's
 function boards(w, pts, { gone, seed, paint }) { const r = rnd(seed), G = w.ground; for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = pts[i], [c, d] = pts[i + 1], L = Math.hypot(c - a, d - b), n = Math.round(L / 2.4), at = (t) => [a + (c - a) * t, b + (d - b) * t];
   for (let k = 0; k < n; k++) { const lost = r() < gone, [x, z] = at((k + 0.5) / n), [x0, z0] = at(k / n), [x1, z1] = at((k + 1) / n), y0 = G(x0, z0), y1 = G(x1, z1), ry = -Math.atan2(d - b, c - a); (w.stood ||= []).push({ x, z, r: 0.9 }); if (lost) { if (r() < 0.75) one(w, 'fence_b', { x: x + 0.5, y: (y0 + y1) / 2 + 0.05, z: z + 0.4, turn: { ry: ry + (r() - 0.5) * 0.3, rx: -1.5, rz: 0 }, size: [L / n / 2.4, 1, 1], paint, seen: 'teal' }); continue; } one(w, r() < 0.62 ? 'fence_a' : 'fence_b', { x, y: (y0 + y1) / 2, z, turn: { ry, rz: Math.atan2(y1 - y0, L / n), rx: (r() - 0.5) * 0.05 }, size: [L / n / 2.4, 1, 1], paint, seen: 'teal' }); under(w, x, z, ry, L / n, 0.05, 0.6);
     if (r() < 0.5) { const [u, v] = at((k + r()) / n); tuft(w, u, v, 0.8 + r() * 0.7, r() * 6.28); } } } }
-const tuft = (w, x, z, s, turn) => w.fine(() => one(w, 'tuft', { x, y: w.ground(x, z) - 0.01, z, turn, size: s }));
-const litter = (w, x, z, turn, s = 1) => w.fine(() => one(w, 'litter', { x, y: w.ground(x, z) + 0.005, z, turn, size: s }));
 
 // THE FILM: a road by night from behind a bonnet, a car ahead of it that is never caught. Drawn here, in light alone; by day it is a white board that has seen some weather
 function film(ctx) { const { TSL, light } = ctx, { Fn, float, vec3, uv, time, sin, abs, fract, floor, step, smoothstep, mix, hash, length, vec2, positionWorld, normalWorld, normalize, mx_noise_float } = TSL, m = new THREE.MeshBasicNodeMaterial(); m.name = 'cinema-film'; m.setupEnvironment = () => null;
