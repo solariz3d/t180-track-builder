@@ -1,7 +1,7 @@
 # tools/blender/props_yard/yard.py: THE BREAKERS' CRANE AND ITS GATE, near and far, on one sheet of pictures. app/home/world/areas/breakers/index.js stands them.
 #   node tools/hub-assets.cjs props_yard        writes yard.glb, yard_c.dds, yard_n.dds        (with HUB_LOOK=<folder> also the sheet as .png, for the eye)
 # Said in the world's own way: x to the right, y up, z the way it faces; P() turns that into Blender's. A node for each paint, all of the crane's on one origin: the middle of its tracks.
-#   track (one of the two) . crane (house, cab, weights) . boom . rigging (gantry, ropes, winch) . magnet (its face at 0) . gate . footing . pole . gate_leaf (hung at x 0) . sign . letters
+#   track (one of the two) . crane (house, cab, weights) . boom . rigging (gantry, ropes, winch) . magnet (its face at 0) . gate . footing . pole . saddle (what lies on it, turned with it) . gate_leaf (hung at x 0) . sign . letters
 # What is long and thin (the boom's bars, ropes, rails) is not baked piece by piece: bars() is eight strips of the sheet, two metres of bar each, and bar() lays any of them along any path.
 import math, os, sys, traceback
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -224,7 +224,8 @@ def footing():
     """The concrete a post stands in, a node of its own: each lies on its own ground. And the pole the racer stands on, 5.3 m of the same pipe."""
     c = steel('footing', .15, 0, (.27, .225, .18), .92, 1.2, .3); ob = whole('footing', [disc([(.46, -.4), (.43, .05), (.38, .085), (.15, .10)], (0, 0, 0), c, 14, 'y')], 40); hk.roughen(ob, .03, .3, lambda p: 1 if p.length > .3 else 0); sheet.bake(ob, (1792, 1792), 256)
     keep(ob, [box((.8, .12, .8), (0, .0, 0), 'sheet', 0)])
-    ob = hk.join('pole', [bar([(0, -.8, 0), (0, 5.36, 0)], .145, 4, 14), bar([(0, 2.0, 0), (0, 2.22, 0)], .175, 3, 14)] + [bar([(-.45, 5.40, z), (.45, 5.40, z)], .05, 3, 8) for z in (-.55, .55)] + [bar([(0, 5.38, -.75), (0, 5.38, .75)], .06, 4, 8)] + [bar([(0, 4.75, 0), (0, 5.36, z)], .035, 4, 6) for z in (-.55, .55)]); keep(ob, [box((.28, 6.1, .28), (0, 2.3, 0), 'sheet', 0)])
+    ob = hk.join('pole', [bar([(0, -.8, 0), (0, 1.2, 0), (0, 3.1, 0), (0, 5.33, 0)], .145, 3, 14), bar([(0, 2.0, 0), (0, 2.22, 0)], .175, 4, 14)]); keep(ob, [box((.28, 6.1, .28), (0, 2.3, 0), 'sheet', 0)])
+    ob = hk.join('saddle', [bar([(0, .05, -.95), (0, .05, .95)], .06, 4, 8)] + [bar([(-.36, .13, z), (.36, .13, z)], .05, 3, 8) for z in (-.7, .7)] + [bar([(0, -.42, 0), (0, .05, z)], .035, 4, 6) for z in (-.6, .6)]); keep(ob, [box((.12, .12, 1.9), (0, .05, 0), 'sheet', 0)])
 
 
 def leaf():

@@ -3,6 +3,7 @@
 //   areas/<name>/index.js:   export const build = (ctx, place, kit) => raise(ctx, place, kit, make, { name: '<name>', radius: 80 });
 //     make(w, ground, place) puts it all down in its own metres (+z the way it faces) and may return { lamps, paved, feet, live }, each as a stop's (areas/stops/index.js).
 //     w is the stops' Works (areas/stops/parts.js: boxes, tubes, plates, letters; fine() only near, afar() only far). ground(x, z): the land there, over place.y.
+//     heaped(x, z) (returned too): metres of sand of its own over the land there (areas/old_race/sand.js), so that shadow and lamplight lie on it and not under it
 //     make(w, ground, place, rest): await rest() between two parts of a place makes what was put down so far, handing the frame back as it goes (Works, A FEW AT A TIME)
 //     raise() makes the far version, the near one once somebody comes, their shadow, the lamps' light on the sand, and frees it all. The bushes make way for what put() stood there.
 //     shade: true where the place is so tall that its shadow on the land is seen from beyond its swap
@@ -18,7 +19,7 @@
 //   sees(w, x, z, s)                                              how the land slopes there, for a thing of your own: { y, rx, rz } in a frame turned by s.turn
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import { partOf, listOf } from '../kit/index.js';
-import { yawOf, toWorld } from '../areas/plan.js';
+import { yawOf, toWorld, toLocal } from '../areas/plan.js';
 import { Works, dressSoon, MATT, GLOSS, PAINT, SHINY, PLAIN } from '../areas/stops/parts.js';
 import { PROPS as SMALL, rnd, old, word, ribbed } from './shapes.js';
 import { CARS } from './cars.js';
@@ -76,7 +77,7 @@ export async function raise(ctx, place, kit, make, { name = place.name || 'stret
   const w = new Works({ plain: true, later: true }), high = (x, z) => { const q = toWorld(place, x, z); return ctx.land.floorAt(q[0], q[1]) - place.y; }, own = []; w.ground = high; w.stands = [];
   // its shapes are worked out once and kept (kept/tape.js). The maker is a function handed in, so the key goes over every place there is; two places may go by one name, so the spot is in the tape's
   const tape = ctx.tapes ? await ctx.tapes.open(`place-${name}-${Math.round(place.x)}-${Math.round(place.z)}`, [new URL('../areas/index.js', import.meta.url).href]) : null; w.tape = tape;
-  const made = (await make(w, high, place, () => w.settle(ctx.breathe))) || {}; await w.settle(ctx.breathe); w.tape = null; if (tape) tape.end(ctx.breathe); const { lamps = [], paved = [], feet = [], live = null } = made; await ctx.breathe();
+  const made = (await make(w, high, place, () => w.settle(ctx.breathe))) || {}; await w.settle(ctx.breathe); w.tape = null; if (tape) tape.end(ctx.breathe); const { lamps = [], paved = [], feet = [], live = null, heaped: sand = null } = made; await ctx.breathe();
   // (the shapes from a file are no part of the tape: it knows a place by its sources and not by its files)
   const heaped = (w.heaps || []).map((h) => { const t = new Works(), P = known(h.name); t.stands = []; P.make(t, { ...h.own, ...(h.paint ? { paint: h.paint } : {}), seed: 1, r: rnd(1) }); return { ...h, t }; }), files = await bring(kit, [...w.stands, ...heaped.flatMap((h) => h.t.stands)]); standAfar(w, files); await w.settle(ctx.breathe);
   if (lamps.length > 12) throw new Error(`${name}: ${lamps.length} lamps (12 at most: let the rest only shine)`);
@@ -88,7 +89,7 @@ export async function raise(ctx, place, kit, make, { name = place.name || 'stret
   // what is so large that one would see its paint change wears the same from afar, one draw more (SAME)
   if (w.same.length) { const sets = w.same.map(([s, l]) => [s, join(l)]); own.push(...sets.map(([, q]) => q)); away.group.add(listed(kit, S, `${name}-far-old`, sets, [{ x: 0, y: 0, z: 0 }])); w.same = null; await ctx.breathe(); } let move = null;
   // what lies on the land is laid in the world's own metres, whatever way the place is turned
-  const inWorld = () => { const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); return back; }, onLand = (x, z) => ctx.land.at(x, z);
+  const inWorld = () => { const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); return back; }, onLand = sand ? (x, z) => ctx.land.at(x, z) + sand(...toLocal(place, x, z)) : (x, z) => ctx.land.at(x, z);
   // shade: so tall a place that its shadow is seen on the sand from beyond its swap has it there too, more coarsely
   if (shade) { const back = inWorld(); back.add(S.ground(onLand, kit.light, { step: step * 1.6, lift: 0.12, afar: true })); away.group.add(back); await ctx.breathe(); }
   // the loader draws the shadows once the place is set down, before it hangs the far version on it: so that one knows its place already
