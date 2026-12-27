@@ -25,8 +25,8 @@ const MORE = [
   [/(^|[-:_ ])sand$|north-pool-bank|^farm-earth/, 'scan:sand'], [/soil$/, 'scan:sand'], [/^circuit-(gravel|service-road)/, 'scan:gravel'],
   [/^:(beyond|notch bore|river gate|rocks)|^north[-_](arch|pool)|^wild-stone|^side-land-/, 'scan:cliff'], [/^side-stone-/, 'ashlar'], [/^side-kerb-/, 'marble'], [/^farm-wall/, 'scan:sandstone'], [/^(stops-brick|town-oldbrick)$/, 'brick'],
   [/^(hub|lower ring|ribs and columns|pillars|soffit|stops-soffit|hub-floor|hub-garden-walls|hub-roads-concrete|speakers, stone|gate|town-oldwalk)$|^side-concrete-|^circuit-gate-paving/, 'scan:concrete'], [/^hub-roads-drive$/, 'scan:asphalt'], [/^hub-garden-wood$/, 'scan:timber'],
-  [/^side-sheet-|^kit-[0-9a-f]{6}$|^town-oldpaint$/, 'scan:painted'], [/^side-steel-|^(speakers, steel|hub-roads-rail|solarfarm-metal|pendulum-line)$/, 'metal'], [/^side-net-|^base:mesh$/, 'net'], [/^side-lens-|^(light lines|hub-roads-light|stops-neon)$/, 'glow'],
-  [/^small-roads-tar$/, 'plain'], [/^small-roads-earth$/, 'plain'], [/^(circuit-glass|stops-glass|town-(room|shop)pane)$/, 'glass'], [/green|^stops-brush$/, 'leaf'],
+  [/^side-sheet-|^kit-[0-9a-f]{6}$|^town-oldpaint$/, 'scan:painted'], [/^side-steel-|^(speakers, steel|hub-roads-rail|solarfarm-metal|pendulum-line)$/, 'metal'], [/^side-net-|^base:mesh$/, 'net'], [/^side-lens-|^(light lines|hub-roads-light|stops-neon|eco-lit-eco[a-z]+)$/, 'glow'],
+  [/^small-roads-tar$/, 'plain'], [/^small-roads-earth$/, 'plain'], [/^(circuit-glass|stops-glass|eco-room|town-(room|shop)pane)$/, 'glass'], [/green|^stops-brush$/, 'leaf'],
   [/^hall-steel$/, 'metal'], [/^hall-frame$/, 'metal'], [/^hall-stone$/, 'scan:concrete'], [/^hall-glow$/, 'glow'], [/^hall-paint-\d$/, 'metal'], [/^hall-glass$/, 'glass'], [/^hall-tyre$/, 'plain'],
   [/^marble-\d$/, 'marble'], [/^base(-lakebed|:(strip|scuffs))$/, 'lake'], [/^(speakers, dark|props-painter|town-doorway|base:|well:unnamed|solartower:unnamed)$/, 'plain'],
 ];
