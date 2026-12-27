@@ -2,7 +2,8 @@
 // index.js brings the file, draws all copies of a node together, each in its own paint, and gives the far version of the place the light shape in plain paint.
 //
 //   const SET = { file: 'props_cars/cars.glb', sheet: 'props_cars/cars', k: { saloon: 2 }, at: 40 }       the shapes, their sheet of pictures (kit/baked.js), what the sheet's grey is times under paint (else 2),
-//                    and, for many of one kind, from how many metres off they are drawn light (else 14: right for a barrel, too near for a car); many: from how many of a kind on (else 12)
+//                    and, for many of one kind, from how many metres off they are drawn light (else 14: right for a barrel, too near for a car); many: from how many of a kind on (else 12);
+//                    cast: false throws no shadow (wires and rails, whose own is finer than the grain of a large place's shadow picture)
 //   stand(w, SET, 'saloon', { x, y, z, turn, size, paint, far })   one node, in the frame w is in, as w.box() is. turn: as w.at() takes it. size: a number, or [x, y, z]
 //       paint   any name index.js knows ('teal', 'old teal', 'zinc'); left out, the sheet's own colours           far   the plain paint it has from afar, where it has no paint of its own ('black')
 //       seen    the plain paint it has from afar although it has a paint of its own: for a thing that is painted only in part

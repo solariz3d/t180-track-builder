@@ -4,7 +4,8 @@
 // stand, the footbridge, the start gantry) and paddock.js (the ground of the whole place and the paddock). This file sets them down. What build() is given and returns:
 // ../index.js. Where it stands: ../plan.js (BESIDE: the land is not cut for it there; layout.js PAD is the level ground it asks for).
 //
-// A PART is a file with   near(rest) -> { w, copies }   what stands once (a Works) and what stands many times ([{ name, w, places, lists }]); built when someone comes near
+// A PART is a file with   near(rest, t) -> { w, copies }   what stands once (a Works) and what stands many times ([{ name, w, places, lists }]); built when someone comes near;
+//                                                       t: what is made in Blender is stood there, in the place's own frame (made.js)
 //                         far() -> a Works             the same masses in a few hundred triangles, for a kilometre and more away: the hub pays for no more than these
 //                         live(kit, S) -> { group, tick(dt), own }   optional: what moves, there only near by
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
@@ -12,6 +13,7 @@ import { toWorld } from '../plan.js';
 import { Works, dress } from './hands.js';
 import * as L from './layout.js';
 import { laid, tarOf, meshOf } from '../circuit/laid.js';
+import { openStood, layStood } from './made.js';
 
 const PARTS = [() => import('./paddock.js'), () => import('./pits.js'), () => import('./stand.js')];
 // THE LIGHT AFTER DUSK that the masts and the stand's roof throw is laid by twelve lamps, the most a place holds: seven in a row over the grid and the pit lane, three over
@@ -32,10 +34,11 @@ export async function build(ctx, place, kit) {
 
   const near = async () => {
     const g = new THREE.Group(), S = kit.shadow({ center: world(L.SHADE.x, L.SHADE.y, L.SHADE.z), radius: L.SHADE.radius, size: 2048, lamps: LAMPS.map(({ at, ...l }) => ({ at: world(...at), ...l })) });
-    const w = new Works(), copies = [], lives = []; S.hold = true;   // till it stands (kit/index.js ready)
-    for (const p of parts) { const made = await p.near(ctx.breathe); join(w, made.w); copies.push(...(made.copies || [])); if (p.live) lives.push(p.live); await ctx.breathe(); }
+    const w = new Works(), copies = [], lives = [], t = openStood(); S.hold = true;   // till it stands (kit/index.js ready)
+    for (const p of parts) { const made = await p.near(ctx.breathe, t); join(w, made.w); copies.push(...(made.copies || [])); if (p.live) lives.push(p.live); await ctx.breathe(); }
     const once = dress(w, kit, S, { name: 'circuit' }); own.push(...once.own); g.add(once.group); stats.near = w.tris; await ctx.breathe();
     for (const c of copies) { if (!c.places.length) continue; const d = dress(c.w, kit, S, { name: `circuit-${c.name}`, places: c.places, lists: c.lists || 1, cast: c.cast ?? !THIN.test(c.name) }); own.push(...d.own); g.add(d.group); stats.near += c.w.tris * c.places.length; await ctx.breathe(); }
+    const stood = await layStood(t, kit, S, g, ctx.breathe, 'circuit'); own.push(...stood.own); stats.near += stood.tris;
     for (const live of lives) { const l = await live(kit, S); g.add(l.group); own.push(...(l.own || [])); if (l.tick) moves.push(l.tick); await ctx.breathe(); }
     // the track itself, the same tar as everywhere on the lap, but in this place's shadow and under its lamps. It is made in the world's metres
     const { pieces } = await laid(), tar = tarOf(kit, S), lap = new THREE.Group(); lap.name = 'world-metres'; lap.matrixAutoUpdate = false; lap.matrix.copy(group.matrixWorld).invert(); own.push(tar); for (const p of pieces) if (p.pits) { const m = meshOf(p, tar); own.push(m.geometry); lap.add(m); } g.add(lap);
