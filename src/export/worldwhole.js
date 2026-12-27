@@ -106,7 +106,7 @@ async function openWhole({ say = () => {} } = {}) {
   const N = HUB.carsLast(), hall = { sizes: SIZES.hubSizes(N), layout: RING, plainCar: PLAIN.plainCar, THREE }, loop = { spots: CARS, placeCar: LOOP.placeCar, plainCar: PLAIN.plainCar, kinds: { mach6: KIND.red, typea: KIND.blue, grx: KIND.gold } };   // kinds: roadside/ring/cars.js PLAIN
   // a place's yard is one with the roads
   const roads = first.kept.roads.map((r, paved) => ({ ...r, lengths: [...r.lengths, ...yards.filter((y) => y.earth !== !!paved).map((y) => y.length)] }));
-  return { hall, loop, close, W, land, mouths, scene, desert, roads, yards, sides, places, failed, look, rest, read: (o, opt) => PLACE.drawsOf(W, o, { panes: true, wet: true, ...opt }) };
+  return { cars: N, hall, loop, close, W, land, mouths, scene, desert, roads, yards, sides, places, failed, look, rest, read: (o, opt) => PLACE.drawsOf(W, o, { panes: true, wet: true, ...opt }) };
 }
 
 // the land's own face is left open where a mouth is in it (outside/landdraw.js mouthsOf `hole`, whose ragged edge is a shader's; here the arch itself): is this place in the open?
