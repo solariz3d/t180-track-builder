@@ -5,10 +5,10 @@
 //   roadPicture()                       { width, height, rgba }: COLUMNS side by side, each a road from edge to edge; it repeats every REPEAT metres along the road
 //   roadSkin()                          { colour, mask }: the same columns in the hub's own wear, for a road that is dressed (roadPieces' `dressed`): kept tar with wheel lines and dust, old tar with cracks, an earth road's ruts, sand along
 //                                       the edges; mask: red the road's own grain, green the sand's. It repeats every SKIN.LONG metres; across() is how many metres its whole width stands for
-//   sidePieces(bags, level)             { pieces, materials }: outside/made.js sidesOf's bags of one level ('close' | 'near' | 'far'), each a piece with a plain colour. What is light or shade is not in them
+//   sidePieces(bags, level)             { pieces, materials }: outside/made.js sidesOf's bags of one level ('close' | 'near' | 'far'), each a piece with a plain colour, the signs with their own picture (look/prints.js). What is light or shade is not in them
 //   SIDE_LEFT                           the bags that are left out, and why
 'use strict';
-const YARD = require('./worldyard.js');
+const YARD = require('./worldyard.js'), PRINTS = require('./look/prints.js');
 
 // a line's sizes as roadside/ring/kept.js LINE and DASH and ranks.js linesOn have them; a road of WIDE metres stands for all, and on another the lines are as much wider as it is
 const LINE = { at: 0.35, half: 0.09 }, DASH = { every: 9, long: 3 }, TWIN = { at: 0.16, half: 0.06 }, WIDE = 8, REPEAT = DASH.every;
@@ -77,13 +77,15 @@ function roadPieces({ lengths }, { paved, lift = 0, dressed = false }) {
 
 const SIDE = { steel: [0.36, 0.36, 0.35], concrete: [0.42, 0.39, 0.35], stone: [0.47, 0.33, 0.24], net: [0.16, 0.11, 0.08], sheet: [0.5, 0.45, 0.3], lens: [0.9, 0.85, 0.7], land: [0.5, 0.26, 0.15] };   // roadside/index.js PLAIN; land: the rock laid behind a wall
 const SIDE_LEFT = { light: 'light laid over what is there', shade: 'shade laid over what is there', halo: 'glow or vapour' }, TINTS = 8;
+const uvOf = (m, n) => { if (!m.uv || m.uv.length !== 2 * n) throw new Error('worldroads: a sign that does not say where on the sheet it is'); return Float32Array.from(m.uv); };
 function sidePieces(bags, level) {
   const pieces = [], materials = {};
   for (const b of bags) { if (b.level !== level || SIDE_LEFT[b.mat]) continue; if (!SIDE[b.mat]) throw new Error(`worldroads: nothing is known of ${b.mat} beside a road`);
+    const print = b.mat === 'sheet' ? PRINTS.signs() : null;
     for (const m of b.list) { const n = m.position.length / 3, index = m.index ? Uint32Array.from(m.index) : Uint32Array.from({ length: m.turn }, (_, i) => i), normals = m.normal || Float32Array.from({ length: 3 * n }, (_, i) => m.aNor[4 * Math.floor(i / 3) + i % 3] / 127), by = new Map();
       // a piece's own shade: aMark's first number, how much darker it is than its kind
       for (let t = 0; t < index.length; t += 3) { const k = m.aMark ? Math.round(TINTS * Math.max(0, Math.min(1, m.aMark[4 * index[t]]))) : 0; if (!by.has(k)) by.set(k, []); by.get(k).push(index[t], index[t + 1], index[t + 2]); }
-      for (const [k, ix] of by) { const key = `side-${b.mat}-${k}`; materials[key] = { colour: SIDE[b.mat].map((v) => +(v * (1 - k / TINTS)).toFixed(4)), from: `roadside/index.js PLAIN ${b.mat}` }; pieces.push({ positions: m.position, normals, uvs: new Float32Array(2 * n), indices: Uint32Array.from(ix), materialKey: key, what: `roadside: ${b.mat}`, both: b.mat === 'net', clear: false }); } } }
+      for (const [k, ix] of by) { const key = `side-${b.mat}-${k}`; materials[key] = { colour: SIDE[b.mat].map((v) => +(v * (1 - k / TINTS)).toFixed(4)), from: `roadside/index.js PLAIN ${b.mat}` }; pieces.push({ positions: m.position, normals, uvs: print ? uvOf(m, n) : new Float32Array(2 * n), indices: Uint32Array.from(ix), materialKey: key, what: `roadside: ${b.mat}`, both: b.mat === 'net', clear: false, ...(print && { print }) }); } } }
   return { pieces, materials };
 }
 

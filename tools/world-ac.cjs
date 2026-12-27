@@ -31,11 +31,11 @@ async function openLand(open = null) {
 const tileAt = (land, x, z) => land.tiles.find((t) => x >= t.x0 && x < t.x0 + t.size && z >= t.z0 && z < t.z0 + t.size);
 const triangles = (list) => list.reduce((s, m) => s + m.indices.length / 3, 0);
 
-// WHAT LIES ON THE GRAPHICS CARD IS KEPT SMALL: no point twice, and a wide picture in blocks where that takes no more than OFF of 255 from it. A normal map never (its three numbers go their own ways); a picture the
+// WHAT LIES ON THE GRAPHICS CARD IS KEPT SMALL: no point twice, and a wide picture in blocks where that takes no more than OFF of 255 from it. A normal map never (its three numbers go their own ways), nor one that is in blocks already; a picture the
 // settings lay on afterwards (worldlook.js finish) comes in as it is. SMOOTH: the shaders with no normal map, which never ask for a tangent
 const SMOOTH = new Set(['ksPerPixel', 'ksPerPixelAT', 'ksMultilayer']), WIDE = 1024, OFF = 1.5, packs = new Map();
 function light(t) {
-  if (/_n\.dds$/.test(t.name) || t.data.length < 128 || t.data.readUInt32LE(16) < WIDE || t.data.toString('latin1', 84, 88) === 'DX10') return t; const had = packs.get(t.name); if (had && had.of.equals(t.data)) return had.is;
+  if (/_n\.dds$/.test(t.name) || t.data.length < 128 || t.data.readUInt32LE(16) < WIDE || (t.data.readUInt32LE(80) & 4)) return t; const had = packs.get(t.name); if (had && had.of.equals(t.data)) return had.is;
   const { bytes } = packDds(t.data, { most: OFF }), is = bytes ? { ...t, data: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length) } : t; packs.set(t.name, { of: t.data, is }); return is;
 }
 // a scene from meshes that name their material; what no mesh wears is left out

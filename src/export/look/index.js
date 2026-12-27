@@ -99,6 +99,6 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
   const ini = ({ lamps = [], bounced = false } = {}) => { for (const { at } of lamps) if (!at.every(Number.isFinite)) throw new Error('look: a lamp hangs nowhere');
     return ['; written by the track builder: how the hub\'s world looks in the game', '[INCLUDE]\nINCLUDE = common/conditions.ini, common/materials_track.ini, common/materials_pbr.ini\n', `[LIGHTING]\nBOUNCED_LIGHT_MULT = ${bounced ? '1, 1, 1, 1' : '0, 0, 0, 0'}\n`, ...says.map((s) => s[1]), lampsIni(lamps)].filter(Boolean).join('\n').replace(/\n/g, '\r\n'); };
   const file = (f) => { files.set(f.name, f); };
-  return { dress, land, road, lap, yard, leaves, wear, ini, textures, own: { make, say, need, file }, materials: () => [...mats.values()], files: () => [...files.values()], cells };
+  return { dress, land, road, lap, yard, leaves, wear, ini, textures, own: { make, say, need, file }, TONE, materials: () => [...mats.values()], files: () => [...files.values()], cells };
 }
 module.exports = { openLook, layIn, kindOf, KINDS, TONE, SIZES, NIGHT };
