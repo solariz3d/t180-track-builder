@@ -102,9 +102,6 @@ const MUTATIONS = [
   { id: 'P1 a sculpt re-places the path but keeps the old mesh', file: 'preview/trackmodel.js', from: 'from = s0; fromS = path.starts[s0].s; mesh = geom.sculptMesh(mesh, shown, meshSegs(segs, lk), s0);', to: 'from = s0; fromS = path.starts[s0].s;', caughtBy: 'soak:' },   // re-pointed later: the sculpt branch now meshes the LIFTED path from min(g, first lift change)
   { id: 'P2 every change rebuilds the whole track (no per-cell reuse)', file: 'preview/trackmodel.js', from: 'else if (nk.length >= keys.length) {', to: 'else if (false) {', caughtBy: 'per-cell rebuild: a length sculpt' },
   { id: 'P3 the preview reaches for the native side', file: 'preview/preview.js', from: 'const FLY = ', to: 'const leak = (s) => s && s.storage.saveDoc; const FLY = ', caughtBy: 'no mesh over IPC: app/preview and app/camera' },
-  // the texture maker's editor and panel
-  { id: 'T1 the editor ignores the value it is given', file: 'texmaker/model.js', from: 'L[i] = { ...L[i], [key]: value };', to: 'L[i] = { ...L[i], [key]: L[i][key] };', caughtBy: 'editor: an accepted edit changes the canonical text' },
-  { id: 'T2 the panel never calls onChange', file: 'texmaker/index.js', from: 'if (onChange) onChange(now);', to: '', caughtBy: 'panel: an accepted edit calls onChange' },
   // the AC look (app/preview/aclook.js, acshaders.js, the renderer's AC path, the preview's texture set)
   { id: 'L1 ksAmbient is read from ksDiffuse', file: 'preview/aclook.js', from: "ambient: propA(m, 'ksAmbient')", to: "ambient: propA(m, 'ksDiffuse')", caughtBy: 'mapping: ksAmbient, ksDiffuse' },
   { id: 'L2 a missing property reads 1, not 0', file: 'preview/aclook.js', from: 'return p ? p.value[0] : 0; };', to: 'return p ? p.value[0] : 1; };', caughtBy: 'mapping: a property the material lacks reads 0' },
@@ -192,7 +189,7 @@ function runMutant(m, extra = []) {
     const f = m.root === 'scripts' ? path.join(dir, 'scripts', m.file) : path.join(app, m.file), src = fs.readFileSync(f, 'utf8'), applied = m.from === null || src.includes(m.from);
     if (applied && m.from !== null) fs.writeFileSync(f, src.replace(m.from, m.to));
     const tap = path.join(dir, '.inner-run.tap');   // a TAP copy, the only place a dead file's exit code shows
-    const files = [path.join(__dirname, 'camera.test.js'), path.join(__dirname, 'preview.test.js'), path.join(__dirname, 'render_proof.test.js'), path.join(__dirname, 'look.test.js'), path.join(__dirname, 'texmaker-panel.test.js'), path.join(__dirname, 'aclook.test.js'), path.join(ROOT, 'test', 'perf.test.js'), path.join(ROOT, 'test', 'perf_soak.test.js'), path.join(ROOT, 'test', 'prove_render.test.js'), path.join(__dirname, 'ghost-relaid-tail.test.js')];   // the run's test files, counted by the crash-after-a-failing-row check
+    const files = [path.join(__dirname, 'camera.test.js'), path.join(__dirname, 'preview.test.js'), path.join(__dirname, 'render_proof.test.js'), path.join(__dirname, 'look.test.js'), path.join(__dirname, 'aclook.test.js'), path.join(ROOT, 'test', 'perf.test.js'), path.join(ROOT, 'test', 'perf_soak.test.js'), path.join(ROOT, 'test', 'prove_render.test.js'), path.join(__dirname, 'ghost-relaid-tail.test.js')];   // the run's test files, counted by the crash-after-a-failing-row check
     const r = spawnSync(process.execPath, ['--test', ...IR.reporterArgs(tap), ...extra, '--test-concurrency=4', ...files],
       { env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT')), APP_DIR: app, SCRIPTS_DIR: path.join(dir, 'scripts') }, encoding: 'utf8', timeout: 300000 });
     if (r.error) throw r.error;

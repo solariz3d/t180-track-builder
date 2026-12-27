@@ -1,105 +1,94 @@
-// app/home/textures/mode.js: the hub's TEXTURES mode (L321, piece 17): the texture maker that already exists (src/texmaker, drawn by its panel
-// app/texmaker/index.js) as a mode inside the hub's one window. His 03:03: every tool is a mode in the hub, entered from the hub and left by a HUB
-// control, and leaving asks the same save | discard | cancel as the builder (briefs/t180_home_launcher.md:108-110). The Photoshop-model work is a later lap.
+// app/home/textures/mode.js: the hub's TEXTURES mode: the texture maker (app/texmaker/index.js) inside the hub's one window. Every tool is a mode in the hub, entered from the
+// hub and left by a HUB control, and leaving asks the same save | discard | cancel as the builder.
 //
-// ENTERED from the hub's Textures tab (page.js OPENS, as Build is): the hub's tabs give way to a ‹ HUB slab and the mode covers the stage; the world stays
-// where it is, so going back is instant. The maker is CommonJS (src/texmaker, app/texmaker), loaded in the webview by app/lib/cjs.js as the builder loads it.
+// ENTERED from the hub's Textures tab (page.js OPENS, as Build is): the hub's tabs and the Drive panels rise away, the ‹ HUB slab and the maker's tools come in, and the mode covers
+// the stage; the world stays where it is, so going back is instant. The maker is CommonJS, loaded in the webview by app/lib/cjs.js as the builder loads it.
 // LEFT by ‹ HUB, through nav.js makeLeave over the REAL app/closer.js, the builder's HUB slab's own path: nothing unsaved goes; unsaved work asks
 // "Save before leaving?" (app/askdialog.js), where Save goes once saved and stays when the save did not happen, Don't save goes, and Cancel stays.
 // The window's X asks the same while the mode holds unsaved work ("Save before closing?", page.js's close handler).
 //
-// WHAT "SAVED" MEANS HERE: the maker has no file of its own yet (a texture is its text, src/texmaker/text.js), so Save keeps the text in the hub's own
-// storage (localStorage, KEY), and the mode opens on it next time. A store that refuses the write is a save that did not happen: the mode stays and says why.
-// A kept text the maker no longer reads opens the preset instead and says so; the kept text is not touched until a Save replaces it.
+// WHAT IT OPENS ON: the texture saved or opened last; else the one text kept from before textures were files, made a file now (app/texmaker/files.js keepOld: the text itself is
+// not touched); else a new asphalt in its layers. A texture that cannot be read is said, and nothing is written over it.
 //
-//   createTexturesState({ store }) -> { start(), begin(text), edited(text), dirty(), save() -> { ok, message }, close() }   no DOM
-//   mountTexturesMode({ doc, layer, slab, setMode, loadCjs, nav, closer, store }) -> { enter(), leave(), isOpen(), closeAsk(), save() }
+//   mountTexturesMode({ doc, layer, slab, setMode, loadCjs, nav, closer, store, bar, invoke }) -> { enter(), leave(), isOpen(), closeAsk(), save(), dirty() }
+//     store: the page's storage (what was open last, how it was looked at)     invoke: the app's commands (src-tauri/src/textures.rs)     bar: the hub's top bar
 (function () {
 'use strict';
 
-const KEY = 't180.hub.textures.text';   // the texture the mode keeps between visits (its canonical text)
-const START = 'asphalt';                 // the preset it opens on when nothing is kept (app/texmaker/index.js's own default)
+const LAST_KEY = 't180.hub.textures.last', TRACK_KEY = 't180.lastTrack', OUT = 220;   // OUT: how long the tools take to go (ms), as the Paint mode's numbers say
 const ASK_BUTTONS = [{ label: "Don't save", value: 'discard', kind: 'quiet' }, { label: 'Cancel', value: 'cancel' }, { label: 'Save', value: 'save', kind: 'main', default: true }];
 
-/** The mode's state, with no DOM: what it opens on, whether the texture has changes that are not saved, and what Save writes. */
-function createTexturesState({ store = null } = {}) {
-  let base = null, current = null;
-  const read = () => { try { return store ? store.getItem(KEY) : null; } catch (e) { return null; } };
-  return {
-    /** what the mode opens on: the kept text, else the preset's name */
-    start() { const t = read(); return typeof t === 'string' && t.trim() ? t : START; },
-    /** the texture as it opened (the editor's canonical text): what "unsaved" is measured against */
-    begin(text) { base = text; current = text; },
-    edited(text) { current = text; },
-    dirty() { return current !== null && current !== base; },
-    /** keep the current text; { ok: false, message } when the store refuses it, so the caller stays */
-    save() {
-      if (!store || typeof store.setItem !== 'function') return { ok: false, message: 'The texture was not saved: this window has no storage.' };
-      try { store.setItem(KEY, current); } catch (e) { return { ok: false, message: `The texture was not saved: ${e && e.message ? e.message : e}` }; }
-      base = current; return { ok: true, message: null };
-    },
-    close() { base = null; current = null; },
-  };
+/** Bytes as a zlib stream, by the webview's own packer. */
+async function packWith(win, bytes) {
+  const s = new win.Blob([bytes]).stream().pipeThrough(new win.CompressionStream('deflate')); return new Uint8Array(await new win.Response(s).arrayBuffer());
 }
 
-function mountTexturesMode({ doc, layer, slab, setMode, loadCjs, nav, closer, store = null, log = (m) => { try { console.error(m); } catch (e) { /* nowhere */ } } }) {
+function mountTexturesMode({ doc, layer, slab, setMode, loadCjs, nav, closer, store = null, bar = null, invoke, pack = null, log = (m) => { try { console.error(m); } catch (e) { /* nowhere */ } } }) {
   if (!doc || !layer || !slab) throw new Error('TEXTURES_MOUNT: the mode needs its document, its layer and its HUB slab');
   if (typeof loadCjs !== 'function') throw new Error('TEXTURES_MOUNT: the mode needs app/lib/cjs.js loadCjs to load the maker');
   if (!nav || typeof nav.makeLeave !== 'function') throw new Error('TEXTURES_MOUNT: the mode needs app/home/nav.js makeLeave');
-  const state = createTexturesState({ store });
-  let open = false, panel = null, entering = null;
+  if (typeof invoke !== 'function') throw new Error('TEXTURES_MOUNT: the mode needs the app\'s commands to keep its files');
+  const win = doc.defaultView, packs = pack || ((b) => packWith(win, b));
+  let open = false, maker = null, session = null, entering = null;
   const host = doc.createElement('div'); host.className = 'tx-host';
   const note = doc.createElement('p'); note.className = 'tx-note'; note.setAttribute('role', 'status');
   layer.replaceChildren(note, host);
-  const say = (t) => { note.textContent = t || ''; note.hidden = !t; };
+  const say = (t) => { note.textContent = t || ''; note.hidden = !t; }, words = (e) => (e && e.message ? e.message : String(e));
+  const read = (k) => { try { return store ? store.getItem(k) : null; } catch (e) { return null; } };
   say('');
 
+  /** What the mode opens on; what went wrong on the way is said, and the next in line is tried. */
+  async function begin(M, files) {
+    const wrong = []; let last = read(LAST_KEY), old = null;
+    try { old = await M.keepOld({ store: files, storage: store, pack: packs }); if (old && old.problem) wrong.push(old.problem); if (old && old.name) last = old.name; } catch (e) { wrong.push(`The texture kept from before could not be made a file: ${words(e)}. It stays as it is.`); }
+    if (last) try { await session.open(last); } catch (e) { wrong.push(`"${last}" could not be opened: ${words(e)}`); }
+    if (!session.ed) { let names = []; try { names = (await files.list()).map((t) => t.name); } catch (e) { wrong.push(`Your textures could not be listed: ${words(e)}`); } session.fresh(M.freeName('Asphalt', names), 'asphalt'); }
+    return wrong.join(' ');
+  }
   async function enter() {
     if (open) return entering;
-    open = true; setMode('textures'); layer.hidden = false; slab.hidden = false;
+    open = true; setMode('textures'); layer.hidden = false; slab.hidden = false; layer.className = '';
     entering = (async () => {
       try {
-        const M = await loadCjs('app/texmaker/index.js');
-        const onChange = (t) => state.edited(t), start = state.start();
-        try { panel = M.mount(host, { start, onChange }); say(''); }
-        catch (e) {
-          if (start === START || !e || e.name !== 'TexmakerError') throw e;
-          panel = M.mount(host, { start: START, onChange });
-          say(`Your kept texture could not be read (${e.code}: ${e.message}). This is the ${START} preset; your kept text stays until you save over it.`);
-        }
-        state.begin(panel.editor.text());
+        const M = await loadCjs('app/texmaker/index.js'), files = M.createStore(invoke);
+        session = M.createSession({ store: files, pack: packs, onChange: () => { if (maker) maker.changed(); } });
+        const wrong = await begin(M, files);
+        maker = M.mount(host, { bar: bar || layer, session, store: files, remember: store, lastTrack: () => read(TRACK_KEY), log, ask: async (q) => (await loadCjs('app/askdialog.js')).askChoice(doc, q) });
+        say(wrong);
       } catch (e) {
-        say(`The texture maker did not open: ${e && e.message ? e.message : e}`); log(`textures: the maker did not open: ${e && e.stack ? e.stack : e}`);
+        say(`The texture maker did not open: ${words(e)}`); log(`textures: the maker did not open: ${e && e.stack ? e.stack : e}`);
       }
     })();
     return entering;
   }
-  function exit() {
-    try { if (panel) panel.unmount(); } catch (e) { log(`textures: unmount failed: ${e && e.message}`); }
-    panel = null; open = false; state.close(); say('');
-    layer.hidden = true; slab.hidden = true; setMode(null);
+  async function exit() {
+    const still = !win || typeof win.matchMedia !== 'function' || win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setMode(null); if (maker && maker.leaving) maker.leaving(); if (!still) { layer.className = 'out'; await new Promise((r) => { win.setTimeout(r, OUT); }); }
+    try { if (maker) maker.unmount(); } catch (e) { log(`textures: unmount failed: ${words(e)}`); }
+    maker = null; if (session) session.close(); session = null; open = false; say(''); layer.hidden = true; slab.hidden = true; layer.className = '';
   }
+  const dirty = () => !!session && session.dirty();
   const ask = async (title, message) => {
-    if (!state.dirty()) return null;
+    if (!dirty()) return null;
     const { askChoice } = await loadCjs('app/askdialog.js');
     return askChoice(doc, { title, message, cancelValue: 'cancel', buttons: ASK_BUTTONS });
   };
-  const save = () => { const r = state.save(); if (!r.ok) say(r.message); return r.ok; };
+  const save = async () => (maker ? maker.save() : true);
   const leave = nav.makeLeave(closer, { go: exit, save, log, ask: () => ask('Save before leaving?', 'This texture has changes that are not saved. Going back to the T-180 HUB leaves Textures.') });
   slab.addEventListener('click', async () => {
     if (slab.disabled) return;
     slab.disabled = true;
-    try { await entering; await leave(); } catch (e) { log(`textures: the way back to the hub failed: ${e && e.message ? e.message : e}`); } finally { slab.disabled = false; }
+    try { await entering; await leave(); } catch (e) { log(`textures: the way back to the hub failed: ${words(e)}`); } finally { slab.disabled = false; }
   });
   return {
-    enter, leave, isOpen: () => open, state,
+    enter, leave, isOpen: () => open, dirty, get maker() { return maker; }, get session() { return session; },
     /** the window's X: asked only while the mode holds unsaved work; null otherwise, so the X closes as before */
     closeAsk: () => (open ? ask('Save before closing?', 'This texture has changes that are not saved.') : null),
     save: () => (open ? save() : true),
   };
 }
 
-const api = { createTexturesState, mountTexturesMode, KEY, START };
+const api = { mountTexturesMode, LAST_KEY, TRACK_KEY };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180HubTextures = api;
 })();

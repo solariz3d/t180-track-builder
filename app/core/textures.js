@@ -26,9 +26,12 @@ const T = require('../../src/texture/index.js');
 const TM = require('../../src/texmaker/index.js');
 const { NAME_RE } = require('../../src/doc/textures.js');
 const EDGE = require('../../src/texture/edge.js');
+const { createWorn } = require('../texmaker/worn.js');   // a texture made in the hub, on this track
+const { createStore } = require('../texmaker/store.js');
+const { slotName } = require('../../src/texmaker/slotname.js');
 const { menuPick } = require('./menupick.js');   // a choice drawn by the page: the road surface sits in a menu, where a native select's pop-up showed the menu behind it
 
-const KEY = 't180.coreLook';
+const KEY = 't180.coreLook', LAST_TRACK = 't180.lastTrack';   // the track that was open last: the hub's Textures mode offers it first
 const ASPHALT = TM.serialize(TM.PRESETS.asphalt);   // canonical text, so the made texture's name is the same wherever it is rebuilt
 
 /** The ids of the road pieces of a resolved track, once each and in order. */
@@ -91,11 +94,14 @@ const KEY_EDGE = 't180.coreLookEdge';
 let remembered = (key = KEY) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
 let remember = (v, key = KEY) => { try { localStorage.setItem(key, v); } catch (e) { /* a private window: the choice lasts this session */ } };
 
-/** The panel: mount(root, shell). Announces the set as 't180:textures' (the preview draws it, the page's Export passes it). */
-function mount(root, shell) {
+/** The app's own side, or null outside it. */
+const nativeSide = () => { const t = typeof window !== 'undefined' && window.__TAURI__ && window.__TAURI__.core; return t ? (cmd, args, o) => t.invoke(cmd, args, o) : null; };
+
+/** The panel: mount(root, shell, { store }). `store`: the textures made in the hub (app/texmaker/store.js), by default the app's own files. Announces the set as 't180:textures' (the preview draws it, the page's Export passes it). */
+function mount(root, shell, { store = nativeSide() && createStore(nativeSide()) } = {}) {
   const { nameFromFile } = require('../texture/panel.js');
   const start = remembered() === 'solid' ? 'solid' : 'asphalt';
-  const head = el('div', { className: 't-head' }), pick = menuPick(document, { 'aria-label': 'road surface' }, [{ value: 'asphalt', text: 'Asphalt (made here)' }, { value: 'solid', text: 'Solid colour' }, { value: 'image', text: 'My picture' }]);
+  const head = el('div', { className: 't-head' }), CHOICES = [{ value: 'asphalt', text: 'Asphalt (made here)' }, { value: 'solid', text: 'Solid colour' }, { value: 'image', text: 'My picture' }], pick = menuPick(document, { 'aria-label': 'road surface' }, CHOICES);
   const file = el('input', { type: 'file', accept: '.png,.jpg,.jpeg,image/png,image/jpeg', title: 'a PNG or JPG you have the right to use' }), note = el('div', { className: 't-budget' });
   // the edge fit, off unless chosen (and remembered): once the track is closed the surface is laid out from its whole width range
   const edgeBox = el('input', { type: 'checkbox', checked: remembered(KEY_EDGE) === '1' }), edgeRow = el('label', { className: 't-edge', title: 'once the track is closed: the edge bands keep their size at every width, and the centre is whole repeats' }, [edgeBox, el('span', { textContent: ' edge bands fitted to the closed track' })]);
@@ -104,21 +110,35 @@ function mount(root, shell) {
   const announce = (set) => root.dispatchEvent(new CustomEvent('t180:textures', { bubbles: true, detail: { set, kind: ctl ? ctl.kind : start } }));
   const show = (c) => {
     const s = c.state;
-    head.textContent = s.error ? `road surface: ${s.error}` : s.kind === 'solid' ? 'road surface: solid colour' : s.kind === 'image' ? `road surface: your picture "${s.image}"` : 'road surface: asphalt';
+    const mine = worn && worn.name;
+    head.textContent = s.error ? `road surface: ${s.error}` : mine ? `road surface: your texture "${mine}"` : s.kind === 'solid' ? 'road surface: solid colour' : s.kind === 'image' ? `road surface: your picture "${s.image}"` : 'road surface: asphalt';
     head.classList.toggle('red', !!s.error);
     note.textContent = s.budget ? `texture memory ${(s.budget.bytes / 1048576).toFixed(1)} MiB (${s.budget.level})` : '';
-    pick.value = s.kind;
+    pick.value = mine ? MINE + mine : s.kind;
   };
+  const MINE = 'mine:'; let worn = null, own = start;
   let ctl = null;   // the controller announces once while it is being made, before `ctl` is assigned
   ctl = createCoreTextures({ segments: () => (shell.getState().resolved ? shell.getState().resolved.segments : []), kind: start, edge: edgeBox.checked, closed: () => !!(shell.getState().resolved && shell.getState().resolved.closed), onChange: (set) => { announce(set); if (ctl) show(ctl); } });
   edgeBox.onchange = () => { remember(edgeBox.checked ? '1' : '0', KEY_EDGE); ctl.setEdge(edgeBox.checked); };
-  pick.onchange = () => { if (pick.value !== 'image') remember(pick.value); ctl.setKind(pick.value); };
-  file.onchange = async () => { const f = file.files[0]; if (!f) return; ctl.addImage(nameFromFile(f.name), new Uint8Array(await f.arrayBuffer())); file.value = ''; };
+  // THE TEXTURES MADE IN THE HUB stand in the same list; which one a track wears is kept by its name (app/texmaker/worn.js)
+  if (store) worn = createWorn({ store, plain: () => ctl.setKind(own), say: (t) => { head.textContent = t; head.classList.add('red'); },
+    wear: (name, bytes) => { ctl.addImage(slotName(name), bytes); if (ctl.state.error) throw new Error(ctl.state.error); } });
+  const listMine = async () => { if (!store) return; try { const all = await store.list(), v = pick.value; pick.replaceChildren([...CHOICES, ...all.map((t) => ({ value: MINE + t.name, text: `Mine: ${t.name}` }))]); pick.value = v; show(ctl); } catch (e) { note.textContent = `your textures could not be listed: ${e && e.message || e}`; } };
+  pick.onchange = async () => {
+    const v = pick.value; if (v.startsWith(MINE)) { await worn.choose(v.slice(MINE.length)); if (worn.name) show(ctl); return; }
+    if (worn) await worn.choose(null); if (v !== 'image') { own = v; remember(v); } ctl.setKind(v);
+  };
+  file.onchange = async () => { const f = file.files[0]; if (!f) return; if (worn) await worn.choose(null); ctl.addImage(nameFromFile(f.name), new Uint8Array(await f.arrayBuffer())); file.value = ''; };
   // a new piece is a new segment id the set must know, so the set follows the track's pieces (not its every edit)
   // and, with the edge fit on, when the track is closed or opened (built at Close); a width changed by an edit on a closed track is picked up at export (current())
   let ids = roadIds(shell.getState().resolved && shell.getState().resolved.segments).join(','), wasClosed = !!(shell.getState().resolved && shell.getState().resolved.closed);
   shell.subscribe((st) => { const now = roadIds(st.resolved && st.resolved.segments).join(','), cl = !!(st.resolved && st.resolved.closed); if (now !== ids || (ctl.edge && cl !== wasClosed)) { ids = now; wasClosed = cl; ctl.refresh(); } wasClosed = cl; });
   announce(ctl.current()); show(ctl);
+  if (worn) {
+    const follow = async (st) => { if (st.name) remember(st.name, LAST_TRACK); await worn.follow({ name: st.name || null, history: st.history }); if (worn.name) show(ctl); };
+    let seen = shell.getState().name; shell.subscribe((st) => { if (st.name !== seen) { seen = st.name; ctl.mine = follow(st); } else void worn.follow({ name: st.name || null, history: st.history }); });
+    ctl.mine = Promise.all([follow(shell.getState()), listMine()]);   // settled when the track wears what it was given
+  }
   return ctl;
 }
 

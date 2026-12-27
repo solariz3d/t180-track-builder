@@ -110,3 +110,10 @@
 [data-theme="hub"] .mode[aria-pressed="true"], [data-theme="hub"] .mode[aria-pressed="true"]:hover:not([disabled]) { color: var(--text); background: #1557d9; box-shadow: none; }
 [data-theme="hub"] .grid-list li.you { background: #1557d9; }
 [data-theme="hub"] #result .live { color: #ff6fa6; }
+
+/* THE TEXTURE MAKER (app/texmaker, app/home/textures): what is chosen is the selected blue, saving and putting it on a track act (yellow); signs lie flat on the panel */
+[data-theme="hub"] .tx-tools button, [data-theme="hub"] .ly .eye, [data-theme="hub"] .foot .ic, [data-theme="hub"] .up-list button, [data-theme="hub"] .steps button { background: transparent; }
+[data-theme="hub"] .tx-tools button:hover, [data-theme="hub"] .foot .ic:hover, [data-theme="hub"] .foot summary:hover, [data-theme="hub"] .up-list button:hover, [data-theme="hub"] .steps button:hover { background: var(--hover); }
+[data-theme="hub"] .tx-tools button[aria-pressed="true"], [data-theme="hub"] .seg button[aria-pressed="true"], [data-theme="hub"] .ptab[aria-selected="true"], [data-theme="hub"] .steps button[aria-current="step"], [data-theme="hub"] .ly.on { color: var(--text); background: #1557d9; }
+[data-theme="hub"] .tx-top .save, [data-theme="hub"] .trk .go { color: #0f1222; background: #ffc21a; }
+[data-theme="hub"] .tx-top .save:hover:not([disabled]), [data-theme="hub"] .trk .go:hover:not([disabled]) { color: #0f1222; background: #ffd04d; }

@@ -74,14 +74,23 @@ const RESULT = {
 };
 let made = 0;   // the stand-in worlds made (L329)
 window.T180HomeDemo = function demo(scenario) {
-  let reads = 0, out = false, cmGiven = false;
+  let reads = 0, out = false, cmGiven = false; const textures = new Map(), worn = {};
   let replays = new URL(location.href).searchParams.get('replays') === 'none' ? [] : replayFolder();
   const replayAt = (p) => { const r = replays.find((x) => x.path === p); if (!r) throw new Error(`refused: ${p} is not in AC's replay folder or one folder inside it`); return r; };
   const missing = (cmd) => Promise.reject(new Error(`command ${cmd} not found`));
   const later = (v, ms = 250) => new Promise((r) => setTimeout(() => r(v), ms));
   return {
-    invoke(cmd, args) {
+    invoke(cmd, args, o) {
       if (scenario === 'nonative') return missing(cmd);
+      // THE TEXTURES (src-tauri/src/textures.rs), in memory: kept while the page is open
+      if (cmd === 'list_tracks') return later(['eq-L-S1', 'eq-TH'], 20);
+      if (cmd === 'textures_list') return later([...textures].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, t]) => ({ name, saved_at: t.at, size: t.bytes.length })), 20);
+      if (cmd === 'texture_read') return textures.has(args.name) ? later(textures.get(args.name).bytes.slice().buffer, 20) : Promise.reject(new Error(`there is no texture named "${args.name}"`));
+      if (cmd === 'texture_save') { const h = o.headers, name = h['T180-Name']; if (textures.has(name) && h['T180-Replace'] !== '1') return Promise.reject(new Error(`a texture named "${name}" already exists`)); textures.set(name, { bytes: args.slice(), at: Date.now() }); return later(null, 20); }
+      if (cmd === 'texture_rename') { if (textures.has(args.to)) return Promise.reject(new Error(`a texture named "${args.to}" already exists`)); textures.set(args.to, textures.get(args.from)); textures.delete(args.from); for (const t of Object.keys(worn)) if (worn[t] === args.from) worn[t] = args.to; return later(null, 20); }
+      if (cmd === 'texture_remove') { textures.delete(args.name); return later(null, 20); }
+      if (cmd === 'textures_on_tracks') return later({ ...worn }, 20);
+      if (cmd === 'texture_put_on') { if (args.name) worn[args.track] = args.name; else delete worn[args.track]; return later(null, 20); }
       if (cmd === 'home_scan') {
         if (scenario === 'noac') return later({ ac_root: null, cars: [], tracks: [] }, 900);
         const d = scanData();

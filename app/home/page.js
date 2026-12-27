@@ -131,7 +131,7 @@ const loadApp = (p) => {
   return cjsLoaded.get(p);
 };
 try {
-  textures = T180HubTextures.mountTexturesMode({ doc: document, layer: $('#textures-mode'), slab: $('#hub-slab'), loadCjs: loadApp, nav: H, closer: { makeCloseHandler }, store,
+  textures = T180HubTextures.mountTexturesMode({ doc: document, layer: $('#textures-mode'), slab: $('#hub-slab'), loadCjs: loadApp, nav: H, closer: { makeCloseHandler }, store, bar: $('header'), invoke: (cmd, args, o) => (tauri ? tauri.invoke(cmd, args, o) : invoke(cmd, args, o)),
     setMode: (m) => { if (m) document.body.dataset.mode = m; else delete document.body.dataset.mode; showWorld(); } });
 } catch (e) { console.error(`the Textures mode could not start: ${e && e.message}`); }
 function openTextures() {

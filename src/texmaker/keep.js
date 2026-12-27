@@ -17,6 +17,7 @@ const L = require('../layers/index.js');
 const { encodePng, isPng, crc32 } = require('../texture/png.js');
 const { decodeImage } = require('../texture/image.js');
 const { TextureError } = require('../texture/errors.js');
+const { slotName } = require('./slotname.js');
 
 const CHUNK = 'tlLR', SIZES = Object.freeze([256, 512, 1024, 2048, 4096]);
 const u32 = (b, i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
@@ -59,12 +60,6 @@ function openFile(bytes, name = 'Untitled') {
   if (whole) { const doc = L.add(L.createDoc({ width: p.width, height: p.height, wrap: true, name }), { type: 'pixels', name: 'Picture' }); return L.setPixels(doc, 'L1', p.rgba); }
   const s = [128].concat(SIZES).find((x) => x >= long) || size;
   return L.add(L.createDoc({ width: s, height: s, wrap: true, name }), { type: 'picture', name: 'Picture', picture: { width: p.width, height: p.height, rgba: p.rgba }, place: { x: s / 2, y: s / 2, scaleX: s / p.width, scaleY: s / p.height } });
-}
-
-function slotName(name) {
-  let h = 0x811c9dc5; for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193) >>> 0;
-  const plain = name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|-+$/g, '').slice(0, 48);
-  return `${plain || 'texture'}-${h.toString(16).padStart(8, '0')}`;
 }
 
 module.exports = { fromText, textOf, toFile, openFile, slotName, SIZES, CHUNK };

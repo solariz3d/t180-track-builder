@@ -40,6 +40,7 @@ mod replays;
 mod profiles;
 mod store;
 mod card;
+mod textures;
 
 const TRACK_EXT: &str = "t180track";
 const LIBRARY_FILE: &str = "library.t180lib";
@@ -1001,6 +1002,7 @@ pub fn run() {
             save_autosave, open_autosave, clear_autosave, environments_here, environments::own_environments, environments::environment_pick, environments::environment_read, environments::environment_keep, environments::environment_add, environments::environment_write, environments::environment_rename, environments::environment_remove, environments::environment_drop, write_export, write_layouts_export, stage_files, folder_is_empty, remove_empty_folder,
             get_ac_root, find_ac_root, set_ac_root, install_track, installed_state, track_saved_at, get_see_it_setting, set_see_it_setting, see_it_in_assetto,
             test_export_folder, find_blender, set_blender_path, write_blender_export, list_pieces, open_piece, save_piece, delete_piece, save_recipe, open_recipe, delete_recipe, save_undo, open_undo, append_input_log, store::hub_is_drawn,
+            textures::textures_list, textures::texture_read, textures::texture_save, textures::texture_rename, textures::texture_remove, textures::textures_on_tracks, textures::texture_put_on,
             list_reference_tracks, read_reference_line, read_reference_road,
             launch::launch_race, launch::launch_result, launch::set_cm_path,
             stats::home_stats,
