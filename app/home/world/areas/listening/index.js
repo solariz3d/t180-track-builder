@@ -2,14 +2,15 @@
 // crate between them with a tape recorder, and a microphone held out at the valley. The deck is as high as it is so that the chairs' backs are seen over the rail from a car. No sign, and no sound of its own. By night one small red light says that the tape is running; it lights nothing, so it is no lamp.
 // Its place is plan.js BESIDE `listening`; +z looks out over the drop. Raised as the small places on the open sand are (../open_sand/index.js), with the kit ../../props/index.js.
 import { raise } from '../../props/index.js';
+import { beam } from '../mine/line.js';
 
 const sides = [-1, 1], SEAT = 0.45, DECK = { w: 2.5, back: -0.62, front: 1.18, up: 0.4 };   // m: up, over the highest ground under it
 
 // the floor: planks across three beams, each beam on two posts that go down as far as the ground does, and a block behind to step up by. Returns the height it is walked on
 function deck(w, ground) { const { w: W, back, front, up } = DECK, deep = front - back, mid = (front + back) / 2, xs = [-W / 2 + 0.14, 0, W / 2 - 0.14], zs = [back + 0.16, front - 0.16]; let high = -Infinity; for (const x of xs) for (const z of [back, mid, front]) high = Math.max(high, ground(x, z)); const top = high + up;
-  for (const x of xs) { w.box('timber', 0.1, 0.14, deep - 0.06, x, top - 0.17, mid); for (const z of zs) { const g = ground(x, z) - 0.25; w.box('timber', 0.12, top - 0.17 - g, 0.12, x, g, z); } }
-  const n = 12, one = deep / n; for (let i = 0; i < n; i++) { const off = 0.035 * Math.sin(i * 5.3), long = W + 0.05 * Math.sin(i * 2.9 + 1); w.box('timber', long, 0.03, one - 0.012, off, top - 0.03, back + (i + 0.5) * one, { ry: 0.004 * Math.sin(i * 3.7) }); }
-  const z = back - 0.24, g = ground(0.1, z); w.box('timber', 0.7, 0.3, 0.3, 0.1, g - 0.09, z, { ry: 0.08 }); w.stood.push({ x: 0, z: mid, r: 1.6 }); return top; }
+  for (const x of xs) { beam(w, 'timber', [x, top - 0.10, back + 0.03], [x, top - 0.10, front - 0.03], 0.1, 0.14); for (const z of zs) { const g = ground(x, z) - 0.25; beam(w, 'timber', [x, g, z], [x, top - 0.17, z], 0.12); } }
+  const n = 12, one = deep / n; for (let i = 0; i < n; i++) { const off = 0.035 * Math.sin(i * 5.3), long = W + 0.05 * Math.sin(i * 2.9 + 1); { const q = back + (i + 0.5) * one, t = 0.006 * Math.sin(i * 3.7); beam(w, 'timber', [off - long / 2, top - 0.015, q + t], [off + long / 2, top - 0.015, q - t], 0.03, one - 0.010); } }
+  const z = back - 0.24, g = ground(0.1, z); beam(w, 'timber', [-0.25, g + 0.06, z + 0.02], [0.45, g + 0.06, z - 0.02], 0.3); w.stood.push({ x: 0, z: mid, r: 1.6 }); return top; }
 
 // the plain one: straight posts, three slats across its back, a seat of woven straw
 export function ladderBack(w) { const wood = 'timber', W = 0.2, D = 0.18;

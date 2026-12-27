@@ -285,6 +285,26 @@ def race():
     F.make('radial', q, (1792, 1792), 256, [rod(.45, .6, (0, 0, 0), 'rad', 10, 'z')] + [box((.24, .5, .24), (0, .56, .05), 'rad', 0) for j in range(0)] + [rod(.80, .22, (0, 0, .05), 'rad', 9, 'z')], ground=False)
 
 
-for n, job in dict(plants=plants, fruit=fruit, tree=tree, panels=panels, hauler=hauler, dart=dart, dishes=dishes, ferry=ferry, race=race).items():
+# ================ the pendulum ================
+def pendulum():
+    """The great tripod's clamp, 6.2 wide round two masts, its middle at 0; the boot a leg stands in, 4.3 along y; its footing; a stake of the hour."""
+    y_, i, c_, d = coat('clamp', 1.25, (.46, .29, .045), .5, .01, .5, chips=1.4), black('clampbolt', .01, rust=1.2), slab_('footing'), black('clampgap', .01); q = [box((6.2, .86, 1.16), (0, 0, s * .66), y_, .05, seg=2) for s in sides] + [box((6.1, .70, .16), (0, 0, 0), d, 0)]
+    q += [box((.16, 1.0, 2.62), (x, 0, 0), y_, .03) for x in (-3.02, -1.0, 1.0, 3.02)] + [box((6.3, .10, 2.6), (0, s * .45, 0), y_, .02) for s in sides]
+    for x in (-2.5, 2.5, -.45, .45):
+        for s in sides: q += [rod(.27, .10, (x, 0, s * 1.29), i, 16, 'z', .02), turned([(0, 0), (.19, 0), (.19, .15), (.16, .18), (0, .18)], (x, 0, s * 1.33), i, 6, 'z', None if s > 0 else R(180, 'Y')), rod(.075, .16, (x, 0, s * 1.56), i, 8, 'z')]
+    F.make('pclamp', q, (1792, 1024), 256, [box((6.2, .9, 2.5), (0, 0, 0), 'clamp', 0)], ground=False)
+    q = [turned([(0, -2.15), (1.05, -2.15), (1.15, -2.05), (1.15, 1.85), (1.30, 1.90), (1.30, 2.10), (1.12, 2.15), (.98, 2.15), (.98, 1.6), (0, 1.6)], (0, 0, 0), y_, 26), turned([(1.16, -.9), (1.21, -.88), (1.21, -.62), (1.16, -.60)], (0, 0, 0), y_, 26), turned([(1.16, .6), (1.21, .62), (1.21, .88), (1.16, .90)], (0, 0, 0), y_, 26)]
+    for j in range(8): a = j * 45; q += [o for o in (box((.07, 1.15, .50), (0, -1.55, 1.32), y_, .015), rod(.06, .10, (0, .75, 1.25), i, 6, 'z')) if not o.data.transform(R(a, 'Z'))]
+    F.make('pboot', q, (1792, 1280), 256, [rod(1.16, 4.3, (0, 0, 0), 'clamp', 9)], ground=False)
+    q = [turned([(4.2, 0), (4.14, .25), (3.78, 1.82), (3.70, 1.9), (0, 1.9)], (0, 0, 0), c_, 40), box((3.5, .10, 3.5), (0, 1.93, 0), i, .02)] + [turned([(0, 0), (.14, 0), (.14, .10), (.06, .10), (.06, .30), (0, .30)], (1.5 * math.cos(j * math.pi / 4) * 1.03, 1.96, 1.5 * math.sin(j * math.pi / 4) * 1.03), i, 6) for j in range(8)]; F.make('ppad', q, (1920, 1536), 128, 30)
+    im = coat('stakehead', .0, (.66, .65, .60), .5, .01, chips=1.5); b = coat('stakeband', .0, (.10, .27, .38), .5, .01, chips=1.5); m = timber('stake', 'y'); q = [box((.13, 1.75, .19), (0, .47, 0), m, .012), box((.142, .34, .202), (0, 1.17, 0), im, .012), box((.146, .08, .206), (0, .93, 0), b, .006)]; F.make('stake', q, (1920, 1664), 128, [box((.13, 1.4, .19), (0, .3, 0), 'stake', 0), box((.14, .34, .20), (0, 1.17, 0), 'stakehead', 0)])
+
+
+def slab_(name):
+    k = Look(name); x, y, z = k.xyz(); big, mid, fine = k.noise(.5, 6), k.noise(3, 6), k.noise(70, 3); vein = k.step(.006, .002, k.do('ABSOLUTE', k.add(k.noise(.6, 5, rough=.6), -.5))); lift = k.step(.012, .004, k.do('PINGPONG', k.add(z, .3), .62)); c = k.shade((.42, .385, .33), k.add(.60, k.mul(big, .45), k.mul(mid, .25), k.mul(fine, .08))); c = k.mix(c, (.20, .10, .04), k.mul(k.step(.56, .72, k.add(k.mul(mid, .6), k.mul(k.noise(1, 4, k.at((6, 6, .4))), .4))), .6)); c = k.mix(c, k.shade(c, .4), k.do('MAXIMUM', vein, lift)); d = k.mul(k.step(1.1, 0, z), k.step(.35, .6, mid), .8); c = k.mix(c, EARTH, d)
+    return k.out(k.shade(c, k.add(.35, k.mul(k.open(.3), .65))), .92, 0.0, k.add(k.mul(k.do('MAXIMUM', vein, lift), -.008), k.mul(fine, .0012)), .02).name
+
+
+for n, job in dict(pendulum=pendulum, plants=plants, fruit=fruit, tree=tree, panels=panels, hauler=hauler, dart=dart, dishes=dishes, ferry=ferry, race=race).items():
     if not ONLY or n in ONLY: job()
 F.write()

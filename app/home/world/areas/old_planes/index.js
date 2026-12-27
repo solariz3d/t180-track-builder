@@ -1,7 +1,8 @@
 // app/home/world/areas/old_planes/index.js: THE YARD OF OLD AIRCRAFT, where the narrow way opens toward the airfield: what flew there once, parked in two rows and picked over for parts. One man
 // stayed: he cut a hauler's body open to the sun, and lives in it (home.js). Own metres: the road runs along z = 60 to 68, and who comes from the hub comes from +x (../plan.js BESIDE).
-import { raise, put, fence, sees } from '../../props/index.js';
+import { raise, put, fence, sees, mark, under, rnd } from '../../props/index.js';
 import { apron } from '../dishes/dish.js';
+import { tuft } from '../../props/dry.js';
 import { hauler, dart, radial, prop, body, slab } from './plane.js';
 import { home } from './home.js';
 
@@ -26,6 +27,9 @@ export function make(w, ground) {
   put(w, 'crate', 29, 22.4, 0.4, { open: true }); put(w, 'crate', 30.2, 22.0, 1.1); put(w, 'pallet', 38.5, 28.5, 0.2); put(w, 'tyres', q[0] + 6, q[1] + 2); put(w, 'tyres', q[0] + 6.9, q[1] + 2.4, 0, { n: 3 }); put(w, 'tyre', q[0] + 7.4, q[1] + 1.2); put(w, 'barrel', q[0] + 4.6, q[1] + 2.6, 0, { paint: 'mustard', lying: true }); put(w, 'ladder', q[0] - 4.4, q[1] - 13, PI, { high: 4.4, lean: 0.22 });
   put(w, 'car', 37, 12, 2.5, { kind: 'pickup', paint: 'mustard' });
 
+  // the ground: oil under every engine that is or was, the dark of a belly, grass at the wheels and along the fence
+  { const q = rnd(12); for (const { x } of BIG) { under(w, x, -13, 0, 4.4, 9, 0.5); for (const k of [-4.7, 4.7]) mark(w, 'oil', x + k, -9.5 + q(), 1.6 + q(), q() * 6.28, 0.7); for (const [a, b] of [[-1.9, -13.4], [2, -12.6], [0.4, -6.6]]) tuft(w, x + a + q() - 0.5, b + q() - 0.5, 0.8 + 0.6 * q(), q() * 6.28); } for (let i = 0; i < 7; i++) { const x = -100 + i * 14.2; under(w, x, 22, 0.38, 1.6, 7, 0.45); mark(w, q() < 0.5 ? 'oil' : 'drips', x - 1.6, 17.6, 1.3 + q(), q() * 6.28, 0.6); tuft(w, x + 1.6, 20.6, 0.9, q() * 6.28); }
+    for (const [x, z, n] of [[27, 25.6, 2.2], [31.2, 27.4, 1.8], [24.4, 32, 2.4], [37, 13.6, 1.8]]) mark(w, 'oil', x, z, n, q() * 6.28, 0.85); for (let i = 0; i < 26; i++) tuft(w, -106 + i * 5 + 2 * q(), 40.5 + q(), 0.7 + 0.8 * q(), q() * 6.28); }
   const h = home(w, ...HOME); sock(w, ...SOCK); const [sx, sz, sw, sd] = STOP; apron(w, 'gravel', sx, sz, sw, sd);
   put(w, 'sign', 88, 47, 0.95, { w: 3.6, h: 1.6, text: ['ALL FLIGHTS', 'CANCELLED'], ink: 'red', paint: 'cream' }); put(w, 'sign', 31, 38, 0.2, { w: 2.2, h: 0.9, foot: 0.6, text: 'PARTS', ink: 'brown', paint: 'mustard' });
   fence(w, [[-108, 40], [-60, 41], [-10, 41], [22, 40]], { gone: 0.14, seed: 9 });

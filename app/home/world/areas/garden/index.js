@@ -18,7 +18,7 @@ export const AT = {
 const PITCH = 3.5, TILT = 0.5, W = 3.3, L = 2.05;   // m from table to table; how far a table leans to the sun; its size, two panels side by side
 
 // ---- one old panel: its glass, its frame, its white back. At its low edge's middle, lying up along +y before it is leaned
-function panel(w, wide = 1.62, long = L, { gone = false } = {}) { if (!gone) one(w, 'panel', { size: [wide / 1.62, long / 2.05, 1], seen: 'cell' });
+function panel(w, wide = 1.62, long = L, { gone = false } = {}) { if (!gone) one(w, 'panel', { size: [wide / 1.62, long / 2.05, 1], turn: w.m.elements[9] < -0.05 ? PI : 0, seen: 'cell' });   // its glass to the sky, whichever way it is laid
   else w.fine(() => { for (const k of sides) w.box('chrome', 0.035, long, 0.045, k * (wide / 2 - 0.018), 0, -0.008); for (const y of [0, long - 0.035]) w.box('chrome', wide, 0.035, 0.045, 0, y, -0.008); }); }
 // a plant `high` metres, by what it is asked for: wide and low a melon's leaves, narrow and tall reeds, small a head of leaves, else a bush
 function tuft(w, x, y, z, high, r, { paint = 'leaf', spread = 0.75 } = {}) { const turn = r() * 6.28, s = 0.9 + 0.25 * r(); if (paint === 'straw') return straw(w, x, z, high * 2.2, turn); const [node, tall] = spread > 1.3 ? ['melonleaf', 0.32] : spread < 0.5 ? ['reed', 1] : paint === 'mint' ? ['herb', 0.36] : high < 0.45 ? ['rosette', 0.42] : ['bush', 0.85], k = high / tall * s; one(w, node, { x, y, z, turn, size: k }); }

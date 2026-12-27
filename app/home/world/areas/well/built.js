@@ -3,9 +3,10 @@
 // Own metres, y over the pit's floor (sums.js FLOOR). Bearings are the well's.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { rnd } from '../../props/index.js';
+import { beam, stone } from '../mine/line.js';
 import { IN, OPEN, FLOOR, UNDER } from './sums.js';
 
-const LOW = UNDER.floor - FLOOR, WIDE = 1.15, ROOF = -0.24;   // m: the passage's floor, half its width inside, its roof boards' underside: the small desert's lowest sand lies a hand over them
+const PI = Math.PI, LOW = UNDER.floor - FLOOR, WIDE = 1.15, ROOF = -0.24;   // m: the passage's floor, half its width inside, its roof boards' underside: the small desert's lowest sand lies a hand over them
 export const STEPS = Math.round(-LOW / 0.18), TREAD = (UNDER.from - UNDER.foot) / STEPS;
 export const TURNS = 14, UP = -LOW / TURNS;               // the winding stair: so many steps, each so high
 const KERB = 132, RAIL = 0.9, TOP = -0.07;                // m: the handrail over a step's edge; and how high it goes at most
@@ -13,23 +14,23 @@ const KERB = 132, RAIL = 0.9, TOP = -0.07;                // m: the handrail ove
 export function built(w) { const chance = rnd(1206), c = Math.cos(UNDER.way), s = Math.sin(UNDER.way), at = (a, v) => [a * c - v * s, a * s + v * c];
   // the kerb: worn blocks, no two quite in line, open where the steps go down
   for (let i = 0; i < KERB; i++) { const t = (i + 0.5) * 2 * Math.PI / KERB, R = IN + 0.16, x = R * Math.cos(t), z = R * Math.sin(t), long = 2 * Math.PI * R / KERB; const a = x * c + z * s, v = Math.abs(-x * s + z * c); if (a > 0 && v < WIDE + 0.5) continue;
-    w.box('sandstone', 0.34 + 0.05 * chance(), 0.42, long - 0.02 - 0.03 * chance(), x, -0.31 + 0.03 * chance(), z, { ry: -t + 0.02 * (chance() - 0.5) }); }
+    { const deep = 0.38 + 0.05 * chance(), wide = long + 0.01 - 0.03 * chance(), y = -0.31 + 0.03 * chance(); stone(w, x, y, z, wide, 0.42, deep, -t + PI / 2 + 0.03 * (chance() - 0.5)); } }
   // everything of the passage is laid out along its bearing: own x along it, outward, own z across
   w.at(0, 0, 0, -UNDER.way, () => {
     // the steps, and the walls beside them, a hand higher than the way so that no wheel goes over
-    for (let i = 0; i < STEPS; i++) { const y = -(i + 1) * -LOW / STEPS, x = UNDER.from - (i + 0.5) * TREAD; w.box('sandstone', TREAD + 0.03, 0.3, 2 * WIDE, x, y - 0.3 + -LOW / STEPS, 0); }
+    for (let i = 0; i < STEPS; i++) { const y = -(i + 1) * -LOW / STEPS, x = UNDER.from - (i + 0.5) * TREAD; for (const [z, q] of i % 2 ? [[-0.62, 1.1], [0.55, 1.24]] : [[-0.5, 1.34], [0.67, 1.0]]) stone(w, x, y - 0.3 + -LOW / STEPS, z, q, 0.3, TREAD + 0.05, PI / 2); }
     for (const k of [-1, 1]) { w.box('sandstone', UNDER.from - IN + 0.5, -LOW + 0.62, 0.34, (UNDER.from + IN) / 2 + 0.05, LOW - 0.3, k * (WIDE + 0.17)); w.fine(() => w.tube('timber', [[UNDER.from - 0.1, 0.92, k * (WIDE + 0.05)], [UNDER.foot, LOW + 0.95, k * (WIDE - 0.08)]], 0.03, 6)); }
       // the dig is wider than the steps: flags lie over it on both sides and before them, level with the way, so a car rolls over them
     for (const k of [-1, 1]) for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) w.box('sandstone', 2.1, 0.3, 2.05, IN + 0.3 + (i + 0.5) * 2.13, -0.285 + 0.012 * chance(), k * (WIDE + 0.34 + (j + 0.5) * 2.08)); for (let j = 0; j < 2; j++) w.box('sandstone', IN + 10.95 - UNDER.from - 0.02, 0.3, WIDE + 0.32, (UNDER.from + IN + 10.95) / 2, -0.285 + 0.012 * chance(), (j - 0.5) * (WIDE + 0.34));
     w.sky = 0.12;   // under the sand little of the sky is seen
     // the lintel under the kerb, and the passage: floor of flags, boards behind posts, a beam over each pair
-    w.box('timber', 0.36, 0.34, 2 * WIDE + 0.7, IN + 0.1, ROOF - 0.12, 0); const from = 1.7, to = IN - 0.05, bays = 27, bay = (to - from) / bays;
+    beam(w, 'timber', [IN + 0.1, ROOF + 0.05, -WIDE - 0.35], [IN + 0.1, ROOF + 0.05, WIDE + 0.35], 0.34, 0.36); const from = 1.7, to = IN - 0.05, bays = 27, bay = (to - from) / bays;
     for (let i = 0; i < 74; i++) { const long = (UNDER.foot + 1) / 74; w.box('sandstone', long - 0.02, 0.2, 2 * WIDE + 0.3, -0.9 + (i + 0.5) * long, LOW - 0.2 + 0.012 * chance(), 0); }
-    for (let i = 0; i <= bays; i++) { const x = from + i * bay, lean = 0.02 * (chance() - 0.5); for (const k of [-1, 1]) w.box('timber', 0.19, ROOF - 0.18 - LOW, 0.19, x, LOW, k * (WIDE - 0.02), { rz: lean }); w.box('timber', 0.22, 0.2, 2 * WIDE + 0.3, x, ROOF - 0.2, 0); }
+    for (let i = 0; i <= bays; i++) { const x = from + i * bay, lean = 0.02 * (chance() - 0.5); for (const k of [-1, 1]) beam(w, 'timber', [x, LOW, k * (WIDE - 0.02)], [x + lean, ROOF - 0.18, k * (WIDE - 0.02)], 0.19); beam(w, 'timber', [x, ROOF - 0.1, -WIDE - 0.15], [x, ROOF - 0.1, WIDE + 0.15], 0.2, 0.22); }
     // behind the boards it is dark: no daylight comes through a joint
     for (const k of [-1, 1]) w.box('black', to - from + 0.3, ROOF - LOW + 0.1, 0.04, (from + to) / 2, LOW, k * (WIDE + 0.2)); w.box('black', to - from + 0.3, 0.04, 2 * WIDE + 0.44, (from + to) / 2, ROOF + 0.06, 0);
-    for (const k of [-1, 1]) for (let j = 0; j < 7; j++) w.box('timber', to - from + 0.2, (ROOF - LOW) / 7 - 0.015, 0.05, (from + to) / 2, LOW + j * (ROOF - LOW) / 7, k * (WIDE + 0.12 + 0.01 * chance()));
-    for (let j = 0; j < 9; j++) w.box('timber', to - from + 0.2, 0.05, (2 * WIDE + 0.36) / 9 - 0.012, (from + to) / 2, ROOF, (j - 4) * (2 * WIDE + 0.36) / 9); w.sky = 1; });
+    for (const k of [-1, 1]) for (let j = 0; j < 7; j++) for (let i = 0; i < bays; i++) { const high = (ROOF - LOW) / 7, z = k * (WIDE + 0.12 + 0.012 * chance()); beam(w, 'timber', [from + i * bay - 0.05, LOW + (j + 0.5) * high, z], [from + (i + 1) * bay + 0.05, LOW + (j + 0.5) * high, z], high - 0.012, 0.05); }
+    for (let j = 0; j < 9; j++) for (let i = 0; i < bays; i++) { const z = (j - 4) * (2 * WIDE + 0.36) / 9, y = ROOF + 0.025 + 0.004 * chance(); beam(w, 'timber', [from + i * bay - 0.05, y, z], [from + (i + 1) * bay + 0.05, y, z], 0.05, (2 * WIDE + 0.36) / 9 - 0.01); } w.sky = 1; });
   // the chamber under the hatch, and the stair
   w.sky = 0.3; for (let i = 0; i < 18; i++) { const t = (i + 0.5) * 2 * Math.PI / 18, R = 1.72, x = R * Math.cos(t), z = R * Math.sin(t); if (x * c + z * s > R * 0.72) continue; w.box('sandstone', 0.24, ROOF - LOW + 0.06, 2 * Math.PI * R / 18 + 0.05, x, LOW, z, { ry: -t }); }
   w.cyl('sandstone', 1.9, 1.9, 0.2, 0, LOW - 0.2, 0, { seg: 40 }); w.put('timber', lid());

@@ -1,6 +1,6 @@
 {
   "area": "props_cinema",
-  "caps": {"fileBytes":14000000,"videoBytes":14000000},
+  "caps": {"fileBytes":16000000,"videoBytes":16000000},
   "files": [
     {"file":"cinema.glb","source":"tools/blender/props_cinema/","licence":"own","author":"T-180"},
     {"file":"cinema_c.dds","source":"tools/blender/props_cinema/","licence":"own","author":"T-180"},
