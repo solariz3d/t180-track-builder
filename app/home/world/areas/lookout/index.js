@@ -13,7 +13,7 @@ const some = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return 
 
 export async function build(ctx, place, kit) {
   const group = new THREE.Group(); if (!kit) return { group, footprints: [], dispose() {} };
-  const [up, back] = ['the mountain road', 'lookout, the way back'].map((n) => ROADS.find((r) => r.name === n)), w = new Works(), half = up.w / 2; w.stands = [];
+  const [up, back] = ['the mountain road', 'lookout, the way back'].map((n) => ROADS.find((r) => r.name === n)), w = new Works({ plain: true }), half = up.w / 2; w.stands = [];
   // the bend's outside, from where the ground begins to widen to where it is narrow again. at(o): o metres out from the road's middle, own frame; y: the tar's edge there
   const rows = [up, back].flatMap((R, k) => R.p.map((q, i) => ({ R, i, k })).slice(k ? 1 : 0)).filter(({ R, i }) => R.wider[i] > LEAST && Math.hypot(R.p[i][0] - place.x, R.p[i][1] - place.z) < WITHIN).map(({ R, i }) => { const a = R.p[Math.max(0, i - 1)], b = R.p[Math.min(R.p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), out = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], p = R.p[i];
     return { wide: half + VERGE + R.wider[i] - IN, y: R.y[i] + half * (R.lean[i] - Math.max(0, 0.02 - Math.abs(R.lean[i]))) - place.y + LIFT, at: (o) => toLocal(place, p[0] + out[0] * o, p[1] + out[1] * o) }; });
