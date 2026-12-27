@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **What stands at a filling stop, and the long lorries that call there, are made in Blender.** Pumps of the seventies and an old one with its glass, an ice box, a roof of any size with its edge, ceiling, lamps and posts, sign boxes, a yard's lamp, bench, bin, pallet, packing case, bollard and bucket; two tractors by the desert's own maker, with closed, cold, tank, log and stock trailers. They were boxes in flat paint. No place stands them yet: this is the one family every stop, the motel and the race circuit take from. Each has a light shape that keeps its picture. `app/home/world/props/stop.js`, `rigs.js`; `put(w, 'pump', ...)`, and `standing()` in `props/index.js` for a place that is not made by `raise()`. 24.8 MB of files, 176 of 256 in all.
+
 ### Fixed
 
 - **The round dark spots all over the desert are gone.** They were painted on the ground to stand for bushes seen from far off, 7,100 discs on two squares that repeat, the large ones 4 to 15 m wide, and nothing stood in any of them. A dark spot on the sand is now always the shade of a plant or a stone that is there; where bushes grow thick the ground keeps their faint tone. The land's map is a third smaller on the graphics card. The same in the land painted for Assetto Corsa, which must be painted anew to show it. `app/home/world/outside/grounds.js`, `grounds_map.js` (`GREENERY`), `src/export/worldskin.js`.
