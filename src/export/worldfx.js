@@ -10,15 +10,15 @@
 // OVER THE WORLD'S OWN WATER. A river, a pool and the water on the loop stand in the world's files as still water: here is only what moves on them, laid LIFT over it, and further over it where it is seen from far,
 // since the game tells depths apart less finely there. Falling and thrown water is whole here: the world's own, which stands still, is dried while this is in (fxlay.js dry), and found.wet has its points, a list for each file of the world's.
 'use strict';
-const PLACE = require('./worldplace.js'), { openLook } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { lampOf } = require('./look/rules.js'), { SETTINGS, STREET } = require('./fxlay.js');
+const PLACE = require('./worldplace.js'), DRESS = require('./worldlook.js'), { openLook, layIn } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { lampOf } = require('./look/rules.js'), { SETTINGS, STREET } = require('./fxlay.js');
 const WORLD = '../../app/home/world', LIMIT = 32768, G = 9.81, UNSAID = 'nobody has said why', LIFT = { near: 0.12, far: 0.6 }, I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 // far: m, as the hub lets go of it where it does, else where it has become a few dots
 const FAR = {
   river: { far: 900, near: 400, cell: 480, file: 'water' }, white: { far: 2500, near: 400, cell: 480, file: 'water' }, falls: { far: 3000, cell: 480, file: 'water' }, thrown: { far: 5000, cell: 480, file: 'water' }, loop: { far: 2500, cell: 240, file: 'water' }, jets: { far: 400, cell: 60, file: 'water' }, splash: { far: 400, cell: 60, file: 'water' }, mist: { far: 300, cell: 60, file: 'air' },
-  steam: { far: 9000, cell: 480, file: 'air' }, spray: { far: 1500, cell: 240, file: 'air' }, foam: { far: 2000, cell: 480, file: 'water' }, froth: { far: 1200, cell: 480, file: 'water' }, hot: { far: 20000, cell: 960, file: 'air' }, shafts: { far: 400, cell: 240, file: 'air' }, beams: { far: 0, cell: 0, file: 'air' }, airs: { far: 20000, cell: 960, file: 'air' }, beacons: { far: 9000, cell: 480, file: 'air' }, wires: { far: 4200, cell: 960, file: 'wires' },
+  steam: { far: 9000, cell: 480, file: 'air' }, spray: { far: 1500, cell: 240, file: 'air' }, foam: { far: 2000, cell: 480, file: 'water' }, froth: { far: 1200, cell: 480, file: 'water' }, hot: { far: 20000, cell: 960, file: 'air' }, shafts: { far: 400, cell: 240, file: 'air' }, beams: { far: 0, cell: 0, file: 'air' }, airs: { far: 20000, cell: 960, file: 'air' }, beacons: { far: 9000, cell: 480, file: 'air' }, wires: { far: 4200, cell: 960, file: 'wires' }, moving: { far: 0, cell: 0, file: 'moving' },
 };
-const EMPTY = () => ({ river: [], falls: [], thrown: [], loop: [], jets: [], steam: [], spray: [], shafts: [], beams: [], airs: [], hot: [], beacons: [], wires: [], lamps: [], wet: {}, left: [] });
+const EMPTY = () => ({ river: [], falls: [], thrown: [], loop: [], jets: [], steam: [], spray: [], shafts: [], beams: [], airs: [], hot: [], beacons: [], wires: [], moving: [], lamps: [], wet: {}, left: [] });
 
 // what is in the air or on the water and does not go over, by `place|its name|its material's`: why. The first that fits
 const LEFT = [
@@ -85,6 +85,12 @@ function lampsIn(o) {
   if (m.name === 'lamp-pools') for (let i = 0; i < n; i += 4) { const p = a('position', i), q = a('position', i + 2); if (Math.abs((q[0] - p[0]) / 2 - 15) < 0.01) out.push({ at: [(p[0] + q[0]) / 2, p[1] + 8.35, (p[2] + q[2]) / 2], power: 2.6, colour: [1, 0.66, 0.36], reach: 24 }); }   // (areas/nuclear/index.js: the lamp posts have a round of 15 m, 0.27 over the ground; a head hangs at 8.6, areas/lines/index.js)
   return out;
 }
+// what turns or swings by itself (worldplace.js restOf): its pieces as it stands at rest, and the way of its axle. In the world's own file it stands still, and is taken out there as falling water is
+function movingIn(found, w, p) {
+  const { THREE } = w.W, table = {}; p.group.updateMatrixWorld(true); p.group.traverse((o) => { const { moves } = o.userData; if (!moves) return; const pieces = PLACE.piecesOf(w.read(o, { table, name: p.name })); if (!pieces.length) throw new Error(`worldfx: ${p.name}: what moves there has no shape`);
+    const f = `place_${p.name}.kn5`; for (const q of pieces) for (const v of q.positions) (found.wet[f] = found.wet[f] || []).push(v);
+    found.moving.push({ at: o.position.clone().applyMatrix4(o.parent.matrixWorld).toArray(), axle: new THREE.Vector3(...moves.axle).transformDirection(o.parent.matrixWorld).toArray(), rate: moves.rate, sway: moves.sway || 0, place: p.name, pieces: pieces.map((q) => ({ positions: q.positions, normals: q.normals, uvs: q.uvs, indices: q.indices, both: q.both, is: q.is, colour: (table[q.materialKey] || {}).colour })) }); });
+}
 const apart = (list, at, by = 2) => list.every((l) => Math.hypot(...l.at.map((v, k) => v - at[k])) > by);
 async function gather(w) {
   const { W } = w, found = EMPTY(), seen = new Set(), left = new Map(), { THREE } = W;
@@ -92,7 +98,7 @@ async function gather(w) {
     if (m.blending !== THREE.AdditiveBlending && !o.isSprite && !o.isLine) return;   // glass, sand, shade and marks laid on the ground: the world's own files say what becomes of them
     const own = place === 'well' ? [] : lampsIn(o); for (const l of own) if (apart(found.lamps, l.at)) found.lamps.push(l);
     const what = `${place}|${o.name || ''}|${m.name || ''}`, row = LEFT.find(([re]) => re.test(what)), why = row ? row[1] : UNSAID, name = what.replace(/[\d,. -]+(near|far)?(?=\|)/, ''), key = `${name}|${why}`; if (!left.has(key)) left.set(key, { what: name, why, n: 0 }); left.get(key).n++; }); };
-  for (const p of w.places) { const [x, y, z] = p.middle; await w.look(x, y + 2, z); walk(p.name, p.group); }
+  for (const p of w.places) { const [x, y, z] = p.middle; await w.look(x, y + 2, z); walk(p.name, p.group); movingIn(found, w, p); }
   await w.look(0, 2, 0); for (const o of w.rest) walk(o.name || 'the world', o);
   for (const h of w.sides.halos) found.lamps.push({ at: [h.x, h.y, h.z], power: h.power, street: true });
   const { standing } = await import(`${WORLD}/kit/shadow.js`), kits = []; for (const { lamps } of standing) for (const l of lamps) { const at = Array.isArray(l.at) ? l.at : l.at.toArray(); if (apart(kits, at, 0.1)) kits.push({ at, power: l.power || 1, colour: l.colour || [1, 0.72, 0.42], reach: l.reach, always: l.always ? Number(l.always) : 0 }); }
@@ -117,7 +123,7 @@ function meshesOf(name, pieces, { cell, from = 0, to }) { return PLACE.meshesOf(
 const SHAFT = 0.06, BEAM = 0.5, GLOW = 0.85, HOT = 9, RED = 5;   // how bright, as light: the weakest of the trial's three shafts; a lamp's beam; the air by the solar tower, its hot tubes and its red lamps as the hub has them (areas/solartower/glow.js)
 const HOT_OFF = { near: 0.12, far: 2, at: 400 };   // m: how far off its wall what is hot lies, near by and from `at` on, where the game cannot tell a hand's breadth in depth and showed the cold wall
 function dressFx(found) {
-  const look = openLook(), fx = openFx(look), nodes = { water: [], air: [], wires: [] }, said = new Map();
+  const look = openLook(), fx = openFx(look), nodes = { water: [], air: [], wires: [], moving: [] }, said = new Map();
   const count = (kind, things, meshes) => { const s = said.get(kind) || { things: 0, meshes: 0, triangles: 0 }; s.things += things; s.meshes += meshes.length; s.triangles += meshes.reduce((n, m) => n + m.indices.length / 3, 0); said.set(kind, s); };
   const add = (kind, things, meshes) => { if (!meshes.length) return; nodes[FAR[kind].file].push(...meshes); count(kind, things, meshes); };
   // make: things -> pieces; list: other things than those found of that kind. What stands in the small world in the Well is let go as much sooner as it is smaller
@@ -142,11 +148,16 @@ function dressFx(found) {
   // a lamp that turns is a node of the file, so its beam has no distance of its own; it is lit by night alone
   for (const [i, b] of found.beams.entries()) { const name = `FX_TURN_${i}`, [ray] = fx.beam(`BEAM_${i}`, { ...b, power: BEAM }), { file } = FAR.beams, m = meshesOf(`BEAM_${i}`, [ray], { cell: 0, to: 0 }); fx.turn(name, b.rate); nodes[file].push({ type: 'dummy', name, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...b.at, 1], children: m }); count('beams', 1, m); }
 
+  // what turns or swings: a node whose upright is its axle, and in it the one the script moves. Solid, in the look every other thing of its kind has
+  for (const [i, s] of found.moving.entries()) { const name = `FX_MOVE_${i}`, y = s.axle, l = Math.hypot(y[1], y[2]) > 0.1 ? [1, 0, 0] : [0, 0, 1], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const n = Math.hypot(...a); return a.map((v) => v / n); }, z = unit(cross(l, y)), x = cross(y, z), into = (P, from) => { const out = new Float32Array(P.length); for (let k = 0; k < P.length; k += 3) { const d = [0, 1, 2].map((c) => P[k + c] - from[c]); [x, y, z].forEach((a, c) => { out[k + c] = a[0] * d[0] + a[1] * d[1] + a[2] * d[2]; }); } return out; };
+    const pieces = s.pieces.map((q) => { const w = look.wear(DRESS.styleOf(q.is).style, Array.isArray(q.colour) ? q.colour : [0.35, 0.33, 0.31]), p = w.metres ? DRESS.inMetres(q) : q, own = w.at ? layIn(p, w.at, w.metres) : p, ix = own.indices, turned = Uint32Array.from(ix, (_, k) => ix[k - k % 3 + 2 - k % 3]); return { positions: into(own.positions, s.at), normals: into(own.normals, [0, 0, 0]), uvs: own.uvs, indices: q.both ? Uint32Array.from([...ix, ...turned]) : ix, material: w.name }; });
+    const m = meshesOf(`MOVE_${i}`, pieces, { cell: 0, to: 0 }).map((q) => ({ ...q, transparent: false, castShadows: true })); fx.turn(name, +s.rate.toFixed(4), +s.sway.toFixed(5)); nodes[FAR.moving.file].push({ type: 'dummy', name: `${name}_AXLE`, matrix: [...x, 0, ...y, 0, ...z, 0, ...s.at, 1], children: [{ type: 'dummy', name, matrix: I, children: m }] }); count('moving', 1, m); }
+
   // the lamps that reach far, a race circuit's masts: from afar as bright as they were liked, near by the hub's own light, which the settings give them
   const masts = []; for (const l of found.lamps) { if (l.street || l.always || !(l.reach >= MAST.reach)) continue; const own = masts.find((g) => Math.hypot(g[0].at[0] - l.at[0], g[0].at[2] - l.at[2]) < MAST.apart); if (own) own.push(l); else masts.push([l]); } for (const g of masts) fx.afar(g);
 
   const materials = look.materials(), textures = look.textures(), files = [];
-  for (const [what, list] of Object.entries(nodes)) { if (!list.length) continue; const all = list.flatMap((n) => (n.type === 'mesh' ? [n] : n.children)), worn = materials.filter((m) => all.some((q) => q.material === m.name)), pics = new Set(worn.flatMap((m) => m.samplers.map((s) => s.texture))), at = new Map(worn.map((m, i) => [m.name, i])), of = (n) => (n.type === 'mesh' ? { ...n, material: at.get(n.material) } : { ...n, children: n.children.map(of) });
+  for (const [what, list] of Object.entries(nodes)) { if (!list.length) continue; const flat = (n) => (n.type === 'mesh' ? [n] : n.children.flatMap(flat)), all = list.flatMap(flat), worn = materials.filter((m) => all.some((q) => q.material === m.name)), pics = new Set(worn.flatMap((m) => m.samplers.map((s) => s.texture))), at = new Map(worn.map((m, i) => [m.name, i])), of = (n) => (n.type === 'mesh' ? { ...n, material: at.get(n.material) } : { ...n, children: n.children.map(of) });
     files.push({ name: `fx_${what}.kn5`, scene: { textures: textures.filter((t) => pics.has(t.name)), materials: worn, root: { type: 'dummy', name: `fx_${what}`, matrix: I, children: list.map(of) } } }); }
   // look.ini begins with what a whole track is told: here only what is this one's own
   const own = look.ini().replace(/\r\n/g, '\n').split(/^(?=\[)/m).filter((s) => /^\[(SHADER_REPLACEMENT|MATERIAL_ADJUSTMENT|SCRIPT)_/.test(s)).map((s) => s.trim()), ini = ['; written by the track builder: what flows, steams and shines, and the lamps by night', ...own, lampsIni(found.lamps.filter((l) => !l.street)).trim()].filter(Boolean).join('\n\n') + '\n', street = `; written by the track builder: the street lamps by night, for a track that has not lit them itself\n\n${lampsIni(found.lamps.filter((l) => l.street))}`, crlf = (t) => Buffer.from(t.replace(/\n/g, '\r\n'));

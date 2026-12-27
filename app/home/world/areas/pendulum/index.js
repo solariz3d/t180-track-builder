@@ -9,7 +9,7 @@ import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeo
 import { raise, rnd } from '../../props/index.js';
 import { sheet, sandy } from '../old_race/sand.js';
 import { LAT } from '../../outside/stars.js';
-import { LINE, REACH, BOWL, CREST, FEET, HEAD, WAY, LEGS, HOURS, TOP, SIDE, CLIMB, WIDE, at, bank, drawn, BASE } from './sums.js';
+import { LINE, REACH, BOWL, CREST, FEET, HEAD, WAY, LEGS, HOURS, TOP, SIDE, CLIMB, WIDE, SWING, PERIOD, at, bank, drawn, BASE } from './sums.js';
 
 const PI = Math.PI, TAU = 2 * PI, V = (a) => new THREE.Vector3(...a);
 const { Fn, float, vec2, vec3, uniform, positionWorld, cameraPosition, normalWorld, normalize, dot, cross, length, smoothstep, mix, atan, fract, floor, hash, sin, cos, exp, dFdx, dFdy, reflect, pow, mx_noise_float } = TSL;
@@ -94,7 +94,9 @@ export async function build(ctx, place, kit) {
   await ctx.breathe(); const sand = await sandOf(ctx, base, made, U); await ctx.breathe(); const bob = bobOf(ctx, kit), hang = new THREE.Group(); await ctx.breathe();
   // two wheels' tracks from the loop to the foot of the way up
   const c = Math.cos(WAY), s = Math.sin(WAY), UP = [-0.03, 0.02, 0.05, 0.03, 0.02, 0.03, 0.05, 0.02, -0.03], ruts = sandy(ctx, [-1, 1].map((k) => sheet(150, 8, (u, v) => { const l = 98 + 150 * u, q = k * 0.82 + (v - 0.5) * 0.62 + 2.2 * Math.sin(l * 0.021) * Math.sin(PI * u), x = c * l - s * q, z = s * l + c * q; return [x, made(x, z) + UP[Math.round(v * 8)] - (u > 0.985 || u < 0.015 ? 0.1 : 0), z]; })), 'pendulum-ruts');
-  hang.name = 'pendulum-hang'; hang.position.set(0, base + LINE, 0); hang.rotation.order = 'YXZ'; hang.add(bob.group); hang.traverse((o) => { o.userData.swings = true; }); r.group.add(sand.mesh, ruts.mesh, hang);
+  let asked = 0, held = 0;
+  const clock = () => { const now = Date.now(); if (now >= asked) { asked = now + 1000; const W = typeof document === 'undefined' ? null : (document.querySelector('t180-world') || {}).W, t = W && W.solar && W.solar.sky ? Date.parse(W.solar.sky().clock) : NaN; held = Number.isFinite(t) && Math.abs(t - now) > 5000 ? t - now : 0; } return now + held; };   // the world's clock, as the stars have it (outside/desert.js turnStars): another hour if it is held at one
+  hang.name = 'pendulum-hang'; hang.position.set(0, base + LINE, 0); hang.rotation.order = 'YXZ'; hang.add(bob.group); hang.traverse((o) => { o.userData.swings = true; }); { const { line } = at(clock(), LAT, Date.now()); hang.userData.moves = { axle: [-Math.sin(line), 0, Math.cos(line)], rate: TAU / PERIOD, sway: SWING }; bob.line.userData.thick = 0.1; } r.group.add(sand.mesh, ruts.mesh, hang);   // moves, thick: for whoever writes it down (src/export/worldfx.js)
   // THE SAND IS A DRAWING, AND THE TRIPOD THROWS NO SHADOW ON IT, by sun or by moon, nor on the desert beside it. What throws one is told here: the stakes, and the plates under the legs' feet, so that
   // those stand on the ground (never drawn themselves). The bob's and its line's are in sandOf. The sheet raise() lays on the land for the tripod's shadow is taken away as it comes
   { const stood = new THREE.Group(), post = (x, y, z, turn) => new THREE.BoxGeometry(0.13, 1.7, 0.2).rotateY(turn).translate(x, y + 0.45, z), all = [];
@@ -102,8 +104,7 @@ export async function build(ctx, place, kit) {
     for (const a of LEGS) all.push(new THREE.CylinderGeometry(3.7, 4.2, 1.9, 20).translate(FEET * Math.cos(a), made(FEET * Math.cos(a), FEET * Math.sin(a)) - 0.25, FEET * Math.sin(a)));
     const shape = mergeGeometries(all), plain = new THREE.MeshBasicNodeMaterial(); all.forEach((q) => q.dispose()); stood.position.set(place.x, place.y, place.z); stood.add(new THREE.Mesh(shape, plain)); stood.updateMatrixWorld(true); throwers.push(shape, plain); (S.later = S.later || []).push(stood); }
   const come = r.near; r.near = async () => { const g = await come(), off = []; g.traverse((o) => { if (o.name === 'kit-shadow-on-land') off.push(o); }); off.forEach((o) => o.removeFromParent()); return g; };
-  const down = new THREE.Vector3(), q = new THREE.Vector3(), eye = new THREE.Vector3(); let asked = 0, held = 0;
-  const clock = () => { const now = Date.now(); if (now >= asked) { asked = now + 1000; const W = typeof document === 'undefined' ? null : (document.querySelector('t180-world') || {}).W, t = W && W.solar && W.solar.sky ? Date.parse(W.solar.sky().clock) : NaN; held = Number.isFinite(t) && Math.abs(t - now) > 5000 ? t - now : 0; } return now + held; };   // the world's clock, as the stars have it (outside/desert.js turnStars): another hour if it is held at one
+  const down = new THREE.Vector3(), q = new THREE.Vector3(), eye = new THREE.Vector3();
   r.tick = (dt, { camera }) => { const o = at(clock(), LAT, Date.now()); hang.rotation.set(0, -o.line, o.lean);   // turned to the line's bearing, then leaned along it
     down.set(Math.sin(o.lean) * Math.cos(o.line), -Math.cos(o.lean), Math.sin(o.lean) * Math.sin(o.line)); const top = place.y + base + LINE; q.copy(down).multiplyScalar(LINE - 5); U.bob.value.set(place.x + q.x, top + q.y, place.z + q.z); q.copy(down).multiplyScalar(LINE - 6.5); U.lamp.value.set(place.x + q.x, top + q.y, place.z + q.z); U.along.value.copy(down); U.line.value = o.line;
     eye.setFromMatrixPosition(camera.matrixWorld); const thick = Math.max(0.07, eye.distanceTo(U.bob.value) * 0.00055); bob.line.scale.set(thick, 1, thick); };   // never thinner than a pixel, or it flickers
