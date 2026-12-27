@@ -196,7 +196,9 @@ function sandOf(x, z, dot, nz, ground) {
   const sand = mul3(mix3([0.55, 0.255, 0.135], [0.70, 0.405, 0.24], tone), about(nz(0, x / 310, z / 310, 310)) * 0.05 * TINY + about(nz(1, z / 1730 + 0.2, x / 1730 + 0.2, 1730)) * 0.08 * (1 - wide) + about(nz(0, x / 47 + 0.31, z / 47 + 0.31, 47)) * 0.05 * TINY + 1);
   return ground.put(eased(sand, scan, S2));
 }
-function sandAt(x, z, dot = DOT) { if (![x, z, dot].every(Number.isFinite) || !(dot > 0)) throw new Error('worldskin: sand lies at a place'); const nz = noiseAt(dot); return sandOf(x, z, dot, nz, groundAt(x, z, dot, nz)); }
+// loose sand is a little paler than the hard ground between (landskin.js `lies`, for an eye at EYE, where no stones are drawn): cx, cy the clay and the damp of the place
+const paler = (sand, nz, x, z, own, cx = 0, cy = 0) => mul3(sand, 1 + 0.05 * looseAt(nz, x, z) * (1 - cx) * (1 - cy) * (1 - (own ? own.hard : 0)));
+function sandAt(x, z, dot = DOT) { if (![x, z, dot].every(Number.isFinite) || !(dot > 0)) throw new Error('worldskin: sand lies at a place'); const nz = noiseAt(dot), own = groundAt(x, z, dot, nz); return paler(sandOf(x, z, dot, nz, own), nz, x, z, own); }
 
 function skinAt({ x, y: Y, z, n: N, cover = [0, 0], dot = DOT }) {
   const [cx, cy] = cover, nl = Math.hypot(N[0], N[1], N[2]);
@@ -228,7 +230,7 @@ function skinAt({ x, y: Y, z, n: N, cover = [0, 0], dot = DOT }) {
     if (cx > 0) rock = mix3(rock, mul3(eased([0.80, 0.72, 0.62], w2, 0.5), 1 - crust * 0.2), cx * smoothstep(0.25, 0.6, run + 0.18) * 0.86);
   }
   if (loose > 0) {
-    own = groundAt(x, z, dot, nz); let sand = sandOf(x, z, dot, nz, own);
+    own = groundAt(x, z, dot, nz); let sand = paler(sandOf(x, z, dot, nz, own), nz, x, z, own, cx, cy);
     const clay = mix3([0.67, 0.515, 0.385], [0.76, 0.635, 0.505], smoothstep(0.2, 0.8, aAt(3)));
     const dug = smoothstep(0.4, 0.65, cx); sand = mix3(sand, clay.map((v, c) => v * lerp(own.lean[c], 1, dug)), cx);   // ground dug for a road is the place's own, only paler
     sand = mix3(sand, mul3([0.19, 0.115, 0.065], 1 + about(bG) * 0.09 * MID * 2), cy * 0.8);
