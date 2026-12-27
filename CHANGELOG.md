@@ -320,6 +320,13 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Every other stop along the roads has a yard of its own shape too, one piece with the road.** They lay on a rectangle of tar with two straight strips to the highway, all alike, and a car crossed sand to get in.
+  The motel's court runs out wide to the road behind a thin strip of sand;
+  the drive-in cinema, which no road reached, is a fan of trodden earth behind one way that parts in two, with a worn lane behind each row of banks;
+  LONG HAUL lies open along its front for lorries, with a bank of sand and a row of stones at the corner;
+  the visitors' stop has two short mouths round an island;
+  LAST GAS is trodden earth with the tracks of wheels in it.
+  Each is drawn after a real place of its kind seen from above. The buildings stand where they stood. `hub/roads_yards.js`, `outside/network.js`, `roadside/ring/ranks.js`, the places' own files.
 - **A left drag in the hub turns the car, as the right one does.** It swung the camera round the car, stayed at the angle where it was let go, and had to come home before the next car could be chosen. Now it spins the car, with its fling, and a car change starts at once; a press that moves less than 4 px is still a click. The camera's turn by hand round a proto is gone with it. A drag let go outside the window, or lost, ends there. `app/home/world/world.js`, `areas/protos/flight.js`; `orbit.js` is taken out.
 - **HALO is one piece with its road.** The station stood on a kerbed box with two straight strips laid up to it. Its yard has one worn outline now, open to the highway at two curved mouths with an island of sand and the
   sign between them, as real stations have; a clean floor lies under the roof only, and the sand is swept from the highway before it. No building moved and the land is as it was. `hub/roads_yards.js`: a row in `YARDS` for each place.
