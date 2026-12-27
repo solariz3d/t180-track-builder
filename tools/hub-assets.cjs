@@ -14,9 +14,10 @@ const fs = require('fs'), os = require('os'), path = require('path'), { spawn, s
 const ROOT = path.join(__dirname, '..'), ASSETS = path.join(ROOT, 'app/home/world/assets'), SCRIPTS = path.join(__dirname, 'blender');
 const BLENDER = process.env.HUB_BLENDER || 'C:/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe';
 const HOSTS = /^https:\/\/(dl\.polyhaven\.org|ambientcg\.com)\//;
-// THE CAPS, in bytes. The whole map with every surface: no more than what one garage was weighed at compressed (104 MB). An area carries shapes and
-// at most a picture or two of its own: the kit's surfaces are already paid for.
-const CAPS = { whole: { fileBytes: 104e6, videoBytes: 104e6 }, area: { fileBytes: 5e6, videoBytes: 5e6 }, most: { fileBytes: 8e6, videoBytes: 8e6 }, kit: { fileBytes: 30e6, videoBytes: 30e6 } };
+// THE CAPS, in bytes. The whole map with every surface: measured with the hub open and its nine places visited (1600 x 900, no installed cars), the page holds 3.4 GB on the card, of it
+// 1.6 GB frames and shadows, 1.0 GB shapes, 0.8 GB pictures, and these files are 0.1 GB. With all of 256 MB used a card of 8 GB still has about 3 GB left beside Windows. An area carries shapes and
+// at most a picture or two of its own, for the kit's surfaces are already paid for; a family of things with a sheet of its own (kit/baked.js) may ask for `most`.
+const CAPS = { whole: { fileBytes: 256e6, videoBytes: 256e6 }, area: { fileBytes: 5e6, videoBytes: 5e6 }, most: { fileBytes: 25e6, videoBytes: 25e6 }, kit: { fileBytes: 30e6, videoBytes: 30e6 } };
 const LICENCES = ['CC0-1.0', 'own'];
 // CC BY 4.0 as well, but only with its page, its credit line and what was changed in the row, and the credit in README.md, where whoever takes the program reads it
 const credited = (r, readme) => r.licence === 'CC-BY-4.0' && /^https:\/\//.test(r.source || '') && !!r.credit && !!r.changes && readme().includes(r.credit);

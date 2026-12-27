@@ -288,7 +288,15 @@ file in both places.
 - THE WORLD BETWEEN THE PLACES: one large thing on each stretch of road, small ones round it, then quiet.
   - `app/home/world/props/index.js`: the kit for the world between the places: `raise` makes a stretch of road an area (near, far, shadow, lamps), `put` one thing on the land, `heap` many as one draw, `fence`, `wires`
   - `app/home/world/props/shapes.js`: the small things, one master each, with their sizes (`PROPS`), and the painted letters and figures
-  - `app/home/world/props/cars.js`: the dead cars by kind, the lorry, the caravan
+  - `app/home/world/props/cars.js`: the dead cars by kind, the lorry, the caravan: `SET` and `HAUL` name the two files made in Blender; coupe and van are still code
+  - `tools/blender/props_cars/`: `cars.py` and `haul.py` make those two files through `_make.py` (what is in each, how it wears, its far shapes). `_shell.py` cuts a body, `_saloon.py` the saloon and the family's face, `_elders.py` lorry and pickup, `_caravan.py`, `_racer.py`, `_wear.py` seams, rust and the sheet, `_dents.py` what hit each (folds in the sheet, then the metal bent); `cars_still.py`: a picture of any of them
+  - `app/home/world/props/made.js`: the way in for what is made in Blender: a thing's `make()` says `stand()` where it said `box()`, and `raise` brings the file, draws the copies in their paints and gives the far version the light shape
+  - `app/home/world/props/marks.js`: what things leave on the ground: the dark under them (`put` lays it), oil, drips, a tyre's print; one picture, one draw a place
+  - `app/home/world/kit/baked.js`: a thing with pictures of its own, stood many times, each copy in its own paint, from the kit's one call `baked`; its material is `kit/surface.js` `baked`
+  - `app/home/world/assets/props_small/`: `small.glb` and its sheet `small_c.dds`, `small_n.dds` (barrel, tyre, crate, chair, table, engine, rim, jerrycan), `marks_c.dds` the marks, `manifest.json` their sources and licences
+  - `tools/blender/props_small/`: `small.py` makes the shapes and bakes their sheet, `marks.py` paints the marks, `fetch.json` the three scans it starts from
+  - `tools/blender/hubkit.py`: the parts every Blender script here is made with; `Sheet` and `Look` bake a family's pictures and pack them
+  - `app/test/hub-props.test.js`: whatever a place asks for stands there, its nodes are in their files, and every place shares one shader
   - `app/home/world/props/painter.js`: the painter's walls: `painting` puts one on a wall, round a tank or on a rock; the sheet is fetched once for all
   - `app/home/world/assets/props/painter.dds`: the painter's sheet, all the walls in one picture, made by `tools/hub-painter.cjs`
   - `app/home/world/assets/props/manifest.json`: what lies in that folder, where it came from and its licence, for `tools/hub-assets.cjs`
@@ -318,8 +326,9 @@ file in both places.
   - `app/home/world/areas/cable_ferry/index.js`: the cable ferry by the south loop: the wire and its towers, the boat, the hut, the boats, the stage, the rock with marks; `onWater` lays its shadow on the river and not on the bed
   - `app/home/world/areas/north_arch/index.js`: two places by name: `north_arch`, the arch the north-east road runs under, with the marks beside the way; `north_pool`, the pool, palms, reeds and camp at that road's end; and the skin the rock wears
   - `app/home/world/areas/north_arch/rock.js`: the sums of both: the arch between two walls, fallen blocks, the pool's bank and water, every height asked of the land (pure)
-  - `app/home/world/areas/breakers/index.js`: the breaker's yard by the drift track: where everything in it stands (`AT`), the crane, the stacks, the fence of doors, the gate, the tyres, its lamps
-  - `app/home/world/areas/breakers/hulks.js`: what is left of a car, in few triangles: the bare shell, the pressed one, a door, an engine, a worn tyre
+  - `app/home/world/areas/breakers/index.js`: the breaker's yard by the drift track: where everything in it stands (`AT`), the stacks, the fence of doors, the tyres, its lamps; it stands the crane and the gate from `props_yard/yard.glb`
+  - `tools/blender/props_yard/yard.py`: the crane, the gate, the footings and the racer's pole, a node for each paint, on one sheet (`app/home/world/assets/props_yard/`: `yard.glb`, `yard_c.dds`, `yard_n.dds`, `manifest.json`); `bars()` and `bar()`: strips of the sheet that any thin bar or rope is laid with
+  - `app/home/world/areas/breakers/hulks.js`: what is left of a car: the bare shell, the pressed one and a door (the saloon of `props/cars.js`, cut and crushed; `look()` keeps neighbours from being alike), an engine, a worn tyre
   - `app/home/world/areas/first_line/index.js`: the old survey stakes that go straight at the tower of rock where the road to the south face bends: the two rows (`ROWS`), how a stake grows toward the rock (`sizeAt`), the tripod over its mark, what was left beside it
   - `app/home/world/areas/pendulum/index.js`: the pendulum in the south: the tripod (`tripod`, `mast`), the bowl of sand with its strokes, shadow and lantern light in one shader (`sandOf`), the bob and its line (`bobOf`), which alone move
   - `app/home/world/areas/pendulum/sums.js`: its sums: where the bob is at a moment and how its line has turned (`at`), the bowl and its bank (`bank`, `ramp`), and the same as ground for the bake (`dig`) (pure). `app/test/hub-pendulum.test.js`
