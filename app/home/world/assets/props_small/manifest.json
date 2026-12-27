@@ -1,0 +1,10 @@
+{
+  "area": "props_small",
+  "caps": {"fileBytes":14000000,"videoBytes":14000000},
+  "files": [
+    {"file":"small.glb","source":"https://polyhaven.com/a/old_tyre https://polyhaven.com/a/metal_jerrycan https://polyhaven.com/a/rusted_wheel_rim_01","licence":"CC0-1.0","author":"tyre MP, jerrycan Sean Buckley, rim John Hutcheson; all else in it T-180"},
+    {"file":"small_c.dds","source":"https://polyhaven.com/a/old_tyre https://polyhaven.com/a/metal_jerrycan https://polyhaven.com/a/rusted_wheel_rim_01","licence":"CC0-1.0","author":"tyre MP, jerrycan Sean Buckley, rim John Hutcheson; all else in it T-180"},
+    {"file":"small_n.dds","source":"https://polyhaven.com/a/old_tyre https://polyhaven.com/a/metal_jerrycan https://polyhaven.com/a/rusted_wheel_rim_01","licence":"CC0-1.0","author":"tyre MP, jerrycan Sean Buckley, rim John Hutcheson; all else in it T-180"},
+    {"file":"marks_c.dds","source":"tools/blender/props_small/","licence":"own","author":"T-180"}
+  ]
+}

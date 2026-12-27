@@ -287,6 +287,13 @@ file in both places.
   - `app/home/world/props/index.js`: the kit for the world between the places: `raise` makes a stretch of road an area (near, far, shadow, lamps), `put` one thing on the land, `heap` many as one draw, `fence`, `wires`
   - `app/home/world/props/shapes.js`: the small things, one master each, with their sizes (`PROPS`), and the painted letters and figures
   - `app/home/world/props/cars.js`: the dead cars by kind, the lorry, the caravan
+  - `app/home/world/props/made.js`: the way in for what is made in Blender: a thing's `make()` says `stand()` where it said `box()`, and `raise` brings the file, draws the copies in their paints and gives the far version the light shape
+  - `app/home/world/props/marks.js`: what things leave on the ground: the dark under them (`put` lays it), oil, drips, a tyre's print; one picture, one draw a place
+  - `app/home/world/kit/baked.js`: a thing with pictures of its own, stood many times, each copy in its own paint, from the kit's one call `baked`; its material is `kit/surface.js` `baked`
+  - `app/home/world/assets/props_small/`: `small.glb` and its sheet `small_c.dds`, `small_n.dds` (barrel, tyre, crate, chair, table, engine, rim, jerrycan), `marks_c.dds` the marks, `manifest.json` their sources and licences
+  - `tools/blender/props_small/`: `small.py` makes the shapes and bakes their sheet, `marks.py` paints the marks, `fetch.json` the three scans it starts from
+  - `tools/blender/hubkit.py`: the parts every Blender script here is made with; `Sheet` and `Look` bake a family's pictures and pack them
+  - `app/test/hub-props.test.js`: whatever a place asks for stands there, its nodes are in their files, and every place shares one shader
   - `app/home/world/props/painter.js`: the painter's walls: `painting` puts one on a wall, round a tank or on a rock; the sheet is fetched once for all
   - `app/home/world/assets/props/painter.dds`: the painter's sheet, all the walls in one picture, made by `tools/hub-painter.cjs`
   - `app/home/world/assets/props/manifest.json`: what lies in that folder, where it came from and its licence, for `tools/hub-assets.cjs`

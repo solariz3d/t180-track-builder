@@ -89,7 +89,7 @@ For a thing one walks up to, whose detail (seams, dents, grain, rust along an ed
 
 ## Files, licences, caps
 
-- One folder and one `manifest.json` per area, written by the command: 5 MB of files and of video memory each (8 at most, if you raise it and say why); the kit 30; the whole 90. `node tools/hub-assets.cjs <area> --check` says where you stand.
+- One folder and one `manifest.json` per area, written by the command: 5 MB of files and of video memory each (16 at most, for a family with a sheet of pictures of its own; say why); the kit 30; the whole 256 (`tools/hub-assets.cjs` says from what reading). `node tools/hub-assets.cjs <area> --check` says where you stand.
 - Anything you did not make needs its row by hand: source page, `CC0-1.0`, author. Poly Haven and ambientCG only.
 - A picture of your own ships as `.dds` with mips, never inside the `.glb` (the app's content policy refuses those). Ask first whether a kit surface with a tint does it.
 - A shadow picture is 20 MB of video memory at `size: 2048` and 5 at 1024; it is not in the caps. One per place, 1024 for a small one.
