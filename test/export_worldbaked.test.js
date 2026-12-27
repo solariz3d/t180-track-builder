@@ -8,7 +8,7 @@ const cars = (async () => { const W = await openWorld(), { THREE, kit } = W, sha
   const table = {}, draws = drawsOf({ ...W, told: () => null }, group, { name: 'made up', table }); return { part, table, runs: draws.flatMap((d) => d.runs), draws }; })();
 const area = (runs, table, want) => runs.filter((q) => want(table[q.key].colour)).reduce((s, q) => s + q.pick.length, 0);
 
-test('each copy wears its own paint', async () => { const { runs, table } = await cars, at = (x) => runs.filter((q) => q.at.some((m) => Math.abs(m.elements[12] - x) < 1)), red = ([r, g, b]) => r > 2 * g && r > 2 * b, teal = ([r, g, b]) => g > 1.5 * r && b > 1.5 * r;
+test('each copy wears its own paint', async () => { const { runs, table } = await cars, at = (x) => runs.filter((q) => q.at.some((m) => Math.abs(m.elements[12] - x) < 1)), red = ([r, g, b]) => r > 4 * g && r > 4 * b, teal = ([r, g, b]) => g > 1.5 * r && b > 1.5 * r;
   for (const [own, other, of] of [[0, 10, red], [10, 0, teal]]) { const n = area(at(own), table, of), m = area(at(other), table, of); assert.ok(n > 200 && n > 3 * m, `${n} faces in its own paint, ${m} on the other`); } });   // a wreck is rust for the most part
 test('every face is drawn once for each copy', async () => { const { draws } = await cars; for (const d of draws) assert.equal(d.runs.reduce((s, q) => s + q.pick.length * q.at.length, 0), 2 * d.shape.tris); });
 test('its colours are known, and a row of the look\'s table takes it', async () => { const { runs, table } = await cars; for (const q of runs) { assert.ok(Array.isArray(table[q.key].colour)); assert.ok(kindOf(q.is) && kindOf(q.is).style, q.is); } });
