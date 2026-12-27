@@ -1,7 +1,7 @@
 // export_worldwrite.test.js: node --test test/export_worldwrite.test.js. The world's roads, what stands by them and all its other things as pieces for the game (src/export/worldroads.js, worldwrite.js,
 // worldwhole.js openIn): lines where the hub draws them, one road over another only once, nothing gone before what follows it is there, and nothing left out without a word.
 const test = require('node:test'), assert = require('node:assert/strict');
-const { roadPieces, roadPicture, sidePieces, COLUMNS, REPEAT } = require('../src/export/worldroads.js'), { stepped, hitMeshes, goesTo } = require('../src/export/worldwrite.js'), { openIn, named, listen, PageWorker } = require('../src/export/worldwhole.js');
+const { roadPieces, roadPicture, sidePieces, COLUMNS, REPEAT } = require('../src/export/worldroads.js'), { stepped, hitMeshes, goesTo, ended } = require('../src/export/worldwrite.js'), { openIn, named, listen, PageWorker } = require('../src/export/worldwhole.js');
 
 // a straight road along z, 8 m wide, rows 3 m apart; middle: which line; give: m to the edge of another road
 const strip = ({ rows = 5, middle = 1, give = 6, lines = 1, y = 2 } = {}) => { const across = [-4, 0, 4], position = [], normal = [], aRoad = [], aRank = [], aDress = [], index = [];
@@ -61,3 +61,13 @@ test('a kit material\'s own colour is found, with one skin or several, and not a
 
 test('water is told by its name, a shader\'s own colour before a guess, and what nobody named stays unknown', () => { const of = (place, o, m = '') => named(place, { name: o }, { name: m });
   assert.ok(of('', 'desert-river-3').water); assert.ok(!of('hub', 'soil').water); assert.match(of('hub', '', 'soil').from, /materials\.js/); assert.match(of('hub', 'steel frame of a wall').from, /materials\.js/, 'both a colour and a guess fit it'); assert.match(of('cinema', 'cinema-canvas').from, /guess/); assert.equal(of('x', 'zzz'), null); });
+
+test('what the hub draws no farther than its reach ends there in the game too, near and far, and the rest of the place goes on', () => {
+  const T = [[0, 0, 0], [0, 0, 1], [1, 0, 0]], tyre = (what) => tri(T, { what, reach: 1600 }), hill = (what) => tri(T, { what }), names = (l) => l.map((p) => p.what);
+  const { rest, short } = ended({ near: [tyre('tyre'), hill('hill')], middles: [{ from: 120, pieces: [tyre('tyre, middle'), hill('hill, middle')] }], far: null, high: [tyre('tyre, far'), hill('hill, far')] }, 900);
+  assert.deepEqual([names(rest.near), names(rest.high), rest.middles.map((m) => names(m.pieces))], [['hill'], ['hill, far'], [['hill, middle']]]);
+  assert.ok(short.length > 1); assert.equal(short[0].from, 0); for (const [i, s] of short.entries()) { assert.ok(s.pieces.every((p) => /^tyre/.test(p.what))); if (i) assert.equal(s.from, short[i - 1].to); } const last = short[short.length - 1]; assert.deepEqual(names(last.pieces), ['tyre, far']); assert.ok(last.to >= 1600 && last.to < 2500, String(last.to)); });
+test('a place with nothing of a short reach is left as it was', () => { const own = { near: [tri([[0, 0, 0], [0, 0, 1], [1, 0, 0]])], middles: [], far: null, high: undefined }, r = ended(own, 900); assert.equal(r.short, null); assert.deepEqual(r.rest, own); });
+test('the reach is read from the thing the hub hung it on, for all that stands under it', async () => {
+  const PLACE = require('../src/export/worldplace.js'), W = await PLACE.openWorld(), { THREE } = W, group = new THREE.Group(), square = new THREE.Group(), box = () => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), W.kit.surface('concrete')); m.name = 'a-block'; return m; }; square.userData.reach = 1600; square.add(box()); group.add(square, box());
+  assert.deepEqual(PLACE.piecesOf(PLACE.drawsOf(W, group, { table: {} })).map((p) => p.reach), [1600, undefined]); });

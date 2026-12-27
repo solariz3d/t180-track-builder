@@ -108,3 +108,5 @@ test('a cliff under a ledge looks outward to its top, and the ledge still looks 
 test('turning the steep faces moves none of them', () => { const a = ledge(), b = turned(a), at = (m) => [...m.indices].map((v) => [...m.positions.subarray(3 * v, 3 * v + 3)]); assert.deepEqual(at(b), at(a)); });
 test('a strip that stands upright in a joint keeps what its points say', () => { const m = { ...ledge(), positions: new Float32Array([0, 10, 0, 4, 10, 0, 0, 10, -4, 0, 0, 0, 4, 0, 0]) }, b = turned(m); assert.deepEqual([...b.normals], [...m.normals]); });
 test('a mesh that would have more points than the game takes is refused', () => { const { faced } = require('../src/export/look/facing.js'), n = 65535, m = { ...ledge(), positions: new Float32Array(3 * n), normals: new Float32Array(3 * n).fill(1), uvs: new Float32Array(2 * n) }; m.positions.set(ledge().positions); assert.throws(() => faced(m, require('../src/export/worldland.js').drawn, 0.64), /more than the game takes/); });
+
+test('the rock the airfield lies in wears rock, not painted metal', () => assert.equal(require('../src/export/look/index.js').kindOf('base:face').id, 'rock'));

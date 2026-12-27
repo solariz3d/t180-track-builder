@@ -115,6 +115,8 @@ const AIR = /beam|halo-(air|wet|brush|spill)|steam|smoke|flare|-air$|lamp-pools/
 // what a mesh wears of the kit: what its material was asked for as, or the mesh itself, unless the place has since put a named material of its own on it
 function groundUnder({ THREE }, o) { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const m = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld); if (o.isInstancedMesh && o.count) { const q = new THREE.Matrix4(); o.getMatrixAt(0, q); m.copy(g.boundingSphere.center).applyMatrix4(q).applyMatrix4(o.matrixWorld); } return SKIN.leanAt(m.x, m.z); }
 const wearsOf = (W, o, m) => (W.told && W.told(m)) || m.userData.wears || (!m.name || /^kit-/.test(m.name) ? o.userData.wears : null);
+// userData.reach: m, on a thing the hub draws no farther than that (walls and tyres beside a track)
+const reachOf = (o) => { let a = o; while (a && !a.userData.reach) a = a.parent; return a ? a.userData.reach : undefined; };
 function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = false, wet = false, from: seenFrom = 0, table = {}, leftOut = [] } = {}) {
   const { THREE } = W, out = [], plainName = (s) => s.replace(/^kit-/, '');
   const drop = (what, why, tris) => { const k = `${what}|${why}`; let e = leftOut.find((q) => q.k === k); if (!e) leftOut.push(e = Object.defineProperty({ what, why, triangles: 0 }, 'k', { value: k })); e.triangles = Math.max(e.triangles, tris); };
@@ -160,7 +162,7 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     if (W.told && !shape.hue) { const hue = GREEN.hueOf(o, g); if (hue) shape.hue = hue; }
     const inside = WINDOWS.litOf(m); if (inside) for (const q of runs) q.lit = inside;
     for (const q of runs) if (!q.is) q.is = q.key.startsWith('named-') ? key : q.key.replace(/\+(both|clear)/g, '');
-    out.push({ shape, runs: runs.filter((q) => q.at.length), what, both, clear, leafy: g.userData.leaves > 0, ...(mark ? { mark, told: MARKS.toldOf(mark, g) } : {}), sheet: !!(m.polygonOffset || (m.transparent && !m.depthWrite)), order: o.renderOrder }); };
+    out.push({ shape, runs: runs.filter((q) => q.at.length), what, both, clear, leafy: g.userData.leaves > 0, reach: reachOf(o), ...(mark ? { mark, told: MARKS.toldOf(mark, g) } : {}), sheet: !!(m.polygonOffset || (m.transparent && !m.depthWrite)), order: o.renderOrder }); };
   const walk = (o, chosen = false) => {
     if (!o.visible && !chosen) return;
     if (o.isLOD) { if (o.levels.length) walk(o.levels[seenFrom ? Math.max(0, o.levels.findLastIndex((l) => l.distance <= seenFrom)) : far ? o.levels.length - 1 : 0].object, true); return; }
@@ -249,7 +251,7 @@ function woodOf({ shape, runs, ...d }) {
 }
 function piecesOf(draws) {
   const out = [];
-  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear, homeL, homeT, hue }, runs, what, both, clear, sheet, order, leafy, mark, told } of draws.map(woodOf)) for (const { at, pick, key, is, leafCut, wood, made: own, print, proud = 0, lit } of runs) {
+  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear, homeL, homeT, hue }, runs, what, both, clear, sheet, order, leafy, reach, mark, told } of draws.map(woodOf)) for (const { at, pick, key, is, leafCut, wood, made: own, print, proud = 0, lit } of runs) {
     // only the points this run uses
     const nt = pick ? pick.length : tris, id = new Map(), local = new Uint32Array(nt * 3); for (let i = 0; i < nt * 3; i++) { const v = ix[pick ? 3 * pick[(i / 3) | 0] + i % 3 : i]; let k = id.get(v); if (k === undefined) id.set(v, k = id.size); local[i] = k; }
     const vs = [...id.keys()], nv = vs.length, n = at.length, positions = new Float32Array(3 * nv * n), normals = new Float32Array(3 * nv * n), uvs = new Float32Array(2 * nv * n), indices = new Uint32Array(3 * nt * n);
@@ -263,7 +265,7 @@ function piecesOf(draws) {
     if (print) { for (let i = 0; i < uvs.length; i += 2) uvs.set(print.uv(uvs[i], uvs[i + 1]), i); if (proud) for (let i = 0; i < positions.length; i++) positions[i] += normals[i] * proud; }
     const four = (a) => { const o = new Float32Array(4 * nv * n); for (let j = 0; j < n; j++) vs.forEach((v, i) => { for (let k = 0; k < 4; k++) o[4 * (j * nv + i) + k] = a[4 * v + k]; }); return o; };
     if (both && made) for (let i = 0; i < normals.length; i += 3) if (normals[i + 1] < 0) for (let k = 0; k < 3; k++) normals[i + k] *= -1;
-    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet: sheet && !print, order, leafy, ...(wood ? { wood } : {}), ...(print ? { print } : {}), ...(lit ? { lit } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(homeL ? { homeL: four(homeL), homeT: four(homeT) } : {}), ...(hue ? { hue: four(hue) } : {}), ...(mark ? { mark, told: told && four(told) } : {}), ...(leafCut === undefined ? {} : { leafCut }), ...(own ? { made: own } : {}) }); }
+    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet: sheet && !print, order, leafy, ...(reach ? { reach } : {}), ...(wood ? { wood } : {}), ...(print ? { print } : {}), ...(lit ? { lit } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(homeL ? { homeL: four(homeL), homeT: four(homeT) } : {}), ...(hue ? { hue: four(hue) } : {}), ...(mark ? { mark, told: told && four(told) } : {}), ...(leafCut === undefined ? {} : { leafCut }), ...(own ? { made: own } : {}) }); }
   return out;
 }
 

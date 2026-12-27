@@ -79,13 +79,13 @@ export async function besideOf(ctx, kit, Q) {
     const part = (lite) => { const m = new Mesher(); SHAPES[kind](m, lite, ...more); return m.part(kit, `circuit-${name}${lite ? '-far' : ''}`); }, near = part(false), far = part(true), { tile, far: farAt } = KINDS[kind];
     own.push(...near.prims.map((p) => p.geometry), ...far.prims.map((p) => p.geometry));
     const root = kit.many(near, places.map(spot(name)), { far, farAt, tile, wear, shadow: S, cast: false }), squares = root.children.length; root.traverse((o) => { o.userData.noShadow = true; }); group.add(root);
-    for (const o of root.children) things.push({ o, x: o.position.x, y: o.position.y, z: o.position.z, r: tile, reach: KINDS[kind].reach });
+    for (const o of root.children) { o.userData.reach = KINDS[kind].reach; things.push({ o, x: o.position.x, y: o.position.y, z: o.position.z, r: tile, reach: KINDS[kind].reach }); }
     stats.copies += places.length; stats.near.tris += near.tris * places.length; stats.near.draws += near.prims.length * squares; stats.far.tris += far.tris * places.length; stats.far.draws += far.prims.length * squares;
     await ctx.breathe(); };
   // the wall and the tyres are made in Blender (tools/blender/props_spans/spans.py track()), in the frames of parts.js, whose own block and tyres say how large they are
   const made = E.blocks.length || E.tyres.length ? await kit.load(SPANS.file) : null, baked = async (kind, node, places, paints) => { if (!places.length) return; const { tile, far: farAt, reach } = KINDS[kind], at = spot(node), near = partOf(made, node), far = partOf(made, `${node}_far`);
     const root = kit.baked(near, places.map((q, i) => { const m = at(q, i); return { m, paint: paintOf(paints ? paints[i % paints.length] : null, 2, m) }; }), { sheet: SPANS.sheet, far, at: farAt, tile, many: 1, shadow: S, cast: false, name: `circuit-${node}` }), squares = root.children.length; root.traverse((o) => { o.userData.noShadow = true; }); group.add(root);
-    for (const o of root.children) things.push({ o, x: o.position.x, y: o.position.y, z: o.position.z, r: tile, reach }); const n = (p) => p.prims.reduce((t, q) => t + q.geometry.index.count / 3, 0);
+    for (const o of root.children) { o.userData.reach = reach; things.push({ o, x: o.position.x, y: o.position.y, z: o.position.z, r: tile, reach }); } const n = (p) => p.prims.reduce((t, q) => t + q.geometry.index.count / 3, 0);
     stats.copies += places.length; for (const [k, p] of [['near', near], ['far', far]]) { stats[k].tris += n(p) * places.length; stats[k].draws += p.prims.length * squares; } await ctx.breathe(); };
   await baked('block', 'wallblock', E.blocks);
   await stand('rail', 'rail', E.rails, WEAR);
