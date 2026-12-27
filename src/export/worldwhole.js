@@ -62,7 +62,7 @@ function listen(THREE) {
   const seen = [], proto = THREE.BufferAttribute.prototype, was = proto.addUpdateRange;
   proto.addUpdateRange = function (start, count) { if (count === ROW && this.array.length === LIST) { const a = this.array, colour = [0, 1, 2].map((k) => +(a[start + k] * a[start + 4 + k]).toFixed(4)); seen.push({ at: start / 4, before: new THREE.Material().id, colour }); } return was.call(this, start, count); };
   // [colour of each of its skins], or null where it wears nothing of the kit's
-  return (m) => { const rows = m && m.worn && m.worn.rows; if (!rows) return null; const out = rows.map((at) => { let best = null; for (const r of seen) if (r.at === at && (!best || Math.abs(r.before - m.id) < Math.abs(best.before - m.id))) best = r; return best && best.colour; }); return out.every(Boolean) ? out : null; };
+  return (m) => { const rows = m && m.worn && m.worn.rows; if (!rows) return null; const out = rows.map((at) => { let best = null; for (const r of seen) if (r.at === at && (!best || Math.abs(r.before - m.id) < Math.abs(best.before - m.id))) best = r; return best && best.colour; }); return out.length && out.every(Boolean) ? out : null; };
 }
 
 async function openWhole({ say = () => {} } = {}) {
