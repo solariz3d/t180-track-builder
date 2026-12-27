@@ -4,6 +4,7 @@
 //   bank(big, small)     as hotel(big, small) in hotel.js, in the same frame; its cross street is on -x
 import { rng } from '../aqueduct/mesh.js';
 import { both, wall, panes, cornice, blocks } from './hotel.js';
+import { room, pane } from './fronthands.js';
 
 const PI = Math.PI, W = 16.6, D = 24, G = 4.9, TOP = 9.4;   // m: wide, deep, the upper floor, the walls' top
 
@@ -23,7 +24,7 @@ export function bank(big, small = big) {
   w.box('concrete', 6.0, 0.17, 1.9, 0, 0, 0.75); w.box('concrete', 5.4, 0.17, 1.5, 0, 0.17, 0.6);
   for (const k of [-1, 1]) { w.box('white', 0.95, 0.24, 0.95, k * 2.05, 0.34, 0.75); w.cyl('white', 0.36, 0.3, 3.1, k * 2.05, 0.58, 0.75, { seg: 20 }); w.fine(() => { w.cyl('white', 0.42, 0.42, 0.12, k * 2.05, 0.58, 0.75, { seg: 20 }); w.cyl('white', 0.31, 0.42, 0.18, k * 2.05, 3.58, 0.75, { seg: 20 }); }); w.box('white', 0.92, 0.16, 0.92, k * 2.05, 3.74, 0.75); w.box('white', 0.8, 3.6, 0.3, k * 2.05, 0.3, 0.1); }
   w.box('white', 5.2, 0.55, 1.2, 0, 3.9, 0.65); w.box('white', 5.6, 0.14, 1.45, 0, 4.45, 0.7); w.side('white', [[-2.8, 0], [2.8, 0], [0, 0.95]], 1.3, 0, 4.59, 0.66); w.fine(() => word(w, 'black', 0.32, 0, 4.02, 1.26, 0.06, 0.03));
-  w.box('glass', 3.0, 3.5, 0.02, 0, 0.34, -0.95); w.box('timber', 3.2, 0.7, 0.1, 0, 3.2, -0.9); for (const x of [-1.5, -0.03, 1.5]) w.box('brown', 0.16, 3.0, 0.12, x, 0.34, -0.88); w.box('brown', 3.0, 0.5, 0.1, 0, 0.34, -0.88); for (const k of [-1, 1]) w.box('concrete', 0.1, 3.9, 0.95, k * 1.58, 0, -0.5); w.box('concrete', 3.2, 0.34, 0.9, 0, 0, -0.45);
+  room(w.small, [-1.55, 0.34, -4.2, 1.55, 3.84, -1.0], 'papers', true, 4); pane(w.small, -1.5, 0.34, 1.5, 3.84, -0.95); w.box('timber', 3.2, 0.7, 0.1, 0, 3.2, -0.9); for (const x of [-1.5, -0.03, 1.5]) w.box('brown', 0.16, 3.0, 0.12, x, 0.34, -0.88); w.box('brown', 3.0, 0.5, 0.1, 0, 0.34, -0.88); for (const k of [-1, 1]) w.box('concrete', 0.1, 3.9, 0.95, k * 1.58, 0, -0.5); w.box('concrete', 3.2, 0.34, 0.9, 0, 0, -0.45);
   for (const k of [-1, 1]) { w.box('black', 0.07, 0.07, 0.45, k * 3.0, 3.05, 0.3); w.ball('globe', 0.19, k * 3.0, 2.9, 0.55, 2); }
   // the cornice, and the parapet stepped up to the word
   cornice(w, -h, h, TOP - 0.55, { high: 1.0, deep: 0.8, wears: 'concrete' });

@@ -8,13 +8,14 @@
 //   wall(w, wears, x0, x1, y0, y1, holes, t)      a wall in the plane z = 0 looking to +z, with holes [x, y, wide, high] (x their middle, y their sill)
 //   panes(w, holes, o)     what stands in them: glass, sash, sill. o: { lit(i): a lamp behind it after dusk, blind(i): how far down its blind is, 0 to 1, sash, sill: what they wear }
 //   cornice(w, x0, x1, y, o)     a cornice along the top of such a wall; o: { deep, high, every }
-//   blocks(w, x0, x1, y0, y1, holes, seed)        rough stones in courses over such a wall, round its holes
+//   blocks(w, x0, x1, y0, y1, holes)              a skin of rough stones over such a wall, round its holes
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { rng } from '../aqueduct/mesh.js';
 import { strokes } from '../stops/parts.js';
+import { sash, pane, room, bracket, light, spread, awning as cloth } from './fronthands.js';
 
 const PI = Math.PI;
-export function both(big, small) { let to = big; const w = { outline: (...a) => big.outline(...a), at: (x, y, z, turn, fn) => { big.at(x, y, z, turn, () => (small === big ? fn(w) : small.at(x, y, z, turn, () => fn(w)))); return w; }, fine: (fn) => { const was = to; to = small; fn(w); to = was; return w; } };
+export function both(big, small) { let to = big; const w = { small, get sky() { return small.sky; }, set sky(k) { big.sky = small.sky = k; }, outline: (...a) => big.outline(...a), at: (x, y, z, turn, fn) => { big.at(x, y, z, turn, () => (small === big ? fn(w) : small.at(x, y, z, turn, () => fn(w)))); return w; }, fine: (fn) => { const was = to; to = small; fn(w); to = was; return w; } };
   for (const k of ['put', 'box', 'cyl', 'ball', 'side', 'plate', 'tube', 'bars', 'neon']) w[k] = (...a) => { to[k](...a); return w; }; return w; }
 export function wall(w, wears, x0, x1, y0, y1, holes = [], t = 0.32) {
   const cut = holes.map(([x, y, a, b]) => [[x - a / 2, y], [x + a / 2, y], [x + a / 2, y + b], [x - a / 2, y + b]]);
@@ -23,21 +24,17 @@ export function wall(w, wears, x0, x1, y0, y1, holes = [], t = 0.32) {
 // a word in flat bars with square ends: a quarter of what the round ones cost, for letters that are seen from afar too
 const letters = (w, wears, text, h, x, y, z, t, d) => { for (const l of strokes(text, h).lines) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], [c, e] = l[i + 1]; w.box(wears, Math.hypot(c - a, e - b) + t * 0.85, t, d, x + (a + c) / 2, y + (b + e) / 2 - t / 2, z, { rz: Math.atan2(e - b, c - a) }); } };
 const sheet = (w, wears, x, y, a, b, z) => w.put(wears, () => new THREE.PlaneGeometry(a, b).translate(x, y + b / 2, z));
-export function panes(w, holes, { lit = () => false, blind = () => 0, sash = 'white', sill = 'white', deep = 0.2 } = {}) {
-  holes.forEach(([x, y, a, b], i) => { sheet(w, lit(i) ? 'glass' : 'glasspane', x, y, a, b, -deep);
-    w.box(sill, a + 0.3, 0.13, 0.3, x, y - 0.115, 0.03);
-    w.fine(() => { const down = blind(i); if (down) sheet(w, 'cream', x, y + b * (1 - down), a, b * down, -deep + 0.012);
-      for (const k of [-1, 1]) w.box(sash, 0.09, b, 0.08, x + k * (a / 2 - 0.045), y, -deep + 0.05); for (const v of [0, b / 2 - 0.035, b - 0.09]) w.box(sash, a, 0.08, 0.08, x, y + v, -deep + 0.055); }); }); }
+export function panes(w, holes, { lit = () => false, blind = () => 0, sash: trim = 'white', sill = 'white', deep = 0.2 } = {}) {
+  holes.forEach(([x, y, a, b], i) => void blind(i) || sash(w.small, x, y, a, b, { trim, head: 'none', at: -deep - 0.05, lit: lit(i), look: i + 1.37 * holes.length, stone: sill === 'concrete' ? 'sill' : `trim:${sill}` })); }
 
 export function cornice(w, x0, x1, y, { deep = 0.85, high = 1.0, every = 0.8, wears = 'white' } = {}) {
-  const L = x1 - x0, mid = (x0 + x1) / 2; w.box(wears, L, high * 0.42, 0.14, mid, y, 0.07); w.box(wears, L + 0.1, high * 0.12, 0.3, mid, y + high * 0.42, 0.15);
-  w.box(wears, L + deep * 0.5, high * 0.18, deep, mid, y + high * 0.74, deep / 2); w.box(wears, L + deep * 0.5, high * 0.1, deep + 0.12, mid, y + high * 0.92, deep / 2 + 0.06);
-  w.fine(() => { const n = Math.round(L / every); for (let i = 0; i <= n; i++) w.box(wears, 0.2, high * 0.22, deep * 0.72, x0 + 0.12 + (L - 0.24) * i / n, y + high * 0.53, deep * 0.36); }); }
+  const L = x1 - x0, mid = (x0 + x1) / 2, tin = wears === 'white', t = tin ? 'iron:white' : wears; w.box(tin ? 'cornice:white' : wears, L, high * 0.5, 0.14, mid, y, 0.07); w.box(t, L + 0.1, high * 0.1, 0.24, mid, y - 0.04, 0.12);
+  w.box(t, L + deep * 0.5, high * 0.18, deep, mid, y + high * 0.74, deep / 2); w.box(t, L + deep * 0.5, high * 0.1, deep + 0.12, mid, y + high * 0.92, deep / 2 + 0.06);
+  w.fine(() => { for (const x of spread(x0 + 0.12, x1 - 0.12, every * 1.5)) bracket(w, t, x, y + high * 0.1, high * 0.64, deep * 0.84, 0.16); }); }
 
 export function blocks(w, x0, x1, y0, y1, holes = [], seed = 1, wears = 'concrete') {
-  const r = rng(seed), rows = Math.max(1, Math.round((y1 - y0) / 0.46)), h = (y1 - y0) / rows, rough = () => w.fine(() => {
-    for (let j = 0; j < rows; j++) { const y = y0 + j * h, edge = [x0, ...holes.filter(([, v, , b]) => v < y + h - 0.02 && v + b > y + 0.02).sort((p, q) => p[0] - q[0]).flatMap(([x, , a]) => [x - a / 2, x + a / 2]), x1];
-      for (let k = 0; k < edge.length; k += 2) { const a = edge[k], b = edge[k + 1], n = Math.max(1, Math.round((b - a) / 0.95)); let x = a; for (let i = 0; i < n; i++) { const e = i === n - 1 ? b : a + (b - a) * (i + 1) / n + (r() - 0.5) * 0.24, d = 0.05 + r() * 0.07; if (e - x > 0.08) w.box(wears, e - x - 0.03, h - 0.03, d, (x + e) / 2, y + 0.015, d / 2); x = e; } } } }); rough(); }
+  const face = wears === 'concrete' ? 'rock' : wears, xs = [...new Set([x0, x1, ...holes.flatMap(([x, , a]) => [x - a / 2, x + a / 2]).filter((x) => x > x0 && x < x1)])].sort((p, q) => p - q);
+  for (let i = 0; i + 1 < xs.length; i++) { const [a, b] = [xs[i], xs[i + 1]], m = (a + b) / 2, ys = [y0, ...holes.filter(([x, , q]) => Math.abs(x - m) < q / 2).sort((p, q) => p[1] - q[1]).flatMap(([, y, , q]) => [Math.max(y0, y), Math.min(y1, y + q)]), y1]; for (let k = 0; k < ys.length; k += 2) if (ys[k + 1] - ys[k] > 0.02) w.box(face, b - a, ys[k + 1] - ys[k], 0.075, m, ys[k], 0.0375); } }
 
 // iron: a balcony under a pair of windows, on slanting brackets, and the ladder to the next one
 function iron(w, x, y, wide, up) { w.fine(() => { const d = 1.05, s = 'black'; for (let i = 0; i < 6; i++) w.box(s, wide, 0.03, 0.09, x, y, 0.12 + i * 0.18); for (const k of [-1, 1]) { w.tube(s, [[x + k * wide * 0.36, y, d], [x + k * wide * 0.36, y - 0.85, 0.04]], 0.025, 4); w.box(s, 0.03, 0.03, d, x + k * wide / 2, y + 0.92, d / 2); }
@@ -45,11 +42,12 @@ function iron(w, x, y, wide, up) { w.fine(() => { const d = 1.05, s = 'black'; f
   if (up) { const X = x + wide / 2 - 0.35; for (const k of [-0.2, 0.2]) w.box(s, 0.035, up, 0.035, X + k, y, 0.55); for (let v = 0.3; v < up; v += 0.32) w.box(s, 0.4, 0.025, 0.025, X, y + v, 0.55); } }); }
 
 // a cloth awning over shop glass: sloping, its stripes run down it, a scalloped edge hanging in front
-function awning(w, x, y, wide, a, b, deep = 1.35, drop = 0.75) { const n = Math.max(3, Math.round(wide / 0.55)) | 1; for (let i = 0; i < n; i++) { const x0 = x - wide / 2 + wide * i / n, x1 = x0 + wide / n, s = i % 2 ? b : a; w.plate(s, [[x0, y, 0.05], [x1, y, 0.05], [x1, y - drop, deep], [x0, y - drop, deep]], 0.03); w.box(s, x1 - x0, 0.24, 0.02, (x0 + x1) / 2, y - drop - 0.24, deep); } }
+const awning = (w, x, y, wide, a, b) => cloth(w.small, x - wide / 2, x + wide / 2, y + 0.04, 1.4, a, b);
 
 // a bay of shop glass between two piers: a panelled foot, the big panes, small ones over them
-function shop(w, x, wide, top, lit, frame = 'brown') { w.box(frame, wide, 0.62, 0.12, x, 0, -0.42); sheet(w, lit ? 'glass' : 'glasspane', x, 0.62, wide, top - 0.62, -0.42); const n = Math.max(2, Math.round(wide / 1.5));
-  w.box(frame, wide, 0.12, 0.14, x, top - 1.0, -0.38); w.box(frame, wide, 0.14, 0.14, x, top - 0.14, -0.38); for (let i = 0; i <= n; i++) w.box(frame, 0.1, top - 0.6, 0.14, x - wide / 2 + wide * i / n, 0.6, -0.38); w.fine(() => { for (let i = 0; i < 2 * n; i++) w.box(frame, 0.05, 0.9, 0.08, x - wide / 2 + wide * (i + 0.5) / (2 * n), top - 0.95, -0.38); }); }
+const KEPT = ['papers', 'bottles', 'cups', 'clothes', 'tins'];
+function shop(w, x, wide, top, lit, frame = 'brown') { const t = `trim:${frame}`, n = Math.max(2, Math.round(wide / 1.5)), a = x - wide / 2, b = x + wide / 2; w.box(`stall:${frame}`, wide, 0.62, 0.12, x, 0, -0.42); room(w.small, [a + 0.05, 0.02, -3.2, b - 0.05, top - 0.02, -0.5], KEPT[Math.abs(Math.round(x * 3)) % 5], lit, x); pane(w.small, a, 0.62, b, top, -0.42);
+  w.box(t, wide, 0.12, 0.16, x, top - 1.0, -0.38); w.box(t, wide, 0.14, 0.16, x, top - 0.14, -0.38); w.box(t, wide, 0.07, 0.24, x, 0.58, -0.36); for (let i = 0; i <= n; i++) w.box(t, 0.1, top - 0.6, 0.15, a + wide * i / n, 0.6, -0.38); w.fine(() => { for (let i = 0; i < 2 * n; i++) w.box(t, 0.05, 0.9, 0.08, a + wide * (i + 0.5) / (2 * n), top - 0.95, -0.38); light(w, 0.8, () => { const s = lit ? '@in' : ''; for (const [p, q] of [[a + 0.1, x - 0.1], [x + 0.1, b - 0.1]]) w.box(`curtain:cream${s}`, q - p, 0.95, 0.02, (p + q) / 2, 0.66, -0.56); w.box(`iron:gold${s}`, wide - 0.1, 0.025, 0.025, x, 1.6, -0.54); }); }); }
 
 const G = 4.4, F = 3.6, UP = 2, TOP = G + UP * F, W = 17.4, D = 30, SILL = 0.85, WIN = [1.12, 2.05];   // m: the ground floor, one above it, how many of them, the wall's top; wide and deep; a window's sill over its floor, and its size
 const floors = (xs) => Array.from({ length: UP }, (_, f) => xs.map((x) => [x, G + f * F + SILL, ...WIN])).flat();
@@ -61,7 +59,7 @@ export function hotel(big, small = big) {
   const pair = (x) => [x - 0.88, x + 0.88], shown = (half, xs, from, bays, door, irons) => { const holes = floors(xs), pier = 1.05;
     wall(w, 'brick', -half, half, G, TOP, holes); panes(w, holes, look(from));
     // the ground floor: piers of rough stone, shop glass between them, a white beam over all of it
-    for (const x of bays) { w.box('concrete', pier, G - 0.55, 0.5, x, 0, -0.22); w.box('concrete', pier + 0.16, 0.5, 0.7, x, -0.4, -0.22); w.at(0, 0, 0.03, 0, () => blocks(w, x - pier / 2, x + pier / 2, 0.1, G - 0.55, [], Math.round(x * 31 + from))); }
+    for (const x of bays) { w.box('rock', pier, G - 0.55, 0.5, x, 0, -0.22); w.box('concrete', pier + 0.16, 0.5, 0.7, x, -0.4, -0.22); w.at(0, 0, 0.03, 0, () => blocks(w, x - pier / 2, x + pier / 2, 0.1, G - 0.55, [], Math.round(x * 31 + from))); }
     for (let i = 0; i + 1 < bays.length; i++) { const a = bays[i] + pier / 2, b = bays[i + 1] - pier / 2; if (i !== door) shop(w, (a + b) / 2, b - a, G - 0.55, third[from + i + 90][1] < 0.5); }
     w.box('white', 2 * half + 0.1, 0.55, 0.62, 0, G - 0.55, -0.2); w.box('white', 2 * half + 0.3, 0.16, 0.42, 0, G - 0.02, 0.16);
     w.box('white', 2 * half + 0.12, 0.34, 0.16, 0, G + F - 0.05, 0.05); w.box('white', 2 * half + 0.24, 0.1, 0.26, 0, G + F + 0.29, 0.08);   // a second band over the first floor
@@ -69,7 +67,7 @@ export function hotel(big, small = big) {
 
   front(() => { const bays = [-W / 2 + 0.53, -2.35, 2.35, W / 2 - 0.53]; shown(W / 2, [...pair(-6), ...pair(0), ...pair(6)], 0, bays, 1, [-6, 6]);
     // the door: two steps, a deep porch, a balcony of white stone over it, a lamp on either side
-    w.box('concrete', 4.2, 0.16, 1.0, 0, 0, 0.3); w.box('concrete', 3.7, 0.16, 0.7, 0, 0.16, -0.1); w.box('timber', 3.65, 0.62, 0.1, 0, G - 1.15, -1.1); sheet(w, 'glass', 0, 0.3, 3.65, G - 0.9, -1.12); for (const x of [-1.78, -0.9, 0, 0.9, 1.78]) w.box('brown', 0.13, G - 1.2, 0.12, x, 0.3, -1.05); w.box('brown', 3.6, 0.14, 0.12, 0, 2.55, -1.05);
+    w.box('concrete', 4.2, 0.16, 1.0, 0, 0, 0.3); w.box('concrete', 3.7, 0.16, 0.7, 0, 0.16, -0.1); w.box('stall:brown', 3.65, 0.62, 0.1, 0, G - 1.15, -1.1); room(w.small, [-1.85, 0.3, -4.6, 1.85, G - 0.6, -1.2], 'papers', true, 5); pane(w.small, -1.82, 0.3, 1.82, G - 1.15, -1.12); for (const x of [-1.78, -0.9, 0, 0.9, 1.78]) w.box('brown', 0.13, G - 1.2, 0.12, x, 0.3, -1.05); w.box('brown', 3.6, 0.14, 0.12, 0, 2.55, -1.05);
     for (const k of [-1, 1]) w.box('brick', 0.1, G - 0.55, 0.9, k * 1.86, 0, -0.65);
     w.box('white', 5.4, 0.2, 1.35, 0, G + 0.1, 0.62); w.box('white', 5.4, 0.16, 0.2, 0, G + 0.95, 1.18); for (const k of [-1, 1]) { w.box('white', 0.34, 0.95, 0.34, k * 2.53, G + 0.3, 1.15); w.box('white', 0.2, 0.16, 1.1, k * 2.58, G + 0.95, 0.6); } w.fine(() => { for (let i = 0; i < 15; i++) w.box('white', 0.13, 0.65, 0.13, -2.1 + i * 0.3, G + 0.3, 1.18); });
     for (const k of [-1, 1]) { w.box('black', 0.08, 0.08, 0.4, k * 2.35, 3.0, 0.28); w.ball('globe', 0.2, k * 2.35, 2.85, 0.52, 2); }
