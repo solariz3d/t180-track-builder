@@ -3,13 +3,15 @@
 // Own +z looks at the hub: the screen's lit face is turned the other way, to the road, so that whoever drives up the loop has it before them. The painter had its back.
 // Three rows of low banks lift the cars' noses to it. In and out by one way that parts behind its mouth at the rim road (hub/roads_yards.js); between the rows and along the edges the ground is free.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
-import { raise, put, fence, painting, word, rnd } from '../../props/index.js';
+import { raise, put, fence, painting, word, rnd, under } from '../../props/index.js';
 import { sheet, sandy } from '../old_race/sand.js';
 import { ROADS } from '../../outside/network.js';
 import { YARDS, yardOf, yardMesh } from '../../hub/roads_yards.js';
 
 const RAD = Math.PI / 180, PI = Math.PI;
 export const SCREEN = { z: 46, w: 24, h: 11, foot: 4.4 }, ROWS = [[40, 33], [57, 30], [74, 24]];   // the rows: metres from the screen, and how far they reach to each side of it, degrees
+// how high a row's bank lies over the land: across it v 0 to 1 from the screen's side, along it u
+const rise = (u, v) => { const k = Math.min(1, (1 - Math.abs(u * 2 - 1)) * 7), s = v < 0.3 ? v / 0.3 : (1 - v) / 0.7; return -0.12 + 0.62 * k * Math.sin(Math.max(0, s) * PI / 2) ** 1.5; };
 const spot = (a, r) => [r * Math.sin(a * RAD), SCREEN.z - r * Math.cos(a * RAD)], STEP = 6.6;
 
 function tower(w) { const { w: W, h: H, foot: F, z: Z } = SCREEN; w.at(0, 0, Z, PI, () => {
@@ -47,10 +49,11 @@ function film(ctx) { const { TSL, light } = ctx, { Fn, float, vec3, uv, time, si
 
 export async function build(ctx, place, kit) { const banks = [];
   const r = await raise(ctx, place, kit, (w, ground) => { const q = rnd(23); tower(w); hut(w); board(w, 47, -68, ground);
-    for (const [R, far] of ROWS) { banks.push(sheet(28, 8, (u, v) => { const a = (u * 2 - 1) * (far + 4), b = R - 1.5 + 9 * v, [x, z] = spot(a, b), k = Math.min(1, (1 - Math.abs(u * 2 - 1)) * 7), s = v < 0.3 ? v / 0.3 : (1 - v) / 0.7; return [x, ground(x, z) - 0.12 + 0.62 * k * Math.sin(Math.max(0, s) * PI / 2) ** 1.5, z]; }));
+    for (const [R, far] of ROWS) { banks.push(sheet(28, 8, (u, v) => { const a = (u * 2 - 1) * (far + 4), b = R - 1.5 + 9 * v, [x, z] = spot(a, b); return [x, ground(x, z) + rise(u, v), z]; }));
       const n = Math.round(2 * far * RAD * R / STEP); for (let i = 0; i <= n; i++) { if (q() < 0.1) continue; const a = -far + 2 * far * i / n, [x, z] = spot(a, R + 2.6); post(w, x, z, ground(x, z) + 0.4, -a * RAD, q); } }
     // who came: each between two posts, its nose up the bank
-    const park = (row, k, name, o) => { const [R, far] = ROWS[row], n = Math.round(2 * far * RAD * R / STEP), a = -far + 2 * far * (k + 0.5) / n, back = o.back ? PI : 0, [x, z] = spot(a, R + 4.6), G = ground(x, z); (w.stood ||= []).push({ x, z, r: 3 }); w.at(x, G + 0.1, z, { ry: -a * RAD + back, rx: back ? 0.13 : -0.13 }, () => put({ __proto__: w, ground: null, stood: [] }, name, 0, 0, 0, { y: 0, seed: row * 7 + k, ...o })); return [x, z, a]; };
+    const park = (row, k, name, o) => { const [R, far] = ROWS[row], n = Math.round(2 * far * RAD * R / STEP), a = -far + 2 * far * (k + 0.5) / n, back = o.back ? PI : 0, [x, z] = spot(a, R + 4.6), G = ground(x, z); (w.stood ||= []).push({ x, z, r: 3 }); w.at(x, G + 0.1, z, { ry: -a * RAD + back, rx: back ? 0.13 : -0.13 }, () => put({ __proto__: w, ground: null, stood: [] }, name, 0, 0, 0, { y: 0, seed: row * 7 + k, ...o }));
+      const bank = (X, Z) => { const q = Math.atan2(X, SCREEN.z - Z) / RAD, b = Math.hypot(X, SCREEN.z - Z); return ground(X, Z) + Math.max(0, rise((q / (far + 4) + 1) / 2, (b - R + 1.5) / 9)); }, land = w.ground; w.ground = bank; under(w, x, z, -a * RAD, 1.75, 4.2); w.ground = land; return [x, z, a]; };   // the dark under it lies on the bank
     park(0, 2, 'car', { kind: 'saloon', paint: 'mint' }); const [px, pz, pa] = park(0, 4, 'car', { kind: 'pickup', paint: 'coral', back: true }); park(1, 3, 'car', { kind: 'coupe', paint: 'mustard' }); park(1, 7, 'car', { kind: 'van', paint: 'sky' }); park(2, 1, 'car', { kind: 'saloon', paint: 'brown', wheels: false });
     const s = Math.sin(pa * RAD), c = Math.cos(pa * RAD); for (const k of [-0.6, 0.5]) put(w, 'chair', px - s * 3.6 + c * k, pz + c * 3.6 + s * k, -pa * RAD, { paint: k < 0 ? 'green' : 'mustard', up: 0.35, tilt: false });
     // the one who still runs it

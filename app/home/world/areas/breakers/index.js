@@ -4,7 +4,7 @@
 // Own +z looks at the straight, own +x is to the right seen from there. One pulls in before the gate (x 0 to 24, z 40 to 58), and can drive in under the hanging car and turn at the lane's end. No ground is cut for it.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { vec3 } from '../../../../vendor/three/build/three.tsl.js';
-import { raise, put, heap, sees, rnd, old, word, under, mark, prints } from '../../props/index.js';
+import { raise, put, heap, stand, sees, rnd, old, under, mark, prints } from '../../props/index.js';
 import { yardOf, yardMesh } from '../../hub/roads_yards.js';
 import { ROADS } from '../../outside/network.js';
 import { toWorld, yawOf } from '../plan.js';
@@ -40,22 +40,14 @@ function floor(w, ground) { const r = rnd(58), any = (l) => l[Math.floor(r() * l
   w.fine(() => { for (const [x, z] of spots) { const y = ground(x, z), high = 0.2 + 0.5 * r() ** 1.5, n = 22 + Math.floor(r() * 20), wide = 0.06 + 0.17 * r(), p = []; for (let i = 0; i < n; i++) { const a = r() * 6.28, d = wide * Math.sqrt(r()), b = a + (r() - 0.5) * 1.4, h = high * (0.5 + 0.5 * r()), out = h * (0.15 + 0.6 * r()), t = 0.0045 + 0.0045 * r(), X = x + d * Math.cos(a), Z = z + d * Math.sin(a), sx = -Math.sin(b) * t, sz = Math.cos(b) * t, mx = X + Math.cos(b) * out * 0.35, mz = Z + Math.sin(b) * out * 0.35, F = [X - sx, y, Z - sz], G = [X + sx, y, Z + sz], M = [mx - sx * 0.8, y + h * 0.62, mz - sz * 0.8], N = [mx + sx * 0.8, y + h * 0.62, mz + sz * 0.8], T = [X + Math.cos(b) * out, y + h, Z + Math.sin(b) * out]; p.push(F, G, N, F, N, M, M, N, T, G, F, N, N, F, M, N, M, T); }
     w.put(any(['trunk', 'trunk', 'straw', 'trunk', 'leaf']), () => { const g = new THREE.BufferGeometry().setFromPoints(p.map((v) => new THREE.Vector3(...v))), q = new Float32Array(p.length * 3); for (let i = 0; i < p.length; i++) { q[3 * i] = (p[i][0] - x) * 0.8; q[3 * i + 1] = 1; q[3 * i + 2] = (p[i][2] - z) * 0.8; } g.setAttribute('normal', new THREE.BufferAttribute(q, 3)); return g; }); } }); }
 
-// ---- the crane: tracks, a house, a boom of open steel, and a magnet with a car on it ----
-function crane(w, ground) { const { x, z } = AT.crane, H = AT.hook, turn = Math.atan2(H.x - x, H.z - z), y = ground(x, z), far = Math.hypot(H.x - x, H.z - z), house = old('teal');
-  (w.stood ||= []).push({ x, z, r: 4.5 }); w.at(x, y, z, turn, () => {
-    for (const k of sides) { w.side('black', [[-2.6, 0.45], [-2.2, 0], [2.2, 0], [2.6, 0.45], [2.3, 1.02], [-2.3, 1.02]], 0.75, k * 1.55, 0, 0, { ry: -PI / 2 }); w.fine(() => { for (let i = 0; i < 6; i++) w.cyl('rusted', 0.26, 0.26, 0.8, k * 1.55, 0.36, -1.9 + i * 0.76, { axis: 'x', seg: 10 }); for (let i = 0; i < 12; i++) w.box('rusted', 0.8, 0.05, 0.1, k * 1.55, 1.01, -2.2 + i * 0.4); }); }
-    w.box('rusted', 2.5, 0.5, 2.6, 0, 0.55, 0); w.cyl('black', 1.05, 1.05, 0.25, 0, 1.05, 0, { seg: 16 }); w.box('rusted', 3.0, 0.22, 5.4, 0, 1.3, -0.9); w.box(house, 2.0, 1.9, 3.6, -0.45, 1.5, -1.5); w.box('rusted', 3.0, 1.5, 0.8, 0, 1.5, -3.6);
-    w.box(house, 1.05, 1.95, 1.7, 1.0, 1.5, 0.75); w.box('glasspane', 0.9, 0.85, 0.03, 1.0, 2.35, 1.61); w.box('glasspane', 0.03, 0.8, 1.2, 1.54, 2.4, 0.8); w.fine(() => { for (let i = 0; i < 6; i++) w.box('black', 0.02, 1.1, 0.12, -1.46, 1.9, -2.9 + i * 0.35); w.cyl('rusted', 0.09, 0.09, 1.0, -0.9, 3.4, -2.6, { seg: 7 }); for (const q of [-0.4, 0.4]) w.box('rusted', 0.05, 1.6, 0.05, 1.62, 0.4, 0.1 + q); });
-    // the boom, from its foot to the head: four chords that draw together, and the lacing between them
-    const foot = [0, 1.7, 0.9], head = [0, 19, far], at = (t, a, b) => { const s = 0.62 * Math.min(1, 0.35 + 6 * t, 0.3 + 3.2 * (1 - t)); return [a * s, foot[1] + (head[1] - foot[1]) * t + b * s * 0.6, foot[2] + (head[2] - foot[2]) * t - b * s * 0.75]; }, N = 14, stops = Array.from({ length: N + 1 }, (_, i) => i / N);
-    w.fine(() => { const four = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (const [a, b] of four) w.tube(house, stops.map((t) => at(t, a, b)), 0.08, 5); for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) { const p = four[k], q = four[(k + 1) % 4]; w.tube(house, [at(stops[i], ...(i % 2 ? p : q)), at(stops[i + 1], ...(i % 2 ? q : p))], 0.036, 4); } });
-    w.afar(() => { for (const a of [-1, 1]) w.tube('teal', [at(0, a, 0), at(0.5, a, 0), at(1, a, 0)], 0.16, 4); });
-    const mast = [0, 6.6, -2.6]; for (const k of sides) { w.tube('rusted', [[k * 0.8, 1.5, -0.3], mast], 0.08, 5); w.tube('rusted', [[k * 0.8, 1.5, -3.6], mast], 0.08, 5); } w.fine(() => { for (const k of [-0.14, 0.14]) w.tube('black', [[k, 6.6, -2.6], [k, head[1] - 0.3, head[2] - 0.2]], 0.022, 4); });
-    for (const k of sides) w.cyl('rusted', 0.42, 0.42, 0.08, k * 0.16, head[1], head[2] + 0.1, { axis: 'x', seg: 14 }); w.box(house, 0.5, 0.3, 0.5, 0, head[1] - 0.6, head[2] - 0.4);
-    // the lamp at the head looks down on what hangs there
-    w.cyl(house, 0.42, 0.1, 0.34, 0, head[1] - 1.25, head[2] - 0.55, { seg: 12 }); w.cyl('ceiling', 0.36, 0.36, 0.04, 0, head[1] - 1.28, head[2] - 0.55, { seg: 12 }); });
+// ---- the crane and the gate are made in Blender (tools/blender/props_yard): a node for each paint, all of the crane's on the middle of its tracks ----
+const MADE = { file: 'props_yard/yard.glb', sheet: 'props_yard/yard' };
+function crane(w, ground) { const { x, z } = AT.crane, H = AT.hook, turn = Math.atan2(H.x - x, H.z - z), y = ground(x, z), far = Math.hypot(H.x - x, H.z - z), paint = old('teal');   // far: yard.py's HEAD says the same
+  (w.stood ||= []).push({ x, z, r: 4.5 }); w.at(x, y, z, turn, () => { for (const k of sides) stand(w, MADE, 'track', { x: k * 1.55, turn: k > 0 ? PI : 0 });
+    stand(w, MADE, 'crane', { paint }); stand(w, MADE, 'boom', { paint }); stand(w, MADE, 'rigging'); w.cyl('ceiling', 0.36, 0.36, 0.04, 0, 17.74, far - 0.55, { seg: 12 }); });   // the lamp at the head looks down on what hangs there
+  for (const k of sides) under(w, x + k * 1.55 * Math.cos(turn), z - k * 1.55 * Math.sin(turn), turn, 0.8, 5);
   // rope, magnet, and the one that is on its way
-  const top = y + 19, low = ground(H.x, H.z) + H.y; w.at(H.x, 0, H.z, 0.5, () => { for (const k of [-0.12, 0.12]) w.tube('black', [[k, top - 0.3, 0], [k, low + 3.0, 0]], 0.028, 4); w.box('rusted', 0.5, 0.5, 0.3, 0, low + 2.6, 0); w.fine(() => { for (let i = 0; i < 3; i++) { const a = i * 2.1; w.tube('rusted', [[0, low + 2.6, 0], [0.62 * Math.cos(a), low + 1.95, 0.62 * Math.sin(a)]], 0.03, 4); } }); w.cyl('black', 0.86, 0.8, 0.3, 0, low + 1.54, 0, { seg: 18 }); w.cyl('rusted', 0.5, 0.42, 0.14, 0, low + 1.92, 0, { seg: 12 });
+  const top = y + 19, low = ground(H.x, H.z) + H.y; w.at(H.x, 0, H.z, 0.5, () => { w.fine(() => { for (const k of [-0.22, 0.22]) w.tube('black', [[0, top - 0.1, k * 1.7], [0, low + 3.1, k]], 0.018, 4); }); stand(w, MADE, 'magnet', { y: low + 1.54, paint });
     w.at(0, low, 0, { rz: 0.05, rx: 0.07 }, () => { const loose = Object.create(w, { ground: { value: null }, stood: { value: [], writable: true } }); put(loose, 'car', 0, 0, 0, { y: 0.21, kind: 'saloon', paint: 'coral', wheels: false, seed: 5 }); }); }); }
 
 // ---- the shells, in stacks: each leans a little its own way, only the top one has all its roof ----
@@ -72,8 +64,8 @@ function doors(w, ground) { const r = rnd(41), run = (pts, gone) => { for (let i
     const m = Math.max(1, Math.round(L / 4)); w.afar(() => { for (let k = 0; k < m; k++) { const t = (k + 0.5) / m, x = a + (c - a) * t, z = b + (d - b) * t; w.at(x, ground(x, z), z, turn, () => w.box(old(PAINTS[(k * 5) % 6]), L / m, 0.95, 0.06, 0, 0, 0)); } }); } };
   const { x, z, wide } = AT.gate; run([[x - wide / 2 - 0.6, z], [-3, 35.5]], 0.05); run([[x + wide / 2 + 0.6, z], [31.5, 35.8]], 0.05); run([[42.5, 35], [51, 32], [53, 12], [52.5, -12]], 0.1); }
 
-function gate(w, ground) { const { x, z, wide } = AT.gate, y = (ground(x - 5, z) + ground(x + 5, z)) / 2; w.at(x, y, z, 0, () => { for (const k of sides) { w.cyl('rusted', 0.17, 0.17, 6.6, k * (wide / 2 + 0.2), -0.9, 0, { seg: 9 }); w.fine(() => w.tube('rusted', [[k * (wide / 2 + 0.2), 3.6, 0], [k * (wide / 2 - 1.3), 4.9, 0]], 0.06, 5)); } w.box('rusted', wide + 1.6, 0.16, 0.2, 0, 4.85, -0.02); w.box('rusted', wide + 1.6, 0.12, 0.16, 0, 6.15, -0.02);
-    w.box(old('cream'), 8, 1.14, 0.06, 0, 5.01, 0.06); word(w, 'black', 'BREAKERS', 0.74, 0, 5.2, 0.09, 0.15); });
+function gate(w, ground) { const { x, z, wide } = AT.gate, y = (ground(x - 5, z) + ground(x + 5, z)) / 2; w.at(x, y, z, 0, () => { stand(w, MADE, 'gate', { far: 'rusted' }); stand(w, MADE, 'sign', { paint: old('cream') }); stand(w, MADE, 'letters');
+    for (const k of sides) { stand(w, MADE, 'gate_leaf', { x: k * (wide / 2 - 0.02), turn: PI / 2 - k * 0.2, far: 'rusted' }); w.cyl('ceiling', 0.16, 0.16, 0.03, k * 2.2, 6.53, 0.84, { seg: 10 }); } });   // its leaves stand open, inward
   for (const k of sides) (w.stood ||= []).push({ x: x + k * 4.7, z, r: 0.6 });
   // one of those that raced here once, on a pole for all to see
   const q = AT.racer, g = ground(q.x, q.z); w.stood.push({ x: q.x, z: q.z, r: 0.8 }); w.cyl('rusted', 0.16, 0.13, 6.2, q.x, g - 0.8, q.z, { seg: 9 }); w.at(q.x, g + 5.3, q.z, { ry: -1.15, rx: -0.26 }, () => { const loose = Object.create(w, { ground: { value: null }, stood: { value: [], writable: true } }); w.box('rusted', 0.6, 0.12, 1.4, 0, 0.12, 0); put(loose, 'car', 0, 0, 0, { y: 0, kind: 'racer', paint: 'teal', seed: 3 }); }); }
@@ -100,7 +92,7 @@ async function yard(w, ground, place, rest = () => {}) { for (const put of [cran
   // where to stop: old tyres sunk to half along the edge of the open ground before the gate
   for (let i = 0; i < 6; i++) put(w, 'tyre', 26.2 + 0.5 * Math.sin(i), 41.5 + i * 2.6, 0.3 * i, { standing: true, up: -0.3 });
   const at = (x, up, z) => [x, ground(x, z) + up, z];
-  return { lamps: [{ at: at(14.6, 16.6, 0.6), power: 24, reach: 34, colour: [1, 0.86, 0.62] }, { at: at(37, 3.4, 41), power: 1.7, reach: 11, colour: [1, 0.84, 0.6] }, { at: at(o.x - 1, 2.3, o.z + 2.4), power: 0.9, reach: 8 }] }; }
+  return { lamps: [{ at: at(14.6, 16.6, 0.6), power: 24, reach: 34, colour: [1, 0.86, 0.62] }, { at: at(14, 6.4, 37.6), power: 1.6, reach: 9, colour: [1, 0.86, 0.62] }, { at: at(37, 3.4, 41), power: 1.7, reach: 11, colour: [1, 0.84, 0.6] }, { at: at(o.x - 1, 2.3, o.z + 2.4), power: 0.9, reach: 8 }] }; }
 
 export { yard };
 export async function build(ctx, place, kit) { const r = await raise(ctx, place, kit, yard, { name: 'breakers', radius: 62, size: 1024 }); if (!kit) return r;
