@@ -30,7 +30,9 @@ const bendAt = (L, s) => { const a = Math.max(0, s - WINDOW), b = Math.min(L.len
 export const bendsOf = (road) => { const L = lineOf(road), out = []; for (let s = 0; s <= L.length; s += 2) if (Math.abs(bendAt(L, s)) > 1 / DOUBLE) out.push(s); return out; };
 const bendsBy = ({ bends }, { road, end }) => { const key = `${road.name} ${end}`; if (!bends.has(key)) { const L = lineOf(road), out = []; for (let d = 0; d <= Math.min(REACH, L.length); d++) if (Math.abs(bendAt(L, end ? L.length - d : d)) > 1 / DOUBLE) out.push(d); bends.set(key, out); } return bends.get(key); };
 
+const SHORT = 24;   // m: a way in no longer than this has no middle line: there is room for one dash, and it looks like a mistake
 export function middleAt(road, roads, bent) {
+  if (!road.closed && lineOf(road).length < SHORT) return () => 0;
   const all = kept(roads), ends = all.of(road.name), { length } = lineOf(road), at = (end, d) => (end ? length - d : d); let near = [...bent];
   [0, 1].forEach((end) => { if (!ends[end]) return; near = near.filter((s) => Math.abs(s - at(end, 0)) > REACH);
     for (const other of ends[end].all) for (const d of bendsBy(all, other)) near.push(at(end, other.road === road ? d : -d)); });

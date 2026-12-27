@@ -3,7 +3,8 @@
 //
 //   SITE              where the grid lies: { x, z, heading, w, d, y, slope, blend }, one tilted plane, so the lots are level enough to build on and the land needs no finer tiles
 //   at(s, d)          a place in the town -> [x, z] in the world. s metres east of the main street's middle (west is less than 0), d metres north of front street
-//   LONG, CROSS       d of the three long streets, s of the four that cross them; MAIN: the main street's two ends (d), half its tar, how deep its slanted parking is
+//   floor(x, z)       how high the ground of the town lies over SITE's middle, own frame: the tilted plane, but level across the main street and its pavements, as that street's bed is cut
+//   LONG, CROSS       d of the three long streets, s of the four that cross them; MAIN: the main street's two ends (d), half its tar, how deep its slanted parking is, and how far from an end its kerbs begin to swing out to that width, and over how much, m
 //   townRoads({ rimAt, bank })    the roads, for network.js ROADS. rimAt(bearing): the ring there; bank: the points of the road up the river
 //   ENDS              what the two roads west run to: { tower, round }: [x, z] and the radius of the way round it
 //   TOWN_RANKS        their rows for roadside/ring/ranks.js; first in it runs on where two meet
@@ -13,10 +14,12 @@ import { layRoad } from './roadline.js';
 
 const BEARING = 66, a = BEARING * Math.PI / 180, N = [Math.cos(a), Math.sin(a)], E = [-N[1], N[0]], O = [92, 1062];   // the way the main street runs north; the way the long streets run east; where front street leaves it
 export const at = (s, d) => [O[0] + s * E[0] + d * N[0], O[1] + s * E[1] + d * N[1]];
-export const LONG = { front: 0, middle: 100, back: 200 }, CROSS = [100, 200, 300, 400], MAIN = { from: -40, to: 226, half: 9.2, park: 5.7 };
+export const LONG = { front: 0, middle: 100, back: 200 }, CROSS = [100, 200, 300, 400], MAIN = { from: -40, to: 226, half: 9.2, park: 5.7, swing: [4, 7] };
 const MID = [204, 93];   // the grid's middle
 export const SITE = { name: 'top town', ...(([x, z]) => ({ x, z }))(at(...MID)), heading: BEARING, w: 532, d: 278, y: 2.82, slope: [-0.0127, -0.0016], blend: 30 };
 export const own = (s, d) => [MID[0] - s, d - MID[1]];   // the same place in the site's own frame (areas/plan.js): +z north, +x west
+const LEVEL = [13.4, 19.5];   // m out from the main street's middle: so far its bed is level across, and from there on the plane again
+export const floor = (x, z) => { const s = MID[0] - x, t = Math.min(1, Math.max(0, (Math.abs(s) - LEVEL[0]) / (LEVEL[1] - LEVEL[0]))); return SITE.slope[0] * (x + s * (1 - t * t * (3 - 2 * t))) + SITE.slope[1] * z; };
 export const PLACE = { name: 'town_streets', x: SITE.x, z: SITE.z, y: SITE.y, heading: SITE.heading, footprint: { r: 480 }, swap: 640 };   // its row for areas/index.js, whose loader stands it there
 export const ENDS = { tower: { at: [458, 1345], r: 15.5 }, round: { at: at(-165, -36), r: 15.5 } };
 
@@ -24,6 +27,7 @@ const polar = (deg, r) => [r * Math.cos(deg * Math.PI / 180), r * Math.sin(deg *
 const toward = ([x, z], [u, w], r) => { const l = Math.hypot(u - x, w - z); return [x + (u - x) / l * r, z + (w - z) / l * r]; }, ring = ({ at: [x, z], r }) => { const n = Math.ceil(2 * Math.PI * r / 2.5); return Array.from({ length: n + 1 }, (_, i) => { const t = (i % n) / n * 2 * Math.PI; return [x + r * Math.cos(t), z + r * Math.sin(t)]; }); };
 const JOIN = 0.02;    // m: and where one runs on into another in the same line it stops this far short of it: any nearer and it would count as lying under it, and give way
 const LONGER = 14;    // m: the main street's points. A road's last piece ends square and every other one round, half its width past its own end: on a street this wide with points 4 m apart that lay over the next road's first metres
+const WALKED = { swept: [34, 0] };   // m from its first end, and from its last: a pavement runs beside it there, so no sand lies on it and no post stands by it
 const ASIDE = 0.8;   // m: a street stops this far short of the middle of the one it runs into, so two that come in opposite each other end on that one and not on each other
 
 export function townRoads({ rimAt, bank }) {
@@ -32,19 +36,19 @@ export function townRoads({ rimAt, bank }) {
   const i = bank.reduce((b, q, k) => (Math.hypot(q[0] - 305, q[1] - 860) < Math.hypot(bank[b][0] - 305, bank[b][1] - 860) ? k : b), 0), P = bank[i], A = bank[i - 1], B = bank[i + 1], l = Math.hypot(B[0] - A[0], B[1] - A[1]), side = [-(B[1] - A[1]) / l, (B[0] - A[0]) / l], east = side[0] < 0 ? side : side.map((v) => -v), in70 = [P[0] + 70 * east[0], P[1] + 70 * east[1]];
   const N0 = LONG.front, N1 = LONG.middle, N2 = LONG.back, m = ASIDE, tower = ENDS.tower, round = ENDS.round, bend = [400, 1352], last = at(-108, -50);
   return [
-    { ...street('main street', line([at(0, MAIN.from), at(0, MAIN.to)], LONGER)), w: 2 * MAIN.half, dark: false },
-    street('in from the ring', line([rimAt(87.6), [...polar(87.6, 1452), 75], [...at(0, 296), 58], at(0, MAIN.to + JOIN)]), { w: 7, calm: false }),
-    street('out to the river', line([at(0, MAIN.from - JOIN), [...at(0, -125), 55], [...in70, 60], P]), { w: 7, calm: false }),
-    street('front street', line([at(m, N0), at(412, N0)])),
+    { ...street('main street', line([at(0, MAIN.from), at(0, MAIN.to)], LONGER)), w: 2 * MAIN.half, dark: false, kerbs: true, opens: MAIN.swing },
+    street('in from the ring', line([rimAt(87.6), [...polar(87.6, 1452), 75], [...at(0, 296), 58], at(0, MAIN.to + JOIN)]), { w: 7, calm: false, swept: [0, 9] }),
+    street('out to the river', line([at(0, MAIN.from - JOIN), [...at(0, -125), 55], [...in70, 60], P]), { w: 7, calm: false, swept: [9, 0] }),
+    street('front street', line([at(m, N0), at(412, N0)]), WALKED),
     cross(3, 'fourth cross', N0 + m, N2 - m),
-    street('middle street', line([at(m, N1), at(CROSS[3] - m, N1)]), { w: 6 }),
+    street('middle street', line([at(m, N1), at(CROSS[3] - m, N1)]), { w: 6, ...WALKED }),
     // past the last crossing it comes round as the crescent, back to where middle street ends
-    street('back street', line([at(m, N2), [...at(462, N2), 34], [...at(506, 150), 24], [...at(462, N1), 34], at(CROSS[3] + m, N1)])),
+    street('back street', line([at(m, N2), [...at(462, N2), 34], [...at(506, 150), 24], [...at(462, N1), 34], at(CROSS[3] + m, N1)]), WALKED),
     cross(0, 'first cross', N0 + m, N1 - m), cross(1, 'second cross', N0 + m, N1 - m), cross(1, 'second cross, north', N1 + m, N2 - m), cross(2, 'third cross', N0 + m, N1 - m), cross(2, 'third cross, north', N1 + m, N2 - m),
     street('lane to the ring', line([at(412 + JOIN, N0), [-352, 1260, 45], [-455, 1236, 26], [-452, 1326, 34], [...polar(111, 1455), 36], rimAt(111)]), { calm: false }),
     street('round the old car', ring(round), { w: 11, closed: true }),
-    street('south curl', line([at(-m, N0), [...at(-70, N0), 30], [...last, 22], toward(round.at, last, round.r)]), { calm: false }),
-    street('west curl', line([at(-m, N1), [232, 1109, 45], [318, 1180, 50], [326, 1290, 50], [...bend, 36], toward(tower.at, bend, tower.r)]), { calm: false }),
+    street('south curl', line([at(-m, N0), [...at(-70, N0), 30], [...last, 22], toward(round.at, last, round.r)]), { calm: false, ...WALKED }),
+    street('west curl', line([at(-m, N1), [232, 1109, 45], [318, 1180, 50], [326, 1290, 50], [...bend, 36], toward(tower.at, bend, tower.r)]), { calm: false, ...WALKED }),
     { name: 'town, round the tower', kind: 'dirt', w: 5, crosses: true, closed: true, p: ring(tower) },
   ];
 }

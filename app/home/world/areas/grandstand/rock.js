@@ -4,6 +4,7 @@
 //   rockMaterial(ctx, { pale, coarse, lamps })  the land's beds by height, its streaks and joints, in the land's own light and air. pale: 0..1 how freshly cut
 //                                        where the desert hands on its skin (ctx.light.skin) and it is not coarse, that is the rock
 //   plain(ctx, node, opts)               a material whose colour node is already lit
+import { leanAt } from '../../outside/grounds.js';
 const hash = (i, j, k) => { let t = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1440662683); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
 const ease = (t) => t * t * (3 - 2 * t), mixN = (a, b, t) => a + (b - a) * t;
 export function noise(x, y, z) {
@@ -33,8 +34,8 @@ export function rockMaterial(ctx, { pale = 0, coarse = false, lamps = null, lamp
   rock = mix(rock, vec3(0.66, 0.37, 0.235), float(pale)).mul(fine.mul(0.15).add(1)).mul(n(P.x.mul(0.041), P.y.mul(0.0015), P.z.mul(0.041)).mul(0.24).mul(steep).add(1));
   const streak = smoothstep(0.08, 0.6, n(P.x.mul(0.09), P.y.mul(0.007), P.z.mul(0.09))).mul(steep); rock = rock.mul(float(1).sub(streak.mul(0.42)));
   if (!coarse) rock = rock.mul(mx_noise_float(P.mul(vec3(0.9, 2.6, 0.9))).mul(0.2).add(mx_noise_float(P.mul(vec3(4.1, 9, 4.1))).mul(0.16)).mul(near).add(1));
-  const alb = mix(mix(vec3(0.56, 0.31, 0.19), vec3(0.64, 0.37, 0.22), n(P.x.mul(0.1), P.y.mul(0.1), P.z.mul(0.1)).mul(0.5).add(0.5)), rock, smoothstep(0.86, 0.62, N.y));
-  return plain(ctx, L.fog(L.lit(alb, normalize(N.add(vec3(0, thin.mul(0.4).add(fine.mul(0.4)).mul(steep), 0))), P), P));
+  const alb = mix(mix(vec3(0.56, 0.31, 0.19), vec3(0.64, 0.37, 0.22), n(P.x.mul(0.1), P.y.mul(0.1), P.z.mul(0.1)).mul(0.5).add(0.5)).mul(leanAt(P)), rock, smoothstep(0.86, 0.62, N.y));
+  return plain(ctx, L.fog((L.onLand || L.lit)(alb, normalize(N.add(vec3(0, thin.mul(0.4).add(fine.mul(0.4)).mul(steep), 0))), P), P));
 }
 
 // the land's own skin (outside/landskin.js), so the two rocks are one where they meet; fresh-cut rock is a little lighter and less red

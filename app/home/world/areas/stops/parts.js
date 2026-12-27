@@ -96,7 +96,7 @@ const PAINT = { white: [0.70, 0.68, 0.62], cream: [0.66, 0.55, 0.39], ochre: [0.
   green: [0.045, 0.15, 0.075], sky: [0.24, 0.44, 0.54], black: [0.022, 0.021, 0.02], grey: [0.26, 0.255, 0.24], stucco: [0.68, 0.46, 0.35], tin: [0.30, 0.115, 0.075], trunk: [0.23, 0.165, 0.11], straw: [0.36, 0.25, 0.13] };
 const SHINY = { chrome: [0.60, 0.60, 0.58], enamel: [0.76, 0.75, 0.70], redgloss: [0.50, 0.035, 0.022], tealgloss: [0.03, 0.27, 0.27], orangegloss: [0.62, 0.15, 0.03], cell: [0.012, 0.018, 0.04], glasspane: [0.03, 0.04, 0.045] };
 // (the tar is swept: dust is what lies in patches)
-const PLAIN = { asphalt: { colour: [0.066, 0.064, 0.063], dust: 0, relief: 0.45, rough: 0.08, vary: 0 }, concrete: { tint: [1.3, 1.3, 1.3], streak: 0.08, wear: 0.05, low: [0.2, 0.2], dust: 0.25 }, gravel: { dust: 0.2 }, timber: { tint: [1.15, 1.05, 0.95], wear: 0.1 }, sandstone: { tint: [1.1, 1.15, 1.2], low: [0.3, 0.2] }, oldstone: { as: 'sandstone', colour: [0.27, 0.115, 0.075], low: [0.5, 0.3], dust: 0.12, streak: 0.4, wear: 0.08 }, leaf: { as: 'painted', colour: [0.115, 0.165, 0.05], twoSided: true, rust: 0, wear: 0, streak: 0, dust: 0.12, low: [0, 0], relief: 0, rough: 0.1 } };
+const PLAIN = { asphalt: { colour: [0.066, 0.064, 0.063], dust: 0, relief: 0.45, rough: 0.08, vary: 0 }, concrete: { tint: [1.3, 1.3, 1.3], streak: 0.08, wear: 0.05, low: [0.2, 0.2], dust: 0.25 }, gravel: { dust: 0.2, local: 0.6 }, timber: { tint: [1.15, 1.05, 0.95], wear: 0.1 }, sandstone: { tint: [1.1, 1.15, 1.2], low: [0.3, 0.2] }, oldstone: { as: 'sandstone', colour: [0.27, 0.115, 0.075], low: [0.5, 0.3], dust: 0.12, streak: 0.4, wear: 0.08 }, leaf: { as: 'painted', colour: [0.115, 0.165, 0.05], twoSided: true, rust: 0, wear: 0, streak: 0, dust: 0.12, low: [0, 0], relief: 0, rough: 0.1 } };
 const FLAT = { soffit: [0.7, 0.69, 0.66], asphalt: [0.066, 0.064, 0.063], concrete: [0.38, 0.35, 0.30], gravel: [0.42, 0.26, 0.17], timber: [0.26, 0.2, 0.15], sandstone: [0.5, 0.25, 0.14], leaf: [0.10, 0.14, 0.05], brick: [0.27, 0.10, 0.06] };
 // what shines: [colour, power by night, and by day too (under the ground)]. A coloured tube is kept low: much over this and every colour burns to white
 const SHINES = { tubewhite: [[1, 0.9, 0.72], 2.4], ceiling: [[1, 0.95, 0.86], 5], tubeteal: [[0.02, 0.9, 0.75], 1.4], tubecoral: [[1, 0.1, 0.04], 1.7], tubegold: [[1, 0.28, 0.04], 1.7], bulb: [[1, 0.74, 0.42], 8], globe: [[1, 0.86, 0.6], 3.2], minelamp: [[1, 0.74, 0.42], 7, true] };
@@ -129,26 +129,31 @@ const merged = (list) => { const g = list.length > 1 ? mergeGeometries(list) : l
 // Nothing writes on a shape's colour once it is put together
 let ones = new Float32Array(0);
 const plainly = (g) => { const A = g.attributes.color.array; for (let i = 0; i < A.length; i += 4) if (A[i] !== 1 || A[i + 1] !== 0 || A[i + 2] !== 0 || A[i + 3] !== 1) return g;
-  if (ones.length < A.length) ones = Float32Array.from({ length: 2 * A.length }, (_, i) => (i % 4 === 0 || i % 4 === 3 ? 1 : 0)); g.setAttribute('color', new THREE.BufferAttribute(ones.subarray(0, A.length), 4)); return g; };
+  if (ones.length < A.length) { ones = new Float32Array(2 * A.length); for (let i = 0; i < ones.length; i += 4) ones[i] = ones[i + 3] = 1; } g.setAttribute('color', new THREE.BufferAttribute(ones.subarray(0, A.length), 4)); return g; };
 // what was put down, as meshes. far: everything solid in one paint, for a kilometre away
 // more: a place's own surfaces, by the name its shapes were put down with: { make(light, S) -> a material, cast: does it throw a shadow }
-export function dress(w, kit, S, { far = false, name = 'stop', more = {} } = {}) {
+// dress() does it in one go. dressSoon(breathe, ...the same) hands the frame back between two surfaces, once the time a piece of work may take is used up (breathe.spell): for a place that comes in
+// while somebody looks
+export const dress = (...a) => { const it = dressing(...a); let s; while (!(s = it.next()).done); return s.value; };
+export async function dressSoon(breathe, ...a) { const it = dressing(...a); let s, from = performance.now(); while (!(s = it.next()).done) if (performance.now() - from >= (breathe.spell ? breathe.spell() : 1)) { await breathe(); from = performance.now(); } return s.value; }
+function* dressing(w, kit, S, { far = false, name = 'stop', more = {} } = {}) {
   const group = new THREE.Group(), own = [], paint = [], shiny = [], plain = [], light = kit.light; group.name = `${name}-${far ? 'far' : 'near'}`;
   // (from far the depth steps are wider than a pane or a letter stands off its wall: these are drawn as if they stood nearer)
   const off = (mat) => { if (far) { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -4; } return mat; };
   const add = (g, mat, cast) => { const m = new THREE.Mesh(g, mat); m.name = `${name}-${mat.name}`; own.push(g); if (!mat.name.startsWith('kit')) own.push(mat); if (!cast) m.userData.noShadow = true; else (S.later = S.later || []).push(m); group.add(m); };
-  for (const [s, list] of far ? w.away : w.of) { if (!list.length) continue; if (s.includes('/')) { const [tube, on, dim = 1] = s.split('/'), [c, power] = SHINES[tube]; add(merged(list), off(neonOn(light, S, [c, power * dim], PAINT[on])), false); continue; }
+  for (const [s, list] of far ? w.away : w.of) { yield; if (!list.length) continue; if (s.includes('/')) { const [tube, on, dim = 1] = s.split('/'), [c, power] = SHINES[tube]; add(merged(list), off(neonOn(light, S, [c, power * dim], PAINT[on])), false); continue; }
     if (more[s]) { add(merged(list), more[s].make(light, S), !!more[s].cast); continue; }
     if (SHINES[s]) { const [c, power, always] = SHINES[s]; add(merged(list), kit.glow(c, { power, night: !always }), false); continue; }
     if (s === 'shopglass') { add(merged(list), off(glass(light, 1, [1, 0.56, 0.22], 0.2)), false); continue; } if (s === 'glass' || s === 'roomglass') { add(merged(list), off(glass(light, s === 'glass' ? 1 : 0.55)), false); continue; } if (s === 'pool') { add(merged(list), pool(light, S), false); continue; }
     if (s === 'soffit' && !far) { add(merged(list), soffit(light, S), false); continue; }
     if (s === 'brick' && !far) { add(merged(list), brick(light, S), true); continue; }
     const geometry = merged(list.map((g) => (far ? g.clone() : g))); own.push(geometry); if (far) paint.push([s, geometry, PAINT[s] || SHINY[s] || FLAT[s]]); else if (PAINT[s]) paint.push([s, geometry, PAINT[s]]); else if (SHINY[s]) shiny.push([s, geometry, SHINY[s]]); else if (PLAIN[s]) plain.push([s, geometry]); else throw new Error(`stops: nothing is called "${s}"`); }
-  for (const [set, look, n] of [[paint, MATT, 'paint'], [shiny, GLOSS, 'gloss']]) if (set.length) group.add(kit.list(listOf({ [n]: { places: [{ x: 0, y: 0, z: 0 }] } }), { [n]: { part: partOf(`${name}-${n}`, set.map(([surface, geometry]) => ({ surface, geometry }))), wear: Object.fromEntries(set.map(([s, , colour]) => [s, { ...look, colour }])) } }, { shadow: S, ...(far ? { cast: false } : {}), name: `${name}-${n}` }));
+  for (const [set, look, n] of [[paint, MATT, 'paint'], [shiny, GLOSS, 'gloss']]) if (set.length) { yield; group.add(kit.list(listOf({ [n]: { places: [{ x: 0, y: 0, z: 0 }] } }), { [n]: { part: partOf(`${name}-${n}`, set.map(([surface, geometry]) => ({ surface, geometry }))), wear: Object.fromEntries(set.map(([s, , colour]) => [s, { ...look, colour }])) } }, { shadow: S, ...(far ? { cast: false } : {}), name: `${name}-${n}` })); }
+  if (plain.length) yield;
   if (plain.length) group.add(kit.one(partOf(`${name}-plain`, plain.map(([surface, geometry]) => ({ surface, geometry }))), { shadow: S, wear: PLAIN }));
   // the far version stands: its own pieces are done with. Those of the full one wait for an eye to come near, for good where none does, so each surface's are put together now:
   // one shape in the place of hundreds, and that much less to do when somebody arrives
-  if (far && w.away !== w.of) { w.away.clear(); for (const [s, list] of w.of) if (list.length > 1) w.of.set(s, [plainly(merged(list))]); }
+  if (far && w.away !== w.of) { w.away.clear(); for (const [s, list] of w.of) if (list.length > 1) { yield; w.of.set(s, [plainly(merged(list))]); } }
   return { group, own };
 }
 export { MATT, GLOSS, PAINT, SHINY, PLAIN };   // the same paints for things drawn as one list of copies (../../props/index.js)

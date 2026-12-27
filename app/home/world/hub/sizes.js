@@ -105,7 +105,11 @@ export function hubSizes(N) {
   gate.pierAt = gate.clear / 2 + gate.pierW / 2;                             // a pier's middle, across from the gate's line; its sides run along that line
   lower.n = 2 * Math.round(TAU * lower.pillarR / (gate.pierAt / 1.5) / 2);  // even, so the ring is the same on both sides of the gate
   lower.step = TAU / lower.n;
-  lower.pillars = Array.from({ length: lower.n - 4 }, (_, i) => GATE_A + (i + 2.5) * lower.step);
+  // THE WAY OUT AT THE BACK, on the way in's own line, so that one drives straight from the bays over the bridge (areas/protos): the pillars that would stand near it give way to one on
+  // each side, and the low wall with the planting is open there. half: the bridge's lane; pillarAt, wallAt: from its line to the pillars' middle and to the wall's end
+  const back = { a: wayA, half: 3.6, pillarAt: 5.7, wallAt: 4.35 };
+  lower.pillars = Array.from({ length: lower.n - 4 }, (_, i) => GATE_A + (i + 2.5) * lower.step).filter((a) => Math.abs(a - wayA) * lower.pillarR > back.pillarAt + 1.6);
+  lower.pillars.push(...[-1, 1].map((s) => wayA + s * back.pillarAt / lower.pillarR)); lower.pillars.sort((p, q) => p - q);
   const gateTo = Math.sqrt((loop.rc + TURN_R) ** 2 - TURN_R ** 2), onLoop = Math.asin(TURN_R / (loop.rc + TURN_R));
   gate.path = [line(at(GATE_A, flatR, 0), at(GATE_A, gateTo, 0)), arc(at(GATE_A, gateTo, TURN_R), TURN_R, GATE_A - Math.PI / 2, GATE_A + onLoop - Math.PI)];
   gate.wayOut = [arc(at(GATE_A, gateTo, -TURN_R), TURN_R, GATE_A - onLoop + Math.PI, GATE_A + Math.PI / 2), line(at(GATE_A, gateTo, 0), at(GATE_A, flatR, 0))];
@@ -134,7 +138,7 @@ export function hubSizes(N) {
 
   return { N, floor: 0, ceil, slabT, deckY, sand, flatR,
     rr, bays, bayStep: step, gap,                                            // bay i stands at angle bays[i] on the circle rr
-    loop, wayIn, spiral, gate,
+    loop, wayIn, spiral, gate, back,
     openR, edge, edgeR: lower.r1 - 2.2,                                      // the opening; the room's edge (idle cameras, the floor); where the roof's top meets the rim's wall
     landing: landingArc(openR, openR + 1.6, 0.01), landingArc,               // [from, to]: the part of the opening's edge, and of a wall 1.6 m wide round it, left clear
     colR: COL_R, columns, ribs, lower, ring };

@@ -10,10 +10,10 @@ const FRAMES = [[-5.9, 1.15, 0.62, 1.75], [-5.2, 1.4, 0.3, 1.66], [-3.4, 1.68, 0
 const at = ([z, b, k, s], t) => { const y = s - (s - k) * t, u = t; return [b * (1 - u ** 3.2) ** 0.62, y, z]; };   // t: 0 at the sheer, 1 at the keel
 const side = (f, t0, t1, n) => Array.from({ length: n + 1 }, (_, i) => at(f, t0 + (t1 - t0) * i / n)), both = (l) => [...l.map(([x, y, z]) => [-x, y, z]), ...[...l].reverse()], under = (f) => Math.min(0.96, Math.max(0.05, (f[3] - LINE) / (f[3] - f[2])));
 
-export function boat(big, small, { ground }) {
+export async function boat(big, small, { ground, rest }) {
   // the bar the river left: stones of every size, big ones along the hull, small ones further out, all of them worn round and half in the sand
   for (let i = 0; i < 150; i++) { const a = i * 2.39996, f = Math.sqrt((i + 0.5) / 150), r = 2.2 + 8.6 * f, x = 0.68 * r * Math.cos(a) + 0.8 * Math.sin(i * 7.1), z = 1.2 * r * Math.sin(a) + 0.8 * Math.sin(i * 3.7), s = (0.09 + 0.36 * ((i * 0.618) % 1) ** 3) * (1.25 - 0.6 * f), g = new THREE.IcosahedronGeometry(s, 1).scale(1, 0.62, 0.8 + 0.5 * ((i * 0.37) % 1)).rotateY(i * 1.7); g.computeVertexNormals(); (s > 0.2 ? big : small).put(i % 5 ? 'sandstone' : 'concrete', g.translate(x, ground(x, z) + s * 0.14, z)); }
-  const deep = Math.min(ground(0, 0), ground(0, 4), ground(0, -4)) - 0.16;   // the keel has settled
+  await rest(); const deep = Math.min(ground(0, 0), ground(0, 4), ground(0, -4)) - 0.16;   // the keel has settled
   big.at(0, deep, 0, { rz: -0.15, rx: 0.02 }, () => {
     for (const k of [-1, 1]) for (const [paint, a, b] of [['coral', null, 1], ['white', 0, null]]) skin(big, paint, FRAMES.map((f) => side(f, a ?? under(f), b ?? under(f), 7).map(([x, y, z]) => [k * x, y, z])), { closed: false });
     skin(big, 'white', [FRAMES[0]].flatMap((f) => [both(side(f, 0, 1, 8)), both(side(f, 0, 1, 8)).map(([x, y, z]) => [x * 0.98, y, z + 0.06])]));   // the transom

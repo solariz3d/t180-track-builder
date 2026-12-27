@@ -164,6 +164,7 @@ export const BESIDE = {
   first_line: { name: 'first_line', x: -4383.68, y: 4.6, z: -3728.72, heading: 33.84, footprint: { w: 8, d: 526, cx: 0, cz: -16 }, swap: 420, pads: [], why: 'Old survey stakes that go straight on where the road bends, up to the foot of a cliff, and come out again behind it.' },
   // the empty floor inside the south loop, 330 m off it: the bowl's middle; own +x and +z are the map's (heading 90). No ground is cut for it: the bowl and its bank are heaped on the land (pendulum/sums.js)
   pendulum: { name: 'pendulum', x: -4420, y: 6, z: -4980, heading: 90, footprint: { r: 70 }, swap: 700, pads: [], why: 'A pendulum on an 86 m line under a tripod taller than the hub: it draws in the sand which way the earth has turned. Seen from up on the south face and from the road round the tower.' },
+  protos: { name: 'protos', x: 0, y: 0, z: 0, heading: 90, footprint: { r: 135 }, why: 'The small round place behind the hub, over a bridge, for the cars from before. It lies on the hub\'s own line, which turns with the number of cars, so its place is the hub\'s and protos/plan.js has the rest' },
   // the hollow under the south face, 166 m below the road's bend: the well's middle; own +x and +z are the map's (heading 90). Its cut is well/sums.js cut()
   well: { name: 'well', x: -5672, y: 7, z: -3965, heading: 90, footprint: { r: 79 }, swap: 900, pads: [], why: 'A round well in the sand, and on its floor the whole desert at a hundredth of its size, made of its own ground' },
 };

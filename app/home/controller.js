@@ -35,7 +35,7 @@
 // the ring and Change car show each car once. state.choice.car is the version itself (`<id>` or `<id>_active`): it is what launches and what is
 // saved with the last car. state.shown maps each car's id to the version picked for it last this session (not saved; the chosen one's is).
 // THE PROTOS, the cars from before the T-180s, come in the same scan, each marked proto: true (home.rs read_car). They are parted from the T-180s in scan(), the one place: state.cars
-// never holds one, so the ring, Change car, the race and every count are the T-180s'. state.protos has them, in the same form ([] where none is installed). Nothing shows them yet.
+// never holds one, so the ring, Change car, the race and every count are the T-180s'. state.protos has them, in the same form ([] where none is installed). They stand on the plates of the small place behind the hub (world/protocars.js).
 //   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
 //   home.setWorld(id)          the hub's world (L354, Settings ▸ The hub ▸ World): only a world that is built is taken, saved beside fx; any other id changes nothing
 //   home.worlds()              WORLDS in his order, each { id, name, built }: built when the world module has it (createHomeController's `built`)
