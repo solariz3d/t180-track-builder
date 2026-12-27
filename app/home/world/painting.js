@@ -10,7 +10,7 @@
 // THE DESIGN IN HAND IS DRAWN BY THE CARD (src/paint/place.js's own sum, a dot at a time), so it goes with the pointer at the screen's rate however large it is. It
 // asks not what stands before it: seen from where it is held, what is hidden cannot be seen. Once it is put down it is points in the picture, laid by src/paint/lay.js
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
-import { materialReference, uniform, texture, positionGeometry, normalGeometry, mix, vec2, vec3, vec4, float, dot, step, smoothstep, abs, max, min, uv, sRGBTransferOETF, sRGBTransferEOTF } from '../../vendor/three/build/three.tsl.js';
+import { materialReference, uniform, uniformTexture, positionGeometry, normalGeometry, mix, vec2, vec3, vec4, float, dot, step, smoothstep, abs, max, min, uv, sRGBTransferOETF, sRGBTransferEOTF } from '../../vendor/three/build/three.tsl.js';
 
 const STEEP = 0.12, FULLY = 0.22, NEAR = 0.01;   // src/paint/lay.js's: how far a surface may lean away
 const RAD = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -27,9 +27,11 @@ const blankOf = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1)
 const BLANK = blankOf();   // no design anywhere
 const H = { eye: uniform(new THREE.Vector3()), at: uniform(new THREE.Vector3()), right: uniform(new THREE.Vector3()), up: uniform(new THREE.Vector3()), toward: uniform(new THREE.Vector3(0, 0, 1)), size: uniform(new THREE.Vector2(1, 1)),
   reach: uniform(1), flat: uniform(0), flip: uniform(0), opacity: uniform(0), side: uniform(0), window: uniform(new THREE.Vector4(0, 0, 1, 1)) };
+// The one in hand is a uniformTexture, never texture(): three takes two texture nodes that hold the same picture while a shader is built for one, and both the hand and
+// the designs hold BLANK then. On every start but the first (the shaders are kept, so the car is drawn before its designs come) nothing he laid was to be seen.
 let heldTex = null;
 const graph = (() => {
-  heldTex = texture(BLANK, vec2(0)); const pass = (paint) => {   // paint: the picture's own colour, as the card gives it (linear)
+  heldTex = uniformTexture(BLANK); const pass = (paint) => {   // paint: the picture's own colour, as the card gives it (linear)
     const own = sRGBTransferOETF(paint), tint = materialReference('tint', 'vec4'), full = materialReference('full', 'float');
     const shade = min(dot(own, vec3(0.299, 0.587, 0.114)).div(full), 1), dyed = tint.rgb.mul(mix(float(1), shade, step(1.5, tint.a))), ground = mix(own, dyed, step(0.5, tint.a));   // tint.a: 0 none, 1 the colour as it is, 2 with the part's own light and dark
     const d = materialReference('designs', 'texture'), laid = ground.mul(d.a.oneMinus()).add(d.rgb);
