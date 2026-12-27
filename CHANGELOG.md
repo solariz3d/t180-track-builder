@@ -24,6 +24,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Leaves, crops, bushes and palms move in the wind in Assetto Corsa.** Everything that grew stood stiff there, while the hub's plants have their wind. Near the eye leaves wear the game's own grass shader, which the
+  Shaders Patch moves by the weather's wind; trunks, hanging green and whatever is far off stand. Without the patch they stand as before. `src/export/look/wind.js`; `worldplace.js` tells a plant's wood from its leaves.
 - **A small round place behind the hub, over a bridge.** The cars from before had nowhere of their own. The hub's back wall is open now, on the line of the way in, and a bridge goes over the pool to a round floor three steps up, with
   a bay for each car and none of them in yet. It is the hub's small sister: one storey of the same pale concrete, a roof on ribs over every bay with the middle open to the sky, sun panels on it, green hanging over both its edges, palms round its foot, and by night a lamp over each car. The bridge's line turns with the number of cars, because a
   fixed one would have met a column; the pool's jets are left out under it. `areas/protos/`, `hub/sizes.js` (`back`), `roadside/ring/jets.js`.
