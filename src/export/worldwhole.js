@@ -114,6 +114,7 @@ function openIn(mouths, { toLocal }) {
   const all = mouths.map((m) => { const p = m.place; return { m, p, o: p.opening, reach: p.opening.w / 2 + 40 + (p.shaft ? Math.hypot(p.shaft.x, p.shaft.z) : 0) }; });
   return (x, y, z) => all.some(({ m, p, o, reach }) => { if (Math.abs(x - p.x) > reach || Math.abs(z - p.z) > reach) return false; const [lx, lz] = toLocal(p, x, z), ly = y - p.y;
     if (p.shaft && Math.hypot(lx - p.shaft.x, lz - p.shaft.z) < p.shaft.r && ly > 8) return true;
+    const f = m.flaps; if (f && Math.abs(lx) < f.x && ly < f.y && lz < f.from && lz > f.to) return true;   // the skirts of the tiles over the room
     return Math.abs(lx) < o.w / 2 && lz > -14 && lz < 4 && ly > (o.through ? (lz < -0.8 ? 0.25 : 0.62) : 0.25) && ly < m.arch(lx); });
 }
 

@@ -7,6 +7,8 @@ import * as L from './layout.js';
 import { mirrorWater, fallingWater } from './water.js';
 import { steam } from './steam.js';
 import { greenPlaces, plants, GREEN_WEAR, LEAVES } from './green.js';
+import { strewn } from '../../props/index.js';
+import { nuclear as leavings, FLOORS } from '../leavings.js';
 import { special, meshMaterial, windowMaterial, panelMaterial, cabMaterial, WEAR } from '../lines/index.js';
 import { PIPE } from '../links.js';
 import { makeFar, sideOf, levelled } from './far.js';
@@ -109,6 +111,7 @@ export async function build(ctx, place, kit) {
 
   const veil = own(steam({ THREE, TSL, light, towers: L.FANS.map((f) => { const [x, y, z] = W(f.x, L.FAN.h + 2, f.z); return { x, y, z }; }) })); world.add(veil.mesh);
   const heightAt = (x, z) => land.at(x, z); const shade = new THREE.Group(); shade.matrixAutoUpdate = false; shade.matrix.copy(world.matrix); const onLand = S.ground(heightAt, kit.light, { step: 5, lift: 0.03 }); shade.add(onLand); near.add(shade); await ctx.breathe();
+  for await (const g of own(await strewn(ctx, place, kit, leavings, { name: 'nuclear', floor: FLOORS.nuclear })).near(S)) near.add(g);
 
   const spill = own(lampPools(ctx, [...L.lampPlaces().map(({ x, z, yaw }) => ({ x: x + 1.75 * Math.sin(yaw), z: z + 1.75 * Math.cos(yaw), r: 15, k: 0.24 })), ...L.SITE.mast.map(({ x, z }) => ({ x, z, r: 58, k: 0.085 })), ...L.FANS.map((f) => ({ x: f.x, z: f.z + L.FAN.r + 7, r: 26, k: 0.12 })),
     ...L.CAR_LAMPS.map(([x, , z]) => ({ x, z, r: 8, k: 0.2 })), ...Array.from({ length: 47 }, (_, i) => ({ x: L.RACK.x0 + 6 + i * 24, z: L.RACK.z, r: 9, k: 0.12 }))])); group.add(spill.mesh);

@@ -53,6 +53,7 @@
 //   home.stopWaiting()         stop waiting for a result (the result, if it comes later, is not read)
 //   home.setSound(v)          how loud the hub's cars are, 0 to 1 (Settings ▸ The hub ▸ Sound), saved beside fx
 //   home.setWind(v)           how loud the desert's own wind is, 0 to 1, saved beside fx (world/sound/wind.js)
+//   home.setHeat(bool)       the mist over the hub's roof and the shimmer far off, 11:00 to 17:00 (world/hub/heat.js), saved beside fx
 //   home.setAir({ min, max, from })   the wind of the drive's conditions, as its session has it: the hub's green moves by it
 //   home.setMusic(v)          how loud the player's own music is in the hub, 0 to 1, saved beside fx
 //   home.readTunes() / pickTunes()   the folder of their own music and the songs in it (src-tauri/src/music.rs), read; or picked in the system's dialog, which starts nothing
@@ -72,7 +73,7 @@ const MODES = Object.freeze(['practice', 'hotlap', 'race']);
 const TIME_MIN = 0, TIME_MAX = 24 * 60 - 5, TIME_STEP = 5;   // the whole day, as CM's own slider has it with Custom Shaders Patch; without the patch launch.rs refuses what lies outside 08:00 to 18:00
 const AI_DEFAULT_MAX = 23;   // when a layout does not say its pit boxes; a layout's own count wins (one box is the player's)
 const LIMITS = Object.freeze({ laps: [1, 99], minutes: [1, 240], aiLevel: [70, 100] });   // aiLevel: launch.rs refuses under 70, CM's floor (L318 B §5.1, b-l318-launch acec523)
-const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 95, weather: '3_clear', fx: true, world: 'og', sound: 0.35, music: 0.3, wind: 0.5 });   // 95: launch.rs's default, his CM's strongest (B §4); 3_clear: B's
+const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 95, weather: '3_clear', fx: true, world: 'og', sound: 0.35, music: 0.3, wind: 0.5, heat: true });   // 95: launch.rs's default, his CM's strongest (B §4); 3_clear: B's
 /** THE HUB'S WORLDS (L354; his 02:38 "three themes for the hub itself" and 02:4x "World: Showroom / Reflection Point / Garage", brief t180_home_launcher.md
  *  :376-384): the 3D world behind the Drive page, in his order and with his names. The ids are the world module's (connect({ world }), 'og' its default).
  *  Only a BUILT world can be chosen: the Showroom always, the others once the world module lists them (`built`); an unbuilt one is shown as not built
@@ -222,6 +223,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     sound: Number.isFinite(saved.sound) ? Math.min(1, Math.max(0, saved.sound)) : DEFAULTS.sound,
     music: Number.isFinite(saved.music) ? Math.min(1, Math.max(0, saved.music)) : DEFAULTS.music,
     wind: Number.isFinite(saved.wind) ? Math.min(1, Math.max(0, saved.wind)) : DEFAULTS.wind,
+    heat: typeof saved.heat === 'boolean' ? saved.heat : DEFAULTS.heat,
     air: { min: 0, max: 0, from: 0 },
     tunes: { status: 'unread', folder: null, base: '', files: [], why: null, on: false, at: 0, turn: 0 },
     world: isBuilt(saved.world) ? saved.world : DEFAULTS.world,
@@ -233,7 +235,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   function persist() {
     if (!store) return;
     const c = state.choice, r = state.race;
-    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, ...r, fx: state.fx, world: state.world, sound: state.sound, music: state.music, wind: state.wind })); } catch (e) { /* a blocked store: the session keeps it */ }
+    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, ...r, fx: state.fx, world: state.world, sound: state.sound, music: state.music, wind: state.wind, heat: state.heat })); } catch (e) { /* a blocked store: the session keeps it */ }
   }
   function set(patch, save = true) {
     state = { ...state, ...patch };
@@ -355,6 +357,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   function setWeather(id) { return WEATHERS.some((w) => w.id === id) ? set({ race: { ...state.race, weather: id } }) : state; }
   function setFx(on) { return set({ fx: !!on }); }
   function setSound(v) { return Number.isFinite(v) ? set({ sound: Math.min(1, Math.max(0, v)) }) : state; }
+  function setHeat(on) { return set({ heat: !!on }); }
   function setWind(v) { return Number.isFinite(v) ? set({ wind: Math.min(1, Math.max(0, v)) }) : state; }
   /** the wind of the drive's own conditions, km/h and the bearing it comes from: the hub's green moves by it (world/kit/wind.js). Kept by the drive's session, not here */
   function setAir({ min = 0, max = 0, from = 0 } = {}) { const a = state.air; if (![min, max, from].every(Number.isFinite) || (a.min === min && a.max === max && a.from === from)) return state; return set({ air: { min, max, from } }, false); }
@@ -518,7 +521,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   return {
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
-    scan, media, selectCar, selectProto, selectProtoSkin, driven, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setWind, setAir, setMusic, readTunes, pickTunes, playTunes, stopTunes, nextTune, tuneFailed, song, setWorld, worlds,
+    scan, media, selectCar, selectProto, selectProtoSkin, driven, stepCar, selectSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setWind, setHeat, setAir, setMusic, readTunes, pickTunes, playTunes, stopTunes, nextTune, tuneFailed, song, setWorld, worlds,
     blocked, spec, drive, poll, stopWaiting, setCmPath, welcomed, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
     findCar: (id) => car(id), carEntry: (id = state.choice.car) => entryOf(id), shownVariant,

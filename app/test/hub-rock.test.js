@@ -55,3 +55,9 @@ test('the lip made a piece at a time is the same lip as the lip made in one go, 
     for (const k of ['position', 'uv', 'color', 'normal']) assert.deepEqual(b.attributes[k].array, a.attributes[k].array, `${name}: ${k}`);
     assert.deepEqual(b.index.array, a.index.array); }
 });
+test('no skirt of the land over a room hangs down into it, in the hub or in the game, and the land itself stays', () => {
+  const { openIn } = require('../../src/export/worldwhole.js'), { openedLand } = require('./landfile.js'), land = openedLand(), open = openIn(LD.mouthsOf(), P);
+  for (const name of ['cave', 'cliffs']) { const p = P.AREAS[name], o = p.opening, f = mouth(name).flaps || { x: o.w / 2, from: -14 };
+    for (let z = f.from - 1; z > -o.depth; z -= 4) for (let x = -f.x + 1; x < f.x; x += 4) { const [X, Z] = P.toWorld(p, x, z), top = land.at(X, Z); assert.ok(open(X, p.y + 6, Z), `${name}: something hangs at ${x}, ${z}`);
+      if (!p.shaft || Math.hypot(x - p.shaft.x, z - p.shaft.z) > p.shaft.r + 4) assert.ok(!open(X, top, Z), `${name}: the land over the room is gone at ${x}, ${z}`); } }
+});

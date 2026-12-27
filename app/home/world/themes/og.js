@@ -397,7 +397,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
 
   // ---- the post: SSR over the core's scene pass (half resolution above 1080 rows: resize) ----
   let ssrPass = null;
-  const post = (scenePass) => {
+  const post = (scenePass, bend = null) => {   // bend(colour, depth): the picture as hot air shows it (outside/shimmer.js); what the decks mirror is read unbent
     const col = scenePass.getTextureNode('output'), nrm = scenePass.getTextureNode('normal'), dep = scenePass.getTextureNode('depth'), mr = scenePass.getTextureNode('metalrough');
     const reflT = scenePass.getTextureNode('refl'), sceneNormal = sample((u) => unpackRGBToNormal(nrm.sample(u)));
     // SSR traced and mixed in only on metal with a clearcoat (the decks' tops); every other pixel is discarded before its march (reflectNonMetals
@@ -406,7 +406,7 @@ export async function build({ renderer, scene, camera, cars, N, looks, slot, slo
     const metal = stepN(0.5 / 255, mr.r), ssrWhere = mr.r.mul(stepN(0.5 / 255, reflT.r));
     ssrPass = ssr(col, dep, sceneNormal, { metalnessNode: ssrWhere, roughnessNode: mr.g, camera, reflectNonMetals: false });
     W.ssr = { pass: ssrPass, scene: scenePass };   // L338, for the measuring surface: the SSR pass and the scene pass it reads (app/test/home-world-light.test.js)
-    const lit = vec4(mix(col.rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(metal).mul(1.2), 0, 1)), col.a);
+    const lit = vec4(mix((bend ? bend(col, dep) : col).rgb.mul(reflT.g), ssrPass.rgb, clamp(ssrPass.a.mul(reflT.r).mul(metal).mul(1.2), 0, 1)), col.a);
     if (!FINISH.BLOOM && !FINISH.GRADE) return lit;
     return finish(lit);
   };

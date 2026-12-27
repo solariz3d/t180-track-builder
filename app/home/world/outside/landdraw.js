@@ -373,8 +373,11 @@ export function mouthsOf(areas = AREAS) {
     const local = (P) => { const dx = P.x.sub(p.x), dz = P.z.sub(p.z); return vec3(dx.mul(s).sub(dz.mul(c)), P.y.sub(p.y), dx.mul(c).add(dz.mul(s))); };
     const turn = (d) => vec3(d.x.mul(s).sub(d.z.mul(c)), d.y, d.x.mul(c).add(d.z.mul(s)));
     const arch = (x) => { const t = abs(x).div(o.w / 2), k = max(t.sub(1 - o.arch), 0).div(o.arch); return sqrt(max(float(1).sub(k.mul(k)), 0)).mul(o.h); };
+    // behind the face the land lies high over the room, but where two of its tiles meet over it the skirts between them (land.js meshOf) hang down to the lowest ground within 80 m, through roof and floor:
+    // from the face's own hole back to the room's end nothing of the land is drawn under `y`, which is over the roof and well under the land there. A bore is short and keeps to its hole
+    const flaps = o.bored || o.through ? null : { x: o.w * (big ? 1.42 : 1) / 2 + 2, y: o.h * (big ? 1.36 : 1) + 4, from: -14, to: -o.depth - 8 };
     const hole = (P, ragged = raggedAt(P)) => { const q = local(P); let on = q.y.greaterThan(o.through ? select(q.z.lessThan(-0.8), float(0.25), float(0.62)) : 0.25).and(q.z.lessThan(4)).and(q.z.greaterThan(-14)).and(q.y.lessThan(arch(q.x.div(ragged.y.mul(0.5).add(0.5))).mul(ragged.x)));
-      if (sh) on = on.or(length(vec2(q.x.sub(sh.x), q.z.sub(sh.z))).lessThan(sh.r).and(q.y.greaterThan(8))); return on; };
+      if (sh) on = on.or(length(vec2(q.x.sub(sh.x), q.z.sub(sh.z))).lessThan(sh.r).and(q.y.greaterThan(8))); if (flaps) on = on.or(abs(q.x).lessThan(flaps.x).and(q.y.lessThan(flaps.y)).and(q.z.lessThan(flaps.from)).and(q.z.greaterThan(flaps.to))); return on; };
     // the room's size at a depth t (0 the mouth, 1 the back): a cave opens out behind its mouth, an alcove closes down to its back
     const size = (t) => { const end = t > 0.8 ? Math.sqrt(Math.max(0, 1 - ((t - 0.8) / 0.2) ** 2)) : 1; return o.bored ? [o.w, o.h] : big ? [o.w * (1 + 0.42 * Math.sin(Math.PI * Math.min(1, t * 1.05))) * end, o.h * (1 + 0.36 * Math.sin(Math.PI * Math.min(1, t * 1.1))) * (0.25 + 0.75 * end)] : [o.w * (1 - 0.12 * t * t) * (0.55 + 0.45 * end), o.h * (1 - 0.62 * t * t) * (0.3 + 0.7 * end)]; };
     const inside = (x, z) => { const [lx, lz] = toLocal(p, x, z); if (lz > 0 || lz < -o.depth) return false; return Math.abs(lx) < size(-lz / o.depth)[0] / 2; };
@@ -386,7 +389,7 @@ export function mouthsOf(areas = AREAS) {
     // the sky a point in the room still sees
     const sky = (P) => { const q = local(P); let k = float(1).div(float(1).add(q.z.negate().max(0).div(o.h * 0.55).pow(2))); if (sh) k = max(k, float(0.55).div(float(1).add(length(vec2(q.x.sub(sh.x), q.z.sub(sh.z))).div(sh.r * 1.1).pow(2)))); return k.mul(0.9).add(0.05); };
     const touches = (t) => { const R = o.w / 2 + 30; return p.x + R > t.x0 && p.x - R < t.x0 + t.size && p.z + R > t.z0 && p.z - R < t.z0 + t.size || (sh && (([x, z]) => x + 30 > t.x0 && x - 30 < t.x0 + t.size && z + 30 > t.z0 && z - 30 < t.z0 + t.size)(toWorld(p, sh.x, sh.z))); };
-    return { place: p, y: p.y, hole, size, inside, sun, sky, touches, local, arch: (x) => archAt(o, x) };
+    return { place: p, y: p.y, hole, flaps, size, inside, sun, sky, touches, local, arch: (x) => archAt(o, x) };
   });
 }
 export function drawRoom({ mouth, mat }) {

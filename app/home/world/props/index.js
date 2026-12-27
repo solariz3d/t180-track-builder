@@ -79,6 +79,17 @@ export async function standing(w, kit, breathe = async () => {}) { const files =
 const trisOf = (files, { set, node, copies }) => copies.length * partIn(files.get(set.file), node).tris;
 const listed = (kit, S, name, sets, places) => kit.list(listOf({ [name]: { places } }), { [name]: { part: asPart(name, sets), wear: Object.fromEntries(sets.map(([s]) => [s, wearOf(s)])) } }, { shadow: S, name });
 
+// FOR A PLACE THAT HAS SHAPES OF ITS OWN and wants only some of these among them, with what they leave on the ground (the airfield, the plant, the solar tower):
+//   const things = await strewn(ctx, place, kit, make, { name, floor, order })       make(w, ground): put(), stand(), under(), mark(), prints(). Blender's things alone: what is made in code has a place's own dressing to go through
+//       floor(x, z)   the height of the place's own paving, its metres, where that is not the land's       order   the marks' turn in the drawing: after a floor that is painted over the land
+//   for await (const g of things.near(S)) near.add(g)              in its full version, in the place's own frame      things.dispose(), things.stood: [{ x, z, r }] for its footprints, things.tris
+// Nothing of it is drawn past the place's swap: what is to be seen from there the place stands itself
+export async function strewn(ctx, place, kit, make, { name = place.name || 'place', floor = null, order = 2.5 } = {}) {
+  const w = new Works({ plain: true, later: true }), own = []; w.stands = []; w.over = 0.02; w.ground = floor || ((x, z) => { const q = toWorld(place, x, z); return ctx.land.floorAt(q[0], q[1]) - place.y; }); await make(w, w.ground);
+  if (w.heaps) throw new Error(`${name}: heap() is for a place that raise() makes`); const files = await bring(kit, w.stands), kinds = byNode(w.stands); await w.settle(ctx.breathe); if (w.of.size) throw new Error(`${name}: ${[...w.of.keys()].join(', ')} made in code: strewn() stands only what is made in Blender`);
+  return { stood: w.stood || [], tris: kinds.reduce((s, q) => s + trisOf(files, q), 0), dispose() { own.forEach((o) => o.dispose()); },
+    async * near(S) { for (const q of kinds) { yield standNear(kit, S, files, { ...q, set: { ...q.set, many: Math.max(q.set.many || 0, 60) } }, name); await ctx.breathe(); } const left = await marksOf(w, kit); if (left) { own.push(...left.own); left.mesh.renderOrder = order; yield left.mesh; } } }; }
+
 // ---- a stretch of road as an area ----
 export async function raise(ctx, place, kit, make, { name = place.name || 'stretch', radius = 80, size = 2048, step = 2.5, shade = false } = {}) {
   const group = new THREE.Group(); if (!kit) return { group, footprints: [], tick: null, dispose() {} };

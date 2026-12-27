@@ -22,7 +22,7 @@ export const PLAN = {
   at: AT, r: DRIVE.fountain.r, wall: 1.1, step: 0.4, road: DRIVE.w / 2,
   arcs: { from: 24, in: 4.6, up: 10.8, first: 8.6, last: 22.4, n: 5 },              // on each side of the drive and of the loop: where a jet leaves, m from the middle of the drive; its speed inward and up; how far along the drive from the loop's middle the first and the last stand
   long: { v0: 8.8, v1: 16.4, wall: 0.6, ledge: 1.4, from: AT + 53.6, to: AT + 109, every: 10 },   // ledge: how wide the wall beside the drive is: it begins at the kerb's back, so no strip of sand is left between, and the street lamps stand on it; they end where the river's bank begins to fall and the bridge's first arch opens
-  foot: { r0: 61.5, r1: 66.5, wall: 0.5, gap: 11 * Math.PI / 180, n: 76 },
+  foot: { r0: 61.5, r1: 66.5, wall: 0.5, gap: 11 * Math.PI / 180, n: 56 },
   rill: { hub: [14.3, 16.1], out: [11.7, 13.5], wall: 0.35, top: 0.13, low: 0.2, clear: 5.9, river: -1.98 },   // from the hub to the fountain, and beyond it: from and to, m from the middle of the drive; top: its walls over its water; low: the water on the way to the fountain, a step under the hub's pool, so that it is seen from the gate; clear: how far past the middle of the circle's road its kerb ends; the river's level by the bridge
 };
 export const G = 9.81, landsAt = PLAN.arcs.from - PLAN.arcs.in * 2 * PLAN.arcs.up / G;

@@ -33,7 +33,7 @@ export async function build(ctx, place, shared) {
   // the terrace's planting: a trough all the way round, thick, some of it over the lip
   const bushes = []; for (let i = 0; i < 78; i++) { const a = i / 78 * 2 * Math.PI, k = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1, r = 11.3 + (k - 0.4) * 0.9; bushes.push({ x: r * Math.cos(a), y: 147.65 - (k > 0.75 ? 0.7 : 0), z: r * Math.sin(a), yaw: i * 2.4, scale: 0.75 + k * 0.7 + (k > 0.75 ? 0.3 : 0) }); }
   const planted = kit.many(towers.bush, bushes, { tile: 60, shadow: S, wear: { painted: { tint: [0.14, 0.24, 0.07], rust: 0, wear: 0, dust: 0.12, streak: 0, low: [0, 0], twoSided: true, vary: 0.25 } } });
-  const block = await makeBlock({ ctx, kit, shadow: S, pane, wp, tuft: helio.tuft, bushes: { part: towers.bush, places: bushes, object: planted } }); group.add(block.group); await ctx.breathe();
+  const block = await makeBlock({ ctx, kit, floor: ground.floor, shadow: S, pane, wp, tuft: helio.tuft, bushes: { part: towers.bush, places: bushes, object: planted } }); group.add(block.group); await ctx.breathe();
 
   // ---- the mirrors ----
   const field = await makeField({ ctx, kit, shapes: helio, places }); await ctx.breathe();

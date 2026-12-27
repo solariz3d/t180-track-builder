@@ -86,5 +86,5 @@ export async function makeGround({ ctx, kit, shadow, places, land, rest = async 
   const loop = disc(R_BLOCK - 14, R_BLOCK - 6, 0.1, 'asphalt', { dust: 0.06, tint: [1.7, 1.6, 1.45] }); loop.name = 'solartower-loop';
 
   const tick = (eye, away) => { ways[0].visible = !away; ways[1].visible = away; const d = eye.length(); floor.position.y = Math.min(2.4, d * 0.0012); };
-  return { group, tick, dispose: () => own.forEach((x) => x.dispose()) };
+  return { group, floor, tick, dispose: () => own.forEach((x) => x.dispose()) };
 }

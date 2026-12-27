@@ -34,6 +34,7 @@ import { dressBays } from '../hub/bays.js';
 import { darkBays } from '../hub/bays_dark.js';
 import { layFloor } from '../hub/floor.js';
 import { depthFirst } from '../hub/depth_first.js';
+import { createHeat } from '../hub/heat.js';
 import { either } from '../depth.js';
 import { hubSolids, carSolid, standAt, BOUND } from '../walk/feet.js';
 import { poolSolids } from '../roadside/ring/index.js';
@@ -94,6 +95,9 @@ export async function build(ctx) {
   ctx.cleanup(() => desert.dispose());
   if (!desert.takesHubSun) { const s = sun.groundShadow(S.sand); scene.add(s); ctx.cleanup(() => { s.removeFromParent(); s.geometry.dispose(); s.material.dispose(); }); }   // a desert that asks hubSun(P) for itself needs no sheet
 
+  // the heat of the day: mist off the upper ring, the shimmer far off (the finish bends the picture by it)
+  const heat = createHeat({ S, mats, sun, land: desert.land, camera }); scene.add(heat.group); ctx.cleanup(() => heat.dispose()); W.heat = heat;
+
   // THE PAINT REFLECTS THE ROOM: one capture from inside, between the ring and the spiral near slot 0, made a PMREM once (og's MRT meshes hidden: a
   // material with its own mrtNode cannot draw into the capture's one target)
   const hid = []; scene.traverse((o) => { if (o.isMesh && o.visible && o.material && o.material.mrtNode) hid.push(o); });
@@ -153,5 +157,5 @@ export async function build(ctx) {
   // under 1, which the page's black would show through)
   // the cars once more, as the turntables mirror them: made before the frame is, while the room's own are still under way. Asked for after it, the hub stood ready and waited for them
   const early = () => (w.mirror ? w.mirror.warm() : null);
-  return { ...w, ahead, early, last, place, light, near, nearAt, bring, first: desert.areas.first, whole, landIn, stands, cue, breathe: desert.breathe, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, heat, ahead, early, last, place, light, near, nearAt, bring, first: desert.areas.first, whole, landIn, stands, cue, breathe: desert.breathe, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp, heat.bend).rgb, 1) : (sp) => w.post(sp, heat.bend) };
 }
