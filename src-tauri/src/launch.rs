@@ -51,7 +51,7 @@ pub struct RaceSpec {
     #[serde(default = "default_ai_level")] pub ai_level: u32,
     /// the AI's car; empty: the player's car
     #[serde(default)] pub ai_car: String,
-    /// 8 to 18, the hour of the day (AC's sun reaches from 08:00 to 18:00)
+    /// 0 to under 24, the hour of the day (AC's own sun reaches from 08:00 to 18:00; the rest is Custom Shaders Patch's)
     #[serde(default = "default_hour")] pub hour: f64,
     #[serde(default = "default_weather")] pub weather: String,
     /// the opponents' strength is a range: ai_level the strongest, ai_level_min the weakest, each 70 to 100
@@ -165,8 +165,15 @@ pub const WIND_MAX: f64 = 35.0;
 pub const AI_LEVEL_MIN: u32 = 70;
 
 /// CM's road temperature for an hour (in seconds), an air temperature and the weather's coefficient (0 counts as 1):
-/// Game.ConditionProperties.GetRoadTemperature, the 08:00-18:00 branch (the hour is kept inside it).
+/// Game.ConditionProperties.GetRoadTemperature. From 18:00 to 08:00 it goes evenly from the evening's to the morning's.
 pub fn road_temperature(seconds: f64, air: f64, coeff: f64) -> f64 {
+    const DAY: f64 = 86400.0;
+    let (dawn, dusk) = (8.0 * 3600.0, 18.0 * 3600.0);
+    if seconds < dawn || seconds > dusk {
+        let (morning, evening) = (road_temperature(dawn, air, coeff), road_temperature(dusk, air, coeff));
+        let s = if seconds > dusk { seconds - DAY } else { seconds };
+        return morning + (evening - morning) * (s - dawn) / (dusk - DAY - dawn);
+    }
     let time = (seconds / 60.0 / 60.0 - 7.0) * 0.04167;
     let c = if coeff == 0.0 { 1.0 } else { coeff };
     air * (1.0 + 5.33332 * c * (1.0 - time) * ((-6.0 * time).exp() * (6.0 * time).sin() + 0.25) * (0.9 * time).sin())
@@ -249,7 +256,11 @@ pub fn resolve(spec: &RaceSpec, ac: &Path) -> Result<Resolved, Fail> {
     let Some(dynamic_track) = TRACK_STATES.iter().find(|(n, _)| *n == spec.track_state).map(|(_, v)| *v) else {
         return bad(format!("{:?} is not a track state: dusty, old, slow, green, fast or optimum", spec.track_state));
     };
-    if !(spec.hour >= 8.0 && spec.hour <= 18.0) { return bad(format!("{} is not an hour from 8 to 18", spec.hour)); }
+    if !(spec.hour >= 0.0 && spec.hour < 24.0) { return bad(format!("{} is not an hour of the day", spec.hour)); }
+    // the patch is the dwrite.dll beside acs.exe
+    if !(8.0..=18.0).contains(&spec.hour) && !ac.join("dwrite.dll").is_file() {
+        return bad("driving before 08:00 or after 18:00 needs Custom Shaders Patch, which is not installed".into());
+    }
     let missing = |m: String| Err(fail(Kind::NotInstalled, m));
     let content = ac.join("content");
     let skins = skins_of(ac, &spec.car);
@@ -727,7 +738,9 @@ mod tests {
         assert_eq!(bad(&|s| s.laps = 0), Kind::BadSpec, "a race of no laps");
         // amended: a practice of no minutes is CM's untimed practice now (see a_practice_with_no_length_is_untimed); a qualifying still needs them
         assert_eq!(bad(&|s| { s.session = "qualify".into(); s.minutes = 0; }), Kind::BadSpec, "a qualifying of no minutes");
-        assert_eq!(bad(&|s| s.hour = 7.5), Kind::BadSpec);
+        assert_eq!(bad(&|s| s.hour = 7.5), Kind::BadSpec, "before 08:00 with no patch installed");
+        assert_eq!(bad(&|s| s.hour = 24.0), Kind::BadSpec);
+        assert_eq!(bad(&|s| s.hour = -0.5), Kind::BadSpec);
         assert_eq!(bad(&|s| s.hour = f64::NAN), Kind::BadSpec);
         assert_eq!(bad(&|s| s.ai_level = 101), Kind::BadSpec);
         assert_eq!(bad(&|s| s.ai_count = MAX_AI + 1), Kind::BadSpec);
@@ -977,6 +990,24 @@ mod tests {
         assert_eq!(key(&ini_for(serde_json::json!({ "roadTemp": 41.6 })), "TEMPERATURE", "ROAD"), Some("42"));
         assert_eq!(key(&ini_for(serde_json::json!({ "roadTemp": 60 })), "TEMPERATURE", "ROAD"), Some("60"), "the top, CM's own");
         assert_eq!(key(&ini_for(serde_json::json!({})), "TEMPERATURE", "ROAD"), Some("36"));
+    }
+
+    #[test]
+    fn with_the_patch_the_whole_day_is_there_and_midnight_is_cms_own_angle() {
+        let (d, ac, _, _) = fake("night");
+        fs::write(ac.join("dwrite.dll"), b"").unwrap();
+        let angle = |hour: f64| { let mut s = spec(); s.hour = hour; key(&ini_of(&race_ini(&resolve(&s, &ac).unwrap(), &player_from(None))), "LIGHTING", "SUN_ANGLE").unwrap().to_string() };
+        assert_eq!(angle(0.0), "-208.00");
+        assert_eq!(angle(23.5), "168.00");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_road_cools_evenly_through_the_night_with_no_step_at_either_end() {
+        let t = |h: f64| road_temperature(h * 3600.0, 20.0, 1.0);
+        assert!((t(18.01) - t(18.0)).abs() < 0.05 && (t(7.99) - t(8.0)).abs() < 0.05);
+        assert!((t(24.0 - 1e-6) - t(0.0)).abs() < 0.001, "midnight from either side");
+        assert!((t(1.0) - (t(18.0) + t(8.0)) / 2.0).abs() < 1e-9, "01:00 is the middle of the night");
     }
 
     #[test]
