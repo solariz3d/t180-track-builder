@@ -64,6 +64,12 @@ async function openOwn({ canvas, doc, world, onFail }) {
   if (!asked) throw new Error('its file is not here'); const { pieces, plain } = await asked, { openOwnView } = await import(new URL('preview/ownworld.js', doc.baseURI).href);
   return openOwnView({ canvas, pieces, plain, onFail });
 }
+/** The hub's desert. A builder that lies inside the hub's page (app/home/builderframe.js) draws the world that stands there; any other makes its own, and so does this one where the hub has none to lend. */
+async function openDesert({ below, doc, onFail }) {
+  const win = doc.defaultView, hub = win.parent && win.parent !== win ? win.parent.T180BuilderFrame : null, at = (f) => import(new URL(`preview/${f}`, doc.baseURI).href);
+  if (hub) { try { return await (await at('hubview.js')).openHubView({ canvas: below, hub, onFail }); } catch (e) { console.warn(`the hub's world is not to be had, so the builder makes its own: ${e && e.message || e}`); hub.spoilt(); } }   // (two worlds at once are too much for a card: the hub's goes while this one stands)
+  return (await at('worldview.js')).openWorldView({ canvas: below, onFail });
+}
 /** The world on a canvas of its own under the preview's: opened, then handed to the preview; what fails is said in the HUD and the builder goes on. `gone()`: the world is not wanted any more. A view may
  *  say when all of it stands (`whole`, a promise); the line stays until then. */
 async function openWorld({ root, canvas, preview, doc, world, gone }) {
@@ -74,7 +80,7 @@ async function openWorld({ root, canvas, preview, doc, world, gone }) {
   preview.setWorld(null, coming);
   try {
     const onFail = (e) => drop(e && e.message || e);
-    const view = own ? await openOwn({ canvas: below, doc, world, onFail }) : await (await import(new URL('preview/worldview.js', doc.baseURI).href)).openWorldView({ canvas: below, onFail });
+    const view = own ? await openOwn({ canvas: below, doc, world, onFail }) : await openDesert({ below, doc, onFail });
     if (gone() || !up) { view.dispose(); below.remove(); return; }
     if (view.first && preview.overlook) preview.overlook(view.first.eye, view.first.at);   // with no road yet he stands high over the whole land, and flies down to where he will begin
     if (!view.whole) { preview.setWorld(view); return; }

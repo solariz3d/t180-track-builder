@@ -337,6 +337,8 @@
   const $ = (id) => document.getElementById(id), status = $('status');
   // Served from src-tauri/dist, which mirrors the repository: this page is app/index.html, the program is ../src/.
   const get = (p) => fetch(`../${p}`).then((r) => { if (!r.ok) throw new Error(`${r.status} ${p}`); return r.text(); });
+  // inside the hub's page (app/home/builderframe.js) the native side is the hub's: the app gives it to the window's own page alone
+  if (window.parent !== window && window.parent.T180BuilderFrame && !window.__TAURI__ && window.parent.__TAURI__) window.__TAURI__ = window.parent.__TAURI__;
   const tauri = window.__TAURI__ && window.__TAURI__.core;
   const call = (cmd, args) => (tauri ? tauri.invoke(cmd, args) : Promise.reject(new Error('not running inside the app: no native side')));
   // View ▸ Reference track…: another installed track's road under the user's, see-through (app/reference/panel.js); made on first use, read only
@@ -433,7 +435,10 @@
     return true;
   };
   const win = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow && window.__TAURI__.window.getCurrentWindow();
-  try {
+  // INSIDE THE HUB'S PAGE (app/home/builderframe.js) the window's one close handler is the hub's: it asks this page's question through here, and ‹ HUB takes this page away instead of going to another
+  const inHub = window.parent !== window ? window.parent.T180BuilderFrame : null;
+  if (inHub) inHub.asks({ ask: closeAsk, save: closeSave, cleanup: () => (typeof closeCleanup === 'function' ? closeCleanup() : null) });
+  else try {
     const registered = (await loadCjs('app/closer.js', get)).installCloseHandler(win, () => closeCleanup, { ask: closeAsk, save: closeSave });
     if (registered && registered.catch) registered.catch((e) => console.error(`close handler not registered: ${e && e.message}`));
   } catch (e) {
@@ -445,7 +450,7 @@
   let toHub = null;
   try {
     const NAV = await loadCjs('app/home/nav.js', get), CL = await loadCjs('app/closer.js', get);
-    toHub = NAV.makeLeave(CL, { go: () => location.replace(NAV.HUB_FROM_BUILDER), ask: leaveAsk, save: closeSave, cleanup: () => (typeof closeCleanup === 'function' ? closeCleanup() : null) });
+    toHub = NAV.makeLeave(CL, { go: () => (inHub ? inHub.leave() : location.replace(NAV.HUB_FROM_BUILDER)), ask: leaveAsk, save: closeSave, cleanup: () => (typeof closeCleanup === 'function' ? closeCleanup() : null) });
   } catch (e) { console.error(`the way back to the hub could not start: ${e && e.message}`); }
   // the title bar AFTER the close handler, so its X always has a handler to reach (app/titlebar.js)
   let TB = null;

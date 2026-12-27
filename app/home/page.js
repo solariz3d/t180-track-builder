@@ -35,8 +35,10 @@ const home = H.createHomeController({ invoke, store, built: window.T180World && 
 const win = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow ? window.__TAURI__.window.getCurrentWindow() : null;
 // nothing to clean up; the X asks first only while the Textures mode holds unsaved work (textures/mode.js closeAsk; null otherwise, so it closes as before)
 let textures = null;
-const closeOpts = { ask: () => (textures ? textures.closeAsk() : null), save: () => (textures ? textures.save() : true) };
-try { if (typeof installCloseHandler === 'function') { const r = installCloseHandler(win, () => null, closeOpts); if (r && r.catch) r.catch((e) => console.error(`close handler not registered: ${e && e.message}`)); } }
+// while the builder lies over the hub (builderframe.js) the question, the save and the cleaning up are the builder's
+let builder = null, spoilt = false; const inBuilder = () => (builder && builder.asks) || null;
+const closeOpts = { ask: () => (inBuilder() ? inBuilder().ask() : textures ? textures.closeAsk() : null), save: () => (inBuilder() ? inBuilder().save() : textures ? textures.save() : true) };
+try { if (typeof installCloseHandler === 'function') { const r = installCloseHandler(win, () => (inBuilder() ? inBuilder().cleanup : null), closeOpts); if (r && r.catch) r.catch((e) => console.error(`close handler not registered: ${e && e.message}`)); } }
 catch (e) { console.error(`close handler not registered: ${e && e.message}`); }
 try { if (typeof wireTitlebar === 'function') wireTitlebar(document, win); } catch (e) { console.error(`title bar not wired: ${e && e.message}`); }
 
@@ -114,7 +116,8 @@ function paint(st) {
 const replays = T180HubReplays.mount(document.getElementById('hub-replays'), { invoke });
 $('#rescan').onclick = () => home.scan();
 function openBuilder() {
-  try { H.toBuilder(location); } catch (e) { builderFailed(e); }
+  try { builder = builder || H.createBuilderFrame({ doc: document, src: H.BUILDER_FROM_HUB, world: () => $('t180-world', worldSlot), spoilt: () => { spoilt = releaseWorld() || spoilt; }, onOpen: showWorld,
+    onClose: () => { if (spoilt && !(race && race.released)) { if (back) { back.drop(); stoodWas = null; uncover(); } restoreWorld(); } else if (back) back.look(); spoilt = false; showWorld(); window.focus(); } }); builder.open(); showWorld(); } catch (e) { builderFailed(e); }   // ‹ HUB in it takes it away again, and the hub is as he left it
 }
 function builderFailed(e) { const w = $('#scan-words'); w.textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; }
 // TEXTURES (L321, textures/mode.js): the texture maker as a mode in this window. The maker is CommonJS, loaded here by app/lib/cjs.js as the builder loads
@@ -202,7 +205,7 @@ let world = startWorld();   // let (L329): the race mode releases it while a rac
 function showWorld() {
   if (!world || (typeof world.show !== 'function' && !switching)) return;   // (no world, but one is on its way: the stage is covered all the same)
   // L329, THE RACE MODE (his 00:52): nor while a race is out with Content Manager, the loading screen up or not (loading/loading.js worldShows)
-  const on = window.T180HubLoading ? T180HubLoading.worldShows({ tab, mode: document.body.dataset.mode, loadingOn: !!(loading && loading.ctl.state.on), launch: home.state.launch.status, released: race ? race.released : undefined })
+  const on = builder && builder.isOpen() ? false : window.T180HubLoading ? T180HubLoading.worldShows({ tab, mode: document.body.dataset.mode, loadingOn: !!(loading && loading.ctl.state.on), launch: home.state.launch.status, released: race ? race.released : undefined })
     : tab === 'drive' && !document.body.dataset.mode;
   try { if (typeof world.show === 'function') world.show(on); } catch (e) { console.error(`the world was not told whether it shows: ${e && e.message ? e.message : e}`); }
   if (on) coverSwitch();   // L354: a switch's load still running when the world would show is covered by the intro until it is done
@@ -255,11 +258,11 @@ function restoreWorld() {
 // race has the world released nothing is started: the race's end brings back the chosen world (restoreWorld -> startWorld reads home.state.world).
 let switching = null, cover = null;
 // THE GRAPHICS DEVICE WAS LOST (world/lost.js has the rule: when, how often, when to stop). The dead world goes at once and the intro covers the stage until another stands where he stood, or until the tries are used up: then a
-// plain line and a button. It waits while the window is hidden and while a race is out. A world a race has released has no device to lose; the race's end builds that one
+// plain line and a button. It waits while the window is hidden, while the builder lies over the hub and while a race is out. A world a race has released has no device to lose; the race's end builds that one
 let stoodWas = null, covered = null;
 const back = window.T180WorldLost ? T180WorldLost.createReturn({
   card: async () => !!(navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })),
-  may: () => !document.hidden && !(race && race.released) && !['starting', 'waiting'].includes(home.state.launch.status),
+  may: () => !document.hidden && !(builder && builder.isOpen()) && !(race && race.released) && !['starting', 'waiting'].includes(home.state.launch.status),
   build: () => {
     dropWorld('after its device was lost');
     const w = world = startWorld(stoodWas), el = $('t180-world', worldSlot);
