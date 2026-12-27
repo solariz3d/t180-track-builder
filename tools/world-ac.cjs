@@ -55,11 +55,11 @@ function landScene(land, S, tile, name, dots) {
   return sceneOf(name, all.map((q) => ({ ...q, material: `${S.sheets[q.sheet].name}_${q.skin === 'hit' ? 'far' : q.skin}` })), materials, textures);
 }
 
-// the game draws a face from one side only: a sheet that is seen from both is laid twice, the second time turned round
+// the game draws a face from one side only: a sheet that is seen from both is laid twice, the second time turned round. (A desert plant's cards are lit as the round bush they make up, so from behind too)
 function bothSides(p) {
   if (!p.both) return p; const n = p.positions.length / 3, twice = (a, f = (v) => v) => { const o = new Float32Array(a.length * 2); o.set(a); for (let i = 0; i < a.length; i++) o[a.length + i] = f(a[i]); return o; }, t = p.indices.length, indices = new Uint32Array(t * 2); indices.set(p.indices);
   for (let i = 0; i < t; i += 3) { indices[t + i] = p.indices[i] + n; indices[t + i + 1] = p.indices[i + 2] + n; indices[t + i + 2] = p.indices[i + 1] + n; }
-  return { ...p, both: false, positions: twice(p.positions), normals: twice(p.normals, (v) => -v), uvs: twice(p.uvs), indices, ...(p.homeL ? { homeL: twice(p.homeL), homeT: twice(p.homeT) } : {}) };
+  return { ...p, both: false, positions: twice(p.positions), normals: twice(p.normals, p.is === 'plant' ? undefined : (v) => -v), uvs: twice(p.uvs), indices, ...(p.homeL ? { homeL: twice(p.homeL), homeT: twice(p.homeT) } : {}) };
 }
 // all of a place's plain colours in one small picture, so one material and as few meshes as its points allow. A material whose colour could not be read is grey here, and is named
 function placeMeshes(p) {

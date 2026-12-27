@@ -46,6 +46,7 @@ const READ = [
   [/^bay-rock$/, [0.42, 0.325, 0.265], 'grandstand/dress.js:103, the tone the rows settle to far off'], [/^bay-timber$/, [0.41, 0.375, 0.33], 'grandstand/dress.js:115, the tone the planks settle to far off'],
   [/^base-lakebed$/, half([0.67, 0.515, 0.385], [0.76, 0.635, 0.505]), 'base/ground.js:28'], [/^base-runway$/, half([0.2, 0.185, 0.17], [0.3, 0.27, 0.24]), 'base/ground.js:142'],
   [/^base-(taxiway|apron)$/, half([0.44, 0.4, 0.35], [0.54, 0.49, 0.43]), 'base/ground.js:105'],
+  [/^town-doorway$/, [0.075, 0.042, 0.023], 'town_streets/worn.js saloon: the room behind it, by day'],
   [/^cliffs:masonry$/, [0.47, 0.215, 0.118], 'cliffs/index.js:77'],
 ];
 
