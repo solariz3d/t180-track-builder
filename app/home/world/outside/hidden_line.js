@@ -7,6 +7,7 @@
 //   LOTS     [{ n, loop, x, z, heading, w, d }]   n its number; w across the front, d deep; heading: a bearing, from the lot's middle to its loop
 import { layRoad } from './roadline.js';
 import { ringAt } from './ring_line.js';
+import { roadWide } from './widths.js';
 
 const flat = (corners) => layRoad({ corners, heights: [[0, 0], ['end', 0]] }).p;   // only where it goes: its heights are the ground's
 // the place on a line nearest to one, so that a road begins on another's middle
@@ -30,7 +31,7 @@ const LOOPS = [
   { name: 'canyon, fourth loop', kind: 'dirt', w: 5, p: loop(on(IN.p, [1958, -861]), [[1926, -893, 18], [1946, -976, 20]], on(FORK, [1997, -1007])) },
 ];
 export const HIDDEN = [
-  { name: 'the hidden canyon', kind: 'paved', w: 7, shoulder: 0.5, gravel: 1, dark: 430, ...IN },   // dark: a number is where its lamps end, m
+  { name: 'the hidden canyon', kind: 'paved', w: roadWide(7), shoulder: 0.5, gravel: 1, dark: 430, ...IN },   // dark: a number is where its lamps end, m
   { name: 'canyon, the fork', kind: 'paved', w: 6, dark: true, p: FORK },
   { name: 'canyon, west arm', kind: 'dirt', w: 5.5, dark: true, p: WEST },
   { name: 'canyon, north arm', kind: 'dirt', w: 5, dark: true, p: NORTH },

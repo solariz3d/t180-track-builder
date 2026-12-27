@@ -46,7 +46,7 @@ const SCANS = Object.freeze(Object.fromEntries(LAYERS.map((name) => { const dir 
   return [name, Object.freeze({ file: `${dir}/${file}`, normal: `${dir}/${name}_n.dds`, metres: table[name].size, mean: table[name].mean, licence: from.licence, author: from.author, source: from.source })]; })));
 // sand, gravel and clay at their true size; the cliff at the smallest size the hub lays it on a face
 const REPEAT = Object.freeze({ sand: SCANS.sand.metres, gravel: SCANS.gravel.metres, cliff: 6.1, clay: SCANS.clay.metres });
-const EYE = 300, DOT = 1.5625, TONE = 0.5, LIGHT = Object.freeze({ ambient: 0.4, diffuse: 0.5 }), GAIN = 1.5;
+const EYE = 300, BEDS = 550, DOT = 1.5625, TONE = 0.5, LIGHT = Object.freeze({ ambient: 0.4, diffuse: 0.5 }), GAIN = 1.5;
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const toLinear = (s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
@@ -166,7 +166,8 @@ function perlin(x, y, z) {
 // The names are landskin.js's; read the two side by side. At EYE metres its finest layers (the sand and gravel close by, the hand's breadth of cliff, the cracks of
 // a dry lake) are at nothing by its own sums, so nothing is left out of the BASE. The MASK is for an eye close by, where alone it can be seen.
 const at = (a, b) => smoothstep(a, b, EYE);
-const MID = at(420, 40), TINY = at(4200, 1500), K2 = at(1500, 420), K3 = at(120, 700) * 0.55 + 0.45, S2 = at(900, 120) * 0.55, S4 = at(1500, 200) * (at(8, 90) * 0.6 + 0.3), G2 = at(700, 90), S4T = at(900, 90) * 0.8, JOINT = at(2600, 700) * 0.75 + 0.25;
+// K3: how strong the broadest beds are, 163 m a repeat. The hub has them at 0.45 close by and whole past 700 m, where most canyon walls are seen from. They are painted for an eye BEDS metres off (0.91): for EYE they were at 0.59, and far walls lost their pale and red beds
+const MID = at(420, 40), TINY = at(4200, 1500), K2 = at(1500, 420), K3 = smoothstep(120, 700, BEDS) * 0.55 + 0.45, S2 = at(900, 120) * 0.55, S4 = at(1500, 200) * (at(8, 90) * 0.6 + 0.3), G2 = at(700, 90), S4T = at(900, 90) * 0.8, JOINT = at(2600, 700) * 0.75 + 0.25;
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const mul3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const eased = (a, c, k) => [a[0] * (1 + (c[0] - 1) * k), a[1] * (1 + (c[1] - 1) * k), a[2] * (1 + (c[2] - 1) * k)];   // a times a picture, its contrast turned down
@@ -296,4 +297,4 @@ function materials({ name, baseTexture, maskTexture, repeat = REPEAT, span = 768
   return { floor, wall, far: material('far', 'ksPerPixel', 1, {}, [['txDiffuse', baseTexture]]), scans: scanTextures() };
 }
 
-module.exports = { SCANS, REPEAT, LAYERS, EYE, TONE, GAIN, strong, SAND, leanAt, sandAt, skinAt, bake, materials, readScan, evenScan, plainNormal, drift, pictures, perlin };
+module.exports = { SCANS, REPEAT, LAYERS, EYE, BEDS, TONE, GAIN, strong, SAND, leanAt, sandAt, skinAt, bake, materials, readScan, evenScan, plainNormal, drift, pictures, perlin };

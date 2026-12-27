@@ -1,0 +1,21 @@
+// export_worldcover.test.js: node --test test/export_worldcover.test.js. What lies right behind something else is taken out of a place (src/export/worldcover.js), so no two faces are left to show by turns.
+const test = require('node:test'), assert = require('node:assert/strict');
+const { uncovered, deepest, countOf } = require('../src/export/worldcover.js');
+const board = (materialKey, w, h, z, x = 0, y = 0, more = {}) => ({ materialKey, positions: Float32Array.from([x - w / 2, y - h / 2, z, x + w / 2, y - h / 2, z, x + w / 2, y + h / 2, z, x - w / 2, y + h / 2, z]), normals: Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), uvs: Float32Array.from([0, 0, w, 0, w, h, 0, h]), indices: Uint32Array.from([0, 1, 2, 0, 2, 3]), ...more });
+const gone = (...pieces) => countOf(pieces, uncovered(pieces)).area;
+
+test('the wall behind a painted board a centimetre before it is gone, but for a narrow rim', () => { const a = gone(board('brick', 10, 6, 0), board('paint', 4, 2, 0.01)); assert.ok(a > 7.5 && a < 8, `${a}`); });
+test('a wall well behind a board stays whole', () => assert.equal(gone(board('brick', 10, 6, 0), board('paint', 4, 2, 0.3)), 0));
+test('two bars of one letter that cross in one plane are one face where they cross', () => { const a = gone(board('red', 2, 0.5, 0), board('red', 0.5, 2, 0, 0.7, 0.7)); assert.ok(a > 0.2 && a < 0.25, `${a}`); });
+test('nothing is cut behind what one sees through', () => assert.equal(gone(board('brick', 10, 6, 0), board('glass+clear', 4, 2, 0.01)), 0));
+// a hollow in the rock seen from inside, one body of 2 * n * n faces, each with a plane of its own
+function hollow(n) { const P = [], ix = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const a = i / n * 3, b = j / n * 3 - 1.5, r = 60 + 0.4 * Math.sin(i * 12.9 + j * 78.2) + 0.1 * Math.sin(i * 3.3 - j * 5.1); P.push(r * Math.cos(a) * Math.cos(b), r * Math.sin(a) * Math.cos(b), r * Math.sin(b)); } for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const q = i * (n + 1) + j; ix.push(q, q + 1, q + n + 1, q + 1, q + n + 2, q + n + 1); } return { materialKey: 'rock', positions: Float32Array.from(P), normals: new Float32Array(P.length).fill(1), uvs: new Float32Array(P.length / 3 * 2), indices: Uint32Array.from(ix) }; }
+test('how far a body goes behind a plane is what all its points say, up to the gap', () => {
+  const { positions: P, indices: I } = hollow(24), faces = []; for (let t = 0; t < I.length; t += 3) faces.push({ pts: [0, 1, 2].map((k) => [0, 1, 2].map((c) => P[3 * I[t + k] + c])) });
+  for (const gap of [0.12, 0.3, 1e9]) { const behind = deepest(faces, gap); let some = 0; for (const { pts: [a, b, c] } of faces) for (const s of [1, -1]) { const e = b.map((v, k) => v - a[k]), f = c.map((v, k) => v - a[k]), m = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = s * Math.hypot(...m), n = m.map((v) => v / l), d = n[0] * a[0] + n[1] * a[1] + n[2] * a[2];
+    let all = 0; for (const g of faces) for (const q of g.pts) all = Math.max(all, d - (n[0] * q[0] + n[1] * q[1] + n[2] * q[2])); const is = behind(n, d); if (all < gap) { some++; assert.ok(Math.abs(is - all) < 1e-9, `${is}, all points ${all}`); } else assert.ok(is >= gap, `${is}, all points ${all}`); } assert.ok(some || gap < 1, 'no plane was asked to the right figure'); }
+});
+test('a rock of a hundred thousand faces takes seconds, not minutes', () => { const rock = hollow(220), t = Date.now(); assert.equal(uncovered([rock])[0], rock); const s = (Date.now() - t) / 1000; assert.ok(s < 20, `${s} s`); });
+test('a place with no pieces comes back empty', () => assert.deepEqual(uncovered([]), []));
+test('the wall behind a board is gone from every version of a place, near, between and far', () => { const { bared } = require('../src/export/worldwrite.js'), two = () => [board('brick', 10, 6, 0), board('paint', 4, 2, 0.01)], { near, middles, far } = bared({ near: two(), middles: [{ from: 120, pieces: two() }, { from: 300, pieces: two() }], far: two() });
+  for (const [what, l] of [['near', near], ['120 m', middles[0].pieces], ['300 m', middles[1].pieces], ['far', far]]) { const a = countOf(two(), l).area; assert.ok(a > 7 && a < 8, `${what}: ${a}`); } assert.deepEqual(middles.map((m) => m.from), [120, 300]); assert.equal(bared({ near: two(), far: null }).far, null); });

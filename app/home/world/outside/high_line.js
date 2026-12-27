@@ -73,3 +73,14 @@ export function heapAt({ edge, slope, behind = 30, back }, x, z) {
   const nose = Math.sin(at / 62 - 1.25) + 0.6 * Math.sin(at / 27 - 0.83); if (side < 0) return best <= behind ? top + 3 * nose : back ? top + 3 * nose - back * (best - behind) : -1e9;
   return top - slope * best + clamp(0.06 * best, 3, 9) * nose;
 }
+
+// a road whose ends lie on other roads, [the first's, the last's]: `tilt`, how much its bed rises for each metre to its right, so that it lies in the slope of theirs; level again EVEN[1] m on
+const EVEN = [9, 18];
+export function tilted(road, on) {
+  const { p, s } = road, n = p.length - 1, tilt = p.map(() => 0);
+  on.forEach((o, last) => { if (!o) return; const e = p[last ? n : 0]; let k = 1, best = 1e9; for (let i = 1; i < o.p.length - 1; i++) { const d = Math.hypot(o.p[i][0] - e[0], o.p[i][1] - e[1]); if (d < best) { best = d; k = i; } }
+    const a = o.p[k - 1], b = o.p[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), up = (o.y[k + 1] - o.y[k - 1]) / l, ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
+    p.forEach((_, i) => { const off = last ? s[n] - s[i] : s[i]; if (off > EVEN[1]) return; const f = p[Math.max(0, i - 1)], g = p[Math.min(n, i + 1)], m = Math.hypot(g[0] - f[0], g[1] - f[1]), t = Math.min(1, Math.max(0, (EVEN[1] - off) / (EVEN[1] - EVEN[0])));
+      tilt[i] = up * (uz * (g[0] - f[0]) - ux * (g[1] - f[1])) / m * t * t * (3 - 2 * t); }); });
+  return { ...road, tilt };
+}

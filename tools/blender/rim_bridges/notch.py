@@ -17,6 +17,7 @@ G = .004                                        # m: between two parts that meet
 MID, ENDS = 182, (12, 352)                      # s of the frame's middle; the deck's two ends
 FEET, PIERS, KNEES, COLUMN = (66, 331), (55, 342), (120, 277), 33
 TOPS, SEAT, STEP = (-76.8, -75.8), 6.0, 1.0     # the two footings' tops, how deep they go, how far their lower half stands out
+KERB = 4.68 + .05                               # half the tar (w in areas/rim_bridges/way.js) and a joint: where the slab's kerb stands
 EDGE, UNDER = 5.7, -6.99                        # the slab's half width; the underside of the box
 CUT = UNDER - G - .25 - G - .18 - G             # where a leg is cut level: under the box's sole plate and the leg's own cap
 CAP = UNDER - .77 - 4 * G                       # the top of whatever carries a bearing
@@ -59,7 +60,7 @@ def mirrored(half):
 
 def deck(lite):
     x0, x1 = X(ENDS[0]), X(ENDS[1])
-    yield 'slab', along(x0, x1, 34 if lite else 6.8, mirrored([(5.2, -.65), (EDGE - .06, -.62), (EDGE, -.55), (EDGE, .15), (EDGE - .05, .2), (4.4, .2), (4.35, .15), (4.35, -.3)]), 'concrete')
+    yield 'slab', along(x0, x1, 34 if lite else 6.8, mirrored([(5.2, -.65), (EDGE - .06, -.62), (EDGE, -.55), (EDGE, .15), (EDGE - .05, .2), (KERB + .05, .2), (KERB, .15), (KERB, -.3)]), 'concrete')
     f, w, b = 3.6, 3.0, 3.45
     yield 'box', along(x0, x1, 34 if lite else 3.4, mirrored([(b, UNDER), (b, UNDER + .14), (w, UNDER + .14), (w, -.85), (f, -.85), (f, -.65 - G)]), 'steel')
     if lite:
