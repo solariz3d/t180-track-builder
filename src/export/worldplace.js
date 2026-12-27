@@ -190,7 +190,7 @@ const shapes = new WeakMap();
 const alone = new Map();
 function apart(g, shape) {
   const home = g.attributes.aHome; if (!home) return shape; if (alone.has(g)) return alone.get(g);
-  const ix = []; for (let t = 0; t < shape.tris; t++) { const v = [shape.ix[3 * t], shape.ix[3 * t + 1], shape.ix[3 * t + 2]]; if (!(home.getW(v[0]) > 0)) ix.push(...v); } const s = ix.length === shape.ix.length ? shape : { ...shape, ix: Uint32Array.from(ix), tris: ix.length / 3 }; alone.set(g, s); return s;
+  const ix = []; for (let t = 0; t < shape.tris; t++) { const v = [shape.ix[3 * t], shape.ix[3 * t + 1], shape.ix[3 * t + 2]]; if (!(home.getW(v[0]) > 0)) ix.push(...v); } const s = ix.length === shape.ix.length ? shape : { ...shape, ix: Uint32Array.from(ix), tris: ix.length / 3, wood: 0 }; if (shape.wood && s !== shape) for (let t = 0; t < shape.wood; t++) if (!(home.getW(shape.ix[3 * t]) > 0 || home.getW(shape.ix[3 * t + 1]) > 0 || home.getW(shape.ix[3 * t + 2]) > 0)) s.wood++; alone.set(g, s); return s;
 }
 function shapeOf({ THIN }, g, d) {
   const leafed = g.userData.leaves > 0 && g.attributes.aLeafAt && d > 0, k = leafed ? d : 0; let kept = shapes.get(g); if (!kept) shapes.set(g, kept = new Map()); if (kept.has(k)) return kept.get(k);
@@ -201,7 +201,7 @@ function shapeOf({ THIN }, g, d) {
   const own = g.attributes.aNor, N = g.attributes.normal || (own && own.itemSize === 4 && own.count === nv ? own : null), made = !N, nor = made ? facesOf(pos, ix) : read(N, 3);   // aNor, four numbers a point: the land's own, large and small (outside/landsmall.js): with ones worked out here a tile's edge would lean toward its skirt
   let uv;
   if (g.attributes.uv) uv = read(g.attributes.uv, 2); else { uv = new Float32Array(nv * 2); for (let i = 0; i < nv; i++) { const [nx, ny, nz] = [nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]], [x, y, z] = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]], [ax, ay, az] = [nx, ny, nz].map(Math.abs); uv.set(ay >= ax && ay >= az ? [x, -z] : ax >= az ? [-z * Math.sign(nx), y] : [x * Math.sign(nz), y], 2 * i); } }   // in metres, laid on from six sides, as kit/place.js geo() does
-  const s = { pos, nor, uv, ix, tris: ix.length / 3, made }; if (g.attributes.aLap && g.attributes.aWear) { s.lap = read(g.attributes.aLap, 4); s.wear = read(g.attributes.aWear, 4); } kept.set(k, s); return s;
+  const s = { pos, nor, uv, ix, tris: ix.length / 3, made, wood: g.userData.wood || 0 }; if (g.attributes.aLap && g.attributes.aWear) { s.lap = read(g.attributes.aLap, 4); s.wear = read(g.attributes.aWear, 4); } kept.set(k, s); return s;
 }
 function cross(p, a, b, c) { const x1 = p[b] - p[a], y1 = p[b + 1] - p[a + 1], z1 = p[b + 2] - p[a + 2], x2 = p[c] - p[a], y2 = p[c + 1] - p[a + 1], z2 = p[c + 2] - p[a + 2]; return [y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2]; }
 function facesOf(pos, ix) { const n = new Float32Array(pos.length); for (let t = 0; t < ix.length; t += 3) { const q = cross(pos, 3 * ix[t], 3 * ix[t + 1], 3 * ix[t + 2]); for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) n[3 * ix[t + k] + c] += q[c]; } return n; }
@@ -219,9 +219,15 @@ function ribboned(g, { SCALE, IN, OPEN }, far) {
   return { shape: { pos, nor, uv, ix: Uint32Array.from(ix), tris: ix.length / 3, made: false }, tar, earth };
 }
 
+// wood and leaf in one shape are two pieces, for only leaves move in the wind (look/wind.js): a plant's first `wood` triangles, and what the farms' own uv calls wood (areas/farms/leaves.js), for of an olive the first are its trunk alone
+function woodOf({ shape, runs, ...d }) {
+  const out = [];
+  for (const r of runs) { const farm = (r.is || r.key).replace(/\+.*/, '') === 'farm-leaf', isWood = (t) => t < shape.wood || (farm && shape.uv[2 * shape.ix[3 * t]] <= -1); if (!shape.wood && !farm) { out.push(r); continue; } const all = r.pick || Array.from({ length: shape.tris }, (_, t) => t), stem = all.filter(isWood); if (!stem.length) out.push(r); else { out.push({ ...r, pick: stem, wood: true }); if (stem.length < all.length) out.push({ ...r, pick: all.filter((t) => !isWood(t)) }); } }
+  return { ...d, shape, runs: out };
+}
 function piecesOf(draws) {
   const out = [];
-  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear }, runs, what, both, clear, sheet, order, leafy } of draws) for (const { at, pick, key, is, leafCut } of runs) {
+  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear }, runs, what, both, clear, sheet, order, leafy } of draws.map(woodOf)) for (const { at, pick, key, is, leafCut, wood } of runs) {
     // only the points this run uses
     const nt = pick ? pick.length : tris, id = new Map(), local = new Uint32Array(nt * 3); for (let i = 0; i < nt * 3; i++) { const v = ix[pick ? 3 * pick[(i / 3) | 0] + i % 3 : i]; let k = id.get(v); if (k === undefined) id.set(v, k = id.size); local[i] = k; }
     const vs = [...id.keys()], nv = vs.length, n = at.length, positions = new Float32Array(3 * nv * n), normals = new Float32Array(3 * nv * n), uvs = new Float32Array(2 * nv * n), indices = new Uint32Array(3 * nt * n);
@@ -234,7 +240,7 @@ function piecesOf(draws) {
         indices[o] = a; indices[o + 1] = turn ? c : b; indices[o + 2] = turn ? b : c; } });
     const four = (a) => { const o = new Float32Array(4 * nv * n); for (let j = 0; j < n; j++) vs.forEach((v, i) => { for (let k = 0; k < 4; k++) o[4 * (j * nv + i) + k] = a[4 * v + k]; }); return o; };
     if (both && made) for (let i = 0; i < normals.length; i += 3) if (normals[i + 1] < 0) for (let k = 0; k < 3; k++) normals[i + k] *= -1;
-    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet, order, leafy, ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(leafCut === undefined ? {} : { leafCut }) }); }
+    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet, order, leafy, ...(wood ? { wood } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(leafCut === undefined ? {} : { leafCut }) }); }
   return out;
 }
 
