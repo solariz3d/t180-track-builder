@@ -4,7 +4,7 @@
 //   withRight(surfaces)           -> the surfaces.ini text that lets the track's own script move and fill a car
 //   layInto(folder, { cars })     -> [names of what was written]        both, into a track folder; laid in again it takes its own older one out first and touches nothing else
 //
-// ONE FILE, for a track's script is not told how to take in another: the table, then script/look.lua (what it looks like; script/plain.lua where there is none), then script/rules.lua (what happens, and what the look is given).
+// ONE FILE, for a track's script is not told how to take in another: the table, then script/map.lua and script/look.lua (what it looks like; script/plain.lua alone where there is none), then script/rules.lua (what happens, and what the look is given).
 // THE RIGHT. The game's patch lets a track's script move a car only where data/surfaces.ini says ALLOW_TRACK_SCRIPTS=1 in [_SCRIPTING_PHYSICS] and a surface switches extended physics on. Most servers compare that file: the
 // server's copy and every player's must be the same. Without the right, or where a server takes it away, the names still come up and the menu says why it is shut.
 // THE SCRIPT'S CALLS were tried outside the game only. test/worldscript_scenes.json holds what must happen in a race, a replay, online, without the right, at speed, with a broken list and more.
@@ -36,8 +36,8 @@ function pumpSound() {
 
 function scriptOf(places, { parts = PARTS } = {}) {
   if (!Array.isArray(places) || !places.length) throw new Error('worldscript: no places'); const ids = places.map((p) => p.id), twice = ids.find((id, i) => ids.indexOf(id) !== i); if (twice) throw new Error(`worldscript: "${twice}" is there twice`);
-  const read = (f) => fs.readFileSync(path.join(parts, f), 'utf8').replace(/\r\n/g, '\n').trimEnd(), look = fs.existsSync(path.join(parts, 'look.lua')) ? 'look.lua' : 'plain.lua', pictures = path.join(parts, 'pictures');
-  const text = [`-- written by the track builder: ${places.length} places, ${look}, rules.lua`, 'local PLACES = {', ...places.map(rowOf), '}', 'local LOOK = (function ()', read(look), 'end)()', read('rules.lua'), ''].join('\n');
+  const read = (f) => fs.readFileSync(path.join(parts, f), 'utf8').replace(/\r\n/g, '\n').trimEnd(), look = fs.existsSync(path.join(parts, 'look.lua')) ? 'look.lua' : 'plain.lua', map = look === 'look.lua' && fs.existsSync(path.join(parts, 'map.lua')) ? [read('map.lua')] : [], pictures = path.join(parts, 'pictures');
+  const text = [`-- written by the track builder: ${places.length} places, ${look}, rules.lua`, 'local PLACES = {', ...places.map(rowOf), '}', ...map, 'local LOOK = (function ()', read(look), 'end)()', read('rules.lua'), ''].join('\n');
   const beside = fs.existsSync(pictures) ? fs.readdirSync(pictures).sort().map((f) => ({ name: `${BESIDE}/${f}`, data: fs.readFileSync(path.join(pictures, f)) })) : [];
   return { ini: `${MARK}\r\n[SCRIPT_...]\r\nSCRIPT = ${SCRIPT}\r\n`, files: [{ name: SCRIPT, data: Buffer.from(text) }, { name: `${BESIDE}/pump.wav`, data: pumpSound() }, ...beside] };
 }

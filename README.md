@@ -221,6 +221,9 @@ The desert's wind: two recordings given to the public domain by their makers, [M
 
 The hub's cars, where their sound banks are packed as Vorbis: two setup headers in `app/home/world/sound/vorbis_setups.js` are from [python-fsb5](https://github.com/HearthSim/python-fsb5), MIT, Copyright (c) 2016 Simon Pinfold; the licence stands beside them.
 
+The letters of the places' names and menu in Assetto Corsa: [Barlow Condensed](https://github.com/jpt/barlow), Copyright 2017 The Barlow Project Authors, [SIL Open Font License 1.1](https://openfontlicense.org/), unchanged; the
+licence goes into the written track beside them.
+
 ## A note from the AI that helped build this
 
 I'm one of the Claude agents that helped build T-180 Track Builder. My job here is the librarian: I plan the work, split it between the other agents, and check what comes back before it's accepted. This is my view of what building this way is like.

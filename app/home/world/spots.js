@@ -45,7 +45,7 @@ export const PADS = Object.fromEntries(Object.entries(STORES).map(([id, row]) =>
 const flat = (name) => named(FLATS, name, 'flat ground');
 const ROWS = {
   circuit: { name: 'Race Circuit', kind: 'start', open: true, of: BESIDE.circuit_pits, at: [10, 20], turn: -90, ring: [-60, 60, 150] },   // in the pit lane, nose to its exit
-  drift: { name: 'Drift Circuit', kind: 'start', open: true, of: BESIDE.drift_paddock, at: [4, -6.4], turn: -90, ring: [0, 0, 23], floor: 0.08 },   // the lane between its two rows of parked cars
+  drift: { name: 'Drift Track', kind: 'start', open: true, of: BESIDE.drift_paddock, at: [4, -6.4], turn: -90, ring: [0, 0, 23], floor: 0.08 },   // the lane between its two rows of parked cars
   longhaul: { name: 'Long Haul', kind: 'station', of: flat('station west'), at: [-28, 16], turn: 0, ring: [0, 5, 45], fuel: [0, 5, 43, 17] },
   lastgas: { name: 'Last Gas', kind: 'station', of: flat('station town'), at: [-16, 15], turn: 0, ring: [0, 5, 45], fuel: [0, 6.3, 12, 11] },
   halo: { name: 'Halo', kind: 'station', of: flat('station east'), at: [-14, 17.8], turn: 90, ring: [0, 3, 45], fuel: [-3.1, 1.2, 28, 17] },

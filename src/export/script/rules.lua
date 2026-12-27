@@ -1,7 +1,7 @@
 -- rules.lua: WHAT HAPPENS AT THE PLACES: a place is found by driving in, a menu takes the car to one that was found, a car that stands at a pump is filled. It draws nothing: it keeps S, and LOOK draws from S.
 -- PLACES and LOOK are laid before this file by worldscript.js, which says what they hold. What LOOK is given:
---   S.name = { id, name, kind, age, life }      S.say = { text, age, life }      S.dark = 0..1      S.fuel = { at, litres, most }      S.car = { x, z, hx, hz }
---   S.menu = { age, leaving, pick, places = { { id, name (nil: not found), kind, found, x, z, heading, fuel, busy } } }      all but dark and car are nil when nothing is up
+--   S.name = { id, name, kind, count ('6 of 12 found'), age, life }      S.say = { text, age, life }      S.dark = 0..1      S.fuel = { at, litres, most }      S.car = { x, z, hx, hz }
+--   S.menu = { age, leaving, pick, key (what opens it), places = { { id, name (nil: not found), kind, found, x, z, heading, fuel, busy } } }      all but dark and car are nil when nothing is up
 local STILL, ROLLING = 3, 15                    -- km/h: under the first a car may be moved and the menu opened, over the second the menu shuts by itself
 local OUT, THERE, BACK = 0.35, 0.45, 0.5        -- s: the view goes dark, stays so while the car is set down, and comes back
 local NEAR, OVER = 7, 4                         -- m: a car closer than this to a spot, and no higher or lower than that, stands on it
@@ -25,6 +25,7 @@ local function shut()
   if car.speedKmh > STILL then return 'Stop, then open the menu' end
 end
 local function reachable(i) return found[i] or PLACES[i].open end
+local function count() local n = 0 for i = 1, #PLACES do if reachable(i) then n = n + 1 end end return string.format('%d of %d found', n, #PLACES) end
 local function busy(p)
   for _, c in ac.iterateCars() do
     if c.index ~= 0 and c.isConnected and c.isActive then local dx, dz = c.position.x - p.x, c.position.z - p.z if dx * dx + dz * dz < NEAR * NEAR and math.abs(c.position.y - p.y) < OVER then return true end end
@@ -41,7 +42,7 @@ local function find()
 end
 local function names(dt)
   if S.name then S.name.age = S.name.age + dt if S.name.age >= S.name.life then S.name = nil end
-  elseif #waiting > 0 and S.dark == 0 then local p = PLACES[table.remove(waiting, 1)] if broken then return ac.setMessage(p.name, '') end S.name = { id = p.id, name = p.name, kind = p.kind, age = 0, life = LOOK.life or LIFE } end
+  elseif #waiting > 0 and S.dark == 0 then local p = PLACES[table.remove(waiting, 1)] if broken then return ac.setMessage(p.name, '') end S.name = { id = p.id, name = p.name, kind = p.kind, count = count(), age = 0, life = LOOK.life or LIFE } end
 end
 
 -- ---- the menu ----
@@ -57,7 +58,7 @@ local function open()
   end
   if not pick then return say('No place has been found yet') end
   mouseX, mouseY = ac.getUI().mousePos.x, ac.getUI().mousePos.y
-  S.say, S.menu = nil, { age = 0, pick = pick, places = l }
+  S.say, S.menu = nil, { age = 0, pick = pick, key = menuKey:boundTo(), places = l }
 end
 local function toward(x, z)   -- the found place that lies that way on the map, near ones first
   local from, best, at = PLACES[S.menu.pick], nil, nil
