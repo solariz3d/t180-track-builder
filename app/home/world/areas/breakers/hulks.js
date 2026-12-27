@@ -21,7 +21,7 @@ export function pressed(w, paint, r) { const long = 0.93 + 0.07 * r(), back = r(
 // a door on end, its outer face to +z, as wide as it is
 export const DOOR = 1.04;
 // it leans on its post, its foot out before it
-export function door(w, paint, r) { w.fine(() => stand(w, SET, 'saloon_door', { paint: old(paint), x: 0.274, y: -0.40, z: -0.56, turn: -PI / 2, size: [1, 1, 0.92] })); r(); return w; }
+export function door(w, paint, r) { w.fine(() => stand(w, SET, r() < 0.5 ? 'saloon_door' : 'saloon_door_b', { paint: old(paint), x: 0.274, y: -0.40, z: -0.56, turn: -PI / 2, size: [1, 1, 0.88 + 0.05 * r()] })); return w; }
 
 export function engine(w) { w.fine(() => { w.box('rusted', 0.5, 0.42, 0.66, 0, 0.1, 0); w.box('zinc', 0.3, 0.14, 0.6, 0, 0.52, 0); w.cyl('black', 0.15, 0.15, 0.05, 0, 0.3, 0.36, { axis: 'z', seg: 10 }); w.cyl('zinc', 0.17, 0.12, 0.34, 0, 0.3, -0.48, { axis: 'z', seg: 9 }); for (let i = 0; i < 4; i++) w.cyl('rusted', 0.035, 0.035, 0.16, 0.3, 0.42, -0.22 + i * 0.15, { axis: 'x', seg: 5 }); }); return w; }
 
