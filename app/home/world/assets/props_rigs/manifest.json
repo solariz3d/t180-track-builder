@@ -1,0 +1,9 @@
+{
+  "area": "props_rigs",
+  "caps": {"fileBytes":14000000,"videoBytes":14000000},
+  "files": [
+    {"file":"rigs.glb","source":"tools/blender/props_rigs/","licence":"own","author":"T-180"},
+    {"file":"rigs_c.dds","source":"tools/blender/props_rigs/","licence":"own","author":"T-180"},
+    {"file":"rigs_n.dds","source":"tools/blender/props_rigs/","licence":"own","author":"T-180"}
+  ]
+}

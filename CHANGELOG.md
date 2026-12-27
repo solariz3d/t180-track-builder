@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **What stands at a filling stop, and the long lorries that call there, are made in Blender.** Pumps of the seventies and an old one with its glass, an ice box, a roof of any size with its edge, ceiling, lamps and posts, sign boxes, a yard's lamp, bench, bin, pallet, packing case, bollard and bucket; two tractors by the desert's own maker, with closed, cold, tank, log and stock trailers. They were boxes in flat paint. No place stands them yet: this is the one family every stop, the motel and the race circuit take from. Each has a light shape that keeps its picture. `app/home/world/props/stop.js`, `rigs.js`; `put(w, 'pump', ...)`, and `standing()` in `props/index.js` for a place that is not made by `raise()`. 24.8 MB of files, 176 of 256 in all.
+
 ### Fixed
 
 - **What is seen from where is measured again on the land with the wider roads,** so an idle shot draws only what it shows, and only the places somebody can see are made first. The rows of the hub, its roof and the way to the protos are shorter by 38 places that stand behind rock from everywhere there: the old measurement had counted a thing the card was never asked about as seen. Eight shots go with the sun or the chosen car, and were known from one hour or one car only; `tools/shows.cjs` finds such shots by itself now, lays out their eyes from all round, and packs nothing without them. `areas/shows.json`, `outside/shotsees.json`.
