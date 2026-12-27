@@ -12,11 +12,11 @@ const FAR_AT = { tower: 520, mast: 300, portal: 160, kiosk: 160, gantry: 260, ma
 
 export async function build(ctx, place, kit) {
   const { THREE } = ctx, group = new THREE.Group(); if (!kit) return { group, footprints: [], tick: null, dispose() {}, stats: { tris: 0, draws: 0, bytes: 0 } };
-  const P = placer(ctx, place, kit, group), [stand, track, G] = await Promise.all([kit.load('grandstand/stand.glb'), kit.load('grandstand/track.glb'), grains(['sand', 'gravel', 'clay', 'timber', 'sandstone', 'concrete'])]), city = buildCity(ctx); P.inWorld(city.group); await kit.send(Object.values(G).map((g) => g.pic)); const floor = await buildFloor(ctx, place, ctx.land.local(place), G, pace(ctx.breathe, 2)), own = standWear(ctx, place, kit, G); group.add(floor.group);
+  const P = placer(ctx, place, kit, group), [stand, track, G] = await Promise.all([kit.load('grandstand/stand.glb'), kit.load('grandstand/track.glb'), grains(['sand', 'gravel', 'clay', 'timber', 'sandstone', 'concrete'])]), city = buildCity(ctx); P.inWorld(city.group); await kit.send(Object.values(G).map((g) => g.pic)); const rest = pace(ctx.breathe, 2), floor = await buildFloor(ctx, place, ctx.land.local(place), G, rest); await rest(); const own = standWear(ctx, place, kit, G); group.add(floor.group); await rest();   // the floor's last piece, the wear and the far shapes were one go of 30 ms
   for (const n of Object.keys(PLACES)) if (!track[n]) throw new Error(`grandstand: no part "${n}" in the file`);
   const at = (list) => list.map((x) => ({ x, y: 0, z: 0 })), ends = [{ x: END + 0.3, y: 0, z: 0 }, { x: -END - 0.3, y: 0, z: 0 }];
 
-  const shade = (size) => kit.shadow({ center: P.world(0, 45, 95), radius: 245, size, lamps: P.lamps(NIGHT) }), away = await makeFar({ rest: pace(ctx.breathe, 2), ctx, kit, P, stand, track, own, S: shade(1024) }), far = away.group; far.add(floor.light); group.add(far);   // in its place at once, for its shadow is drawn before the loader puts it there
+  const shade = (size) => kit.shadow({ center: P.world(0, 45, 95), radius: 245, size, lamps: P.lamps(NIGHT) }), away = await makeFar({ rest, ctx, kit, P, stand, track, own, S: shade(1024) }), far = away.group; far.add(floor.light); group.add(far);   // in its place at once, for its shadow is drawn before the loader puts it there
 
   const near = async () => {
     const g = new THREE.Group(), S = shade(2048);

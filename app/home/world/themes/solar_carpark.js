@@ -133,9 +133,11 @@ export async function build(ctx) {
   // the same for every place an eye at [x, y, z] sees close to; and whether all that is meant to show from where the eye is now has reached the card
   const nearAt = (eye, ask) => desert.areas.nearAt(eye, ask), whole = () => desert.areas.whole();
   const bring = (name) => (desert.areas ? desert.areas.bring(name) : false);
-  // the places outside all stand (they come in one by one for about a minute after the hub opens)
+  // the places outside that are needed all stand (they come in one by one after the hub opens, areas/need.js)
   let landHere = false, landAsked = false;
-  const landIn = () => { const d = desert.areas.done; if (d && !landAsked) { landAsked = true; d.then(() => { landHere = true; }); } return landHere; };
+  // the shot of this name can be cut to: all it shows stands (areas/shows.json). Where that is not known, all there is has to. cue: it is cut to next, so what it shows is loaded first
+  const stands = (shot) => { const yes = desert.areas.stands(shot); return yes === null ? landIn() : yes; }, cue = (shot) => desert.areas.cue(shot);
+  const landIn = () => { if (desert.areas.isIn) return desert.areas.isIn(); const d = desert.areas.done; if (d && !landAsked) { landAsked = true; d.then(() => { landHere = true; }); } return landHere; };
   const place = () => {
     bayLamps.tick(); sun.keep();
     w.place(); const i = chosen(); sun.carLight(litFor === null ? i : litFor);
@@ -151,5 +153,5 @@ export async function build(ctx) {
   // under 1, which the page's black would show through)
   // the cars once more, as the turntables mirror them: made before the frame is, while the room's own are still under way. Asked for after it, the hub stood ready and waited for them
   const early = () => (w.mirror ? w.mirror.warm() : null);
-  return { ...w, ahead, early, last, place, light, near, nearAt, bring, whole, landIn, breathe: desert.breathe, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
+  return { ...w, ahead, early, last, place, light, near, nearAt, bring, first: desert.areas.first, whole, landIn, stands, cue, breathe: desert.breathe, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp).rgb, 1) : w.post };
 }

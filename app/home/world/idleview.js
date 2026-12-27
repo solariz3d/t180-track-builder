@@ -20,7 +20,7 @@ export function createIdleView({ shots, place, room, cars, stage, sun, night }) 
   const needs = (s) => (Array.isArray(s.needs) ? s.needs : []), can = (s) => needs(s).every((n) => stage.has(n)) && !(s.least > 1 + cars.others().length);
   const pickOf = (i) => ({ index: i, shot: shots[i], car: shots[i].family === 'car' ? cars.chosen() : null, needs: needs(shots[i]) });
   const stand = (p) => { const s = sun(), c = cars.at(p.car === null ? cars.chosen() : p.car, 0); p.ctx = { bay: c.bay, sun: Number.isFinite(s) ? s : -Math.PI / 2, car: c }; p.mid = place.poseOf(p.shot, 0.5, p.ctx, place.measuresOf(room())); return p; };   // mid: its pose half way, which the stage chooses near and far versions by
-  const ready = (p) => stage.ready(p) && (!p.shot.out || stage.landIn());
+  const ready = (p) => stage.ready(p) && (stage.stands ? stage.stands(p.shot.name) : !p.shot.out || stage.landIn());
   const ask = (i) => { if (next) stage.drop(next); at = i; next = stand(pickOf(i)); waited = 0; stage.make(next); };
   const step = (d, good = () => true) => { for (let k = 1; k <= shots.length; k++) { const i = (((at + d * k) % shots.length) + shots.length) % shots.length; if (can(shots[i]) && good(i)) { ask(i); return; } } };
   const begins = (i) => i === 0 || shots[i - 1].family !== shots[i].family;

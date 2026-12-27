@@ -64,7 +64,8 @@ export function createLend({ renderer, scene, camera, W, render, clock, size, re
       back() {
         if (closed) return; closed = true; lent = false; W.busy = was.busy; W.turning = was.turning; W.rush = was.rush; Object.defineProperty(renderer, 'compileYieldInterval', { configurable: true, writable: true, enumerable: true, value: was.pause });
         camera.near = was.near; camera.far = was.far; camera.fov = was.fov; camera.aspect = was.aspect; camera.up.copy(was.up); camera.updateProjectionMatrix();
-        W.solar.sunTo(null); mine.dispose(); size();
+        W.solar.sunTo(null); if (desert() && desert().areas.need) desert().areas.need(null);   // (the builder needed every place; the hub needs what it will show)
+        mine.dispose(); size();
       },
     };
   };

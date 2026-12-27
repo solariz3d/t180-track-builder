@@ -6,7 +6,7 @@ import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { raise, put, fence, painting, word, rnd } from '../../props/index.js';
 import { sheet, sandy } from '../old_race/sand.js';
 import { ROADS } from '../../outside/network.js';
-import { YARDS, yardOf, yardMesh } from '../../hub/roads_yards.js';
+import { YARDS, yardSoon, yardMesh } from '../../hub/roads_yards.js';
 
 const RAD = Math.PI / 180, PI = Math.PI;
 export const SCREEN = { z: 46, w: 24, h: 11, foot: 4.4 }, ROWS = [[40, 33], [57, 30], [74, 24]];   // the rows: metres from the screen, and how far they reach to each side of it, degrees
@@ -57,5 +57,5 @@ export async function build(ctx, place, kit) { const banks = [];
     put(w, 'caravan', -55, 22, 2.3, { paint: 'coral', lit: true, awning: true }); put(w, 'table', -52.4, 17.4, 0.7); put(w, 'chair', -51, 18.4, 0.9, { paint: 'teal' }); put(w, 'barrel', -58.8, 19, 0, { paint: 'teal' }); put(w, 'barrel', -59.4, 19.8, 0, { paint: 'mustard' }); put(w, 'crate', -57.6, 26, 0.5); put(w, 'planks', -61, 25, 1.1);
     fence(w, [[-72, -8], [-71, 24], [-60, 46], [-40, 56]], { kind: 'boards', high: 1.9, gone: 0.16, seed: 4, paint: 'teal' }); fence(w, [[72, -8], [71, 24], [60, 46], [40, 56]], { kind: 'boards', high: 1.9, gone: 0.26, seed: 9, paint: 'teal' });
     return { lamps: [{ at: [0, 9, 33], power: 9, reach: 46, colour: [1, 0.94, 0.82] }, { at: [0, 6.5, 55], power: 9, reach: 24, colour: [1, 0.8, 0.55] }, { at: [-2, 2.8, -46], power: 4, reach: 13 }, { at: [-52.5, 2.1, 20], power: 2.4, reach: 9 }] }; }, { name: 'cinema', radius: 86, size: 1024 });
-  if (kit) { const f = film(ctx), s = sandy(ctx, banks, 'cinema'), yard = YARDS['drive-in'], laid = [], ground = yardMesh({ made: yardOf({ yard, place, road: ROADS.find((q) => q.name === yard.on), land: ctx.land }), light: ctx.light, own: laid, name: 'cinema-yard' }), off = r.dispose, n = (s.mesh.geometry.index.count + ground.geometry.index.count) / 3 + 2; r.group.add(f.mesh, ground, s.mesh); r.stats.tris += n; r.stats.farTris += n; r.dispose = () => { off(); [...f.own, ...s.own, ...laid].forEach((o) => o.dispose()); }; for (const [R, far] of ROWS) for (let a = -far; a <= far; a += 7) { const [x, z] = spot(a, R + 3); r.footprints.push({ x, z, r: 5.5 }); } }
+  if (kit) { const f = film(ctx), s = sandy(ctx, banks, 'cinema'), yard = YARDS['drive-in'], laid = [], ground = yardMesh({ made: await yardSoon({ yard, place, road: ROADS.find((q) => q.name === yard.on), land: ctx.land }, ctx.breathe), light: ctx.light, own: laid, name: 'cinema-yard' }), off = r.dispose, n = (s.mesh.geometry.index.count + ground.geometry.index.count) / 3 + 2; r.group.add(f.mesh, ground, s.mesh); r.stats.tris += n; r.stats.farTris += n; r.dispose = () => { off(); [...f.own, ...s.own, ...laid].forEach((o) => o.dispose()); }; for (const [R, far] of ROWS) for (let a = -far; a <= far; a += 7) { const [x, z] = spot(a, R + 3); r.footprints.push({ x, z, r: 5.5 }); } }
   return r; }
