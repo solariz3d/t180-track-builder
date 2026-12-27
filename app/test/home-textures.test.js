@@ -12,6 +12,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { sameBytes, sameThing } = require('../../test/same.js');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -54,12 +55,12 @@ test('nothing kept: it opens on a new asphalt in its layers, with nothing unsave
 test('the text kept from before becomes a file and opens, giving the bytes it gave; the text stays, and it is made a file once', async () => {
   const store = memStore({ [F.OLD_KEY]: LANES }), t = setup({ store }); await t.mode.enter();
   assert.deepEqual([...t.files.keys()], ['My texture']); assert.equal(t.mode.session.name, 'My texture'); assert.equal(t.mode.dirty(), false); assert.equal(store.m.get(F.OLD_KEY), LANES);
-  const doc = K.openFile(t.files.get('My texture'), 'My texture'); assert.equal(K.textOf(doc), LANES); assert.deepEqual(L.pixelsOf(doc), T.makeTexture(LANES, 1024, 1024).rgba);
+  const doc = K.openFile(t.files.get('My texture'), 'My texture'); assert.equal(K.textOf(doc), LANES); sameBytes(L.pixelsOf(doc), T.makeTexture(LANES, 1024, 1024).rgba);
   await t.press(); await t.mode.enter(); assert.equal(t.files.size, 1);
 });
 test('a kept text does not write over a texture that has its name', async () => {
   const mine = new Uint8Array([1, 2, 3]), t = setup({ store: memStore({ [F.OLD_KEY]: LANES }), files: new Map([['My Texture', mine]]) }); await t.mode.enter();
-  assert.deepEqual([...t.files.keys()], ['My Texture', 'My texture 2']); assert.equal(t.files.get('My Texture'), mine);
+  assert.deepEqual([...t.files.keys()], ['My Texture', 'My texture 2']); sameThing(t.files.get('My Texture'), mine, 'the file');
 });
 test('a kept text that cannot be read is said and not touched, and a new asphalt opens', async () => {
   const t = setup({ store: memStore({ [F.OLD_KEY]: '{nope' }) }); await t.mode.enter();
@@ -71,7 +72,7 @@ test('a kept text that the disk does not take is said, stays, and is tried again
 });
 test('a texture open last that is broken is said and not written over', async () => {
   const bad = new Uint8Array([9, 9, 9]), t = setup({ store: memStore({ [LAST_KEY]: 'Kerb' }), files: new Map([['Kerb', bad]]) }); await t.mode.enter();
-  assert.match(t.note().textContent, /"Kerb" could not be opened/); assert.equal(t.files.get('Kerb'), bad); assert.equal(t.mode.session.name, null);
+  assert.match(t.note().textContent, /"Kerb" could not be opened/); sameThing(t.files.get('Kerb'), bad, 'the file'); assert.equal(t.mode.session.name, null);
 });
 test('nothing unsaved: ‹ HUB goes back at once, with no question, and the hub gets its tabs back', async () => {
   const t = setup(); await t.mode.enter(); await t.press();

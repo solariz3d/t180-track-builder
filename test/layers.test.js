@@ -11,6 +11,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { sameThing, otherThing } = require('./same.js');
 const path = require('path'), fs = require('fs'), crypto = require('crypto');
 const DIR = process.env.LAYERS_DIR || path.join(__dirname, '..', 'src', 'layers');
 const L = require(DIR), T = require(path.join(DIR, '..', 'texmaker')), { crc32 } = require(path.join(DIR, '..', 'texture', 'png.js'));
@@ -200,7 +201,7 @@ test('history: one drag of a slider is one step', () => {
 });
 test('history: while the brush is down nothing else is done; a stroke let go of leaves no trace', () => {
   const ed = L.createEditor(L.createDoc({ width: 64, height: 64 })); ed.add({ type: 'pixels' }); const was = ed.doc, s = ed.stroke('L1', { size: 9 }); s.to(30, 30);
-  refused(() => ed.undo(), 'BUSY', 'undo'); refused(() => ed.add({ type: 'fill' }), 'BUSY', 'add'); assert.notEqual(ed.doc, was); s.cancel(); assert.equal(ed.doc, was); assert.equal(ed.at, 1); refused(() => s.to(1, 1), 'BUSY', 'the old stroke');
+  refused(() => ed.undo(), 'BUSY', 'undo'); refused(() => ed.add({ type: 'fill' }), 'BUSY', 'add'); otherThing(ed.doc, was); s.cancel(); sameThing(ed.doc, was); assert.equal(ed.at, 1); refused(() => s.to(1, 1), 'BUSY', 'the old stroke');
 });
 
 // ── the brush ──
@@ -286,7 +287,7 @@ test('refusals: a wrong value is named and changes nothing', () => {
   for (const v of [{ opacity: NaN }, { opacity: -0.1 }, { blend: 'glow' }, { blend: 'through' }, { colour: 'red' }, { place: { scaleX: 0 } }, { place: { x: Infinity } }, { size: 3 }, { name: 5 }]) refused(() => ed.change('L1', v), 'BAD_PARAM', JSON.stringify(v));
   refused(() => ed.change('L1', { type: 'fill' }), 'WRONG_KIND', 'another type'); refused(() => L.createDoc({ width: 0, height: 5 }), 'BAD_SIZE', 'width 0'); refused(() => L.createDoc({ width: 8193, height: 5 }), 'BAD_SIZE', 'too wide'); refused(() => L.createDoc({ width: 2.5, height: 5 }), 'BAD_SIZE', 'half a pixel');
   refused(() => ed.add({ type: 'picture', picture: { width: 2, height: 2, rgba: new Uint8Array(15) } }), 'BAD_SIZE', 'a byte short'); ed.add({ type: 'pixels' }); refused(() => ed.setPixels('L2', new Uint8Array(4), {}), 'BAD_SIZE', 'too few bytes'); refused(() => ed.setPixels('L2', new Uint8Array(4), { rect: { x0: 30, y0: 0, x1: 31, y1: 1 } }), 'BAD_PARAM', 'outside');
-  assert.equal(ed.undo(), true); assert.equal(ed.doc, was);
+  assert.equal(ed.undo(), true); sameThing(ed.doc, was);
 });
 test('for a page: corners follow the place, and a click finds the topmost thing under it', () => {
   const ed = L.createEditor(L.createDoc({ width: 100, height: 100 })); ed.add({ type: 'fill' }); ed.add({ type: 'shape', w: 20, h: 10, place: { x: 50, y: 50, angle: 90 } }); ed.add({ type: 'adjust', adjust: 'hue' }); near(L.cornersOf(ed.doc.layers[1]).flat(), [55, 40, 55, 60, 45, 60, 45, 40], 1e-9, 'corners');

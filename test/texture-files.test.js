@@ -8,6 +8,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { sameBytes } = require('./same.js');
 const zlib = require('zlib');
 const { createHash } = require('crypto');
 const TM = require('../src/texmaker/index.js');
@@ -44,17 +45,17 @@ test('a file opens again to the same layers, and shows the same picture to a pro
   doc = L.add(doc, { type: 'fill', colour: '#203040ff' }); doc = L.add(doc, { type: 'pixels' }); doc = L.addMask(doc, 'L2');
   const s = L.createStroke(doc, 'L2', { size: 30, colour: '#ff800080' }); s.to(120, 60); s.to(140, 70); doc = s.doc;
   const bytes = await K.toFile(doc, pack), again = K.openFile(bytes, 'Kerb 1');
-  assert.deepEqual(L.save(again), L.save(doc)); assert.deepEqual(decodePng(bytes).rgba, L.pixelsOf(doc));
+  sameBytes(L.save(again), L.save(doc), 'the layers'); sameBytes(decodePng(bytes).rgba, L.pixelsOf(doc), 'the picture');
 });
 test('a clear pixel keeps its colour in the file', async () => {
   let doc = L.createDoc({ width: 16, height: 16, wrap: true }); doc = L.add(doc, { type: 'pixels' });
   doc = L.setPixels(doc, 'L1', new Uint8Array(1024).map((_, i) => (i % 4 === 3 ? 0 : 77)));
-  assert.deepEqual(decodePng(await K.toFile(doc, pack)).rgba, L.pixelsOf(doc));
+  sameBytes(decodePng(await K.toFile(doc, pack)).rgba, L.pixelsOf(doc));
 });
 test('a plain picture of a road\'s size opens to its own bytes; another size is laid over the nearest one', () => {
   const pic = (w, h) => ({ width: w, height: h, rgba: new Uint8Array(w * h * 4).map((_, i) => (i % 4 === 3 ? 255 : (i * 7) & 255)) });
   const p = pic(64, 64), png = (q) => encodePng(q, zlib.deflateSync), doc = K.openFile(png(p), 'plain');
-  assert.deepEqual(L.pixelsOf(doc), p.rgba); assert.equal(doc.wrap, true); assert.equal(doc.name, 'plain');
+  sameBytes(L.pixelsOf(doc), p.rgba); assert.equal(doc.wrap, true); assert.equal(doc.name, 'plain');
   const odd = K.openFile(png(pic(100, 60)), 'odd'); assert.deepEqual([odd.width, odd.height, odd.layers[0].type], [128, 128, 'picture']);
 });
 test('a file cut short, changed inside, or no picture at all is refused with a reason', async () => {
