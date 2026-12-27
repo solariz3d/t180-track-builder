@@ -12,7 +12,7 @@ const T = require('../home/world/idleshots.js');
 const FRAME = 1 / 60;
 const ROOMS = {}; let hubSizes, CARS;
 // what W.solar.info() gives the cameras (themes/solar_carpark.js)
-const infoOf = (S) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, gapStep: S.lower.step, trees: [1.05, 0.38, -1.64], cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
+const infoOf = (S) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, back: S.back.a, gapStep: S.lower.step, trees: [1.05, 0.38, -1.64], cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
 test.before(async () => { ({ hubSizes } = await import('../home/world/hub/sizes.js')); ROOMS[7] = infoOf(hubSizes(7));
   CARS = hubSizes(7).bays.map((bay, i) => ({ bay, nose: bay + 0.6 + i, len: 4.2 + 0.2 * i, wid: 1.9, hgt: 1.2 })); });
 const SUN = Math.atan2(-0.89, -0.41);   // the car park's sun, toward it (themes/solar_carpark.js SUN)
