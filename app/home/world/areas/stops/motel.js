@@ -1,6 +1,6 @@
 // app/home/world/areas/stops/motel.js: THE SUNDIAL, on the way to the grandstand: two low wings of rooms round a court, a door and a bay to each room, an office with its roof
 // tipped up over glass, a pool with palms, and a sign of 1959 that does everything a sign can do.
-import { kerb, bench, pierced, lounger, shade } from './things.js';
+import { bench, pierced, lounger, shade } from './things.js';
 const DOORS = ['teal', 'coral', 'mustard', 'sky', 'red', 'mint'], R = 4.2;
 // n rooms along x, their fronts at z = 0 looking to +z
 function wing(w, n, shift = 0) { const L = n * R;
@@ -10,8 +10,7 @@ function wing(w, n, shift = 0) { const L = n * R;
     w.box('stucco', 0.16, 2.95, 0.5, x + R / 2, 0.15, 0.2); w.ball('bulb', 0.085, x - 1.25, 2.68, 0.16, 1); w.cyl('white', 0.1, 0.05, 0.1, x - 1.25, 2.76, 0.16, { seg: 10 });
     if (i % 2 === 0) for (const a of [0.35, 1.25]) { const q = DOORS[(i + shift + (a > 1 ? 3 : 1)) % 6]; w.at(x + a, 0.18, 0.95, a > 1 ? -0.2 : 0.2, () => { w.box(q, 0.5, 0.04, 0.46, 0, 0.4, 0); w.box(q, 0.5, 0.52, 0.04, 0, 0.46, -0.24, { rx: -0.2 }); for (const b of [-0.21, 0.21]) w.tube('white', [[b, 0, 0.2], [b, 0.4, 0.2], [b, 0.4, -0.2], [b, 0, -0.2]], 0.014, 5); }); } } }
 export function make(w) {
-  // ground: the lane along the road and the court behind it, in tar
-  w.box('asphalt', 136, 0.4, 12, 0, -0.34, 32); w.box('asphalt', 34, 0.4, 53.8, -5, -0.34, -0.8); kerb(w, 12, 26, 12, -27.6); kerb(w, 12, 26, 68, 26); kerb(w, -68, 26, -33.5, 26); kerb(w, -54.5, 38, 54.5, 38); for (const k of [-1, 1]) { kerb(w, k * 68, 26, k * 68, 38); }
+  // the ground of the court is the road's own tar, open to the highway along its front (hub/roads_yards.js)
   // fourteen rooms down the west side, seven across the back
   w.at(-24.4, 0, -4.2, Math.PI / 2, () => wing(w, 14)); w.at(-4.0, 0, -29.6, 0, () => wing(w, 7, 2)); w.at(-21.8, 0.062, -4.2, Math.PI / 2, () => { for (let i = 0; i <= 14; i++) w.box('white', 0.12, 0.012, 6.9, (i - 7) * R, 0, 3.6); }); for (let i = 0; i <= 9; i++) w.box('white', 0.12, 0.012, 6.9, 8.2, 0.062, -16.6 + i * R, { ry: Math.PI / 2 }); for (let i = 0; i <= 4; i++) w.box('white', 0.12, 0.012, 6.9, -6.2 + i * R, 0.062, -23.4);
   pierced(w, 13, 6, -24.4, 0, 26.6, 'white'); pierced(w, 13, 6, 13.6, 0, -30.8, 'white', Math.PI / 2);
@@ -32,5 +31,5 @@ export function make(w) {
     const e = arc[22], d = Math.atan2(e[1] - arc[21][1], e[0] - arc[21][0]); w.at(e[0], e[1], 0, { rz: d }, () => { w.side('mustard', [[-0.1, -1.05], [1.7, 0], [-0.1, 1.05]], 0.38); for (const k of [-1, 1]) for (const [x, y] of [[0.15, -0.62], [0.15, 0.62], [0.75, -0.33], [0.75, 0.33], [1.25, 0]]) w.ball('bulb', 0.095, x, y, k * 0.24, 1); });
     w.ball('tubegold', 0.34, 1.0, 14.4, 0, 2); for (let i = 0; i < 26; i++) { const y = 1 - 2 * (i + 0.5) / 26, q = Math.sqrt(1 - y * y), a = i * 2.39996, L = i % 2 ? 1.75 : 1.25, p = [1.0 + L * q * Math.cos(a), 14.4 + L * y, L * q * Math.sin(a)]; w.tube('chrome', [[1.0, 14.4, 0], p], 0.028, 5); w.ball('bulb', 0.07, ...p, 1); } });
   const L = []; for (let i = 0; i < 5; i++) L.push({ at: [-21.6, 2.75, 19 - i * 11.6], power: 2.6, reach: 11 }); for (const x of [-12, 1]) L.push({ at: [x, 2.75, -26.8], power: 2.6, reach: 11 });
-  return { paved: [{ x: -9.8, z: -5.35, w: 43.6, d: 62.9 }, { x: -9.8, z: 26, w: 43.6, d: 20 }, { x: 0, z: 32, w: 136, d: 12 }, { x: 24, z: 11, w: 13, d: 12 }, { x: cx, z: cz, w: 23, d: 18 }], lamps: [...L, { at: [24, 3.4, 15.5], power: 4.5, reach: 15 }, { at: [cx, 1.6, cz], power: 3.2, reach: 13, colour: [0.25, 0.9, 1] }, { at: [44, 8, 26], power: 7, reach: 19, colour: [1, 0.66, 0.36] }, { at: [cx, 4.2, cz - 7], power: 2.6, reach: 12 }, { at: [0, 6, 33], power: 4, reach: 19 }] };
+  return { yard: 'motel', feet: [{ x: 0, z: 46, w: 136, d: 40 }], paved: [{ x: -27, z: -4.2, w: 10.4, d: 59.4 }, { x: -4, z: -32, w: 30.6, d: 10 }, { x: 24, z: 11, w: 13, d: 12 }, { x: cx, z: cz, w: 23, d: 18 }], lamps: [...L, { at: [24, 3.4, 15.5], power: 4.5, reach: 15 }, { at: [cx, 1.6, cz], power: 3.2, reach: 13, colour: [0.25, 0.9, 1] }, { at: [44, 8, 26], power: 7, reach: 19, colour: [1, 0.66, 0.36] }, { at: [cx, 4.2, cz - 7], power: 2.6, reach: 12 }, { at: [0, 6, 33], power: 4, reach: 19 }] };
 }

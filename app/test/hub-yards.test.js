@@ -25,6 +25,9 @@ test('HALO has two mouths on the rim road, each wide enough to turn in to', () =
 test('a car drives from either mouth of HALO to the pumps on tar', () => { for (const x of [43, -43]) assert.ok(drives('station east', [x, 50], [13, 1]), `from the mouth at ${x}`); });
 test('a wall across a mouth of HALO is found', () => assert.equal(drives('station east', [43, 50], [13, 1], (x, z) => z > 39 && z < 41), false));
 test('between the mouths of HALO lies sand, with its sign in it', () => { const f = flatOf('station east'), at = Y.yardAt(N.FLATS); for (const q of [[0, 40], [15, 30], [-15, 30], [25, 22.6]]) assert.ok(at(...P.toWorld(f, ...q)) < 0, `tar at ${q}`); });
+// each place: from where on its mouths, to what a car comes for, in the place's own metres
+const WAYS = { motel: [[[50, 66], [-45, 64]], [0, 0]] };
+for (const [name, [starts, to]] of Object.entries(WAYS)) test(`a car drives from the road to the middle of the ${name} without crossing sand`, () => { assert.ok(mouths(name).some((l) => l >= 9), `${mouths(name)}`); for (const q of starts) assert.ok(drives(name, q, to), `from ${q}`); });
 test('far from every yard there is none', () => assert.equal(Y.yardAt(N.FLATS)(5000, 5000), -Infinity));
 test('the mesh of HALO\'s yard has only whole numbers of the size it should, lies on the land and stays off the road\'s middle', () => {
   const f = flatOf('station east'), r = N.ROADS.find((q) => q.name === 'rim road'), m = Y.yardOf({ yard: Y.YARDS['station east'], place: f, road: r, land: { at: () => f.y, normalAt: () => [0, 1, 0] } }), n = m.position.length / 3;
@@ -33,3 +36,4 @@ test('the mesh of HALO\'s yard has only whole numbers of the size it should, lie
   for (let i = 0; i < m.index.length; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => m.index[i + k] * 3), p = m.position; assert.ok((p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]) > -1e-6, 'a triangle faces down'); }
 });
 test('the highway is swept before HALO, untouched far along it, and so is every other road', () => { const s = Y.sweptBy(N.FLATS), f = flatOf('station east'); assert.ok(s('rim road', f.x, f.z) < 0.3); assert.equal(s('rim road', f.x + 300, f.z), 1); assert.equal(s('to the dam', f.x, f.z), 1); });
+test('every yard in the table is laid by the place it belongs to', () => { const fs = require('fs'), dir = path.join(__dirname, '../home/world/areas'), all = fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n'); for (const name of Object.keys(Y.YARDS)) assert.ok(all.includes(`yard: '${name}'`) || all.includes(`YARDS['${name}']`), `nobody lays the yard of ${name}`); });

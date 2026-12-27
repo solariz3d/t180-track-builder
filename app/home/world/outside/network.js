@@ -158,7 +158,7 @@ export const FLATS = [
 ];
 
 // two ways in to each flat by the rim road (but OPEN ones, whose yard comes to the road itself: hub/roads_yards.js), straight from the road and a car's length on to the flat, so a car drives in at one and out at the other
-const MOUTH = 9, OPEN = ['station east'], ways = FLATS.filter((f) => f.name !== 'town' && f.name !== 'lookout' && !OPEN.includes(f.name)).flatMap((f) => ['first', 'second'].map((which, k) => { const r = Math.hypot(f.x, f.z), a = Math.atan2(f.z, f.x) / D2R + (k ? 1 : -1) * (f.w / 2 - 14) / r / D2R, inner = r > rimR ? r - f.d / 2 + 7 : r + f.d / 2 - 7;
+const MOUTH = 9, OPEN = ['station east', 'motel'], ways = FLATS.filter((f) => f.name !== 'town' && f.name !== 'lookout' && !OPEN.includes(f.name)).flatMap((f) => ['first', 'second'].map((which, k) => { const r = Math.hypot(f.x, f.z), a = Math.atan2(f.z, f.x) / D2R + (k ? 1 : -1) * (f.w / 2 - 14) / r / D2R, inner = r > rimR ? r - f.d / 2 + 7 : r + f.d / 2 - 7;
   return { name: `${f.name}, ${which} way in`, kind: 'paved', w: MOUTH, crosses: true, p: even([rimAt(a), polar(a, inner)], 8) }; }));
 // the town: side streets a block apart (eight lots of 9.1 m and the street), and a lane behind the fronts on each side
 const inTown = (name, from, to) => ({ name: `town, ${name}`, kind: 'paved', w: 7, crosses: true, p: even([toWorld(TOWN_AT, ...from), toWorld(TOWN_AT, ...to)], 8) }), BLOCK = 85, SIDE = [1.5, 0.5, -0.5, -1.5].map((k) => k * BLOCK), LANE = 48;

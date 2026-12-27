@@ -113,7 +113,7 @@ test('no flat ground lies on a road, the river, another flat or one of the nine 
 });
 test('every flat can be driven on to, and one with a way in taken away is found', () => {
   assert.deepEqual(shut(net()), []);
-  const a = net(); a.ROADS = a.ROADS.filter((r) => r.name !== 'motel, second way in'); assert.deepEqual(shut(a), ['motel: 1 ways in']);
+  const a = net(); a.FLATS.push({ name: 'planted', x: 5000, z: 5000, heading: 0, w: 40, d: 40, y: 0, blend: 10 }); assert.deepEqual(shut(a), ['planted: 0 ways in']);
   const b = net(); road(b.ROADS, 'the mountain road').p.splice(-20); assert.deepEqual(shut(b), ['lookout: 1 ways in']);
 });
 test('every car park holds two rows of bays for the widest cars with the lane between, and one cut for road cars is found', () => {
