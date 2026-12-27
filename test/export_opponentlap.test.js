@@ -15,6 +15,10 @@ test('round a wide oval every one of them comes home, the strongest first', () =
   const { road, line } = made(oval(300, 200)), laps = [-1, 0, 1].map((skill) => lapOf(road, line, { skill, hold: 16 })); for (const l of laps) assert.ok(l.round, JSON.stringify(l)); assert.ok(laps[2].time < laps[1].time && laps[1].time < laps[0].time);
 });
 test('they take a bend at the speed its radius gives, and no faster', () => { const { road, line } = made([[2 * PI * 200, 200]]), l = lapOf(road, line, { skill: 0, hold: 16 }); assert.ok(l.round); assert.ok(Math.abs(l.top - Math.sqrt(65 * 200)) < 3, `${l.top} m/s`); });
+test('a bend counts along the banked road: leaned 45 degrees they take it faster, and stay near the middle', () => {
+  const R = 200, { road, line } = made([[2 * PI * R, R]]), n = road.p.length, up = road.p.map((_, i) => { const a = 2 * PI * i / n, h = Math.SQRT1_2; return [-Math.sin(a) * h, h, Math.cos(a) * h]; }), far = [];
+  const l = lapOf({ ...road, tar: (_, v) => -v }, { ...line, up }, { hold: 16, watch: (m, right) => { if (m > 900) far.push(Math.abs(right)); } }); assert.ok(l.round, JSON.stringify(l)); assert.ok(Math.abs(l.top - Math.sqrt(65 * R / Math.SQRT1_2)) < 4, `${l.top} m/s`); assert.ok(Math.max(...far) < 5, `${Math.max(...far)} m`);
+});
 test('at the end of a very long straight they see a hairpin too late and leave the road there', () => { const { road, line } = made(oval(1600, 22)), l = lapOf(road, line, { skill: 1, hold: 16 }); assert.ok(!l.round); assert.ok(l.off.some((q) => q.at > 1580 && q.at < 1700), JSON.stringify(l.off)); });
 test('over a crest they do not slow down: they fly, unless they are pressed down hard', () => {
   const { road, line } = made(oval(800, 200), { high: (m) => 6 * Math.exp(-(((m - 500) / 40) ** 2)) }), free = lapOf(road, line, { hold: 0 }), held = lapOf(road, line, { hold: 200 });

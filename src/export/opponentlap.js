@@ -3,7 +3,8 @@
 //
 //   lapOf(road, line, { skill, hold, luck })  -> { round, time, top, off: [{ at, over }], flights: [{ at, long, high }], stood }
 //       road   { p: [[x, z]], y, lean, w, tar(i, v) }: closed, evenly spaced, every list one entry a point, the last point not the first once more. tar(i, v): how high the road is v m to the right of its middle
-//       line   { x, y, z, left, right }: the driving line's points and how far the road's edges are to its left and right, as ai/fast_lane.ai holds them
+//       line   { x, y, z, left, right, up }: the driving line's points and how far the road's edges are to its left and right, as ai/fast_lane.ai holds them. up, if given: the road's own up at each point [x, y, z];
+//              a bend then counts along the banked road, as their rule has it. Without it the road is taken as level across
 //       skill  -1 weakest to 1 strongest: moves every trait to that end of its range       luck: the seed of the wandering from side to side
 //       hold   m/s2 the car is pressed to the road at 100 m/s, growing with its speed. Not the car's own figure: a lower one, which every car has to spare
 //       watch  (metre, m to the right of the road's middle, m/s, height) at every step
@@ -27,7 +28,7 @@ function reader(line) {
   const find = (m) => { m = ((m % all) + all) % all; let i = Math.min(n - 1, Math.floor(m / each)); while (s[i] > m) i--; while (s[i + 1] <= m && i < n - 1) i++; return [i, (m - s[i]) / (s[i + 1] - s[i])]; };
   const at = (m) => { const [i, u] = find(m), j = (i + 1) % n; return [line.x[i] + (line.x[j] - line.x[i]) * u, line.y[i] + (line.y[j] - line.y[i]) * u, line.z[i] + (line.z[j] - line.z[i]) * u]; };
   const turn = (m, step) => { const a = at(m - step), b = at(m), c = at(m + step), f = unit(c[0] - b[0], c[1] - b[1], c[2] - b[2]), g = unit(b[0] - a[0], b[1] - a[1], b[2] - a[2]); return [(f[0] - g[0]) / step, (f[1] - g[1]) / step, (f[2] - g[2]) / step, f, g]; };
-  const bendAt = (m) => { const far = turn(m, 75), step = clamp(0.15 / Math.max(Math.hypot(far[0], far[1], far[2]), 1e-6), 5, 50), t = turn(m, step), [dx, , dz] = unit(t[3][0] + t[4][0], 0, t[3][2] + t[4][2]); return t[0] * -dz + t[2] * dx; };   // + to the right
+  const bendAt = (m) => { const far = turn(m, 75), step = clamp(0.15 / Math.max(Math.hypot(far[0], far[1], far[2]), 1e-6), 5, 50), t = turn(m, step), [dx, , dz] = unit(t[3][0] + t[4][0], 0, t[3][2] + t[4][2]); if (!line.up) return t[0] * -dz + t[2] * dx; const [i, u] = find(((m % all) + all) % all), a = line.up[i], b = line.up[(i + 1) % n], q = [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * u), e = unit(t[3][0] + t[4][0], t[3][1] + t[4][1], t[3][2] + t[4][2]), S = unit(e[1] * q[2] - e[2] * q[1], e[2] * q[0] - e[0] * q[2], e[0] * q[1] - e[1] * q[0]); return t[0] * S[0] + t[1] * S[1] + t[2] * S[2]; };   // + to the right
   const bends = Float64Array.from({ length: Math.ceil(all) }, (_, m) => bendAt(m)), side = (m) => { const [i, u] = find(m), j = (i + 1) % n; return [line.left[i] + (line.left[j] - line.left[i]) * u, line.right[i] + (line.right[j] - line.right[i]) * u]; };
   return { all, at, side, bend: (m) => bends[Math.floor(((m % all) + all) % all) % bends.length] };
 }
