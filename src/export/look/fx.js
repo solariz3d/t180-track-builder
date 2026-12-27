@@ -3,9 +3,9 @@
 //   openFx(look) -> fx        look: index.js openLook(). Each call gives pieces { name, positions, normals, uvs, indices, material, clear: true } in the metres it was handed, seen from both sides, and tells look.ini() what the game must be told
 //     fx.sheet(name, geo, { speed })          falling water: geo's uvs are (0 to 1 across, metres along it, more of them further down)
 //     fx.steps(name, geo, { speed })          water down steps: uvs in metres both ways
-//     fx.run(name, geo, what)                 water that runs over a shape that is there: geo's uvs are (metres across, seconds from where it begins); what: 'flecks' or 'white', a picture of the river's
+//     fx.run(name, geo, what)                 water that runs over a shape that is there: geo's uvs are (metres across, seconds from where it begins); what: 'flecks', 'lace' or 'white', a picture of the river's
 //     fx.jets(name, list, { place, along })   thrown water: jets as roadside/ring/jets.js has them
-//     fx.river(name, laid, { from, to, broken })   the current over the river's water: laid as outside/riverwater.js gives it, rows from..to; broken(row): 0 to 1, how white
+//     fx.river(name, laid, { from, to, broken })   the current over the river's water: laid as outside/riverwater.js gives it, rows from..to; broken(row): 0 to 1, how white: 'flecks', 'lace' or 'white', their borders torn, or each would be a line across the river
 //     fx.steamCards(name, { at, r, tall, pace, lean })   steam over a fan tower, as cards whose picture climbs; tall, pace: m and m/s, the hub's where they are not said       fx.steamSmoke({ at, r })   the same by the patch's own smoke: no shapes, settings alone
 //     fx.wires(name, spans, hang)             spans as areas/lines/wires.js has them
 //     fx.shaft(name, { from, to, r, colour, power })    a beam of sun in dust        fx.beam(name, { from, to, r0, r1, colour, power })   a lamp's, at night alone
@@ -22,8 +22,9 @@
 // the colour's, and where no relief is named the patch fills in a solid one. So each running picture has a second, flat relief with the same alpha (VEIL), and both run at one speed.
 // HOW BRIGHT. Every number here is light, as the hub counts it; rules.js lift and glowOf turn it into the game's factors, which go through a power.
 'use strict';
-const { PICTURE, VEIL, PERIOD, ACROSS, WIRE } = require('./fxpictures.js'), { GLOW, lampOf, lift, glowOf } = require('./rules.js');
+const { PICTURE, VEIL, PERIOD, ACROSS, WIRE } = require('./fxpictures.js'), { GLOW, WORLD, lampOf, lift, glowOf } = require('./rules.js');
 const G = 9.81, NIGHT = 'NIGHT_SMOOTH', RISE = 84, LIFE = 1 / 0.021, SCRIPT = 'fx.lua', PLANES = 4, WHITE = 1.5;   // WHITE: the sun goes into broken water from every side and out again, so it is brighter than a white wall   // steam.js: 84 m in some 48 s
+const GRADES = [[0.15, 'flecks'], [0.5, 'lace'], [Infinity, 'white']], DIM = 0.3;   // up to how broken water wears which picture. DIM: what broken water gives by night, of what it gives by day: under a dark sky it stood out as if it shone
 const sub = (a, b) => a.map((v, k) => v - b[k]), add = (a, b, t = 1) => a.map((v, k) => v + b[k] * t), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = Math.hypot(...a); if (!(l > 0)) throw new Error('fx: a way of no length'); return a.map((v) => v / l); };
 const finite = (what, ...list) => { for (const v of list.flat(3)) if (!Number.isFinite(v)) throw new Error(`fx: ${what}: ${v} is not a number`); };
 
@@ -56,11 +57,17 @@ function openFx(look) {
   // a jet's rope as two ribbons that cross, wider as it comes apart, its uvs in seconds of its own flight. Three draws' worth of drops are in the picture
   const jets = (name, list, { place = (p) => p, along }) => { const m = mesher(), material = flowing('rope'); for (const [i, j] of list.entries()) { const T = j.land || 2 * j.go[1] / G, cord = j.cord || j.size; if (!(T > 0) || !(cord > 0)) throw new Error(`fx: ${name}: jet ${i} goes nowhere`); const N = 20, at = (t) => place(along(j, t)); let way = [0, 1, 0]; const rows = Array.from({ length: N + 1 }, (_, k) => { const t = T * k / N, step = sub(at(t + 0.01), at(t - 0.01)); if (Math.hypot(...step) > 1e-6) way = unit(step); const side = unit(cross(way, Math.abs(way[1]) > 0.98 ? [0.6, 0, 0.8] : [0, 1, 0])); return { mid: at(t), way, side, w: 1.1 * cord * (0.9 + 4.5 * (k / N) ** 2), v: t / PERIOD.rope + i * 0.37 }; });
     for (const turned of [false, true]) m.ribbon(rows.map((r) => ({ mid: r.mid, v: r.v + (turned ? 0.5 : 0), half: (turned ? cross(r.way, r.side) : r.side).map((q) => q * r.w) }))); } return [m.done(name, material)]; };
+  // it lies on water that is itself seen through, so it is drawn after it
+  const current = (what) => { const name = flowing(what); say(`${name} on water`, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nRENDER_LAST = 1\n\n[MATERIAL_ADJUSTMENT_...]\nMATERIALS = ${name}\nKEY_0 = ksAmbient\nVALUE_0 = ${+(WORLD.ambient * lift(WHITE * DIM)).toFixed(4)}\nCONDITION = ${NIGHT}\n`); return name; };
   // the current: the river's own wet points a hand over its water. Whole turns of the picture are taken off, or after an hour of travel a float has no room left for the ripple
-  const river = (name, laid, { from = 0, to = laid.rows.length - 1, broken = (r) => r.broken, lift = 0.03 } = {}) => { const { rows, nc, pos, water } = laid, out = [], of = (i) => (broken(rows[i], i) > 0.35 ? 'white' : 'flecks'); if (!(from >= 0 && to < rows.length && to > from)) throw new Error(`fx: ${name}: rows ${from} to ${to} of ${rows.length}`);
-    for (let a = from; a < to;) { let b = a + 1; while (b < to && of(b) === of(a) && b - a < 400) b++; const what = of(a), m = mesher(), turns = Math.floor(rows[a].tau / PERIOD[what]); let last = null;
-      for (let i = a; i <= b; i++) { const now = []; for (let q = 3; q < nc - 3; q++) { const o = i * nc + q; now.push(m.point([pos[3 * o], pos[3 * o + 1] + lift, pos[3 * o + 2]], [0, 1, 0], [water[4 * o] / ACROSS[what], rows[i].tau / PERIOD[what] - turns])); } if (last) for (let q = 0; q + 1 < now.length; q++) { m.face(last[q], last[q + 1], now[q]); m.face(last[q + 1], now[q + 1], now[q]); } last = now; }
-      out.push(m.done(`${name}_${out.length}_${what}`, flowing(what))); a = b; } return out; };
+  const torn = (r, q) => { const k = Math.imul(Math.round(r.x * 8) ^ Math.imul(Math.round(r.z * 8), 7919) ^ Math.imul(q + 1, 104729), 1274126177); return ((k ^ (k >>> 15)) >>> 0) / 2 ** 32 - 0.5; };
+  const river = (name, laid, { from = 0, to = laid.rows.length - 1, broken = (r) => r.broken, lift: up = 0.03 } = {}) => { const { rows, nc, pos, water } = laid, out = []; if (!(from >= 0 && to < rows.length && to > from)) throw new Error(`fx: ${name}: rows ${from} to ${to} of ${rows.length}`);
+    const of = (i, q) => { const b = broken(rows[i], i), v = b > 0.02 && b < 0.98 ? b + 0.3 * torn(rows[i], q) : b; return GRADES.find(([most]) => v <= most)[1]; };
+    for (let a = from; a < to; a += 400) for (const [, what] of GRADES) { const b = Math.min(to, a + 400), p = [], u = [], ix = [], turns = Math.floor(rows[a].tau / PERIOD[what]), had = new Map();
+      const at = (i, q) => { const o = i * nc + q; if (!had.has(o)) { had.set(o, p.length / 3); p.push(pos[3 * o], pos[3 * o + 1] + up, pos[3 * o + 2]); u.push(water[4 * o] / ACROSS[what], rows[i].tau / PERIOD[what] - turns); } return had.get(o); };
+      for (let i = a; i < b; i++) for (let q = 3; q + 1 < nc - 3; q++) if (of(i, q) === what) ix.push(at(i, q), at(i, q + 1), at(i + 1, q), at(i, q + 1), at(i + 1, q + 1), at(i + 1, q));   // its upper side alone: nobody is under the water
+      if (!ix.length) continue; finite(name, p, u); out.push({ name: `${name}_${out.length}_${what}`, positions: new Float32Array(p), normals: Float32Array.from(p, (_, k) => (k % 3 === 1 ? 1 : 0)), uvs: new Float32Array(u), indices: Uint32Array.from(ix), material: current(what), clear: true }); }
+    return out; };
 
   // cards that stand in the steam, soft at their sides, the picture on them climbing. A running picture cannot hold a thinning still, so the thinning is in the cards: each ends at a height of its own, and where one ends it is too faint to see
   const steamCards = (name, { at, r, tall = RISE, pace = RISE / LIFE, lean = 0.45 }) => { finite(name, at, r, tall, pace); const m = mesher(), N = 16, drop = (h) => [at[0] + lean * h * 0.82, at[1] + h, at[2] - lean * h * 0.57]; for (let k = 0; k < N; k++) { const turn = k * 2.4, d = r * 0.7 * Math.sqrt((k + 0.5) / N), top = tall * (0.2 + 0.8 * ((k * 7) % N + 1) / N), yaw = k * Math.PI * 0.382, half = [Math.cos(yaw), 0, Math.sin(yaw)];
