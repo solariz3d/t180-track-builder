@@ -60,7 +60,7 @@ local function open()
   mouseX, mouseY = ac.getUI().mousePos.x, ac.getUI().mousePos.y
   S.say, S.menu = nil, { age = 0, pick = pick, key = menuKey:boundTo(), places = l }
 end
-local function toward(x, z)   -- the found place that lies that way on the map, near ones first
+local function toward(x, z)   -- the found place that lies that way, near ones first. The map has north (+z) up and west (+x) left, so left on the screen is +x and up is +z
   local from, best, at = PLACES[S.menu.pick], nil, nil
   for i, p in ipairs(PLACES) do if i ~= S.menu.pick and reachable(i) then local dx, dz = p.x - from.x, p.z - from.z local along, off = dx * x + dz * z, math.abs(dx * z - dz * x) if along > off * 0.6 then local cost = along + off * 2 if not best or cost < best then best, at = cost, i end end end end
   if at then S.menu.pick = at end
@@ -80,7 +80,7 @@ local function menu(dt)
   m.age = m.age + dt
   if timed() or car.speedKmh > ROLLING then return close() end
   for i, p in ipairs(m.places) do p.busy = busy(PLACES[i]) end
-  if ac.isKeyPressed(ui.KeyIndex.Left) then toward(-1, 0) elseif ac.isKeyPressed(ui.KeyIndex.Right) then toward(1, 0) elseif ac.isKeyPressed(ui.KeyIndex.Up) then toward(0, -1) elseif ac.isKeyPressed(ui.KeyIndex.Down) then toward(0, 1) elseif nextKey:pressed() then along(1) elseif backKey:pressed() then along(-1) end
+  if ac.isKeyPressed(ui.KeyIndex.Left) then toward(1, 0) elseif ac.isKeyPressed(ui.KeyIndex.Right) then toward(-1, 0) elseif ac.isKeyPressed(ui.KeyIndex.Up) then toward(0, 1) elseif ac.isKeyPressed(ui.KeyIndex.Down) then toward(0, -1) elseif nextKey:pressed() then along(1) elseif backKey:pressed() then along(-1) end
   local u = ac.getUI() local x, y = u.mousePos.x, u.mousePos.y local moved, click = x ~= mouseX or y ~= mouseY, u.isMouseLeftKeyClicked
   if moved or click then mouseX, mouseY = x, y local i = LOOK.hit(x, y, S) if i and reachable(i) then m.pick = i if click then return go(i) end end end
   if ac.isKeyPressed(ui.KeyIndex.Return) or goKey:pressed() then go(m.pick) end
