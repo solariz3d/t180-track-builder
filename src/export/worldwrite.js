@@ -10,7 +10,7 @@
 // program with a window makes, so the list is not the quicker way.
 // WHAT IS DRIVEN ON. Of all that is hit, a face that looks up is road (1ROAD_), or a dirt road (1DIRT_, dirtroad.js) if it is made of earth, and any other is a wall (1WALL_). Leaves are never hit.
 'use strict';
-const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), POINTS = require('./worldpoints.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { uncovered } = require('./worldcover.js'), { kindOf } = require('./look/table.js'), MARKS = require('./look/marks.js'), { KEY: DIRT } = require('./dirtroad.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js'), PRINTS = require('./look/prints.js');
+const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), POINTS = require('./worldpoints.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { uncovered } = require('./worldcover.js'), SPRIG = require('./worldsprig.js'), { kindOf } = require('./look/table.js'), MARKS = require('./look/marks.js'), { KEY: DIRT } = require('./dirtroad.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js'), PRINTS = require('./look/prints.js');
 
 // the roads made one surface where they meet (worldjoins.js), once for a world
 const HIT = require('./worldhit.js'), JOINS = require('./worldjoins.js'), roadsOf = (w) => w.joined || (w.joined = JOINS.joined(w.roads));
@@ -100,7 +100,7 @@ async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new 
 
   if (laid.length) yield done('marks', laid);
 
-  if (wants('wild')) { const by = new Map(); for (const o of rest.get('wild') || []) { const kind = /^wild-(\w+)-/.exec(o.name)[1]; if (!by.has(kind)) by.set(kind, []); by.get(kind).push(o); } drop('wild: the smallest pebbles', 'drawn close to the eye only');
+  if (wants('wild')) { if (dress) await SPRIG.ready(); const by = new Map(); for (const o of rest.get('wild') || []) { const kind = /^wild-(\w+)-/.exec(o.name)[1]; if (!by.has(kind)) by.set(kind, []); by.get(kind).push(o); } drop('wild: the smallest pebbles', 'drawn close to the eye only');
     for (const [kind, list] of by) { const leafy = list[0].geometry.userData.leaves > 0, steps = leafy ? PLANT.map((s, i) => ({ pieces: flat(list.map((o) => pieces(o, { far: true, d: s.d }))), cell: s.cell, edge: s.edge, from: s.from, to: s.to, shadows: i === 0 })) : [{ pieces: flat(list.map((o) => pieces(o))), cell: BIG, from: 0, to: 5000, shadows: true }]; yield done(`wild_${kind}`, [{ name: `WILD_${kind}`, steps }]); } }
   if (wants('rock_and_water')) { const list = rest.get('rock_and_water') || [], land = (rest.get('land') || [])[0], beyond = land && land.getObjectByName('desert-beyond'); if (beyond) { beyond.visible = true; list.push(beyond); } yield done('rock_and_water', [{ name: 'ROCK', steps: [{ pieces: flat(list.map((o) => pieces(o))), cell: BIG * 4, from: 0, to: FAR_END }] }]); }
   if (wants('other') && rest.has('other')) yield done('other', rest.get('other').map((o, i) => ({ name: `OTHER_${i}`, steps: [{ pieces: pieces(o), from: 0, to: FAR_END }] })));

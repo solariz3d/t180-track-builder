@@ -13,7 +13,7 @@
 // copy does not show, and the patch has fewer points to go through as it loads.
 'use strict';
 const { encodeDds } = require('../../texture/dds.js'), PIC = require('./pictures.js');
-const STILL = 60, TWIN = { look_leaf: 'look_leaf_moves', look_leaf_cut: 'look_leaf_cut_moves' }, BACK = Object.fromEntries(Object.entries(TWIN).map(([a, b]) => [b, a]));
+const STILL = 60, TWIN = { look_leaf: 'look_leaf_moves', look_leaf_cut: 'look_leaf_cut_moves', look_sprig: 'look_sprig_moves' }, BACK = Object.fromEntries(Object.entries(TWIN).map(([a, b]) => [b, a]));
 const GROWS = /^(plant|farm-leaf|farms:(far|crops)|solarfarm-(weeds|leaf)|cliffs:leaf_[ab]|stops-brush|hub-green-.+|.+:green)$/;   // (by name: what is only painted green is not here, nor the dam's beards)
 const grows = (is) => GROWS.test(is);
 
