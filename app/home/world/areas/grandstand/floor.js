@@ -1,9 +1,9 @@
 // app/home/world/areas/grandstand/floor.js: WHAT THE GROUND BEFORE THE STAND REMEMBERS: thirty years of wheels on a level floor. Hard, swept ground where most
 // of them went, thrown stones along its rims, tyre marks that cross and circle, oil where things stood, sand banked on the walls and blown over the lowest rows, pebbles, broken
 // boards and wire. It is use, not a route: nothing here leads anywhere. All of it lies on the bare land, which shows through wherever a layer is thin.
-//   buildFloor(ctx, place, here, G, rest) -> a promise of { group, marks, light, solids(S), tris, dispose }
+//   buildFloor(ctx, place, here, G, rest) -> a promise of { group, marks, light, solids(S, kit, rest), tris, dispose }
 //     here(x, z)   the ground's height, own metres; G   the kit's scans over their own mean (dress.js grains)
-//     group        the worn ground, for every distance; marks, light: what the wheels left on it, whole for near by and in as few pieces as its bends need for afar; solids(S)   what stands up, in the place's shadow S
+//     group        the worn ground, for every distance; marks, light: what the wheels left on it, whole for near by and in as few pieces as its bends need for afar; solids()   a promise of what stands up, in the place's shadow S
 import { noise, plain } from './rock.js';
 import { ROWS } from './layout.js';
 import { leanAt } from '../../outside/grounds.js';
@@ -84,18 +84,20 @@ export async function buildFloor(ctx, place, here, G, rest = async () => {}) {
     const few = { pos: [], t: [], m: [], ix: [] }; for (const r of ribbons) { await rest(); fewer(r, { pos, t, m }, few); } light = put(geom(few.pos, few.ix, { uv: [few.t, 2], aM: [few.m, 4] }), mat, 'stand-marks', 0.1); }
 
   // ---- what stands up from it, in the place's shadow
-  const solids = (S, kit) => { const g = new THREE.Group(), K = kit.light, N = normalize(normalWorld), lit = (alb, nor, ao = float(1), rough = float(0.95)) => K.fog(K.lit({ P, N: nor, alb, rough, ao, shadow: S.at(P, N) }).add(S.lampsOn(P, nor, K.U).mul(alb)), P);
+  const solids = async (S, kit, rest = async () => {}) => { const g = new THREE.Group(), K = kit.light, N = normalize(normalWorld), lit = (alb, nor, ao = float(1), rough = float(0.95)) => K.fog(K.lit({ P, N: nor, alb, rough, ao, shadow: S.at(P, N) }).add(S.lampsOn(P, nor, K.U).mul(alb)), P);
     // sand against the walls: a steep lee, a sharp crest, a long tail to windward, cut off where the ground comes up through it
     const pos = [], nor = [], ix = [], strip = (rows) => { const b = pos.length / 3, w = rows[0].length, q = geom(rows.flat(2), []), id = []; rows.forEach((r, i) => { if (i) for (let k = 1; k < w; k++) id.push((i - 1) * w + k - 1, (i - 1) * w + k, i * w + k - 1, (i - 1) * w + k, i * w + k, i * w + k - 1); }); q.setIndex(id); q.computeVertexNormals(); const v = q.attributes.normal; let f = 0; for (let i = 0; i < v.count; i++) f += v.getY(i); f = f < 0 ? -1 : 1; if (f < 0) for (let i = 0; i < id.length; i += 3) [id[i], id[i + 1]] = [id[i + 1], id[i]]; for (let i = 0; i < v.count; i++) { pos.push(q.attributes.position.getX(i), q.attributes.position.getY(i), q.attributes.position.getZ(i)); nor.push(v.getX(i) * f, v.getY(i) * f, v.getZ(i) * f); } for (const k of id) ix.push(b + k); q.dispose(); };
-    for (const [z, s, k, open] of [[184.22, 1, 1.0, 0], [183.72, -1, 0.95, 0], [215.78, -1, 1.1, 1], [216.28, 1, 0.8, 1], [129.3, 1, 1.5, 0]]) { let lee = [], tail = []; const flush = () => { if (lee.length > 2) { strip(lee); strip(tail); } lee = []; tail = []; };
-      for (let x = -168; x <= 168; x += 0.5) { const h = k * (noise(x * 0.055, z, 3) * 0.9 + noise(x * 0.21, z, 8) * 0.35 + 0.09), y = here(x, z); if (h < -0.05 || (open && x > -54 && x < 66)) { flush(); continue; }
+    for (const [z, s, k, open] of [[184.22, 1, 1.0, 0], [183.72, -1, 0.95, 0], [215.78, -1, 1.1, 1], [216.28, 1, 0.8, 1], [129.3, 1, 1.5, 0]]) { let lee = [], tail = []; const flush = async () => { if (lee.length > 2) { strip(lee); await rest(); strip(tail); } lee = []; tail = []; };
+      for (let x = -168; x <= 168; x += 0.5) { await rest(); const h = k * (noise(x * 0.055, z, 3) * 0.9 + noise(x * 0.21, z, 8) * 0.35 + 0.09), y = here(x, z); if (h < -0.05 || (open && x > -54 && x < 66)) { await flush(); continue; }
         const c = 0.22 + h * 0.5 + 0.12 * noise(x * 0.5, z, 5), w = 0.35 + h * (4.2 + 1.6 * noise(x * 0.13, z, 6)); lee.push([[x, y + h * 0.93, z], [x, y + h, z + s * c]]); const r = []; for (let j = 0; j <= 6; j++) { const f = j / 6; r.push([x + f * h * 1.2, here(x, z + s * (c + w * f)) + (h + 0.05) * (1 - f) ** 1.45 - 0.05, z + s * (c + w * f)]); } tail.push(r); }
-      flush(); }
+      await flush(); }
     // sand over the lowest rows of some bays: a slope laid on the steps' own rake; the steps come through it where it is thin
     for (const [x0, x1, t, deep, k] of [[-168, -143, 0, 13, 1], [-66, -38, 0, 7, 0.85], [96, 131, 0, 10, 0.95], [152, 168, 0, 15, 1], [-128, -95, 1, 8, 0.9], [38, 60, 1, 6, 0.8], [150, 168, 1, 12, 1], [-168, -152, 2, 9, 1], [66, 98, 2, 6, 0.85]]) { const { y, z } = ROWS[t], C = Math.ceil((x1 - x0) / 0.45), D = Math.ceil((deep + 3.4) / 0.3), rows = [];
-      for (let j = t ? 12 : 0; j <= D; j++) { const r = [], q = -3.4 + j * 0.3; for (let i = 0; i <= C; i++) { const x = x0 + (x1 - x0) * i / C, end = Math.min(1, x1 > 167 || i < C / 2 ? 1 : (C - i) / C * 3.2, x0 < -167 || i > C / 2 ? 1 : i / C * 3.2), full = k * end * Math.min(1, 1.15 - (q / deep) + 0.5 * noise(x * 0.16, q * 0.1, t)) + 0.16 * noise(x * 0.33, q * 0.3, t + 4) + 0.05 * noise(x * 1.3, q * 1.1, 2), flat = Math.max(0, q) * 0.511, foot = q < 0 ? full * 0.5 * (1 + q / 3.4) - 0.07 : -0.6 + full * 0.72 + 0.1 * end; r.push([x, y + flat + foot + (q < 0.6 && q >= 0 ? (0.6 - q) * 0.45 * full : 0), z - q]); } rows.push(r); }
-      strip(rows); }
+      for (let j = t ? 12 : 0; j <= D; j++) { await rest(); const r = [], q = -3.4 + j * 0.3; for (let i = 0; i <= C; i++) { const x = x0 + (x1 - x0) * i / C, end = Math.min(1, x1 > 167 || i < C / 2 ? 1 : (C - i) / C * 3.2, x0 < -167 || i > C / 2 ? 1 : i / C * 3.2), full = k * end * Math.min(1, 1.15 - (q / deep) + 0.5 * noise(x * 0.16, q * 0.1, t)) + 0.16 * noise(x * 0.33, q * 0.3, t + 4) + 0.05 * noise(x * 1.3, q * 1.1, 2), flat = Math.max(0, q) * 0.511, foot = q < 0 ? full * 0.5 * (1 + q / 3.4) - 0.07 : -0.6 + full * 0.72 + 0.1 * end; r.push([x, y + flat + foot + (q < 0.6 && q >= 0 ? (0.6 - q) * 0.45 * full : 0), z - q]); } rows.push(r); }
+      await rest(); strip(rows); }
+    await rest();
     { const q = geom(pos, ix, { normal: [nor, 3] }), ripple = sin(a.x.mul(9).add(a.y.mul(26)).add(n(0.7, 21).mul(7))).mul(fine(7)).mul(smoothstep(-0.1, 0.3, n(0.4, 22))), sand = lying(G.sand, 0.8, 0.8), m = plain(ctx, lit(land.mul(1.04).mul(sand).mul(n(0.6, 23).mul(0.12).add(1)), normalize(N.add(vec3(0, 0, 1).mul(ripple.mul(0.1)))))); m.side = THREE.DoubleSide; g.add(put(q, m, 'stand-drift')); }
+    await rest();
 
     // stones, broken boards, ends of wire: each with its own shadow, laid on the level floor along the sun
     const col = (q, f) => { const c = new Float32Array(q.attributes.position.count * 3); for (let i = 0; i < c.length / 3; i++) c.set(f(i), i * 3); q.setAttribute('aC', new THREE.BufferAttribute(c, 3)); return q; };
@@ -105,14 +107,16 @@ export async function buildFloor(ctx, place, here, G, rest = async () => {}) {
     const kinds = [stone(0), stone(1), stone(2), board(0), board(1), wire(0), wire(1)], tiles = new Map(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), W = new THREE.Vector3();
     const lay = (k, x, z, sz) => { const y = here(x, z); if (Math.abs(y) > 0.05) return; E.set(k < 3 ? between(-0.2, 0.2) : 0, R() * 6.28, 0); const m = new THREE.Matrix4().compose(V.set(x, y - (k < 3 ? sz * 0.06 : 0), z), Q.setFromEuler(E), W.set(sz, sz * (k < 3 ? between(0.7, 1.1) : 1), sz)), id = `${k},${Math.floor(x / 75)},${Math.floor(z / 75)}`; if (!tiles.has(id)) tiles.set(id, []); tiles.get(id).push(m); };
     const size = () => 0.055 + 0.42 * R() ** 5;
-    for (let c = 0; c < 460; c++) { const x = between(-340, 340), z = between(188, 640), r = between(1, 9), t = R() * 3.14; for (let i = 0, count = 5 + R() * 22; i < count; i++) { const u = (R() + R() - 1) * r * 2.2, v = (R() + R() - 1) * r * 0.5; lay(i % 3, x + u * Math.cos(t) + v * Math.sin(t), z + v * Math.cos(t) - u * Math.sin(t), size()); } }
-    for (let i = 0; i < 1500; i++) { const s = i % 2, x = between(-167, 167); if (s && x > -56 && x < 68) continue; lay(i % 3, x, s ? 215.4 - 3 * R() ** 2 : 184.6 + 3 * R() ** 2, size() * 0.8); }
+    for (let c = 0; c < 460; c++) { await rest(); const x = between(-340, 340), z = between(188, 640), r = between(1, 9), t = R() * 3.14; for (let i = 0, count = 5 + R() * 22; i < count; i++) { const u = (R() + R() - 1) * r * 2.2, v = (R() + R() - 1) * r * 0.5; lay(i % 3, x + u * Math.cos(t) + v * Math.sin(t), z + v * Math.cos(t) - u * Math.sin(t), size()); } }
+    for (let i = 0; i < 1500; i++) { if (i % 16 === 15) await rest(); const s = i % 2, x = between(-167, 167); if (s && x > -56 && x < 68) continue; lay(i % 3, x, s ? 215.4 - 3 * R() ** 2 : 184.6 + 3 * R() ** 2, size() * 0.8); }
     for (let i = 0; i < 110; i++) { const s = i % 3; lay(3 + i % 2, between(-200, 200), s === 0 ? between(222, 330) : s === 1 ? 185 + 2 * R() : 182.6 - 5 * R(), between(0.25, 1.3)); if (i % 2) lay(5 + (i >> 1) % 2, between(-200, 200), s === 0 ? between(222, 300) : s === 1 ? 214 - 2 * R() : 182 - 6 * R(), between(0.4, 1)); }
+    await rest();
     const things = plain(ctx, lit(attribute('aC', 'vec3').mul(TSL.hash(TSL.instanceIndex).mul(0.6).add(0.7)).mul(mx_noise_float(P.mul(38)).mul(0.35).add(1)), N, float(0.9), float(0.85))); things.side = THREE.DoubleSide; owned.push(things);
+    await rest();
     // each corner sent down the sun's ray to the ground; a moon or a sun at the skyline throws none
     const ray = sun.xz.div(sun.y.max(0.09)), cast = plain(ctx, mix(vec3(1), (() => { const amb = vec3(U.oAmb), sunE = vec3(U.sunCol).mul(U.oSun).mul(sun.y.max(0)); return amb.div(amb.add(sunE).max(0.0001)); })(), S.at(P, up).mul(float(1).sub(K.haze(P))).mul(smoothstep(0.02, 0.09, sun.y))), { transparent: true, offset: 3 });
     cast.positionNode = vec3(positionLocal.x.sub(ray.x.mul(positionLocal.y.max(0))), 0.02, positionLocal.z.sub(ray.y.mul(positionLocal.y.max(0)))); cast.blending = THREE.MultiplyBlending; cast.premultipliedAlpha = true; owned.push(cast);   // one side only, so a closed shape darkens the ground once
-    owned.push(...kinds); for (const [id, list] of tiles) { const k = kinds[+id[0]], im = new THREE.InstancedMesh(k, things, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.computeBoundingSphere(); im.name = 'stand-litter'; im.userData.noShadow = true;
+    owned.push(...kinds); for (const [id, list] of tiles) { await rest(); const k = kinds[+id[0]], im = new THREE.InstancedMesh(k, things, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.computeBoundingSphere(); im.name = 'stand-litter'; im.userData.noShadow = true;
       const sh = new THREE.InstancedMesh(k, cast, list.length); sh.instanceMatrix = im.instanceMatrix; sh.boundingSphere = im.boundingSphere; sh.name = 'stand-litter-shade'; sh.renderOrder = 0.9; sh.userData.noShadow = true;
       const near = new THREE.Group(), lod = new Lod(), mid = im.boundingSphere.center; near.add(im, sh); lod.position.copy(mid); near.position.copy(mid).negate(); lod.addLevel(near, 0); lod.addLevel(new THREE.Object3D(), 190); g.add(lod); tris += list.length * 20; }
     return g; };
