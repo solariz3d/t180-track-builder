@@ -42,6 +42,7 @@ PageWorker.all = new Set();
 const mid = (a, b) => a.map((v, i) => +((v + b[i]) / 2).toFixed(4)), SAND = mid([0.55, 0.255, 0.135], [0.7, 0.405, 0.24]), ROCK = [0.42, 0.18, 0.1], CAST = [0.37, 0.352, 0.325], WATER = [0.05, 0.1, 0.1], BY_NAME = 'a guess, by its name';
 const LAKE = mid([0.67, 0.515, 0.385], [0.76, 0.635, 0.505]), over = (c, k) => c.map((v, i) => +(v * k + LAKE[i] * (1 - k)).toFixed(4));   // over: a mark on the airfield's lake, k of it there
 const NAMED = [
+  ...Object.entries({ white: [0.8, 0.81, 0.79], lime: [0.27, 0.5, 0.03], sky: [0.05, 0.33, 0.62], warm: [0.7, 0.42, 0.05] }).map(([k, c]) => [new RegExp(`eco-lit-eco${k}$`), c, 'props/eco_look.js LIT']),
   [/desert-(lake|river)|hub-pool|stops-pool|^north_pool\|\||ring-(water|flow|drops)|pool-spring/, WATER, 'the deep colour of water, with some sky in it'],
   [/^hub\|.*(drifted sand)/, SAND, 'hub/shell.js:30'], [/^hub\|.*soil/, [0.05, 0.036, 0.024], 'hub/materials.js:49'], [/^hub\|.*wood/, [0.07, 0.058, 0.045], 'hub/materials.js:50'], [/^hub\|.*(steel|rail)/, [0.18, 0.185, 0.19], 'hub/materials.js:51, hub/roads.js:62'], [/^hub\|.*speakers, dark/, [0.062, 0.06, 0.057], 'hub/speakers.js:37'],
   [/^hub\|.*light/, [0.9, 0.8, 0.62], 'the lamps\' own warm white, unlit'], [/^hub\|.*roads-drive/, [0.175, 0.176, 0.18], 'hub/roads.js:44'], [/^hub\|.*(floor)/, [0.385, 0.375, 0.355], 'hub/floor.js:39'], [/^hub\|hub-green|^hub\|.*(leaf|leaves|vine|green|fern|grass|plant|canopy|palm)/i, [0.03, 0.05, 0.018], 'hub/garden_leaf.js:111'], [/^hub\|/, CAST, 'hub/materials.js:41, hub/roof.js:39'],
@@ -106,7 +107,7 @@ async function openWhole({ say = () => {} } = {}) {
   const N = HUB.carsLast(), hall = { sizes: SIZES.hubSizes(N), layout: RING, plainCar: PLAIN.plainCar, THREE }, loop = { spots: CARS, placeCar: LOOP.placeCar, plainCar: PLAIN.plainCar, kinds: { mach6: KIND.red, typea: KIND.blue, grx: KIND.gold } };   // kinds: roadside/ring/cars.js PLAIN
   // a place's yard is one with the roads
   const roads = first.kept.roads.map((r, paved) => ({ ...r, lengths: [...r.lengths, ...yards.filter((y) => y.earth !== !!paved).map((y) => y.length)] }));
-  return { hall, loop, close, W, land, mouths, scene, desert, roads, yards, sides, places, failed, look, rest, read: (o, opt) => PLACE.drawsOf(W, o, { panes: true, wet: true, ...opt }) };
+  return { cars: N, hall, loop, close, W, land, mouths, scene, desert, roads, yards, sides, places, failed, look, rest, read: (o, opt) => PLACE.drawsOf(W, o, { panes: true, wet: true, ...opt }) };
 }
 
 // the land's own face is left open where a mouth is in it (outside/landdraw.js mouthsOf `hole`, whose ragged edge is a shader's; here the arch itself): is this place in the open?

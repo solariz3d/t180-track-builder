@@ -6,8 +6,8 @@
 // NOT KEPT: the room one sees behind a pane, and a lamp's fall down its wall: a pane is one even light.
 'use strict';
 const { glowOf, GLOW } = require('./rules.js');
-// by the shaders' own sums, over the room: areas/lines/index.js windowMaterial, areas/dam/glass.js lamp, areas/solartower/index.js pane, areas/town_streets/worn.js. A stop's glass says its own (areas/stops/parts.js glass)
-const LIT = [[/^windows$/, { colour: [1, 0.66, 0.34], power: 1, share: 0.65 }], [/^dam-panes$/, { colour: [1, 0.6, 0.28], power: 0.2, share: 0.6 }], [/^solartower-pane$/, { colour: [1, 0.72, 0.4], power: 1.1, share: 1 }], [/(^|-)(room|shop)pane$/, { colour: [1, 0.6, 0.27], power: 0.42, share: 0.6 }]];
+// by the shaders' own sums, over the room: areas/lines/index.js windowMaterial, areas/dam/glass.js lamp, areas/solartower/index.js pane, areas/town_streets/worn.js, props/eco_look.js room. A stop's glass says its own (areas/stops/parts.js glass)
+const LIT = [[/^windows$/, { colour: [1, 0.66, 0.34], power: 1, share: 0.65 }], [/^dam-panes$/, { colour: [1, 0.6, 0.28], power: 0.2, share: 0.6 }], [/^solartower-pane$/, { colour: [1, 0.72, 0.4], power: 1.1, share: 1 }], [/^eco-room$/, { colour: [1, 0.95, 0.84], power: 1.5, share: 1 }], [/(^|-)(room|shop)pane$/, { colour: [1, 0.6, 0.27], power: 0.42, share: 0.6 }]];
 const ROOM = 0.77;   // areas/stops/parts.js glass: from foot to head a room is 0.55 to 1 of its light
 function litOf(m) {
   if (m.name === 'stops-glass') { const w = m.worn; if (!w || !w.colour || !Number.isFinite(w.power) || !Number.isFinite(w.share)) throw new Error('windows: a stop\'s glass no longer says how it is lit (areas/stops/parts.js)'); return { colour: w.colour.toArray(), power: w.power * ROOM, share: w.share }; }

@@ -80,12 +80,23 @@ function closestOnTri(p, a, b, c) {
   return { q: add(a, add(scale(ab, vb * den), scale(ac, vc * den))), interior: true };
 }
 
+const boxes = new WeakMap();
+function boxAway(m, p) {
+  let b = boxes.get(m); if (!b) { b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (const i of m.indices) for (let k = 0; k < 3; k++) { const v = m.positions[3 * i + k]; if (v < b[k]) b[k] = v; if (v > b[k + 3]) b[k + 3] = v; } boxes.set(m, b); }
+  return len([0, 1, 2].map((k) => Math.max(b[k] - p[k], 0, p[k] - b[k + 3])));
+}
+
+/** No less than this far is a point from any point of a triangle: its distance along the one axis where they are farthest apart. */
+function triAway(P, a, b, c, p) { let far = 0; for (let k = 0; k < 3; k++) { const u = P[a + k], v = P[b + k], w = P[c + k], q = p[k], lo = Math.min(u, v, w) - q, hi = q - Math.max(u, v, w); if (lo > far) far = lo; if (hi > far) far = hi; } return far; }
+
 /** The road surface under a point: the nearest drivable triangle, with its unit normal oriented toward the point. */
 function surfaceUnder(p, road) {
   let best = null;
   for (const m of road) {
+    if (best && boxAway(m, p) > best.d + 1e-6) continue;   // (nothing in it can be nearer)
     const P = m.positions, I = m.indices;
     for (let t = 0; t < I.length; t += 3) {
+      if (best && triAway(P, 3 * I[t], 3 * I[t + 1], 3 * I[t + 2], p) > best.d + 1e-6) continue;
       const a = [P[I[t] * 3], P[I[t] * 3 + 1], P[I[t] * 3 + 2]], b = [P[I[t + 1] * 3], P[I[t + 1] * 3 + 1], P[I[t + 1] * 3 + 2]], c = [P[I[t + 2] * 3], P[I[t + 2] * 3 + 1], P[I[t + 2] * 3 + 2]];
       const r = closestOnTri(p, a, b, c), d = len(sub(p, r.q));
       if (!best || d < best.d - 1e-9) {

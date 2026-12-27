@@ -2,7 +2,7 @@
 // about, water. tools/world-ac.cjs --world writes them, with the land.
 //
 //   sceneSteps(w, { sceneOf, bothSides, leftOut, unknown, dress })   an async generator of { file, scene }: w is worldwhole.js openWhole's. dress: worldlook.js openDress: each thing in its own look; without it, in plain colours
-//   groundOf(w)                                               { hits: [mesh], spots: [dummy], at }: what a car drives on and runs into that is not the land, and where it starts: on the drive, looking out
+//   groundOf(w)                                               { hits: [mesh], spots: [dummy], at }: what a car drives on and runs into that is not the land, the pits at the places (worldpits.js) and a grid on the drive, looking out
 //   WHERE                                                     which file each thing goes to that is no place, by its name; null: it is not written, and why
 //
 // NEAR AND FAR. A mesh is there between two distances measured to its own middle. Things are cut into squares, and a fine version stays until the coarse one over the same square is there (seal).
@@ -10,7 +10,7 @@
 // program with a window makes, so the list is not the quicker way.
 // WHAT IS DRIVEN ON. Of all that is hit, a face that looks up is road (1ROAD_), or a dirt road (1DIRT_, dirtroad.js) if it is made of earth, and any other is a wall (1WALL_). Leaves are never hit.
 'use strict';
-const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), POINTS = require('./worldpoints.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { uncovered } = require('./worldcover.js'), SPRIG = require('./worldsprig.js'), { kindOf } = require('./look/table.js'), MARKS = require('./look/marks.js'), RIVER = require('./look/riverbed.js'), { KEY: DIRT } = require('./dirtroad.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js'), PRINTS = require('./look/prints.js');
+const PLACE = require('./worldplace.js'), LAND = require('./worldland.js'), POINTS = require('./worldpoints.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { hallPieces, loopCars } = require('./worldhall.js'), { uncovered } = require('./worldcover.js'), SPRIG = require('./worldsprig.js'), { kindOf } = require('./look/table.js'), MARKS = require('./look/marks.js'), RIVER = require('./look/riverbed.js'), { KEY: DIRT } = require('./dirtroad.js'), { encodeDds } = require('../texture/dds.js'), { coarser } = require('./worldcoarse.js'), PRINTS = require('./look/prints.js'), PITS = require('./worldpits.js');
 
 // the roads made one surface where they meet (worldjoins.js), once for a world
 const HIT = require('./worldhit.js'), JOINS = require('./worldjoins.js'), roadsOf = (w) => w.joined || (w.joined = JOINS.joined(w.roads));
@@ -206,10 +206,10 @@ async function groundOf(w, { leftOut = [] } = {}) {
   for (const p of w.places) { const { near, far, shared = [] } = await shapesOf(w, p, pieces); near.push(...shared); const { met, spots, said } = HIT.metOf(near, far, { at, roads, most: MOST_HIT }); for (const v of spots) under.push(v); hits.push(...hitMeshes(p.name, p.name === 'town_streets' ? offPaint(met, w) : met)); if (said) heavy.push({ name: p.name, ...said }); }
   for (const o of w.rest) { const { to } = goesTo(o); if (to === 'ring') { const [x, y, z] = ringAt(w); await w.look(x, y + 2, z); } if (['hub', 'ring', 'rock_and_water', 'other'].includes(to)) hits.push(...hitMeshes((o.name || 'other').replace(/\W/g, '_'), pieces(o))); }
   if (w.hall) hits.push(...hitMeshes('HALL', hallPieces(w.hall).far));
-  // the start: on the drive, outside the loop and its water, one behind the other, looking out
+  // the pits: in clumps at the places of the hub's one table; the grid: on the drive, outside the loop and its water, looking out, with a start for every pit
   const spot = (name, far, side) => { const q = onDrive(w, far); return { type: 'dummy', name, matrix: [q.uz, 0, -q.ux, 0, 0, 1, 0, 0, q.ux, 0, q.uz, 0, q.x + side * q.uz, q.y + 1.5, q.z - side * q.ux, 1], children: [] }; };
-  const spots = [spot('AC_START_0', 330, 1.6), spot('AC_START_1', 322, -1.6), spot('AC_PIT_0', 290, 1.6), spot('AC_PIT_1', 300, 1.6), spot('AC_HOTLAP_START_0', 310, 0), spot('AC_TIME_0_L', 345, 3.4), spot('AC_TIME_0_R', 345, -3.4)];
-  return { hits, spots, at: onDrive(w, 330), under, heavy };
+  const { pitsOf } = await import('../../app/home/world/pits.js'), pits = PITS.placed(pitsOf(w.cars), { hits, at }), spots = [...PITS.gridOf((far) => onDrive(w, far), pits.length), ...pits, spot('AC_HOTLAP_START_0', 310, 0), spot('AC_TIME_0_L', 345, 3.4), spot('AC_TIME_0_R', 345, -3.4)];
+  return { hits, spots, pits: pits.length, at: onDrive(w, 330), under, heavy };
 }
 
 module.exports = { bared, ended, MIDDLE, middlesOf, placeSteps, GARDEN, gardenSteps, LIFT, farther, allOf, onRoads, offPaint, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, drivenRoads, goesTo, WHERE, ROAD, SIDE, PLANT };

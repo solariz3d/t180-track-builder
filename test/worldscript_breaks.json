@@ -1,0 +1,142 @@
+[
+ {
+  "what": "a found place is found again",
+  "from": "if not found[i] then local dx",
+  "to": "if true then local dx"
+ },
+ {
+  "what": "finding is not kept",
+  "from": "found[n.i] = true kept[PLACES[n.i].id] = true",
+  "to": "found[n.i] = true"
+ },
+ {
+  "what": "two names at once are one",
+  "from": "elseif #waiting > 0 and",
+  "to": "elseif #waiting == 1 and"
+ },
+ {
+  "what": "a kept word counts as a yes",
+  "from": "ok and v == true",
+  "to": "ok and v ~= false"
+ },
+ {
+  "what": "names in a race",
+  "from": "if not timed() then find() end",
+  "to": "find()"
+ },
+ {
+  "what": "the menu opens in a race",
+  "from": "  if timed() then return 'The menu stays shut while laps are timed' end\n",
+  "to": ""
+ },
+ {
+  "what": "hotlaps are not timed",
+  "from": " [ac.SessionType.Hotlap] = true,",
+  "to": ""
+ },
+ {
+  "what": "the menu stays open as a race begins",
+  "from": "if timed() or car.speedKmh > ROLLING",
+  "to": "if car.speedKmh > ROLLING"
+ },
+ {
+  "what": "no second look before the car is moved",
+  "from": "local why = shut() or (busy(g.p) and 'A car stands at ' .. g.p.name) or setDown(g)",
+  "to": "local why = setDown(g)"
+ },
+ {
+  "what": "no look for a car as the dark ends",
+  "from": "(busy(g.p) and 'A car stands at ' .. g.p.name)",
+  "to": "nil"
+ },
+ {
+  "what": "a car that left still stands there",
+  "from": "c.isConnected and c.isActive",
+  "to": "true"
+ },
+ {
+  "what": "moved though the right is missing",
+  "from": "if not physics.allowed() then return sim.isOnlineRace",
+  "to": "if false then return sim.isOnlineRace"
+ },
+ {
+  "what": "opens at speed",
+  "from": "  if car.speedKmh > STILL then return 'Stop, then open the menu' end\n",
+  "to": ""
+ },
+ {
+  "what": "driving off leaves the menu open",
+  "from": "if timed() or car.speedKmh > ROLLING then",
+  "to": "if timed() then"
+ },
+ {
+  "what": "the wrong way round is left so",
+  "from": "< 0 and not g.turned",
+  "to": "< -9 and not g.turned"
+ },
+ {
+  "what": "moved before it is dark",
+  "from": "local seen = S.dark == 1",
+  "to": "local seen = true"
+ },
+ {
+  "what": "a replay does not end the dark",
+  "from": "if watched() then drop() return end",
+  "to": "if watched() then return end"
+ },
+ {
+  "what": "things go on in a replay",
+  "from": "if watched() then drop() return end",
+  "to": ""
+ },
+ {
+  "what": "a press counts while paused",
+  "from": "if sim.isPaused or sim.isInMainMenu then return end",
+  "to": ""
+ },
+ {
+  "what": "the pump runs in a race",
+  "from": "car.fuel > most - 0.5 or timed()",
+  "to": "car.fuel > most - 0.5"
+ },
+ {
+  "what": "the pump goes on as a race begins",
+  "from": "  if timed() or not physics.allowed() then hush() S.fuel = nil return end\n",
+  "to": ""
+ },
+ {
+  "what": "the pump without the right",
+  "from": "timed() or not physics.allowed() or not atPump()",
+  "to": "timed() or not atPump()"
+ },
+ {
+  "what": "fuel beside the pump",
+  "from": "or not atPump() then",
+  "to": " then"
+ },
+ {
+  "what": "the pump sounds on after he left",
+  "from": "if S.fuel then hush() end S.fuel, still",
+  "to": "S.fuel, still"
+ },
+ {
+  "what": "it fills without waiting for rest",
+  "from": "if still < WAIT then return end",
+  "to": "if still < 0 then return end"
+ },
+ {
+  "what": "set down with no floor under it",
+  "from": "3, at) < 0 then",
+  "to": "3, at) < -9 then"
+ },
+ {
+  "what": "a hidden place can be picked",
+  "from": "if i ~= S.menu.pick and reachable(i) then local dx",
+  "to": "if i ~= S.menu.pick then local dx"
+ },
+ {
+  "what": "a hidden place has its name on the menu",
+  "from": "name = reachable(i) and p.name or nil",
+  "to": "name = p.name"
+ }
+]
