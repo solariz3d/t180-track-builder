@@ -3,13 +3,14 @@
 //
 //   openHouses(look, { side }) -> { wear(piece) -> [piece] }   look: index.js openLook's. piece: one of worldplace.js's with what home.js reads at each point: homeL [u, v, open sky, kind + wear], homeT [root of the colour, chance].
 //                                               What comes back has its uvs laid and names its material: walls and roofs, panes, the light of the lit panes, porch bulbs
+//               .green(piece) -> [piece]      the plants of their yards: homeL [r, g, b, open sky], homeT [the lot's own two chances]. Cards cut to sprigs by the hub's own picture (areas/farms/leaves.bin), trunks as timber
 //   formula()                -> the hub's own source of home.js, made to work on numbers: paint({ n, u, v, open, kind, tone, chance, dot }) -> { alb, glow }, each three rows of n
 //   packed(rects, width)     -> how high the sheet is they need, each given its x and y
 //
 // THE FORMULA IS NOT COPIED. home.js is read and run with a stand-in for three's shader words, so a change to the houses in the hub is a change here; a word the stand-in does not know stops the write.
 // NOT KEPT: the relief of boards and iron (its lines are painted, the sun does not lean on them), and what the hub works out finer than a dot of the picture.
 'use strict';
-const fs = require('node:fs'), path = require('node:path'), PIC = require('./pictures.js'), { packDds } = require('../worldpictures.js'), { encodeDds } = require('../../texture/dds.js'), { MULT } = require('./cells.js'), { SHINE, GLOW, glowOf, srgb } = require('./rules.js');
+const fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib'), PIC = require('./pictures.js'), { packDds } = require('../worldpictures.js'), { encodeDds } = require('../../texture/dds.js'), { MULT, layIn } = require('./cells.js'), { SHINE, GLOW, glowOf, lift, srgb } = require('./rules.js');
 const TOWN = path.join(__dirname, '../../../app/home/world/areas/town_streets');
 const TONE = require('../worldskin.js').TONE, NIGHT = 'NIGHT_SMOOTH';
 
@@ -100,8 +101,10 @@ const picture = (width, height = width) => { const rgba = new Uint8Array(4 * wid
 const press = (name, img) => { const data = Buffer.from(encodeDds(img)), { bytes } = packDds(data, { most: Infinity }); return { name, data: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length) }; };   // in blocks whatever it costs: at four bytes a dot the row would take as much of the card as the whole town
 
 const LIT = 128, LIFT = 0.015, SIDE = 4096;   // dots across a lit window's light; m: how far before its pane it hangs
+const SPRIG = 128, CELLS = 8, WOOD = 16, CROWN = 0.5;   // dots of a sprig; sprigs across a sheet; steps of a colour's size that trunks are told apart by; how light a leaf stays that sees no sky
+let sprigsOf = null; const sprigs = () => { if (sprigsOf) return sprigsOf; const all = zlib.gunzipSync(fs.readFileSync(path.join(TOWN, '../farms/leaves.bin'))), big = 1024; let o = 0; for (let n = big; n > 2 * SPRIG; n >>= 1) o += 4 * n * n; return sprigsOf = all.subarray(o, o + 16 * SPRIG * SPRIG); };   // the hub's own smaller copy, its outlines fattened there
 function openHouses(look, { side = SIDE } = {}) {
-  let block = 0; const { make, say, need } = look.own;
+  let block = 0, plants = 0; const { make, say, need } = look.own;
   function wear(p) {
     const { KIND, paint } = formula(), { homeL: l, homeT: t } = p, faces = facesOf({ l, t, indices: p.indices }, KIND), id = block++, bulbs = faces.filter((f) => f.is === 'bulb'), solid = faces.filter((f) => f.is !== 'bulb'), panes = solid.filter((f) => f.is === 'glass'), lit = panes.filter((f) => f.on), out = [];
     if (!solid.length) throw new Error('houses: a block with nothing in it');
@@ -127,7 +130,23 @@ function openHouses(look, { side = SIDE } = {}) {
     say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nBLEND_MODE = ADD\nIS_TRANSPARENT = 1\nCAST_SHADOWS = 0\n\n[MATERIAL_ADJUSTMENT_...]\nMATERIALS = ${name}\nKEY_0 = ksEmissive\nVALUE_0 = ${much}, ${much}, ${much}\nCONDITION = ${NIGHT}\n`);
     const { homeL, homeT, ...q } = p; return { ...q, positions: new Float32Array(P), normals: new Float32Array(M), uvs: new Float32Array(U), indices: Uint32Array.from(ix), materialKey: name, clear: false };
   }
-  return { wear };
+  // A plant's leaves are cards that show one of four sprigs, tinted as areas/farms/leaves.js leafy tints them: a cell of the sheet for each sprig and tint, tints brought together until they fit
+  function green(p) {
+    const { homeL: c, homeT: lot, ...q } = p, { uvs: U, indices: I } = p, id = plants++, n = c.length / 4, up = Int32Array.from({ length: n }, (_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, cards = new Map(), wood = new Map(), out = [];
+    for (let k = 0; k < I.length; k += 3) for (const v of [I[k + 1], I[k + 2]]) { const a = top(I[k]), b = top(v); if (a !== b) up[b] = a; }
+    const tint = (v) => [0, 1, 2].map((k) => c[4 * v + k] * (0.75 + 0.5 * lot[4 * v]));
+    for (let k = 0; k < I.length; k += 3) { const v = top(I[k]), t = [I[k], I[k + 1], I[k + 2]]; if (U[2 * I[k]] < -0.5) { const w = tint(I[k]), key = w.map((x) => Math.round(srgb(x) / WOOD)).join(); if (!wood.has(key)) wood.set(key, { colour: w, ix: [] }); wood.get(key).ix.push(...t); } else { if (!cards.has(v)) cards.set(v, { ix: [], pts: new Set() }); const own = cards.get(v); own.ix.push(...t); t.forEach((x) => own.pts.add(x)); } }
+    for (const { colour, ix } of wood.values()) { const leafy = colour[1] > colour[0], w = look.wear(leafy ? 'leaf' : 'scan:timber', colour), part = { ...q, indices: Uint32Array.from(ix) }; out.push({ ...part, ...layIn(part, w.at, w.metres), materialKey: w.name, clear: false }); }
+    if (!cards.size) return out;
+    for (const own of cards.values()) { const l = [...own.pts], mean = (f) => l.reduce((s, v) => s + f(v), 0) / l.length, open = mean((v) => c[4 * v + 3]); own.sprig = (mean((v) => U[2 * v]) >= 0.5 ? 1 : 0) + (mean((v) => U[2 * v + 1]) >= 0.5 ? 2 : 0); own.dry = lot[4 * l[0] + 1]; own.tint = [0, 1, 2].map((k) => mean((v) => tint(v)[k]) * (CROWN + (1 - CROWN) * open)); }
+    let cells = null; for (let by = 6; !cells || cells.size > CELLS * CELLS; by *= 1.3) { cells = new Map(); for (const own of cards.values()) { const key = [own.sprig, ...own.tint.map((v) => Math.round(srgb(v) / by))].join(); if (!cells.has(key)) cells.set(key, { at: cells.size, own }); own.cell = cells.get(key).at; } }
+    const S = SPRIG * CELLS, img = picture(S), src = sprigs(), uvs = new Float32Array(U.length);
+    for (const { at, own } of cells.values()) for (let y = 0; y < SPRIG; y++) for (let x = 0; x < SPRIG; x++) { const s = 4 * (((own.sprig >> 1) * SPRIG + SPRIG - 1 - y) * 2 * SPRIG + (own.sprig & 1) * SPRIG + x), t = src[s] / 255, dry = smooth(0.55, 1, own.dry) * 0.5 + smooth(0.94, 1, own.dry) * 0.45 + smooth(0.58, 0.7, t) * 0.22, lum = 0.3 * own.tint[0] + 0.6 * own.tint[1] + 0.1 * own.tint[2], o = 4 * ((Math.floor(at / CELLS) * SPRIG + y) * S + (at % CELLS) * SPRIG + x);
+      [1.45, 1.08, 0.52].forEach((d, k) => { img.rgba[o + k] = srgb((own.tint[k] + (d * lum - own.tint[k]) * dry) * t * 2); }); img.rgba[o + 3] = src[s + 3]; }
+    for (const own of cards.values()) for (const v of own.pts) { const a = Math.min(1, Math.max(0, 2 * U[2 * v] - (own.sprig & 1))), b = Math.min(1, Math.max(0, 2 * U[2 * v + 1] - (own.sprig >> 1))); uvs[2 * v] = (own.cell % CELLS + a) / CELLS; uvs[2 * v + 1] = 1 - (Math.floor(own.cell / CELLS) + 1 - b) / CELLS; }
+    out.push({ ...q, uvs, indices: Uint32Array.from([...cards.values()].flatMap((own) => own.ix)), materialKey: make(`look_houses_green_${id}`, 'ksPerPixelAT', lift(1.6), { ksAlphaRef: 0.5 }, [['txDiffuse', need(press(`look_houses_green_${id}.dds`, img))[0]]], { alphaTested: true }), clear: false }); return out;
+  }
+  return { wear, green };
 }
 const isLight = (name) => /^look_houses_\d+_light$/.test(name);
 module.exports = { openHouses, formula, packed, facesOf, fitted, isLight, DOTS };
