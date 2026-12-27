@@ -79,15 +79,14 @@ const mesh = (name, g, skin, more) => ({ type: 'mesh', name, skin, sheet: g.shee
 //           is held to the full sun there (far 1), or a wall would go dark at that line; one that never is keeps the sky's own dark (0), and the one between half of either
 //   t.keep  'all' (a mouth in the rock) keeps all its points at any distance
 const REACH = 1500, PIXELS = 2, DOT = 1 / 1354, FINEST = 0.03, UNDER_ROAD = [[0, 0.03], [800, 0.22], [2200, 0.9]];   // DOT: how wide a dot is at 1 m, on a screen 1440 high that shows 56 degrees. UNDER_ROAD: from so many m every piece of a road is lifted so far, less a little (worldwrite.js ROAD: a square of it goes by its own middle, so its last point keeps the lower lift out to 800 and to 2,150 m)
-const AT = { 1.25: [0, 375, 900, 1500, 3000, 6000], 2.5: [0, 750, 1500, 3000, 6000], more: [0, 1500, 3000, 6000] }, JOINED = { 1.25: { from: 375, cell: 320 }, 2.5: { from: 1500, cell: 640 } };   // JOINED: from which copy on it lies in one mesh with its neighbours' in a square of `cell`. Their middle is not the tile's, so for a stretch both are there: that copy is made twice, alone and joined, the same to the last point, and whichever of the two is seen looks the same. No two unlike copies are ever there together
+const AT = { 1.25: [0, 375, 900, 1500, 3000, 6000], 2.5: [0, 750, 1500, 3000, 6000], more: [0, 1500, 3000, 6000] }, JOINED = { 1.25: { from: 375, cell: 320 }, 2.5: { from: 1500, cell: 640 } };   // JOINED: from which copy on it lies in one mesh with its neighbours' in a square of `cell`. The game measures to a mesh's middle, so the finer copies of all the tiles in such a square are given the square's box as well (joinFar): all of it changes at one spot, and no two copies are ever there together
 const SHADOWS = 900;   // m past the REACH from which a wall still throws its shadow in: 300 m high, the sun 18 degrees up
 // -> [{ from, to, off, road, skin, far, casts, half, join }]: half: from its middle to a corner, m; join: the square it lies in with its neighbours, 0 alone
 function stepsOf(t, reach = 1) {
   if (!(reach > 0)) throw new Error(`worldland: a reach of ${reach}`); const by = (t.keep === 'all' ? [0, REACH] : AT[t.step] || AT.more).filter((d) => d >= REACH || d * reach < REACH), J = t.keep === 'all' ? null : JOINED[t.step], lift = (d) => UNDER_ROAD.reduce((v, [from, up]) => (d >= from ? up : v), 0);
   const seen = (d) => (d <= REACH ? d * (d < REACH ? reach : 1) : REACH + (d - REACH) * reach), alone = t.size * Math.SQRT1_2, row = (d, half, join) => ({ d, half, join, from: d ? Math.round(seen(d) + half) : 0 });
-  const rows = by.flatMap((d, i) => (!J || d < J.from ? [row(d, alone, 0)] : [...(d === J.from || (d > J.from && by[i - 1] < J.from) ? [row(d, alone, 0)] : []), row(d, J.cell * Math.SQRT1_2, J.cell)]));
-  const out = rows.map(({ d, half, join, from }, i) => { const to = i + 1 < rows.length ? rows[i + 1].from : FAR_END; return { from, to, off: t.keep === 'all' ? 0 : d ? PIXELS * seen(d) * DOT : FINEST, road: lift(d), skin: i === 0 || t.keep === 'all' ? 'near' : 'far', far: to + half > REACH ? 1 : i ? 0.5 : 0, casts: from < REACH + half + SHADOWS, half, join }; });
-  out.forEach((q, i) => { if (i && q.join && !out[i - 1].join) Object.assign(out[i - 1], { far: q.far, casts: q.casts }); }); return out;   // the two that are the same
+  const rows = by.map((d) => row(d, J ? J.cell * Math.SQRT1_2 : alone, J && d >= J.from ? J.cell : 0));
+  return rows.map(({ d, half, join, from }, i) => { const to = i + 1 < rows.length ? rows[i + 1].from : FAR_END; return { from, to, off: t.keep === 'all' ? 0 : d ? PIXELS * seen(d) * DOT : FINEST, road: lift(d), skin: i === 0 || t.keep === 'all' ? 'near' : 'far', far: to + half > REACH ? 1 : i ? 0.5 : 0, casts: from < REACH + half + SHADOWS, half, join }; });
 }
 
 // the land as right triangles halved, each at the middle of its long side: how far every middle point lies from that side, or how much its slope turns there, and never less than the halves' own, so that no gap opens
@@ -156,10 +155,12 @@ const middle = (m) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infini
 function sealed(fine, coarse) { const at = coarse.map((c) => ({ c, p: middle(c) })); for (const f of fine) { const p = middle(f); f.lodOut = Math.min(FAR_END, Math.ceil(Math.max(...at.map(({ c, p: q }) => c.lodIn + Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))))); } }
 const MOST = 32768;   // points in one mesh
 function joinFar(list) {
-  const open = new Map(), boxes = new Map(), out = [];
-  for (const { t, m } of list) for (const q of m.steps.flat()) { if (!q.join) continue; const cell = q.join, place = [Math.floor((t.x0 + t.size / 2) / cell), Math.floor((t.z0 + t.size / 2) / cell), t.size, t.keep || ''].join('_'), key = [place, q.lodIn, q.sheet].join('_'), n = q.positions.length / 3; let b = open.get(key);
+  const open = new Map(), boxes = new Map(), out = [], placeOf = (t) => { const { cell } = JOINED[t.step] || {}; return cell && [Math.floor((t.x0 + t.size / 2) / cell), Math.floor((t.z0 + t.size / 2) / cell), t.size, t.keep || ''].join('_'); };
+  for (const { t, m } of list) for (const q of m.steps.flat()) { if (!q.join) continue; const place = placeOf(t), key = [place, q.lodIn, q.sheet].join('_'), n = q.positions.length / 3; let b = open.get(key);
     const own = [t.x0, t.lo - 1.5 - t.step * 1.6, t.z0, t.x0 + t.size, t.hi, t.z0 + t.size], box = boxes.get(place); boxes.set(place, box ? box.map((v, k) => (k < 3 ? Math.min(v, own[k]) : Math.max(v, own[k]))) : own);
     if (!b || b.points + n + 2 > MOST) { b = { key, place, points: 0, parts: [] }; open.set(key, b); out.push(b); } b.points += n; b.parts.push(q); }
+  // the copies of those tiles that are not joined, the finest too, change where the joined ones do: their last two points are the corners of a box (pinned)
+  for (const { t, m } of list) for (const q of m.steps.flat()) if (!q.join) { const box = boxes.get(placeOf(t)); if (box) q.positions.set(box, q.positions.length - 6); }
   return out.map(({ key, place, points, parts }, i) => { const p = new Float32Array(3 * points), n = new Float32Array(3 * points), u = new Float32Array(2 * points), ix = new Uint16Array(parts.reduce((s, q) => s + q.indices.length, 0)); let v = 0, o = 0;
     for (const q of parts) { p.set(q.positions, 3 * v); n.set(q.normals, 3 * v); u.set(q.uvs, 2 * v); for (const k of q.indices) ix[o++] = k + v; v += q.positions.length / 3; }
     return { mesh: pinned({ ...parts[0], name: `LAND_FAR_${key}_${i}`, positions: p, normals: n, uvs: u, indices: ix }, boxes.get(place)), from: parts }; });
