@@ -82,6 +82,7 @@ function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_
 
   const css = (k) => win.getComputedStyle(ink[k]);
   const C = { bg: css('bg').color, text: css('text').color, dim: css('dim').color, accent: css('accent').color, warm: css('warm').color, font: css('text').fontFamily };
+  name.style.color = Draw.onSky(C);   // (the sky is a night one in a light look too)
   const sizeOf = () => ({ W: cv.clientWidth, H: cv.clientHeight, dpr: win.devicePixelRatio || 1 });
   let raf = 0, t0 = null, worker = null, g = null, watch = null, told = null;
   // the name stands in the sky over the car, and comes in as the car leaves the first bend: thrown wide and leaning, a little past its place, then straight. The browser runs it by itself once it is begun

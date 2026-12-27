@@ -144,6 +144,8 @@ function frame(g, { W, H, dpr, el, still = false, C }) {
   if (!still && el < 260) { g.fillStyle = ink(rgb(C.bg, K.night), 1 - smooth(el / 260)); g.fillRect(0, 0, W, H); }
 }
 
-const api = { frame, smooth, RESOLVE_MS, LAP_MS, STILL_MS, carOf, tripOf, eye };
+/** The ink of what stands on this sky (the name). */
+const onSky = (C) => ink(inkOf(C).white);
+const api = { frame, onSky, smooth, RESOLVE_MS, LAP_MS, STILL_MS, carOf, tripOf, eye };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.T180IntroDraw = api;
 })(typeof self !== 'undefined' ? self : this);
