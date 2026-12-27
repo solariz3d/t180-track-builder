@@ -8,6 +8,7 @@
 //   GOOSE_RANKS, GOOSE_MOUTHS   the rows for roadside/ring/ranks.js and hub/roads_joins.js
 //   GOOSE_PLACES                the stops' rows in areas/plan.js BESIDE; ISLAND the middle of the loop before the gate
 import { layRoad } from './roadline.js';
+import { roadWide } from './widths.js';
 
 const NAME = 'the gooseneck', MEET = [-564.9, -5400.3];
 const LINE = {
@@ -33,7 +34,7 @@ export const GOOSE_PLACES = [place('goose_gate', STOPS.gate, 6.8, 135, 420), pla
 export const ISLAND = [2904, -3616];   // the middle of the loop before the gate, where its board stands
 
 export function gooseneckRoads({ meet = MEET } = {}) {
-  const main = { name: NAME, kind: 'paved', w: 6.5, shoulder: 0.5, gravel: 1, dark: true, grid: 5, ...layRoad({ corners: [...LINE.corners, meet], heights: LINE.heights }) }, on = (x, z) => main.p.reduce((b, q) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? q : b));
+  const main = { name: NAME, kind: 'paved', w: roadWide(6.5), shoulder: 0.5, gravel: 1, dark: true, grid: 5, ...layRoad({ corners: [...LINE.corners, meet], heights: LINE.heights }) }, on = (x, z) => main.p.reduce((b, q) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? q : b));
   const side = (name, kind, w, p, more = {}) => ({ name: `gooseneck, ${name}`, kind, w, crosses: true, dark: true, calm: true, p, ...more }), { plane } = STOPS, last = [2592, -4338], l = Math.hypot(last[0] - plane.at[0], last[1] - plane.at[1]), rim = plane.at.map((v, k) => v + (last[k] - v) / l * plane.r);
   return [main,
     side('round before the gate', 'paved', 5.5, flatRoad([on(2930, -3597), [2897, -3582, 13], [2874, -3632, 13], on(2905, -3641)])),

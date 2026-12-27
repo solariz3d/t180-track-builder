@@ -5,6 +5,7 @@
 //
 //   roads(kit) -> [road]     one road of outside/network.js, with `rock`, what tools/land/highrock.cjs does to the ground before the road is cut in it. kit: high_line.js's own, MEETS, and
 //                            EASTRIM, the east climb's line, whose last point is this road's first
+import { roadWide } from './widths.js';
 const VIA = [   // from the pass on
   [-3850, 2703.2], [-3879.5, 2708.8], [-3909.4, 2711.6], [-3929.4, 2710.2], [-3948.9, 2705.8], [-3967.1, 2697.7], [-3981.3, 2683.8], [-3984.6, 2674.3],
   [-3986.1, 2664.8], [-3983.7, 2655.1], [-3979.4, 2646.5], [-3972.3, 2639.3], [-3964.3, 2633.8], [-3955, 2630], [-3945.4, 2627.2], [-3925.6, 2624.9],
@@ -25,7 +26,7 @@ const WIDER = [[-3370, 2270, 1], [-3600, 2025, 2]];   // a car's width more on t
 export function roads({ curve, even, runs, highLine, part, MEETS, CORNER_WAY, EASTRIM, ROADS }) {
   const [tx, tz, ty] = MEETS.spurTop, foot = EASTRIM.p.at(-1), top = EASTRIM.y.at(-1), rim = ROADS.find((r) => r.name === 'the north rim');
   const via = [[foot[0], foot[1], top], [-3202.2, 2560], [-3205.5, 2590, top + 0.2], [-3228, 2630], [-3290, 2622], [-3390, 2616, 200], [-3480, 2608], [-3540, 2616], [-3595, 2636], [-3650, 2655, ty - 1.4], [tx, tz, ty], [-3765, 2673, ty + 4], ...VIA, MEETS.corner];
-  return [{ name: 'up to the corner', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...part(highLine({ via, wide: WIDER.flatMap((q) => { const k = 12 + VIA.reduce((b, v, i) => (Math.hypot(v[0] - q[0], v[1] - q[1]) < Math.hypot(VIA[b][0] - q[0], VIA[b][1] - q[1]) ? i : b), 0); return q[2] > 1 ? [[k - 2, 0], [k - 1, q[2]], [k + 1, q[2]], [k + 2, 0]] : [[k - 1, 0], [k, q[2]], [k + 1, 0]]; }), easy: 1, joins: rim ? [{ road: rim, end: 1, bed: 30 }] : [] }, { curve, even, runs }), via[0], MEETS.corner, runs, CORNER_WAY, 40),
+  return [{ name: 'up to the corner', kind: 'paved', w: roadWide(8.6), wall: true, dark: true, rough: true, ...part(highLine({ via, wide: WIDER.flatMap((q) => { const k = 12 + VIA.reduce((b, v, i) => (Math.hypot(v[0] - q[0], v[1] - q[1]) < Math.hypot(VIA[b][0] - q[0], VIA[b][1] - q[1]) ? i : b), 0); return q[2] > 1 ? [[k - 2, 0], [k - 1, q[2]], [k + 1, q[2]], [k + 2, 0]] : [[k - 1, 0], [k, q[2]], [k + 1, 0]]; }), easy: 1, joins: rim ? [{ road: rim, end: 1, bed: 30 }] : [] }, { curve, even, runs }), via[0], MEETS.corner, runs, CORNER_WAY, 40),
     rock: { over: [2.7, 30, 9], face: [3.2, 2.4, 1.5, 1.9],   // as the east rim's
       // gone: the ridge round the pass, and what stood on the bench
       takes: [{ y: 238, wall: 1.5, poly: [[-3790, 2692], [-3840, 2694], [-3915, 2652], [-3985, 2672], [-4000, 2745], [-3860, 2755], [-3800, 2800], [-3775, 2780]] },

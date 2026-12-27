@@ -6,6 +6,7 @@
 //
 //   roads({ curve, even, runs, highLine, uTurn, MEETS, ROADS }) -> [road]     as every line file of these heights gives them (outside/high_line.js); ROADS: the rows before it, for
 //                     the high canyon's road, which it leaves, and the north rim's, which it comes on to
+import { roadWide } from './widths.js';
 const FROM = [-2276, 4582, 7.2], AT = [-2826, 4378, 126.7];   // about where it leaves the one and meets the other: the nearest point of that road is the end, and this is the end itself if there is no such row
 const HEAD = [-3232.2, 4299.4, 90];   // the canyon's head: the height holds, and the place (-3237, 4297) lies 5 m off, on the outer edge of the bed; nearer to it the fallen rock would lie on the tar
 const MID = [-3210.5, 4310], TURN = 24.2;   // the turn in the head, a half circle that goes through HEAD
@@ -31,5 +32,5 @@ export function roads({ curve, even, runs, highLine, ROADS }) {
     [-3175, 4283], [-3150, 4284], [-3125, 4292], [-3100, 4305], [-3075, 4325], [-3050, 4348], [-3025, 4367], [-3000, 4374], [-2975, 4369], [-2950, 4361], [-2918, 4366], [-2888, 4384],   // back under the other road
     ...[[0.8, 1.6], [0.95, 1.31], [1, 1], [0.924, 0.617], [0.707, 0.293], [0.383, 0.076]].map(([u, v]) => b.at(u * ARC + LAST, v * ARC)), b.at(LAST), b.q];
   const joins = [...(floor ? [{ road: floor, end: 0 }] : []), ...(rim ? [{ road: rim, end: 1 }] : [])];
-  return [{ name: 'into the north canyon', kind: 'paved', w: 8.6, wall: true, dark: true, rough: true, ...highLine({ via, joins }, { curve, even, runs }), rock: { heaps: HEAPS, takes: [] } }];
+  return [{ name: 'into the north canyon', kind: 'paved', w: roadWide(8.6), wall: true, dark: true, rough: true, ...highLine({ via, joins }, { curve, even, runs }), rock: { heaps: HEAPS, takes: [] } }];
 }

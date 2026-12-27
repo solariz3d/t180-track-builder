@@ -12,8 +12,9 @@
 'use strict';
 const YARD = require('./worldyard.js'), PRINTS = require('./look/prints.js');
 
+// WIDE: the middle rank of the open country's roads (8 m, and what app/home/world/outside/widths.js adds to all of them)
 // a line's sizes as roadside/ring/kept.js LINE and DASH and ranks.js linesOn have them; a road of WIDE metres stands for all, and on another the lines are as much wider as it is
-const LINE = { at: 0.35, half: 0.09 }, DASH = { every: 9, long: 3 }, TWIN = { at: 0.16, half: 0.06 }, WIDE = 8, REPEAT = DASH.every;
+const LINE = { at: 0.35, half: 0.09 }, DASH = { every: 9, long: 3 }, TWIN = { at: 0.16, half: 0.06 }, WIDE = 8.76, REPEAT = DASH.every;
 const COLUMNS = ['earth', 'tar', 'edges', 'dashed', 'double'], ACROSS = 8, PX = { w: 256, h: 512 }, RIM = 0.03;   // ACROSS: columns the picture has room for; RIM: the share of a column kept clear at each side, or a smaller copy of the picture mixes two roads
 const EARTH = [0.475, 0.28, 0.17], TAR = [0.09, 0.083, 0.076], WHITE = [0.5, 0.48, 0.44], YELLOW = [0.5, 0.31, 0.06];   // linear
 const srgb = (v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
