@@ -79,12 +79,12 @@ LANE_V.forEach((v, i) => { for (const side of [-1, 1]) for (let j = 0; j < 6; j+
   const x = side * (pairAt(j) + PAIR - 16), z = zAt(x, v + 4.7); if (Math.abs(z) > 548 || inRect(YARD, x, z, 14) || inRect(COURT, x, z, 40)) continue;
   if (STEPS.some(([a, b, e]) => side * (2 * j + 2) >= a && side * (2 * j + 2) <= b && (e > 0 ? z > e - 12 : z < e + 12))) continue;
   HUTS.push({ x, z, yaw: YAW + Math.PI, number: 0 }); } });   // its mouth looks east across the lane's road
-HUTS.sort((a, b) => b.z - a.z); HUTS.unshift({ x: -58, z: 209, yaw: Math.PI / 2 - 0.0, number: 0, court: true });
+HUTS.sort((a, b) => b.z - a.z); HUTS.unshift({ x: -58, y: 0.04, z: 209, yaw: Math.PI / 2 - 0.0, number: 0, court: true });   // y: over the gravel round it, which lies at its floor's height
 HUTS.forEach((q, i) => { q.number = i + 1; });
 
 // ---- the power yard ----
 export const CELLS = []; for (const [z, face] of [[424, -1], [427.1, 1], [441, -1], [444.1, 1], [458, -1], [461.1, 1]]) for (let i = 0; i < 9; i++) CELLS.push({ x: 27 + i * 10.6, z, yaw: face < 0 ? Math.PI : 0 });
-export const SUB = { transformers: [{ x: 104, z: 528 }, { x: 82, z: 528 }], gantries: [{ x: 104, z: 549 }, { x: 118, z: 573 }, { x: 82, z: 549 }], bus: [[82, 562], [94, 562], [106, 562], [118, 562]], house: { x: 44, z: 540, yaw: Math.PI / 2 }, mast: [[66, 572], [126, 520]] };
+export const SUB = { transformers: [{ x: 104, z: 528 }, { x: 82, z: 528 }], gantries: [{ x: 104, z: 549 }, { x: 118, z: 573 }, { x: 82, z: 549 }], bus: [[82, 562], [94, 562], [106, 562], [118, 562]], house: { x: 44, y: 0.04, z: 540, yaw: Math.PI / 2 }, mast: [[66, 572], [126, 520]] };
 
 // ---- what else stands ----
 export const ROBOTS = [{ k: 58, col: 1, end: -1, seen: true }, { k: 101, col: -1, end: 1 }, { k: 33, col: -1, end: 1 }, { k: -15, col: 1, end: -1 }]
@@ -102,7 +102,7 @@ export const LEFT = { cone: { x: 5.2, z: 677, y: 0, r: 2.4 }, glove: { x: -2.75,
 // little higher than the last. Each stretch of row is filled from the end by the way; what the approach, the road from the gap and the line's pylons need stays bare.
 // half: m, half the way; bank: m beyond it that stay free, the road's cut bank or the approach's marker posts ----
 export const SHORT = [{ n: 26, posts: 5 }, { n: 14, posts: 3 }]; for (const s of SHORT) s.length = s.n * MODULE.step + TABLE.gap;   // the half table, and the one that fills what is left
-export const ENTRY = [{ name: 'approach', half: APPROACH.w / 2 + 0.9, bank: 3.7, p: APPROACH.p }, (() => { const r = ROADS.find((q) => q.name === 'to the solar farm'); return { name: 'road from the gap', half: r.w / 2, bank: 10.5, p: r.p.map(([x, z]) => toLocal(P, x, z)) }; })()];
+export const ENTRY = [{ name: 'approach', half: APPROACH.w / 2 + 0.9, bank: 3.7, p: APPROACH.p }, ...[['to the solar farm', 'road from the gap', 10.5], ['the east valley', 'road from the east valley', 4]].map(([road, name, bank]) => { const r = ROADS.find((q) => q.name === road); return { name, half: r.w / 2, bank, p: r.p.map(([x, z]) => toLocal(P, x, z)) }; })];
 export const offLine = (p, x, z) => { let d = Infinity; for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], u = p[i][0] - a, v = p[i][1] - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); const e = x - a - u * t, f = z - b - v * t; d = Math.min(d, e * e + f * f); } return Math.sqrt(d); };   // no Math.hypot: it is slow, and this runs some million times
 export const PYLONS = LINES.filter((l) => l.name.startsWith('solar farm')).flatMap((l) => pylons(l, { at: () => 0 }).map((q) => toLocal(P, q.x, q.z))).filter(([x, z]) => Math.abs(x) < 300 && z < 1000);
 // where the ground falls too much along a long tracker, a short one stands at the end of its place by the way, and the rest of the place stays bare: [row, own x of the long one].

@@ -18,7 +18,7 @@
 //
 // THE STAND-INS are the least the builders ask of a page: self, frames, fetch for their own files, a sun and a light that answer white. The kit is the real one.
 const fs = require('node:fs'), path = require('node:path'), { fileURLToPath } = require('node:url');
-const LEAF = require('./worldleaf.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
+const LEAF = require('./worldleaf.js'), YARD = require('./worldyard.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
 
 // ---- the colours that can be read. A surface of the kit has its own mean colour (kit/surface.js LOOK) times the tint the place gives it. The rest is read in the
 // place's own source, where the shader names a colour; a mix of two is given as its middle. What has none is 'unknown', never guessed ----
@@ -128,6 +128,7 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
   const nameOf = (own, both, clear, o, m) => { const k = keyOf(o, m, both, clear); if (own.is) k.key = own.is; if (k.key === 'heliostat' || READ.some(([re, c]) => Array.isArray(c) && re.test(k.key))) return k; const full = `named-${hex(own.colour)}${both ? '+both' : ''}${clear ? '+clear' : ''}`; return { key: k.key, tell: (n) => { if (n !== k.key && READ.some(([re, c]) => Array.isArray(c) && re.test(n))) return k.tell(n); table[full] = table[full] || { colour: own.colour, from: own.from }; return full; } }; };
   const nearMirrors = new Set(); if (!far) group.traverse((o) => { const a = o.isInstancedMesh && o.geometry.attributes.aMir; if (a && /^heliostat(-plain)?-(?!grass|stones)/.test(o.name)) for (let i = 0; i < o.count; i++) nearMirrors.add(a.getZ(i)); });
   const take = (o) => {
+    if (W.yards && YARD.IS.test(o.material.name || '')) return;   // it goes over with the roads
     const g = o.geometry, m = Array.isArray(o.material) ? o.material[0] : o.material, many = g.isInstancedBufferGeometry, count = o.isInstancedMesh ? o.count : many ? g.instanceCount : 1, what = `${place ? `${place}: ` : ''}${o.name || m.name || 'a piece'}`;
     if (!g.attributes.position || !count) return; const wears = wearsOf(W, o, m), names = wears ? [m.name || ''] : [o.name, m.name || ''], tris = Math.floor((g.index ? g.index.count : g.attributes.position.count) / 3) * count; let water = false;
     const softly = m.blending === THREE.CustomBlending && m.blendSrc === THREE.OneFactor && m.blendDst === THREE.OneMinusSrcAlphaFactor;

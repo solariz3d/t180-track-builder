@@ -140,7 +140,7 @@ function small(w) {
   // the letter box by the sign, its flag up
   w.at(14.2, 0.05, 23.6, 0.3, () => { w.box('timber', 0.1, 1.1, 0.1, 0, 0, 0); w.box('tin', 0.22, 0.14, 0.48, 0, 1.1, 0.05); w.cyl('tin', 0.11, 0.11, 0.48, 0, 1.24, 0.05, { axis: 'z', seg: 12 }); w.box('red', 0.02, 0.26, 0.03, 0.125, 1.2, 0.12); w.box('red', 0.02, 0.09, 0.12, 0.125, 1.37, 0.16); });
   // the wind sock's pole (the sock is in live()), and a lamp on a post off the plane's wing, to light her without standing before her nose
-  w.cyl('white', 0.06, 0.045, SOCK[1] - 0.05, SOCK[0], 0.05, SOCK[2], { seg: 8 }); w.cyl('red', 0.062, 0.058, 0.5, SOCK[0], 1.2, SOCK[2], { seg: 8 }); w.cyl('white', 0.07, 0.05, 3.0, POST[0], 0.05, POST[1], { seg: 8 }); w.ball('globe', 0.17, POST[0], 3.18, POST[1]); }
+  w.cyl('white', 0.06, 0.045, SOCK[1] - 0.05, SOCK[0], 0.05, SOCK[2], { seg: 8 }); w.cyl('red', 0.07, 0.066, 0.5, SOCK[0], 1.2, SOCK[2], { seg: 8 }); w.cyl('white', 0.07, 0.05, 3.0, POST[0], 0.05, POST[1], { seg: 8 }); w.ball('globe', 0.17, POST[0], 3.18, POST[1]); }
 
 // a rhyme on boards at either end of the court, each end to be read by those who come from that side: four boards, the first the farthest out and the farthest from
 // the road, each next one a step nearer it, so that from the road none stands before the next
@@ -152,7 +152,7 @@ function boards(w, ground) { const feet = [];
     feet.push({ x: k * 58.5, z: 22.7, w: 12, d: 6.6 }); }
   return feet; }
 
-export function more(w, ground) { const blades = takeWheel(w), feet = boards(w, ground); beacon(w); biplane(w); pickup(w); camp(w); small(w);
+export async function more(w, ground, rest = () => {}) { const blades = takeWheel(w), feet = boards(w, ground); for (const put of [beacon, biplane, pickup, camp, small]) { await rest(); put(w); } await rest();
   return { feet, live: (kit, S) => live(kit, S, blades), lamps: [{ at: fromBeacon(-3.7, 2.75, 0), power: 3.5, reach: 14 }, { at: [POST[0], 3.05, POST[1]], power: 3, reach: 13 }, { at: [38.3, 3.4, -12], power: 3.2, reach: 13 }, { at: turned(TRUCK.x, TRUCK.z, TRUCK.ry)(-0.48, 1.65, 1.0), power: 2.2, reach: 8 }] }; }
 
 // ---- what moves. Its colours are its own: one paint, a colour to each corner ----

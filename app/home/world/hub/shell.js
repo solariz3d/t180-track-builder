@@ -2,7 +2,7 @@
 // Its shapes are in shell_geo.js; what build is given and who draws what at the roof is set out in sizes.js.
 //
 //   build(ctx, S, mats) -> { group, footprints, dispose, troughs, info }
-//     troughs   where the green goes: { name, r0, r1, y, arc: null | [a0, a1] } (soil level y; arc: the part that is planted, null all round)
+//     troughs   where the green goes: { name, r0, r1, y, arcs: null | [[a0, a1], ...] } (soil level y; arcs: the parts that are planted, null all round)
 //   pillarOutline(inX, outX)   a pillar's shape, for the upper ring's pillars too (shell_geo.js)
 //
 // THE LIGHT. What hangs under the slab takes the room's own light (mats.mat). What is seen from outside takes the light that is
@@ -18,6 +18,7 @@ import { TAU } from './sizes.js';
 import { frameGeo, soffitGeo, ringGeo, soilGeo, gateGeo, glowGeo, driftGeo, pillarGeo, pillarOutline, troughs, RIB } from './shell_geo.js';
 import { cast, groove, round, edgeOn, LIP_TOP } from './cast.js';
 import { whole } from '../roadside/lay.js';
+import { leanAt } from '../outside/grounds.js';
 export { pillarOutline };
 const { Fn, If, float, vec2, vec3, positionWorld, normalWorld, cameraPosition, attribute, normalize, dot, abs, fract, length, smoothstep, mix, max, min, step, select, pow, atan, hash, floor, fwidth } = TSL;
 
@@ -27,7 +28,7 @@ const fallTo = (a, b, x) => float(1).sub(smoothstep(a, b, x));
 
 // the desert's own sand: the broad drift of its colour (outside/landskin.js), so the two meet without a line, with grain of its own close to
 const sandOf = (P) => { const far = length(P.sub(cameraPosition)), at = (k, w) => mx_noise_float(vec3(P.xz.mul(k), w));
-  return mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), at(0.004, 1).mul(0.5).add(0.5)).mul(at(0.8, 11).mul(0.07).mul(fallTo(40, 420, far)).add(at(7, 13).mul(0.08).add(at(31, 17).mul(0.12).mul(fallTo(5, 26, far))).mul(fallTo(10, 70, far))).add(1)); };
+  return mix(vec3(0.55, 0.255, 0.135), vec3(0.70, 0.405, 0.24), at(0.004, 1).mul(0.5).add(0.5)).mul(leanAt(P)).mul(at(0.8, 11).mul(0.07).mul(fallTo(40, 420, far)).add(at(7, 13).mul(0.08).add(at(31, 17).mul(0.12).mul(fallTo(5, 26, far))).mul(fallTo(10, 70, far))).add(1)); };
 
 /** build(ctx, S, mats) in one go; steps() is the same a shape at a time, for a page that draws meanwhile (stand.js) */
 export const build = (ctx, S, mats) => whole(steps(ctx, S, mats));
@@ -100,7 +101,7 @@ export function* steps(ctx, S, mats) {
     ...R.pillars.map((a) => ({ kind: 'box', x: Math.cos(a) * R.pillarR, z: Math.sin(a) * R.pillarR, hr: 0.66, ht: 0.22, a, y0: 0, y1: R.y0 })),
     ...[-1, 1].map((g) => ({ ...box(G.r0, G.r1 - 1.2, g * G.pierAt), y0: 0, y1: G.y1 })),
     { kind: 'ring', r0: S.openR, r1: R.r0, y0: S.ceil, y1: S.deckY }, { kind: 'ring', r0: R.r0, r1: R.r1, y0: R.y0, y1: R.y0 + R.h },
-    { kind: 'ring', r0: S.edge - 1.2, r1: S.edge + 0.4, y0: 0, y1: 0.76, a0: T[1].arc[0], a1: T[1].arc[1] }];
+    ...T[1].arcs.map(([a0, a1]) => ({ kind: 'ring', r0: S.edge - 1.2, r1: S.edge + 0.4, y0: 0, y1: 0.76, a0, a1 }))];
   const dispose = () => { group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const m of made) m.dispose(); };
   return { group, footprints, dispose, troughs: T, info: { ribs: S.ribs.length, columns: S.columns.length, pillars: R.pillars.length } };
 }

@@ -1,7 +1,7 @@
 // app/home/world/roadside/ring/jets.js: THE JETS: every drop of a pool in one draw. A drop is a small piece of a thrown path, and the clock says where on it it is, so nothing
 // is moved from the script and nothing is kept.
 //
-//   jetsOf(which, foot)      the jets of 'ring', 'long' or 'foot': [{ from: [d, y, v], go: [d, y, v] m/s, drops, wild, size }]
+//   jetsOf(which, foot, back)   back: the angle the bridge at the hub's back lies on (areas/protos), where no jet stands in it. The jets of 'ring', 'long' or 'foot': [{ from: [d, y, v], go: [d, y, v] m/s, drops, wild, size }]
 //   dropsOf(jets, frame)     { from, go, drop, count, sphere }: one entry a drop, in the world's metres. drop = [phase, size m, what, half its length in s]; what: 0 a drop, 1 a piece of the unbroken rope, 2 mist, 3 froth on the pool
 //   along(jet, t)            where water thrown so is after t seconds, for a check
 //   jetLook(light)           the material; drawJets(drops, material) the mesh
@@ -11,13 +11,14 @@ import { noise } from '../../hub/noise.js';
 import { dotAt, DOTS } from '../../kit/thin.js';
 import { RING, LEVEL, frameOf, eased, only } from './marble.js';
 import { PLAN, G, arcsAlong, longCells } from './pools.js';
+import { BRIDGE } from '../../areas/protos/plan.js';
 import { fallPlan, lands } from '../../areas/aqueduct/fall.js';
 
 export const GONE = 350;   // m from the eye: past this no drop is drawn
 const Y = LEVEL.water + 0.02, ROPE = 16;   // pieces in the unbroken part
 export const along = (j, t) => [j.from[0] + j.go[0] * t, j.from[1] + j.go[1] * t - G / 2 * t * t, j.from[2] + j.go[2] * t];
 
-export function jetsOf(which, foot = PLAN.foot) {
+export function jetsOf(which, foot = PLAN.foot, back = null) {
   const { at, arcs, long } = PLAN, list = [];
   if (which === 'ring') for (const s of [-1, 1]) {
     for (const d of arcsAlong()) list.push({ from: [at + d, Y, s * arcs.from], go: [0, arcs.up, -s * arcs.in], drops: 262, wild: 0.36, size: 0.21, cord: 0.24, mist: 1 });
@@ -26,7 +27,7 @@ export function jetsOf(which, foot = PLAN.foot) {
   }
   if (which === 'long') { const m = (long.v0 + long.v1) / 2; for (const s of [-1, 1]) for (const c of longCells()) { for (const e of [-1, 1]) list.push({ from: [c.d, Y, s * m + e * 3], go: [0, 6.4, -e * 1.5], drops: 150, wild: 0.21, size: 0.155, cord: 0.22, mist: 1 }); if (c.tall) list.push({ from: [c.d, Y, s * m], go: [0, 11, 0], drops: 370, wild: 0.28, size: 0.17, cord: 0.24, mist: 3 }); } }
   if (which === 'foot') { const w = (2 * Math.PI - 2 * foot.gap) / foot.n, m = (foot.r0 + foot.r1) / 2, fall = fallPlan(foot), F = frameOf(), out = ([x, z]) => [x * F.along[0] + z * F.along[1], x * F.across[0] + z * F.across[1]];
-    for (let i = 0; i < foot.n; i++) { const a = foot.gap + (i + 0.5) * w; { const [x, , z] = F.place([m * Math.cos(a), 0, m * Math.sin(a)]); if (Math.abs(fall.side(x, z)[0]) < fall.pool.w / 2 + 1.2) continue; } list.push({ from: [m * Math.cos(a), Y, m * Math.sin(a)], go: [0, 7.6, 0], drops: Math.floor(5000 / foot.n), wild: 0.2, size: 0.06, mist: 1 }); }
+    for (let i = 0; i < foot.n; i++) { const a = foot.gap + (i + 0.5) * w; { const [x, , z] = F.place([m * Math.cos(a), 0, m * Math.sin(a)]); if (Math.abs(fall.side(x, z)[0]) < fall.pool.w / 2 + 1.2) continue; if (back !== null && x * Math.cos(back) + z * Math.sin(back) > 0 && Math.abs(z * Math.cos(back) - x * Math.sin(back)) < BRIDGE.half + BRIDGE.side + 1.2) continue; } list.push({ from: [m * Math.cos(a), Y, m * Math.sin(a)], go: [0, 7.6, 0], drops: Math.floor(5000 / foot.n), wild: 0.2, size: 0.06, mist: 1 }); }
     // where the aqueduct's water breaks: at every ledge, and a taller row where it strikes this pool
     { const o = out(fall.own(0, 0)), f = out(fall.own(0, 1)).map((v, k) => v - o[k]); fall.tiers.forEach((t, k) => { const next = fall.tiers[k + 1], wide = t.w - 1, n = Math.round(wide / (next ? 1.3 : 1.0)), z = t.z + lands(t.drop) + 0.1; for (let i = 0; i < n; i++) { const [d, v] = out(fall.own(((i + 0.5) / n - 0.5) * wide, z)); list.push({ from: [d, (next ? next.y : LEVEL.water) + 0.05, v], go: [f[0] * 0.7, next ? 2.3 : 3.3, f[1] * 0.7], drops: next ? 26 : 60, wild: 0.6, size: 0.10, rope: 0, mist: next ? 2 : 4 }); } }); } }
   return list;

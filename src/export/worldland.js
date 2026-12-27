@@ -15,6 +15,7 @@
 //   lowered(land, points)             -> a Map, tile to m a point: how far the land that is hit has to go down so that none of it stands over [x, y, z, x, y, z, ...], the points of the roads
 //   thinned(land, t, off, road)       -> the triangles of a tile that lie nowhere more than `off` metres from the land, square to its face, and under a road nowhere more than `road`
 //   underRoads(land, roads)           says of every tile which of its points lie under a road, for thinned
+//   underYards(points)                [x, z, x, z, ...] of the places' yards, told before underRoads: a yard is lifted by nothing where its place stands on it, so the land under it is thinned by no more than LEVEL at any distance
 //   joinFar(list)                     -> the copies of [{ t, m }] (m: what tileMeshes gave) that say `join`, lie in one such square and come in at one distance, joined: [{ mesh, from: [the meshes in it] }]
 //   sealed(fine, coarse)              the fine meshes stay until every coarse one is there: the game measures to a mesh's middle, and theirs are not in one place
 //   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
@@ -90,16 +91,18 @@ function stepsOf(t, reach = 1) {
 }
 
 // the land as right triangles halved, each at the middle of its long side: how far every middle point lies from that side, or how much its slope turns there, and never less than the halves' own, so that no gap opens
-const offs = new WeakMap(), roadsUnder = new WeakMap();
+const LEVEL = 0.01, offs = new WeakMap(), roadsUnder = new WeakMap(), yardsUnder = new WeakMap(); let yardPoints = [];
+const underYards = (points) => { yardPoints = points; };
 function offOf(land, t) {
-  if (offs.has(t)) return offs.get(t); const T = land.TILE_N, V = T + 1, h = t.h, s = t.step, all = new Float32Array(V * V), road = new Float32Array(V * V), nx = new Float32Array(V * V), nz = new Float32Array(V * V), under = roadsUnder.get(t), sum = under && new Uint32Array((V + 1) * (V + 1));
+  if (offs.has(t)) return offs.get(t); const T = land.TILE_N, V = T + 1, h = t.h, s = t.step, all = new Float32Array(V * V), road = new Float32Array(V * V), nx = new Float32Array(V * V), nz = new Float32Array(V * V), under = roadsUnder.get(t), yard = yardsUnder.get(t), sum = under && new Uint32Array((V + 1) * (V + 1)), sumY = yard && new Uint32Array((V + 1) * (V + 1));
   if (T & (T - 1)) throw new Error(`worldland: a tile of ${T} squares cannot be halved to the end`);
-  for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { const a = h[j * V + Math.min(T, i + 1)] - h[j * V + Math.max(0, i - 1)], b = h[Math.min(T, j + 1) * V + i] - h[Math.max(0, j - 1) * V + i], l = Math.hypot(a, 2 * s, b); nx[k] = a / l; nz[k] = b / l; if (sum) sum[(j + 1) * (V + 1) + i + 1] = under[k] + sum[j * (V + 1) + i + 1] + sum[(j + 1) * (V + 1) + i] - sum[j * (V + 1) + i]; }
-  const inIt = (x0, y0, x1, y1) => sum[(y1 + 1) * (V + 1) + x1 + 1] - sum[y0 * (V + 1) + x1 + 1] - sum[(y1 + 1) * (V + 1) + x0] + sum[y0 * (V + 1) + x0] > 0, parents = 2 * T * T - 2;
+  for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { const a = h[j * V + Math.min(T, i + 1)] - h[j * V + Math.max(0, i - 1)], b = h[Math.min(T, j + 1) * V + i] - h[Math.max(0, j - 1) * V + i], l = Math.hypot(a, 2 * s, b); nx[k] = a / l; nz[k] = b / l; for (const [s2, of] of [[sum, under], [sumY, yard]]) if (s2) s2[(j + 1) * (V + 1) + i + 1] = of[k] + s2[j * (V + 1) + i + 1] + s2[(j + 1) * (V + 1) + i] - s2[j * (V + 1) + i]; }
+  const inIt = (sum, x0, y0, x1, y1) => sum[(y1 + 1) * (V + 1) + x1 + 1] - sum[y0 * (V + 1) + x1 + 1] - sum[(y1 + 1) * (V + 1) + x0] + sum[y0 * (V + 1) + x0] > 0, parents = 2 * T * T - 2;
   for (let n = parents + 2 * T * T - 1; n >= 0; n--) { let id = n + 2, ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0; if (id & 1) bx = by = cx = T; else ax = ay = cy = T;
     while ((id >>= 1) > 1) { const mx = (ax + bx) >> 1, my = (ay + by) >> 1; if (id & 1) { bx = ax; by = ay; ax = cx; ay = cy; } else { ax = bx; ay = by; bx = cx; by = cy; } cx = mx; cy = my; }
     const mx = (ax + bx) >> 1, my = (ay + by) >> 1, A = ay * V + ax, B = by * V + bx, M = my * V + mx, long = Math.hypot(ax - bx, ay - by) * s, dy = Math.abs((h[A] + h[B]) / 2 - h[M]), off = Math.max(dy * long / Math.hypot(long, h[A] - h[B]), Math.hypot((nx[A] + nx[B]) / 2 - nx[M], (nz[A] + nz[B]) / 2 - nz[M]) * long / 5);
-    if (off > all[M]) all[M] = off; if (sum && dy > road[M] && inIt(Math.min(ax, bx, cx), Math.min(ay, by, cy), Math.max(ax, bx, cx), Math.max(ay, by, cy))) road[M] = dy;
+    const box = [Math.min(ax, bx, cx), Math.min(ay, by, cy), Math.max(ax, bx, cx), Math.max(ay, by, cy)];
+    if (off > all[M]) all[M] = off; if (sum && dy > road[M] && inIt(sum, ...box)) road[M] = dy; if (sumY && dy > LEVEL && inIt(sumY, ...box)) road[M] = Infinity;
     if (n < parents) for (const e of [all, road]) e[M] = Math.max(e[M], e[((ay + cy) >> 1) * V + ((ax + cx) >> 1)], e[((by + cy) >> 1) * V + ((bx + cx) >> 1)]); }
   const r = { all, road }; offs.set(t, r); return r;
 }
@@ -116,7 +119,8 @@ function underRoads(land, roads) {
   const V = land.TILE_N + 1, CELL = 160, where = new Map(); for (const t of land.tiles) for (let j = Math.floor(t.z0 / CELL); j * CELL < t.z0 + t.size; j++) for (let i = Math.floor(t.x0 / CELL); i * CELL < t.x0 + t.size; i++) where.set(`${i},${j}`, t);
   for (const r of roads) { const w = r.w / 2 + BESIDE; for (let k = 1; k < r.p.length; k++) { const [a, b] = [r.p[k - 1], r.p[k]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), seen = new Set(); for (let s = 0; s <= l; s += 20) for (const p of [-w, w]) for (const q of [-w, w]) { const t = where.get(`${Math.floor((a[0] + (b[0] - a[0]) * s / (l || 1) + p) / CELL)},${Math.floor((a[1] + (b[1] - a[1]) * s / (l || 1) + q) / CELL)}`); if (t) seen.add(t); }
     for (const t of seen) { let m = roadsUnder.get(t); if (!m) roadsUnder.set(t, m = new Uint8Array(V * V)); const lim = (v, o) => Math.min(V - 1, Math.max(0, Math.round((v - o) / t.step))), wide = w + t.step; for (let j = lim(Math.min(a[1], b[1]) - wide, t.z0); j <= lim(Math.max(a[1], b[1]) + wide, t.z0); j++) for (let i = lim(Math.min(a[0], b[0]) - wide, t.x0); i <= lim(Math.max(a[0], b[0]) + wide, t.x0); i++) { const x = t.x0 + i * t.step - a[0], z = t.z0 + j * t.step - a[1], u = Math.min(1, Math.max(0, (x * (b[0] - a[0]) + z * (b[1] - a[1])) / (l * l || 1))); if (Math.hypot(x - u * (b[0] - a[0]), z - u * (b[1] - a[1])) <= wide) m[j * V + i] = 1; } } } }
-  for (const t of land.tiles) offs.delete(t);
+  for (const t of land.tiles) { offs.delete(t); yardsUnder.delete(t); }
+  for (let o = 0; o < yardPoints.length; o += 2) { const x = yardPoints[o], z = yardPoints[o + 1], t = where.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`); if (!t) continue; let m = yardsUnder.get(t); if (!m) yardsUnder.set(t, m = new Uint8Array(V * V)); const i = Math.floor((x - t.x0) / t.step), j = Math.floor((z - t.z0) / t.step); for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (i + a >= 0 && i + a < V && j + b >= 0 && j + b < V) m[(j + b) * V + i + a] = 1; }
 }
 
 function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, open = null, lower = null } = {}) {
@@ -188,4 +192,4 @@ function drawn(N, g, q) {
   return r.map((v) => v / rl);
 }
 
-module.exports = { pinned, cut, SPAN, WALL_NY, REACH, sheetsOf, stepsOf, tileMeshes, thinned, underRoads, lowered, joinFar, sealed, painter };
+module.exports = { pinned, cut, SPAN, WALL_NY, REACH, sheetsOf, stepsOf, tileMeshes, thinned, underRoads, underYards, lowered, joinFar, sealed, painter };

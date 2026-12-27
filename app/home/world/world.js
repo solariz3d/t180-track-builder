@@ -70,6 +70,8 @@ import { openCame, visitor, here } from './areas/well/came.js';   // who came th
 import { holdEye, freeEye, eyeFor } from './choosing.js';   // the eye the near and far versions are chosen by
 import './noclip.js';      // F7, the free camera (a dev tool): its keys and flight, over the builder's own free camera (app/camera/cameras.js)
 import { createFarCars } from './farcars.js';   // each car's light copy, worn from far off
+import { createProtoCars } from './protocars.js';
+import { MOST as PROTOS_MOST } from './areas/protos/plan.js';
 import { MIRROR, topsTall } from './themes/og.js';
 import { H as TOP_Y, R as TOP_R } from './ringlayout.js';
 import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
@@ -400,6 +402,9 @@ class T180World extends HTMLElement {
     const ahead = (() => { const left = [...outward], next = async () => { while (left.length && !this._disposed) { const i = left.shift(), car = variantIn(i, st0.choice.car); if (!car) continue;
       const skin = skinFor({ car }); try { if (skin) upload((await cache.skin(car.id, isNear(i) ? skin : skin + SMALL)).materials); else await cache.model(car.id); } catch (e) { /* asked for again by place(), which says it */ } } };
       return Promise.all(Array.from({ length: AHEAD }, next)); })();
+    // the cars from before, for the place behind the hub (protocars.js): the place asks here how many plates it needs and whose names, and says when it stands. Nothing of them is read before the hub is shown
+    const protos = st0.protos.slice(0, PROTOS_MOST).map((c) => ({ id: c.id, name: c.name, skin: c.skins.length ? c.skins[0].id : null })); let protoCars = null, protosMay = null, plates = null; const protosStand = () => { if (protoCars && plates) protoCars.stand(plates).catch((e) => console.error(`the cars from before do not stand: ${e && e.message}`)); };   // whichever is there first, the place or its cars
+    scene.userData.protos = { names: protos.map((c) => c.name), stand: (list) => { plates = list; protosStand(); } };
     const theme = await mod.build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen: () => chosen, NO_LIGHTS, meshReach, slotReach,
       timed: (name, f) => this._step(name, f), cleanup: (...f) => this._cleanup.push(...f), disposed: () => !!this._disposed, W,
       readCoords: (id) => this.invoke('world_read', { path: `${carDir(id)}\\extension\\car_coordinates.lua` }) });   // L361 O: a car's turbines and exhausts (themes/turbine.js)
@@ -553,6 +558,7 @@ class T180World extends HTMLElement {
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
       if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
+      if (protoCars) protoCars.frame(eyeFor(camera));
       if (rock) rock.step(dt);   // after the far cars: a car that wears its copy shows no other
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
       if (wind) wind.frame([camera.position.x, camera.position.y, camera.position.z]);
@@ -634,6 +640,11 @@ class T180World extends HTMLElement {
     const farCars = theme.wear ? null : createFarCars({ renderer, slots, camera, meshReach, lit: () => theme.lit(), compile: compileInPass, mirror: theme.mirror, layer: MIRROR.LAYER, tall: (eye, x, z, px) => topsTall(eye, [[x, z]], TOP_Y, TOP_R, px), hidden });
     if (farCars) this._cleanup.push(() => farCars.dispose());
     W.farCars = farCars;   // for the measuring surface
+    const freeSet = (v) => { for (const m of v.materials) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures) x.dispose(); };
+    protoCars = W.protoCars = createProtoCars({ renderer, scene, camera, list: protos, after: new Promise((r) => { protosMay = r; }), meshReach, compile: compileInPass, far: createFarCars, model: (id) => cache.model(id),
+      skin: async (id, skin) => { if (skin) return cache.skin(id, skin + SMALL); const m = await cache.model(id); return { materials: m.materials.map((x) => pbrFor(x, m.kn5Tex)) }; }, full: (id, skin) => carReads.read('skin', id, skin), free: freeSet,
+      send: async (materials) => { const pics = [...new Set(materials.flatMap((m) => [m.map, m.normalMap]))].filter((p) => p && p.image), sent = await sender.send(pics).done; if (sent.dropped) throw new Error('its pictures were let go while they were sent'); } });
+    protosStand(); this._cleanup.push(() => protoCars.dispose());
 
     // ---- the hub's choice drives the world ----
     let skinShown = home.state.choice.skin;
@@ -805,7 +816,7 @@ class T180World extends HTMLElement {
       for (const mesh of [...(sl.reach || []), ...(sl.placed ? sl.placed.children : [])]) { const b = baseOf(mesh); if (b !== carDark) other.add(new THREE.Mesh(mesh.geometry, lit ? unlit(b) : b)); } }
     scene.add(other); const unculled = []; scene.traverse((o) => { if (o.frustumCulled) unculled.push(o); });
     unculled.forEach((o) => { o.frustumCulled = false; });
-    try { await this._step('compile', () => scenePass.compileAsync(renderer)); } finally { other.removeFromParent(); unculled.forEach((o) => { o.frustumCulled = true; }); }
+    try { await this._step('compile', async () => { await scenePass.compileAsync(renderer); await theme.ahead; }); } finally { other.removeFromParent(); unculled.forEach((o) => { o.frustumCulled = true; }); }
     // L361 three (his 01:49, "yes patch it"): the first frame rehearsed first (vendored three, PATCHES.md patch 1), so the post chain's pipelines (SSR, copy, blur,
     // the output pass: E's whole lap, 147 ms in this frame cold; their compileAsync built other descriptors) are built async, as this frame asks for them
     await this._step('first frame', async () => { await renderer.rehearseAsync(render); render(); await done(); });
@@ -836,6 +847,7 @@ class T180World extends HTMLElement {
     window.addEventListener('focus', onFront); window.addEventListener('blur', onFront); document.addEventListener('visibilitychange', onHidden); this.addEventListener('world-walk', onWalk); onFront(); whereNow();
     this._cleanup.push(() => { window.removeEventListener('focus', onFront); window.removeEventListener('blur', onFront); document.removeEventListener('visibilitychange', onHidden); this.removeEventListener('world-walk', onWalk); record.end(); });
     W.drawnWhole = new Promise((r) => { drawnDone = r; });
+    W.drawnWhole.then(() => { if (protosMay) protosMay(); });
     W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS;   // shown from here on: short slices (COMPILE_SHOWN_MS)
       Promise.resolve(this.invoke('hub_is_drawn')).catch((e) => console.warn(`the program was not told that the hub is drawn: ${(e && e.message) || e}`)); });   // this start's browser switches did their work (src-tauri/src/store.rs)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,

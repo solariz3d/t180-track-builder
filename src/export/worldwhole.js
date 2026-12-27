@@ -3,7 +3,7 @@
 //
 //   openWhole({ say }) -> { W, land, mouths, scene, desert, roads, sides, places, failed, look(x, y, z), read(object, opt), rest }
 //     W         worldplace.js openWorld's, with the desert's own sun and told(material): what a material of the kit's wears
-//     roads     { beds, lengths } twice, the earth ones and the paved: outside/landdraw.js roadsToKeep     sides   what stands beside them: outside/made.js sidesOf
+//     roads     { beds, lengths } twice, the earth ones and the paved: outside/landdraw.js roadsToKeep, with the places' yards (worldyard.js)     sides   what stands beside them: outside/made.js sidesOf
 //     places    [{ name, place, group, swap, sides }]     every place and stop that stands. swap: how far off its full version shows, m; sides: whether it has two
 //     look      puts the eye there, and waits until every place shows what it shows an eye there
 //     read      worldplace.js drawsOf of an object as it is shown now
@@ -12,14 +12,18 @@
 //     rest      [object]     all else that hangs in the desert or beside it, for the caller to say where each one goes
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
-const PLACE = require('./worldplace.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD);
+const PLACE = require('./worldplace.js'), YARD = require('./worldyard.js'), UNDER = require('./worldland.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD);
 
+const CHANNELS = { on: false, open: [] };
 // what a page has and node has not. A drawing made on a canvas comes out empty: only shapes and colours are read here
 function page() {
   const pen = () => new Proxy({ measureText: () => ({ width: 10 }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(4 * w * h), width: w, height: h }) }, { get: (o, k) => (k in o ? o[k] : () => pen()), set: () => true });
   const canvas = (width = 1, height = 1) => ({ width, height, style: {}, getContext: pen });
   if (!globalThis.document) globalThis.document = { visibilityState: 'visible', querySelector: () => null, createElement: () => canvas() };
   if (!globalThis.Worker) globalThis.Worker = PageWorker;
+  // a channel somebody listens on keeps node going for ever, and a page never closes one (pageturn.js): close lets go of them, and the next world takes hold again
+  for (const c of CHANNELS.open) c.port1.ref();
+  if (!CHANNELS.on) { CHANNELS.on = true; const Own = globalThis.MessageChannel; globalThis.MessageChannel = class { constructor() { const c = new Own(); CHANNELS.open.push(c); return c; } }; }
   if (!globalThis.OffscreenCanvas) globalThis.OffscreenCanvas = class { constructor(w, h) { Object.assign(this, canvas(w, h)); } };
 }
 
@@ -89,14 +93,17 @@ async function openWhole({ say = () => {} } = {}) {
     if (!p.sides) p.swap = p.place.swap || 0; }
   say('every place has been seen near and far');
 
+  const yards = YARD.yardsOf(places, land); UNDER.underYards(yards.flatMap(({ length: { attributes: { position: [P] } } }) => Array.from({ length: P.length / 3 * 2 }, (_, i) => P[3 * (i >> 1) + (i % 2 ? 2 : 0)]))); say(`${yards.length} yards lie at the roads: ${yards.map((y) => y.name).join(', ')}`);
   const kits = PLACE.looksOf(), told = (m) => { const names = (m.name || '').startsWith('kit-') ? m.name.slice(4).replace(/-far$/, '').split('-') : [m.name || 'kit'], c = coloursOf(m) || (names.every((n) => kits[n]) ? names.map((n) => kits[n]) : null); if (!c) return null;   // (a copy of a kit's material has no row of its own: then the surface's own colour)
     return { name: names[0], as: names[0], o: { colour: c[0] }, skins: c, surfaces: c.map((_, i) => names[i] || names[0]) }; };
-  const W = { ...W0, told, named, sun: () => ({ dir: toSun.clone(), el: DESERT.TODS.noon.el, night: 0 }) };
+  const W = { ...W0, told, named, yards: true, sun: () => ({ dir: toSun.clone(), el: DESERT.TODS.noon.el, night: 0 }) };
   const own = new Set(places.map((p) => p.group)), rest = [...group.children.filter((o) => !own.has(o)), ...scene.children.filter((o) => o !== group)];
   // everything the world still keeps going is let go, or node would never end
-  const close = () => { desert.dispose(); hub.dispose(); for (const w of PageWorker.all) w.terminate(); PageWorker.all.clear(); };
+  const close = () => { desert.dispose(); hub.dispose(); for (const w of PageWorker.all) w.terminate(); PageWorker.all.clear(); for (const c of CHANNELS.open) c.port1.unref(); };
   const N = HUB.carsLast(), hall = { sizes: SIZES.hubSizes(N), layout: RING, plainCar: PLAIN.plainCar, THREE }, loop = { spots: CARS, placeCar: LOOP.placeCar, plainCar: PLAIN.plainCar, kinds: { mach6: KIND.red, typea: KIND.blue, grx: KIND.gold } };   // kinds: roadside/ring/cars.js PLAIN
-  return { hall, loop, close, W, land, mouths, scene, desert, roads: first.kept.roads, sides, places, failed, look, rest, read: (o, opt) => PLACE.drawsOf(W, o, { panes: true, wet: true, ...opt }) };
+  // a place's yard is one with the roads
+  const roads = first.kept.roads.map((r, paved) => ({ ...r, lengths: [...r.lengths, ...yards.filter((y) => y.earth !== !!paved).map((y) => y.length)] }));
+  return { hall, loop, close, W, land, mouths, scene, desert, roads, yards, sides, places, failed, look, rest, read: (o, opt) => PLACE.drawsOf(W, o, { panes: true, wet: true, ...opt }) };
 }
 
 // the land's own face is left open where a mouth is in it (outside/landdraw.js mouthsOf `hole`, whose ragged edge is a shader's; here the arch itself): is this place in the open?

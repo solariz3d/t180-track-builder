@@ -122,12 +122,12 @@ export function joinDrops(a, b) {
   const t = l ? Math.min(1, Math.max(0, (r - A.radius) / l)) : 0; return { from: one('from'), go: one('go'), drop: one('drop'), count: a.count + b.count, sphere: { center: A.center.map((x, k) => x + way[k] * t), radius: r } };
 }
 
-export function* ringSteps({ land = null, hubEdge = 0, half: h = DRIVE.fountain.half } = {}) {
+export function* ringSteps({ land = null, hubEdge = 0, hubBack = null, half: h = DRIVE.fountain.half } = {}) {
   const f = frameOf(), foot = footOf(hubEdge), o = { land, half: h, frame: f }, one = (...to) => { const S = newShape(); to.forEach((g) => g(S)); return finish(S, f); }, w = { far: true }, m = { mid: true }, near = { jets: {} }, mid = {}, far = {};
   const meets = solids({ land, foot, frame: f }), walls = one((S) => poolStone(S, o)); yield; yield* openTo(meets, walls);   // where things meet it is darker (meet.js)
     // the fountain's walls stand 25 m from where the sets change: the same in both
   near.stone = one((S) => loopStone(S)); yield* openTo(meets, near.stone); near.stone = join(near.stone, walls); yield; near.water = one((S) => poolWater(S, o)); near.footWater = one((S) => footWater(S, foot, o)); yield; near.foot = one((S) => footStone(S, foot, o)); yield; near.flow = one((S) => loopFlow(S)); near.foam = one((S) => loopFoam(S)); yield;
-  for (const n of ['ring', 'long', 'foot']) { near.jets[n] = dropsOf(jetsOf(n, foot), f); yield; }
+  for (const n of ['ring', 'long', 'foot']) { near.jets[n] = dropsOf(jetsOf(n, foot, hubBack), f); yield; }
   mid.stone = one((S) => loopStone(S, m)); yield* openTo(meets, mid.stone); mid.stone = join(mid.stone, walls); mid.flow = one((S) => loopFlow(S, m)); mid.foam = one((S) => loopFoam(S, m)); yield; mid.foot = one((S) => footStone(S, foot, { ...o, ...m })); yield;
   far.stone = one((S) => loopStone(S, w), (S) => poolStone(S, { ...o, ...w }), (S) => footStone(S, foot, { ...o, ...w })); far.water = one((S) => poolWater(S, { ...o, ...w }), (S) => footWater(S, foot, { ...o, ...w })); far.flow = one((S) => loopFlow(S, w)); far.foam = one((S) => loopFoam(S, w));
   for (const A of [near.foot, mid.foot, far.stone]) yield* openTo(meets, A); for (const A of [near.flow, mid.flow, far.flow]) yield* openTo(meets, A, { at: 2 });

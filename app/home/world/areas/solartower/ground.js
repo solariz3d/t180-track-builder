@@ -15,7 +15,7 @@ export async function makeGround({ ctx, kit, shadow, places, land, rest = async 
   // flicker. The sand shows through where it lies on them. aWay: metres from the middle, metres along, half width ----
   const roads = keep(openRoads()), way = (() => { const way = keep(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })); way.name = 'solartower-way'; way.setupEnvironment = () => null;
     way.positionNode = Fn(() => { const w = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz; return positionLocal.add(vec3(0, length(w.sub(cameraPosition)).mul(0.0009).add(0.03), 0)); })();
-    way.colorNode = Fn(() => { const P = positionWorld, w = attribute('aWay', 'vec3'), k = roads.look({ P, N: vec3(0, 1, 0), v: w.x, s: w.y, half: w.z, paved: false }); return vec4(light.fog(light.lit(k.alb, k.N, P), P), k.alpha); })(); return way; })();
+    way.colorNode = Fn(() => { const P = positionWorld, w = attribute('aWay', 'vec3'), k = roads.look({ P, N: vec3(0, 1, 0), v: w.x, s: w.y, half: w.z, paved: false }); return vec4(light.fog((light.onLand || light.lit)(k.alb, k.N, P), P), k.alpha); })(); return way; })();
   // all the strips are one draw. ix: every step of them; long: the same points in longer steps, `every` at a time, for afar
   const pos = [], at = [], ix = [], long = [], quads = (to, o, q) => { for (let k = 0; k < 2; k++) to.push(o + k, o + k + 1, q + k, o + k + 1, q + k + 1, q + k); };
   const stepped = async (it) => { for (;;) { const r = it.next(); if (r.done) return r.value; await rest(); } };
@@ -82,7 +82,7 @@ export async function makeGround({ ctx, kit, shadow, places, land, rest = async 
   disc(0, 24, 0.3, 'concrete', { low: [0, 0], dust: 0.6 });
   const rim = new THREE.Mesh(keep(geo(new THREE.CylinderGeometry(24, 24, 0.3, 128, 1, true).translate(0, 0.15, 0), { box: true })), kit.surface('concrete', { shadow, low: [0, 0] })); floor.add(rim);
   const road = (w, x, z0, z1, y = 0.17) => { const g = keep(geo(new THREE.PlaneGeometry(w, z1 - z0, 2, Math.ceil((z1 - z0) / 40)).rotateX(-Math.PI / 2).translate(x, 0, (z0 + z1) / 2), { box: true })), m = new THREE.Mesh(g, kit.surface('asphalt', { shadow, dust: 0.06, tint: [1.7, 1.6, 1.45] })); m.position.y = y; floor.add(m); };
-  road(8, 0, 23, R_BLOCK - 5);
+  road(8, 0, 23, R_BLOCK - 10); road(11, 0, R_BLOCK - 10, R_BLOCK + 5.2);   // the second as wide as the road outside, and as far out as the gravel: this floor is lifted with the distance, and the gravel lay over that road's first metres
   const loop = disc(R_BLOCK - 14, R_BLOCK - 6, 0.1, 'asphalt', { dust: 0.06, tint: [1.7, 1.6, 1.45] }); loop.name = 'solartower-loop';
 
   const tick = (eye, away) => { ways[0].visible = !away; ways[1].visible = away; const d = eye.length(); floor.position.y = Math.min(2.4, d * 0.0012); };

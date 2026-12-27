@@ -15,6 +15,8 @@
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { WIND } from '../../hub/roads_surface.js';
+import { sweptBy } from '../../hub/roads_yards.js';
+import { FLATS } from '../../outside/network.js';
 import { LINE, DASH } from './kept.js';
 import { onwardOf, dashOf } from '../onward.js';
 import { TOWN_RANKS } from '../../outside/town_line.js';
@@ -32,18 +34,18 @@ const { float, vec2, abs, floor, max, mix, smoothstep, fwidth, attribute, vec3, 
 
 export const GIVE = 6, OPEN = 1000;   // m
 const SEEN = 0.5, CELL = 40, ENDS = 3;       // m: how far a road that gives way still lies on the other's edge, over the line there; the squares roads are looked up in; how near another's tar an end has to be to lie on it
-const LEAN = 0.4, LINE_CLEAR = [1.3, 2.6], DECK = 8, SWEPT = 40;   // how much more sand comes in from the side the wind is on; m off the line a driver takes: none, all; m before a bridge where it ends, and before an end cut square, where a bridge's own tar goes on
+const LEAN = 0.4, LINE_CLEAR = [1.3, 2.6], DECK = 8, SWEPT = 40, MET = 80;   // how much more sand comes in from the side the wind is on; m off the line a driver takes: none, all; m before a bridge where it ends, and before an end cut square, where a bridge's own tar goes on; m before a road's end on another road, where cars wait and turn, over which its sand gives out
 
 const out = (m) => [[0, 1], [220, 1], [560, 2], [m, 3]], off = (m) => [[0, 1], [m, 2]];
 const street = (cross) => [[0, 2.2], [cross - 70, 2], [cross - 8, 1.1], [cross + 8, 1.1], [cross + 70, 2], [2 * cross, 2.2]];   // a side street, over the main one in its middle
 export const RANKS = {
   'the drive': 0, 'round the fountain': 0, 'the round place': 0,
-  'rim road': 1, 'up the river': 1, 'down the river': 1, 'the town\'s main street': 1, 'the tower way': 1,
+  'rim road': 1, 'up the river': 1, 'down the river': 1, 'the town\'s main street': 1, 'the tower way': [[0, 2.4], [110, 1]],   // at its yard as old as that one's tar, or its colour would change on a line across
   'the hidden canyon': [[0, 1], [250, 1.2], [690, 1.9]], 'canyon, the fork': [[0, 2.9], [110, 2], [230, 2], [360, 2.9]], 'canyon, first loop': [[0, 1.5], [110, 2], [220, 1.5]], 'canyon, second loop': [[0, 1.6], [90, 2.1], [180, 1.6]],
   'the east rim': [[0, 2.4], [2000, 2.6], [7000, 2.3], [11000, 2.3]],   // the road over the river gives way to it at its end
-  'the mountain road': [[0, 1], [260, 1], [900, 1.7]], 'lookout, the way back': 1.7, 'over the river': [[0, 1.7], [1000, 1.7], [4300, 2.3]], 'to the west climb': [[0, 1.6], [900, 2]], 'the west climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the east climb': [[0, 1], [300, 1.3], [2600, 2]], 'the east climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the dam': [[0, 1], [220, 1], [560, 2]], 'to the nuclear plant': out(1080), 'the west valley': [[0, 1], [300, 1.3], [1900, 1.6]], 'the south loop': [[0, 1], [500, 1.15], [13540, 1.15], [14075, 1]], 'the narrow way': out(1150),
+  'the mountain road': [[0, 1], [260, 1], [900, 1.7]], 'lookout, the way back': 1.7, 'over the river': [[0, 1.7], [1000, 1.7], [4300, 2.3]], 'to the west climb': [[0, 1.6], [900, 2]], 'the west climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the east climb': [[0, 1], [300, 1.3], [2600, 2]], 'the east climb': [[0, 2], [400, 2], [2300, 2.4]], 'to the dam': [[0, 1], [220, 1], [560, 2]], 'to the nuclear plant': [...out(1080), [1430, 3], [1590, 1.9]], 'the west valley': [[0, 1], [300, 1.3], [1900, 1.6]], 'the south loop': [[0, 1], [500, 1.15], [13540, 1.15], [14075, 1]], 'the narrow way': out(1150),
   ...Object.fromEntries([1, 2, 3, 4].map((k) => [`town, side street ${k}`, street(340)])), 'town, west lane': 2, 'town, east lane': 2,
-  ...Object.fromEntries(['station west', 'station town', 'station east', 'motel', 'drive-in'].flatMap((n) => ['first', 'second'].map((k) => [`${n}, ${k} way in`, off(45)]))), ...TOWN_RANKS, ...GOOSE_RANKS, ...GATE_RANKS, ...DRIFT_RANK,
+  ...TOWN_RANKS, ...GOOSE_RANKS, ...GATE_RANKS, ...DRIFT_RANK,
   'the north-east road': [[0, 1.5], [900, 2], [3300, 2.3]], 'the north-east road, its round': 2.3, 'to the spur road': 2, 'the north-east arm': [[0, 2.3], [300, 2.4]], 'the north-east arm, its round': 2.4,
   'the high canyon': [[0, 2], [700, 2.3]], 'the high canyon, its round': 2.3, 'to the north rim': 2, 'the north rim': [[0, 2], [400, 2], [2300, 2.4]], 'up to the corner': 2.4, 'into the north canyon': [[0, 2.3], [1100, 2.4]], 'the spur road': [[0, 2], [400, 2], [2300, 2.4]], 'the north descent': [[0, 2.4], [2300, 2]],
   'the west rim': [[0, 2.4], [10000, 2.4], [13000, 2]],
@@ -52,11 +54,11 @@ export const RANKS = {
 const ORDER = Object.keys(RANKS), at = (table, x) => { let i = 1; while (i < table.length - 1 && table[i][0] < x) i++; const [a, u] = table[i - 1], [b, v] = table[i], t = Math.min(1, Math.max(0, (x - a) / (b - a))); return u + (v - u) * t * t * (3 - 2 * t); };
 export function rankOf(name) { const r = RANKS[name]; if (r === undefined) throw new Error(`ranks: ${name} has none`); return typeof r === 'number' ? () => r : (s) => at(r, s); }
 // where a road goes on into a narrower one, its tar, its edge lines and its stones go from that one's to its own over OVER metres, so no line has a step in it. Of two as wide the one that gives way does.
-// Not where a street opens more than STREET metres wider at once: that is its parking, and has a corner
-const OVER = 40, STREET = 3, HERE = 8, LAP = 0.4;   // LAP, m: so far its tar lies over the next one's, or a slit shows where the two turn a little against each other; HERE: so near the joint the road that goes on is no road to give way to
+// A street widens as its kerbs do (network.js opens), and its tar goes in UNDER them
+const OVER = 40, UNDER = 0.2, HERE = 8, BESIDE = 14, LAP = 0.4;   // m: LAP, so far its tar lies over the next one's, or a slit shows where the two turn a little against each other; BESIDE, over how much the sand comes back past a pavement's end; HERE, so near the joint the road that goes on is no road to give way to
 function wideOf(road, order, ends, length) {
-  const own = { half: road.w / 2, shoulder: road.shoulder || 0, gravel: road.gravel || 0 }, from = ends.map((e) => { const to = e && e.to[0].road; if (!to || road.w - to.w > STREET || to.w > road.w || (to.w === road.w && ORDER.indexOf(to.name) > order)) return null; return { half: to.w / 2, shoulder: to.shoulder || LINE.at, gravel: to.gravel || 0 }; });
-  return (s) => { let it = own; from.forEach((f, end) => { const t = Math.max(0, end ? length - s : s) / OVER; if (!f || t >= 1) return; const k = t * t * (3 - 2 * t), was = { ...it, shoulder: Math.max(it.shoulder, LINE.at) }; it = Object.fromEntries(Object.keys(own).map((q) => [q, f[q] + (was[q] - f[q]) * k])); }); return it; };
+  const [start, over] = road.opens || [0, OVER], kerb = road.kerbs ? UNDER : 0, own = { half: road.w / 2 + kerb, shoulder: road.kerbs ? LINE.at + kerb : road.shoulder || 0, gravel: road.gravel || 0 }, from = ends.map((e) => { const to = e && e.to[0].road; if (!to || to.w > road.w || (to.w === road.w && ORDER.indexOf(to.name) > order)) return null; return { half: to.w / 2 + kerb, shoulder: (to.shoulder || LINE.at) + kerb, gravel: to.gravel || 0 }; });
+  return (s) => { let it = own; from.forEach((f, end) => { const t = Math.max(0, (end ? length - s : s) - start) / over; if (!f || t >= 1) return; const k = t * t * (3 - 2 * t), was = { ...it, shoulder: Math.max(it.shoulder, LINE.at) }; it = Object.fromEntries(Object.keys(own).map((q) => [q, f[q] + (was[q] - f[q]) * k])); }); return it; };
 }
 // what a rank means: how well the tar is kept, how much sand comes on to it
 const KEPT = [[0, 0], [1, 0.9], [2, 0.71], [3, 0.52]], SAND = [[0, 0], [1, 0.14], [2, 0.26], [3, 0.36]], by = (list, r) => { const i = Math.min(2, Math.floor(r)), t = r - i; return list[i][1] + (list[i + 1][1] - list[i][1]) * t; };
@@ -81,26 +83,36 @@ function tarOf(roads) {
 
 const lengthOf = ({ p }) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 const NEW = 0.66, TURNED = 0.24;   // how well the tar is kept where two roads meet as one piece (hub/roads_meets.js), and how much darker it is where wheels turn
+// an earth road ends where tar begins: over the last EASY metres before it, as at an open end, and never on it. group: the earth roads', once markEnds has been over it; paved: every road of tar
+const EASY = 2.5;
+export function earthGives(group, paved) {
+  const tar = tarOf(paved.filter((r) => RANKS[r.name] !== undefined));
+  for (const o of group.children) { const pos = o.geometry.attributes.position, R = o.geometry.attributes.aRoad; for (let i = 0; i < pos.count; i++) { const off = tar(pos.getX(i), pos.getZ(i), () => true); if (off < EASY) R.setW(i, Math.min(R.getW(i), Math.max(0, off) * OPENS / EASY)); } R.needsUpdate = true; }
+  return group;
+}
+const OPENS = 5;   // m: over so much a road's open end runs out into the sand (outside/desert.js)
+
 export function rankRoads(group, roads) {
+  const swept = sweptBy(FLATS);
   const tar = tarOf(roads), onward = onwardOf(roads), of = new Map(roads.map((r) => [r.name, r])), known = new Map();
   const about = (name, bed) => { if (known.has(name)) return known.get(name); const road = of.get(name); if (!road) throw new Error(`ranks: ${name} is not among the roads`);
     const rows = bed.rows, order = ORDER.indexOf(name), last = rows[rows.length - 1], lies = (r) => !!road.closed || !RANKS[name] || tar(r.x, r.z, (q) => q.name !== name) < ENDS;
     const every = 4, line = road.wall ? lineOf(rows.filter((_, i) => i % every === 0).map((r) => [r.x, r.z]), road.w / 2 - 1.7) : null;
     const decks = rows.filter((r) => r.deck).map((r) => r.s), ends = onward(name), it = { ends, road, order, rank: rankOf(name), long: last.s, dash: dashOf(last.s), wide: wideOf(road, order, ends, last.s), next: (s) => [s < HERE && ends[0], last.s - s < HERE && ends[1]].flatMap((e) => (e ? e.to.map((q) => q.road.name) : [])), on: [!!(road.square && road.square[0]) || lies(rows[0]), !!(road.runsOn || road.onto || (road.square && road.square[1])) || lies(last)], line: line && ((i) => { const k = Math.min(line.length - 1, i / every), a = Math.floor(k), b = Math.min(line.length - 1, a + 1); return line[a] + (line[b] - line[a]) * (k - a); }),
-      dry: (s) => { let d = DECK; for (const q of decks) d = Math.min(d, Math.abs(q - s)); const e = Math.min(road.square && road.square[0] ? s - rows[0].s : SWEPT, road.square && road.square[1] ? last.s - s : SWEPT) / SWEPT; return Math.min(d / DECK, Math.max(0.1, e * e * (3 - 2 * e))); } }; known.set(name, it); return it; };
+      dry: (s) => { let d = DECK; for (const q of decks) d = Math.min(d, Math.abs(q - s)); const e = Math.min(road.square && road.square[0] ? s - rows[0].s : SWEPT, road.square && road.square[1] ? last.s - s : SWEPT) / SWEPT; const [w0, w1] = road.swept || [0, 0], met = Math.min(1, ...[0, 1].filter((k) => it.on[k] && !ends[k] && !road.closed && RANKS[name]).map((k) => (k ? last.s - s : s) / MET)), paved = road.kerbs || s < w0 || last.s - s < w1 ? 0 : Math.min(1, w0 ? (s - w0) / BESIDE : 1, w1 ? (last.s - s - w1) / BESIDE : 1); return paved * met * met * (3 - 2 * met) * Math.min(d / DECK, Math.max(0.1, e * e * (3 - 2 * e))); } }; known.set(name, it); return it; };
   for (const o of group.children) {
     // a mouth goes over from the one road's tar to the other's round its corners, and lies on both
     if (o.userData.mouth && o.userData.mouth.meet) { const { road: name, mouth: { on, meet } } = o.userData, n = meet.middle.length, a = new Float32Array(4 * n), R = o.geometry.attributes.aRoad, ranks = [rankOf(name), rankOf(on)], dashes = [name, on].map((q) => dashOf(lengthOf(of.get(q))));
-      for (let i = 0; i < n; i++) { const r = ranks[meet.from[i][0]](R.getY(i)), old = by(KEPT, r); a.set([Math.min(0.95, old + (Math.max(old, NEW) - old) * meet.fresh[i] + TURNED * meet.track[i] * meet.fresh[i]), by(SAND, r) * (1 - meet.clear[i]), GIVE, dashes[meet.from[i][0]]], 4 * i); R.setW(i, OPEN); }
+      for (let i = 0; i < n; i++) { const r = ranks[meet.from[i][0]](R.getY(i)), old = by(KEPT, r); a.set([Math.min(0.95, old + (Math.max(old, NEW) - old) * meet.fresh[i] + TURNED * meet.track[i] * meet.fresh[i]), meet.from[i][0] ? by(SAND, r) * (1 - meet.clear[i]) : 0, GIVE, dashes[meet.from[i][0]]], 4 * i); R.setW(i, OPEN); }
       R.needsUpdate = true; o.geometry.setAttribute('aRank', new THREE.BufferAttribute(a, 4)); o.renderOrder = -0.9 + ORDER.length * 0.01; continue; }
     if (o.userData.mouth) { const { road: name, mouth: { on, s, at: there, share } } = o.userData, R = o.geometry.attributes.aRoad, a = new Float32Array(R.count * 4), side = new Float32Array(R.count * 2), one = of.get(name), two = of.get(on), k = rankOf(name)(s), dash = dashOf(lengthOf(one)), l = two && RANKS[on] !== undefined ? rankOf(on)(there) : k, go = (x, y, t) => x + (y - x) * t;
-      share.forEach((t, i) => { a.set([go(by(KEPT, k), by(KEPT, l), t), go(by(SAND, k), by(SAND, l), t), GIVE, dash], 4 * i); side.set([go(one.shoulder || LINE.at, (two && two.shoulder) || LINE.at, t), go(one.gravel || 0, (two && two.gravel) || 0, t)], 2 * i); R.setW(i, OPEN); });
+      share.forEach((t, i) => { a.set([go(by(KEPT, k), by(KEPT, l), t), (one.kerbs || one.swept || (two && two.kerbs) ? 0 : by(SAND, l) * t), GIVE, dash], 4 * i); side.set([go(one.shoulder || LINE.at, (two && two.shoulder) || LINE.at, t), go(one.gravel || 0, (two && two.gravel) || 0, t)], 2 * i); R.setW(i, OPEN); });
       R.needsUpdate = true; o.geometry.setAttribute('aRank', new THREE.BufferAttribute(a, 4)); o.geometry.setAttribute('aSide', new THREE.BufferAttribute(side, 2)); o.renderOrder = -0.9 + ORDER.length * 0.01; continue; }
     const { road: name, row, across, bed } = o.userData, { ends, road, order, rank, long, on, line, dry, dash, wide, next } = about(name, bed), pos = o.geometry.attributes.position, R = o.geometry.attributes.aRoad, a = new Float32Array(pos.count * 4), beside = new Float32Array(pos.count * 2), half = road.w / 2;
     for (let i = 0; i < pos.count; i++) { const w = wide(R.getY(i)); beside.set([w.shoulder, w.gravel], 2 * i); if (w.half !== half) R.setZ(i, w.half); }
     ends.forEach((e, end) => { const i = end ? pos.count / across - 1 : 0, r = bed.rows[row + i]; if (e && r === bed.rows[end ? bed.rows.length - 1 : 0]) { for (let j = i * across; j < (i + 1) * across; j++) pos.setXYZ(j, pos.getX(j) + r.tx * LAP * (end ? 1 : -1), pos.getY(j), pos.getZ(j) + r.tz * LAP * (end ? 1 : -1)); pos.needsUpdate = true; } });
     for (let i = 0; i < pos.count; i += across) {
-      const r = bed.rows[row + i / across], goesOn = next(r.s), k = rank(r.s), kept = by(KEPT, k), lean = -LEAN * (-r.tz * WIND[0] + r.tx * WIND[1]), sand = by(SAND, k) * dry(r.s) * (road.sand === undefined ? 1 : road.sand), mid = line ? line(row + i / across) : 0;
+      const r = bed.rows[row + i / across], goesOn = next(r.s), k = rank(r.s), kept = by(KEPT, k), lean = -LEAN * (-r.tz * WIND[0] + r.tx * WIND[1]), sand = by(SAND, k) * dry(r.s) * (road.sand === undefined ? 1 : road.sand) * swept(name, r.x, r.z), mid = line ? line(row + i / across) : 0;
       for (let c = 0; c < across; c++) { const j = i + c, v = R.getX(j); let g = sand * (1 + lean * Math.max(-1, Math.min(1, v / half)));
         if (line) { const t = Math.min(1, Math.max(0, (Math.abs(v - mid) - LINE_CLEAR[0]) / (LINE_CLEAR[1] - LINE_CLEAR[0]))); g *= 1.5 * t; }   // what the wheels throw off the line lies beside it
         a.set([kept, Math.min(1, g), RANKS[name] ? tar(pos.getX(j), pos.getZ(j), (q) => q.order < order && !goesOn.includes(q.name)) : GIVE, RANKS[name] ? dash : 0], 4 * j); R.setW(j, road.bar ? OPEN + long - r.s : on[R.getY(j) < long / 2 ? 0 : 1] ? OPEN : Math.min(OPEN, R.getW(j))); }

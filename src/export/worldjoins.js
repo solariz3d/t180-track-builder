@@ -14,7 +14,7 @@ const SEEN = 0.5, CLEAR = 0.9;      // m: how far a road that gives way still li
 const FINE = 1.5;                    // m
 const EASE = 8, LEVEL = 0.6;        // m: over which a height goes back to its own; what lies farther over or under is another road's bridge
 const CELL = 8, THIN = 1e-5, EPS = 1e-4;   // m, m2, m
-const PARTS = [['position', 3], ['normal', 3], ['aRoad', 4], ['aRank', 4], ['aDress', 4]], WIDTH = 18, AT = { across: 6, half: 8, rank: 12, middle: 14 };   // a point is one row of numbers
+const PARTS = [['position', 3], ['normal', 3], ['aRoad', 4], ['aRank', 4], ['aDress', 4], ['aLift', 1]], WIDTH = 19, AT = { across: 6, half: 8, rank: 12, middle: 14 }, MISSING = { '3,2': 6, '5,0': 1 };   // a point is one row of numbers
 const CIRCLES = new Set(['round the fountain', 'the round place']), DRIVE = 7, GATE = 0.04;   // m: half the drive's width (outside/network.js DRIVE.w); how much higher than the hub's lane it is laid at its first point, both lifted as worldwrite.js lifts them
 
 // a coordinate as a name: two points are one where they have the same (and 0 has one name, not two)
@@ -48,7 +48,7 @@ function cutBy(t, mine, can, tell, level = nearIt) { let left = [t]; for (const 
       left = next; if (!left.length) break; } return left; }
 
 function open(length, paved) {   // a length's triangles, cut to what the hub shows of them: { tar, verge, spare }, each [triangle of rows]. spare: tar that has given way. It lies under all, so it shows only where nothing else came to lie
-  const src = PARTS.map(([k, w]) => (length.attributes[k] ? [length.attributes[k][0], w] : [null, w])), rows = [], row = (q) => rows[q] || (rows[q] = src.flatMap(([a, w], i) => Array.from({ length: w }, (_, c) => (a ? a[w * q + c] : i === 3 && c === 2 ? 6 : 0)))), tar = [], verge = [], spare = [], I = length.index;
+  const src = PARTS.map(([k, w]) => (length.attributes[k] ? [length.attributes[k][0], w] : [null, w])), rows = [], row = (q) => rows[q] || (rows[q] = src.flatMap(([a, w], i) => Array.from({ length: w }, (_, c) => (a ? a[w * q + c] : MISSING[`${i},${c}`] || 0)))), tar = [], verge = [], spare = [], I = length.index;
   const fan = (to, p) => { for (let i = 2; i < p.length; i++) { const t = [p[0], p[i - 1], p[i]]; if (areaOf(t) > THIN) to.push(t); } };
   for (let t = 0; t < I.length; t += 3) { let p = [row(I[t]), row(I[t + 1]), row(I[t + 2])];
     if (p.every((q) => Math.abs(q[AT.across]) <= (q[AT.half] || 1) + EPS)) { /* all of it is tar */ } else for (const side of [1, -1]) { const [on, off] = part(p, (q) => (q[AT.half] || 1) - side * q[AT.across]); fan(verge, off); p = on; if (!p.length) break; }
@@ -59,7 +59,7 @@ function open(length, paved) {   // a length's triangles, cut to what the hub sh
 
 function shut(tris, { name, order, data }, paved) {   // rows back to a length; one point where two are the same
   const ids = new Map(), out = [], index = []; for (const t of tris) for (const p of t) { const k = p.map((v) => Math.fround(v)).join(); let id = ids.get(k); if (id === undefined) { ids.set(k, id = out.length); out.push(p); } index.push(id); }
-  let at = 0; const attributes = {}; for (const [k, w] of PARTS) { if (paved || k !== 'aRank') { const a = new Float32Array(out.length * w); out.forEach((p, i) => { for (let c = 0; c < w; c++) a[w * i + c] = p[at + c]; }); attributes[k] = [a, w]; } at += w; }
+  let at = 0; const attributes = {}; for (const [k, w] of PARTS) { if ((paved || k !== 'aRank') && (k !== 'aLift' || data.yard)) { const a = new Float32Array(out.length * w); out.forEach((p, i) => { for (let c = 0; c < w; c++) a[w * i + c] = p[at + c]; }); attributes[k] = [a, w]; } at += w; }
   return { name, order, data, attributes, index: Uint32Array.from(index), joined: true };
 }
 
@@ -114,16 +114,25 @@ function stitch(all, laid) {
     return tris; });
 }
 
-// WHAT IS PAVED BESIDE A ROAD, and goes on under it: a yard, the hub's floor. The road is seen there, so the floor is cut at its edge. pieces: worldplace.js piecesOf's. over(piece): how far over its own numbers it is laid; lift: how far a road is.
+// WHAT IS PAVED BESIDE A ROAD, and goes on under it: a yard, the hub's floor. The road is seen there, so the floor is cut at its edge. pieces: worldplace.js piecesOf's. over(piece): how far over its own numbers it is laid; lift: how far a road is (of a yard only what its aLift says).
 // Left as it is: what stands ABOVE m or more over the road (a pavement, what lies about), what is UNDER m below it (a bridge's deck), whatever does not face up, and paint
+// Where the tar stands higher than the floor that is cut at it, the floor goes straight up to the tar's edge: one would look in under the tar there, at the sand
 const ABOVE = 0.015, UNDER = 0.1, PAINT = /paint|mark|line|white|yellow|stripe/i;
+function rimOf(poly, net) {
+  const mid = poly.reduce((s, p) => [s[0] + p[0] / poly.length, s[1] + p[2] / poly.length], [0, 0]), out = [];
+  poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], l = Math.hypot(q[0] - p[0], q[2] - p[2]); if (l < 0.01) return; let nx = (q[2] - p[2]) / l, nz = (p[0] - q[0]) / l; const mx = (p[0] + q[0]) / 2, mz = (p[2] + q[2]) / 2; if ((mid[0] - mx) * nx + (mid[1] - mz) * nz > 0) { nx = -nx; nz = -nz; }   // out of the floor
+    const x = mx + nx * 0.02, z = mz + nz * 0.02, e = net.at(x, z).find(({ t }) => within(t, x, z) && planeAt(t, x, z) - (p[1] + q[1]) / 2 > 0.003 && planeAt(t, x, z) - (p[1] + q[1]) / 2 <= UNDER); if (!e) return;
+    const up = (v) => { const w = v.slice(); w[1] = Math.max(v[1], planeAt(e.t, v[0], v[2])); return w; }, P = up(p), Q = up(q), faces = (q[2] - p[2]) * nx - (q[0] - p[0]) * nz > 0;   // it looks at the floor
+    out.push(...(faces ? [p, q, Q, p, Q, P] : [q, p, P, q, P, Q])); });
+  return out;
+}
 function clearOfTar(pieces, roads, { over = () => 0, lift = 0 } = {}) {
-  if (!roads.net) { roads.net = squares(); for (const { lengths } of roads.slice(1)) for (const l of lengths) { const P = l.attributes.position[0], I = l.index, p = (i) => [P[3 * i], P[3 * i + 1], P[3 * i + 2]]; for (let t = 0; t < I.length; t += 3) roads.net.add([p(I[t]), p(I[t + 1]), p(I[t + 2])], l); } }
+  if (!roads.net) { roads.net = squares(); for (const { lengths } of roads.slice(1)) for (const l of lengths) { const P = l.attributes.position[0], L = l.attributes.aLift, I = l.index, p = (i) => [P[3 * i], P[3 * i + 1] - (L ? lift * (1 - L[0][i]) : 0), P[3 * i + 2]]; for (let t = 0; t < I.length; t += 3) roads.net.add([p(I[t]), p(I[t + 1]), p(I[t + 2])], l); } }
   return pieces.flatMap((piece) => { if (piece.leafy || PAINT.test(piece.materialKey)) return [piece]; const { positions: P, indices: I } = piece, up = over(piece) - lift, more = ['normals', 'uvs', 'lap', 'wear'].filter((k) => piece[k]).map((k) => [k, piece[k], piece[k].length / (P.length / 3)]), kept = [], news = []; let cut = false;
     const row = (i) => [P[3 * i], P[3 * i + 1] + up, P[3 * i + 2], ...more.flatMap(([, v, w]) => Array.from({ length: w }, (_, c) => v[w * i + c]))];
     for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], ny = uz * vx - ux * vz, l = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx);
       if (!(Math.abs(ny) > 0.97 * l)) { kept.push(I[t], I[t + 1], I[t + 2]); continue; } const flat = [[P[a], 0, P[a + 2]], [P[b], 0, P[b + 2]], [P[c], 0, P[c + 2]]], can = roads.net.near(flat); if (!can.size) { kept.push(I[t], I[t + 1], I[t + 2]); continue; }
-      const own = [row(I[t]), row(I[t + 1]), row(I[t + 2])], left = cutBy(own, null, can, null, (d) => d >= -ABOVE && d <= UNDER); if (left.length === 1 && left[0] === own) { kept.push(I[t], I[t + 1], I[t + 2]); continue; }
+      const own = [row(I[t]), row(I[t + 1]), row(I[t + 2])], left = cutBy(own, null, can, null, (d) => d >= -ABOVE && d <= UNDER); const rim = left.flatMap((poly) => rimOf(poly, roads.net)); news.push(...rim); if (rim.length) cut = true; if (left.length === 1 && left[0] === own) { kept.push(I[t], I[t + 1], I[t + 2]); continue; }
       cut = true; for (const poly of left) for (let i = 2; i < poly.length; i++) if (areaOf([poly[0], poly[i - 1], poly[i]]) > THIN) news.push(poly[0], poly[i - 1], poly[i]); }
     if (!cut) return [piece]; if (!kept.length && !news.length) return []; const n = P.length / 3, join = (old, at, w, by = 0) => { const v = new Float32Array(old.length + news.length * w); v.set(old); news.forEach((q, i) => { for (let c = 0; c < w; c++) v[old.length + w * i + c] = q[at + c] - (by && c === 1 ? by : 0); }); return v; };
     let at = 3; const out = { ...piece, positions: join(P, 0, 3, up) }; for (const [k, v, w] of more) { out[k] = join(v, at, w); at += w; } out.indices = Uint32Array.from([...kept, ...news.map((_, i) => n + i)]); return [out]; });

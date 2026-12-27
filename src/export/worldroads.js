@@ -1,13 +1,14 @@
 // worldroads.js: THE WORLD'S ROADS, AND WHAT STANDS BESIDE THEM, AS PIECES a kn5 can hold (worldplace.js meshesOf joins them). Pure: from the numbers the desert keeps.
 //
 //   roadPieces(kept, { paved, lift })   the tar or the packed earth of outside/landdraw.js roadsToKeep, one piece: uvs into roadPicture's picture, so that every line lies where the hub draws it.
-//                                       Where a road gives way to another it is left out, as in the hub. lift: m over the ground
+//                                       Where a road gives way to another it is left out, as in the hub. lift: m over the ground. A yard (worldyard.js) is a piece by itself
 //   roadPicture()                       { width, height, rgba }: COLUMNS side by side, each a road from edge to edge; it repeats every REPEAT metres along the road
 //   roadSkin()                          { colour, mask }: the same columns in the hub's own wear, for a road that is dressed (roadPieces' `dressed`): kept tar with wheel lines and dust, old tar with cracks, an earth road's ruts, sand along
 //                                       the edges; mask: red the road's own grain, green the sand's. It repeats every SKIN.LONG metres; across() is how many metres its whole width stands for
 //   sidePieces(bags, level)             { pieces, materials }: outside/made.js sidesOf's bags of one level ('close' | 'near' | 'far'), each a piece with a plain colour. What is light or shade is not in them
 //   SIDE_LEFT                           the bags that are left out, and why
 'use strict';
+const YARD = require('./worldyard.js');
 
 // a line's sizes as roadside/ring/kept.js LINE and DASH and ranks.js linesOn have them; a road of WIDE metres stands for all, and on another the lines are as much wider as it is
 const LINE = { at: 0.35, half: 0.09 }, DASH = { every: 9, long: 3 }, TWIN = { at: 0.16, half: 0.06 }, WIDE = 8, REPEAT = DASH.every;
@@ -61,14 +62,17 @@ function cutAtEdge({ attributes, index, data }) {
     const poly = []; v.forEach((p, k) => { const q = v[(k + 1) % 3], a = over(p, side) <= EPS, b = over(q, side) <= EPS; if (a) poly.push(kept(p)); if (a !== b && Math.abs(over(a ? p : q, side)) > EPS) poly.push(between(p, q, side)); }); for (let k = 1; k + 1 < poly.length; k++) I.push(poly[0], poly[k], poly[k + 1]); }
   return { attributes: Object.fromEntries(names.map((k, j) => [k, [Float32Array.from(out[j]), PARTS[k]]])), index: Uint32Array.from(I), data };
 }
+// a yard (worldyard.js) wears a picture of its own, and is lifted as a road only where it lies by one
+function yardPiece({ attributes: { position: [P], normal: [N], aLift: [L] }, index, data: { yard } }, lift) { const n = P.length / 3, positions = P.slice(), uvs = new Float32Array(2 * n); for (let i = 0; i < n; i++) { positions[3 * i + 1] += lift * L[i]; uvs.set(YARD.uvAt(yard, P[3 * i], P[3 * i + 2]), 2 * i); }
+  return { positions, normals: N.slice(), uvs, indices: Uint32Array.from(index), materialKey: `yard-${yard.earth ? 'earth' : 'tar'}-${yard.name}`, what: yard.earth ? 'earth' : 'tar', both: false, clear: false, yard }; }
 function roadPieces({ lengths }, { paved, lift = 0, dressed = false }) {
-  const P = [], N = [], U = [], I = [];
-  for (const whole of lengths) { const { attributes: A, index, data = {} } = dressed && !whole.joined ? cutAtEdge(whole) : whole; const pos = A.position[0], nor = A.normal[0], road = A.aRoad[0], rank = A.aRank && A.aRank[0], dress = A.aDress && A.aDress[0], put = new Map();
+  const P = [], N = [], U = [], I = [], yards = [];
+  for (const whole of lengths) { if (whole.data && whole.data.yard) { yards.push(yardPiece(whole, lift)); continue; } const { attributes: A, index, data = {} } = dressed && !whole.joined ? cutAtEdge(whole) : whole; const pos = A.position[0], nor = A.normal[0], road = A.aRoad[0], rank = A.aRank && A.aRank[0], dress = A.aDress && A.aDress[0], put = new Map();
     for (let t = 0; t < index.length; t += 3) { const v = [index[t], index[t + 1], index[t + 2]], mean = (a, k) => (a[4 * v[0] + k] + a[4 * v[1] + k] + a[4 * v[2] + k]) / 3; let col = 0, bare = false;
       if (paved) { if (rank && !whole.joined && v.every((q) => rank[4 * q + 2] < GIVEN)) continue; const mid = dress ? mean(dress, 0) : 0; col = !rank || (mean(rank, 3) < 0.5 && !KEPT.has(data.road)) || v.some((q) => rank[4 * q + 2] < CLEAR) ? 1 : mid < 0.5 ? 2 : mid < 1.5 ? 3 : 4; bare = dressed && col === 1 && !!rank && (mean(rank, 3) >= 0.5 || KEPT.has(data.road)); if (bare) col = 2; if (dressed && col > 1 && 2 * road[4 * v[0] + 2] >= BROAD) col += 3; }
       for (const q of v) { const id = 2 * (q * ACROSS + col) + bare; let k = put.get(id); if (k === undefined) { put.set(id, k = P.length / 3); const half = road[4 * q + 2] || 1, most = bare ? INSIDE : 0.5, x = Math.max(-most, Math.min(most, road[4 * q] / (2 * half)));
         P.push(pos[3 * q], pos[3 * q + 1] + lift, pos[3 * q + 2]); N.push(nor[3 * q], nor[3 * q + 1], nor[3 * q + 2]); U.push((col + 0.5 + x * (1 - 2 * RIM)) / ACROSS, road[4 * q + 1] / (dressed ? SKIN.LONG : REPEAT)); } I.push(k); } } }
-  return I.length ? [{ positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(U), indices: new Uint32Array(I), materialKey: 'road', what: paved ? 'tar' : 'earth', both: false, clear: false }] : [];
+  return [...(I.length ? [{ positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(U), indices: new Uint32Array(I), materialKey: 'road', what: paved ? 'tar' : 'earth', both: false, clear: false }] : []), ...yards];
 }
 
 const SIDE = { steel: [0.36, 0.36, 0.35], concrete: [0.42, 0.39, 0.35], stone: [0.47, 0.33, 0.24], net: [0.16, 0.11, 0.08], sheet: [0.5, 0.45, 0.3], lens: [0.9, 0.85, 0.7], land: [0.5, 0.26, 0.15] };   // roadside/index.js PLAIN; land: the rock laid behind a wall

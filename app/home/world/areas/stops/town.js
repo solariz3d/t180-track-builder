@@ -2,7 +2,8 @@
 // sun on its side, a shed, and a wind pump that is seen before anything else.
 import { bench, tyre } from './things.js';
 export function make(w) {
-  const X = 53, Z = 28; w.box('gravel', 2 * X, 0.4, 2 * Z, 0, -0.35, 0); w.box('concrete', 13, 0.1, 12.5, 0, 0, 5.8);
+  // the yard is trodden earth, one with the highway (hub/roads_yards.js); clean under the pumps' roof only
+  w.box('concrete', 13, 0.1, 12.5, 0, 0, 5.8);
   const RISE = 4.5, WALL = 3.3, gable = (half, up, d, z, s, y = WALL, t = 0.2) => { for (const k of [-1, 1]) w.plate(s, [[0, y + up, z - d / 2], [k * half, y, z - d / 2], [k * half, y, z + d / 2], [0, y + up, z + d / 2]], t); };
   // the house: 7 x 9, its gable to the road
   w.side('brick', [[-3.5, 0], [3.5, 0], [3.5, WALL], [0, WALL + RISE * 0.96], [-3.5, WALL]], 9, 0, 0, -5); w.box('concrete', 7.2, 0.35, 9.2, 0, 0, -5); gable(4.15, RISE * 4.15 / 3.5, 10.3, -5, 'tin', WALL - 0.55); w.box('tin', 0.35, 0.16, 10.4, 0, WALL + RISE * 1.04 + 0.1, -5);
@@ -34,5 +35,5 @@ export function make(w) {
   for (let i = 0; i < 26; i++) { const x = -50 + i * 4; w.box('timber', 0.18, 1.3, 0.18, x, 0, -26.5); if (i < 25) for (const y of [0.55, 1.0]) w.box('timber', 4.1, 0.14, 0.07, x + 2, y, -26.5); }
   w.at(17, 0, 22.5, -0.55, () => { w.cyl('white', 0.2, 0.15, 7.2, 0, 0, 0); w.cyl('brick', 0.9, 0.9, 0.6, 0, 0, 0, { seg: 20 }); w.cyl('cream', 2.15, 2.15, 0.34, 0, 8.6, 0, { axis: 'z', seg: 44 }); w.ring('red', 2.15, 0.13, 0, 8.6, 0, { seg: 48 });
     for (const r of [0, Math.PI]) w.at(0, 8.6, 0, r, () => { w.sign('red', 'tubecoral', 'LAST', 0.78, 0, 0.42, 0.17, { t: 0.15 }); w.sign('red', 'tubecoral', 'GAS', 0.98, 0, -0.92, 0.17, { t: 0.18 }); }); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 + Math.PI / 16; w.tube('tubegold', [[2.42 * Math.cos(a), 8.6 + 2.42 * Math.sin(a), 0], [(i % 2 ? 3.2 : 2.9) * Math.cos(a), 8.6 + (i % 2 ? 3.2 : 2.9) * Math.sin(a), 0]], 0.045); } });
-  return { paved: [{ x: 0, z: 0, w: 2 * X, d: 2 * Z }], lamps: [{ at: [0, 3.0, 3.6], power: 5, reach: 14 }, { at: [0, 2.6, 7.6], power: 3, reach: 12 }, { at: [-8.2, 3.4, -0.6], power: 2.6, reach: 11 }, { at: [6.2, 3.6, -4], power: 2.6, reach: 10 }, { at: [17, 6.5, 24.5], power: 4, reach: 15, colour: [1, 0.5, 0.3] }, { at: [20, 4.8, -16], power: 3.5, reach: 15 }] };
+  return { yard: 'station town', feet: [{ x: -20, z: 56, w: 84, d: 60 }], paved: [{ x: 0, z: 5.8, w: 13, d: 12.5 }, { x: 0, z: -5, w: 7.2, d: 9.2 }], lamps: [{ at: [0, 3.0, 3.6], power: 5, reach: 14 }, { at: [0, 2.6, 7.6], power: 3, reach: 12 }, { at: [-8.2, 3.4, -0.6], power: 2.6, reach: 11 }, { at: [6.2, 3.6, -4], power: 2.6, reach: 10 }, { at: [17, 6.5, 24.5], power: 4, reach: 15, colour: [1, 0.5, 0.3] }, { at: [20, 4.8, -16], power: 3.5, reach: 15 }] };
 }

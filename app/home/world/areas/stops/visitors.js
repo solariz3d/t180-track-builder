@@ -45,12 +45,8 @@ export function make(w, ground) {
   for (const [W, heap] of [[w, both], [f, mine], [l, lite]]) { const base = W.put.bind(W); W.put = (s, g) => (PAINT[s] ? keep(W, heap.paint, g, { aTone: PAINT[s], aSky: [W.sky] }) : GLOW[s] ? keep(W, heap.glow, g, { aLamp: [...GLOW[s].slice(0, 3).map((c) => c * GLOW[s][3] * dim), phase] }) : base(s, g)); }
   const running = (p, fn) => { phase = p; fn(); phase = -1; }, inB = (fn) => w.at(...B, 0, () => f.at(...B, 0, () => l.at(...B, 0, fn)));
 
-  // ---- the court: tar thick enough to stand on the sand as it lies, a kerb, and two ways down to the road ----
-  const X = 45, Z = 30, RC = 14, edge = round(-X, X, -Z, Z, RC, 8); w.plan('asphalt', edge, 1.0, -0.94);
-  edge.forEach(([x0, z0], i) => { const [x1, z1] = edge[(i + 1) % edge.length], L = Math.hypot(x1 - x0, z1 - z0), rim = (a, b) => w.box('concrete', (b - a) * L + 0.1, 1.1, 0.3, x0 + (x1 - x0) * (a + b) / 2, -0.9, z0 + (z1 - z0) * (a + b) / 2, { ry: -Math.atan2(z1 - z0, x1 - x0) });
-    if (L < 40 || z0 < 0 || z1 < 0) return rim(0, 1); const at = (x) => (x - x0) / (x1 - x0), gap = sides.map((k) => [at(k * M - 4.9), at(k * M + 4.9)].sort((a, b) => a - b)).sort((a, b) => a[0] - b[0]); let from = 0; for (const [a, b] of gap) { if (a > from) rim(from, a); from = b; } if (from < 1) rim(from, 1); });
-  for (const k of sides) { const zs = [27.5, 30.5, 34, 37.5, 43], ys = zs.map((z, i) => (i < 2 ? 0.055 : Math.max(...[-4, -2, 0, 2, 4].map((u) => ground(k * M + u, z))) + 0.06)); for (let i = 0; i < 4; i++) w.plate('asphalt', [[k * M - 4.4, ys[i], zs[i]], [k * M + 4.4, ys[i], zs[i]], [k * M + 4.4, ys[i + 1], zs[i + 1]], [k * M - 4.4, ys[i + 1], zs[i + 1]]], 0.6);
-    w.at(k * M, 0.062, 22, k > 0 ? 0 : PI, () => { w.box('white', 0.22, 0.012, 2.4, 0, 0, 0.6); w.plan('white', [[-0.7, -0.6], [0.7, -0.6], [0, -2.0]], 0.012); }); }
+  // ---- the court is one tar with the way it lies at (hub/roads_yards.js) ----
+  for (const k of sides) { w.at(k * M, 0.062, 22, k > 0 ? 0 : PI, () => { w.box('white', 0.22, 0.012, 2.4, 0, 0, 0.6); w.plan('white', [[-0.7, -0.6], [0.7, -0.6], [0, -2.0]], 0.012); }); }
 
   // ---- the building. Its front is z = 0, 23.4 m long: the shop, the open bay, the shut one. Walls are 0.3 thick and go 0.65 m past the roof ----
   const L0 = -12.4, R0 = 11, D = 9, TOP = 4.95, wall = (x0, x1, y0, y1) => w.box('mint', x1 - x0, y1 - y0, 0.3, (x0 + x1) / 2, y0, -0.15);
@@ -159,7 +155,7 @@ export function make(w, ground) {
   const warm = [1, 0.74, 0.44], cool = [0.95, 1, 0.92], leaf = [0.42, 1, 0.26], from = (x, y, z) => [B[0] + x, y, B[2] + z], turn = (x, y, z) => [SIGN[0] + x * Math.cos(SIGN[3]) + z * Math.sin(SIGN[3]), y, SIGN[2] - x * Math.sin(SIGN[3]) + z * Math.cos(SIGN[3])];
   const lamps = [...[[-3.6, -1.6], [3.6, -1.6], [-3.6, 1.9], [3.6, 1.9]].map(([x, z]) => ({ at: [CX + x, 4.0, CZ + z], power: 3.6, reach: 16, colour: cool })), { at: from(2.45, 3.4, -1.6), power: 1.7, reach: 9, colour: warm }, { at: from(2.45, 3.4, -6.9), power: 1.8, reach: 8, colour: warm }, { at: from(2.8, 1.8, -2.7), power: 1.5, reach: 5.5, colour: leaf }, { at: from(-7.5, 2.6, 1.4), power: 2.6, reach: 8, colour: warm }, { at: from(MURAL.x0 + 4.3, 3.7, 1.6), power: 3.4, reach: 9, colour: warm }, { at: from(7.5, 6.9, -1.6), power: 1.8, reach: 6, colour: warm }, { at: turn(0.5, 5.6, 4.2), power: 3.6, reach: 11, colour: [0.8, 1, 0.7] }, { at: [-5.4, 3.6, 26], power: 3.4, reach: 11, colour: warm }];
   const made = {}, geometry = (k, far) => { const n = far ? `${k} far` : k; return made[n] || (made[n] = mergeGeometries([...both[k], ...(far ? lite : mine)[k]])); }, mats = {};
-  return { fine: f, lamps, paved: [{ x: 0, z: 0, w: 90, d: 32 }, { x: 0, z: 0, w: 62, d: 60 }, { x: 0, z: 0, w: 81.8, d: 51.8 }, { x: M, z: 35, w: 8.8, d: 15 }, { x: -M, z: 35, w: 8.8, d: 15 }], feet: [{ x: M, z: 36, w: 10, d: 16 }, { x: -M, z: 36, w: 10, d: 16 }],
+  return { yard: 'visitors', fine: f, lamps, paved: [{ x: -2.2, z: -8, w: 23.4, d: 9 }, { x: -13.2, z: 23.1, w: 16.5, d: 8.6 }], feet: [{ x: M, z: 36, w: 10, d: 16 }, { x: -M, z: 36, w: 10, d: 16 }],
     stand: (kit, S, { far = false } = {}) => { const g = new THREE.Group(), own = []; for (const [k, of] of [['paint', painted], ['hull', polished], ['wall', mural], ['glow', glowing], ['dome', domed]]) { if (!mats[k]) { mats[k] = of(kit.light, S); own.push(mats[k]); } const m = new THREE.Mesh(geometry(k, far), mats[k]); own.push(m.geometry); m.name = `visitors-${k}`; m.userData.noShadow = !['paint', 'hull'].includes(k); m.renderOrder = k === 'dome' ? 3 : 0; g.add(m); } return { group: g, own }; } };
 }
 
