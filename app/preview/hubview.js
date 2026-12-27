@@ -24,6 +24,8 @@ export async function openHubView({ canvas, hub, onFail } = {}) {
 
   L.rush(() => !stands && !down && performance.now() - actAt > AFTER);   // nobody needs even frames until every place stands: the loader works flat out while he neither presses nor flies
   needs = openNeeds({ doc: canvas.ownerDocument, areas: () => L.areas() });
+  // the ground under a click is the hub's to answer; were it to fail there, the builder works it out itself, as it does over a world of its own (core/startarrow.js)
+  let land = null, near = false; L.ground().then((ground) => { land = { ...L.land(), ground }; }, (e) => { console.error(`the hub does not tell the ground: ${e && e.message || e}`); land = L.land(); });
   const areas = () => L.areas(), settled = () => performance.now() - inAt > LAST;
   // a frame in which the camera stands: the world works on while places come in, and is drawn again now and then for them, never under a hand that is pressed (worldview.js rest)
   const rest = (t) => {
@@ -41,6 +43,7 @@ export async function openHubView({ canvas, hub, onFail } = {}) {
       if (closed) throw new Error('hubview: drawn after it was disposed');
       if (!(Number.isInteger(w) && Number.isInteger(h) && w > 0 && h > 0)) throw new Error(`hubview: a canvas of ${w} x ${h} cannot be drawn`);
       if (![...pose.eye, ...pose.target, ...pose.up, pose.fov].every(Number.isFinite)) throw new Error('hubview: the camera pose is not finite');
+      if (!near && !(near = L.nearing(pose.eye))) return;   // the first picture waits some frames for the land's tiles: made in one go they were a stop
       const t = performance.now(), key = [...pose.eye, ...pose.target, ...pose.up, pose.fov, pose.far || 0, w, h].join(' ');
       needs.tell(pose, t); L.hand(down || t - handAt < HAND);
       if (key !== poseWas) { poseWas = key; movedAt = t; asked = 0; inAt = Infinity; } else if (!rest(t)) return;
@@ -49,7 +52,7 @@ export async function openHubView({ canvas, hub, onFail } = {}) {
     },
     depthTiles: () => standing || (standing = []),
     depthPicture: () => picture,
-    land: () => L.land(),
+    land: () => land,
     state: () => ({ settled: settled(), draws, calls: 0, compiles: 0, areas: areas().info(), stops: areas().stops() }),
     dispose,
   };

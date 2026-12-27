@@ -42,6 +42,12 @@ test('a click into a mouth in the rock is on its floor, and from above on the ro
     const top = G.hit({ origin: [tx, 2500, tz], dir: [0, -1, 0] }); near(top.pos[1], land.at(tx, tz), 0.01, `${p.name} from above`); assert.ok(top.pos[1] > p.y + 10);
   }
 });
+test('with the river laid before, and told as a worker tells it, the ground is the same, and it is not laid again', async () => {
+  const [{ layRiver }, { through }] = await Promise.all([import('../home/world/outside/riverwater.js'), import('../home/world/outside/rivergate.js')]), rows = structuredClone(layRiver(land, through())).rows;
+  let asked = 0; const T = W.groundOf({ ...land, at: (x, z) => { asked++; return land.at(x, z); }, floorAt: (x, z) => { asked++; return land.floorAt(x, z); } }, rows); assert.equal(asked, 0, 'the land was asked before anybody clicked');
+  let wet = 0; for (let k = 0; k < rows.length; k += 7) for (const v of [0, 6, 25]) { const r = rows[k], p = [r.x - r.tz * v, 1e4, r.z + r.tx * v], g = G.under(...p); assert.deepEqual(T.under(...p), g); if (g.kind === 'water') wet++; }
+  assert.ok(wet > 50, `${wet} on the water`);
+});
 test('a start is laid over the higher side of a slope, and never up a wall', () => {
   let leaned = 0;
   for (let k = 0; k < 300; k++) { const x = -3000 + (k % 20) * 300, z = -3000 + Math.floor(k / 20) * 400, g = G.under(x, 1e4, z).y, y = G.stand(x, g, z, k); assert.ok(y >= g + W.LIFT - 1e-9 && y <= g + W.LEAN + W.LIFT + 1e-9); if (y > g + W.LIFT + 0.5) leaned++; }

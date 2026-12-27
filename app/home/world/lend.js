@@ -10,6 +10,8 @@
 //     L.hand(busy)           whether a hand is at work: the loader keeps to its short pieces meanwhile
 //     L.rush(f)              f() true while nobody needs even frames: the loader and the shaders' writing take longer pieces (outside/desert.js FLAT OUT)
 //     L.land(), L.areas()    the land's heights; the places' loader
+//     L.ground()             a promise of the ground under a click (core/worldground.js), out of the river that is laid here: the builder's page would read the network and lay it again, a second's stop
+//     L.nearing(eye)         makes some of the land's tiles for an eye that comes from afar, with nothing drawn; true once all are there
 //     L.lost(f)              f(why) when the graphics device goes: it takes both views
 //     L.back()               given back as it was: camera, canvas, sun, size. Calling it again does nothing
 // ONE DEVICE, TWO CANVASES: three draws to whichever canvas it is pointed at, and is pointed at the hub's own again after every frame here, so whatever sizes or draws meanwhile finds it as it was.
@@ -41,6 +43,8 @@ export function createLend({ renderer, scene, camera, W, render, clock, size, re
       rush: (f) => { W.rush = f; Object.defineProperty(renderer, 'compileYieldInterval', { configurable: true, get: () => (f() ? 24 : 1.5), set: (v) => { was.pause = v; } }); },
       lost: (f) => { heard = f; },
       land: () => desert().land,
+      ground: async () => { const { land, rows } = desert(); return (await import('../../core/worldground.js')).groundOf(land, rows); },
+      nearing: (eye) => desert().nearing(new THREE.Vector3(...eye)),
       areas: () => desert().areas,
       depth: () => renderer.backend.get(pass.renderTarget.depthTexture).texture,
       draw(pose, w, h) {
