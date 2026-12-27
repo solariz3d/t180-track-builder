@@ -8,7 +8,9 @@
 //     counts it and draws that material untextured).
 // The DXT decode is the standard block format (Microsoft, "Block Compression (Direct3D 10)"): two RGB565 endpoints and 2-bit
 // indices per 4×4 block; DXT1's 3-colour mode when c0 ≤ c1, with index 3 transparent; DXT5 adds an 8-byte alpha block.
+// BC7 is read where all its blocks are of mode 6, as our own export writes them (src/texture/bc7.js); another program's, of other modes, is null like any format this does not know.
 'use strict';
+const { unpackBlock, BC7_UNORM } = require('../texture/bc7.js');
 
 function rgb565(v) { const r = (v >> 11) & 31, g = (v >> 5) & 63, b = v & 31; return [(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)]; }
 function colourBlock(src, o, out, w, h, bx, by, dxt1, alpha) {
@@ -41,14 +43,18 @@ function decodeDds(bytes, maxSide = 1024) {
   let fmt = null;
   if (fourCC === 'DXT1' || fourCC === 'DXT5') fmt = fourCC;
   else if (!fourCC && (pfFlags & 0x40) && (bits === 32 || bits === 24)) fmt = `RGB${bits}`;
-  if (!fmt) return null;                                    // DX10 / BC7 / DXT3 / luminance…: not decoded here
+  else if (fourCC === 'DX10' && b.length >= 148 && h(31) === BC7_UNORM) fmt = 'BC7';
+  if (!fmt) return null;                                    // DX10 of another format / DXT3 / luminance…: not decoded here
   const sizeOf = (w, hh) => (fmt === 'DXT1' ? Math.max(1, Math.ceil(w / 4)) * Math.max(1, Math.ceil(hh / 4)) * 8
-    : fmt === 'DXT5' ? Math.max(1, Math.ceil(w / 4)) * Math.max(1, Math.ceil(hh / 4)) * 16 : w * hh * (bits / 8));
-  let o = 128, w = width, hh = height, level = 0;
+    : fmt === 'DXT5' || fmt === 'BC7' ? Math.max(1, Math.ceil(w / 4)) * Math.max(1, Math.ceil(hh / 4)) * 16 : w * hh * (bits / 8));
+  let o = fmt === 'BC7' ? 148 : 128, w = width, hh = height, level = 0;
   while (level < mips - 1 && Math.max(w, hh) > maxSide) { o += sizeOf(w, hh); w = Math.max(1, w >> 1); hh = Math.max(1, hh >> 1); level++; }
   if (o + sizeOf(w, hh) > b.length) throw new Error(`lookmatch: the DDS ends inside level ${level}`);
   const rgba = new Uint8Array(w * hh * 4);
-  if (fmt === 'DXT1' || fmt === 'DXT5') {
+  if (fmt === 'BC7') {
+    const bw = Math.max(1, Math.ceil(w / 4)), bh = Math.max(1, Math.ceil(hh / 4)); for (let k = 0; k < bw * bh; k++) if ((b[o + 16 * k] & 127) !== 64) return null;
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) { const dots = unpackBlock(b, o + (by * bw + bx) * 16); for (let y = 0; y < 4 && by * 4 + y < hh; y++) for (let x = 0; x < 4 && bx * 4 + x < w; x++) for (let c = 0; c < 4; c++) rgba[4 * ((by * 4 + y) * w + bx * 4 + x) + c] = dots[4 * (4 * y + x) + c]; }
+  } else if (fmt === 'DXT1' || fmt === 'DXT5') {
     const bw = Math.max(1, Math.ceil(w / 4)), bh = Math.max(1, Math.ceil(hh / 4)), step = fmt === 'DXT1' ? 8 : 16;
     for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
       const at = o + (by * bw + bx) * step;
