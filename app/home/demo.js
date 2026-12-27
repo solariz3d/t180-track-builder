@@ -93,6 +93,7 @@ window.T180HomeDemo = function demo(scenario) {
         return draw ? later(draw(), 120) : Promise.reject(new Error('no such picture'));
       }
       if (cmd === 'home_stats') return later({ best: { ms: 96911, car: args && args.car, source: 'Content Manager' }, track_best: { ms: 95002, car: 't180_car_b', source: 'Assetto Corsa' }, driven_car_m: 412300, driven_track_m: 96100, notes: [] });
+      if (cmd === 'race_look') return later(scenario === 'noline' ? { ok: false, why: 'This track has no driving line, so opponents would stand still at the start for ever.', notes: [] } : { ok: true, why: null, notes: scenario === 'rough' ? ['There is a gap in the road here. They do not know it is coming, so they may fall.', 'This road goes up a wall or overhead. They may fall off there.'] : [] }, 60);
       if (cmd === 'music_folder' || cmd === 'music_pick') return later({ folder: 'D:\\Music\\Mine', base: '', files: ['First light.flac', 'Long way round.mp3', 'Salt.wav'], skipped: [], why: null });
       if (cmd === 'home_media') return later({ replays: new Array(7).fill({ name: 'r' }), screenshots: new Array(10).fill({ name: 's' }) });
       if (cmd === 'replays_list') return later(replays.map((r) => ({ ...r })), 200);

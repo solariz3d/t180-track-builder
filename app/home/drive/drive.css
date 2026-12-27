@@ -78,6 +78,20 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm-folds { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
 .dm-folds .more-menu { min-width: 300px; }
 .dm-folds .grid-list { max-height: 50vh; }
+/* the grid: each opponent's car, skin and strength in one row, the same columns as the words over them */
+.dm-folds [data-k="grid-fold"] .more-menu { min-width: 0; width: 460px; max-width: calc(100vw - 40px); }
+.dm .dm-folds .grid-head, .dm .dm-folds .grid-list li { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr) 62px; gap: 6px; align-items: center; padding: 4px 8px; }
+.dm .grid-head { color: var(--dim); font-size: 11px; }
+.dm .grid-list li.you .n { grid-column: 2 / -1; }
+.dm .grid-list li select { width: 100%; }
+.dm .grid-list li input[type="number"] { width: 100%; }
+.dm .grid-list li .gone { grid-column: 2 / -1; color: var(--warn-text, var(--warn)); }
+.dm [data-k="grid-same"] { margin-top: 8px; justify-self: start; }
+.dm .race-say { margin-top: 10px; max-width: 340px; display: grid; gap: 4px; }
+.dm .race-say[hidden] { display: none; }
+.dm .race-say .dim { color: var(--dim); }
+.dm .race-say .bad { color: var(--bad-text, var(--bad)); font-weight: 600; }
+.dm .race-say .warn { color: var(--warn-text, var(--warn)); }
 .dm .num { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .dm .num input[type="number"] { width: 72px; }
 .dm label.ck input { width: auto; }

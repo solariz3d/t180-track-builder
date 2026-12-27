@@ -263,6 +263,6 @@ test('the Drive mode\'s files load only the app\'s own scripts and name no nativ
   const dir = path.join(__dirname, '..', 'home', 'drive');
   const js = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   const cmds = new Set([...js.matchAll(/invoke\(\s*'([a-z_]+)'/g)].map((m) => m[1]));
-  assert.deepEqual([...cmds].sort(), ['home_stats', 'settings_cm_values']);
+  assert.deepEqual([...cmds].sort(), ['home_stats', 'race_look', 'settings_cm_values']);
   assert.ok(!/require\(|import\s/.test(js.replace(/\/\/[^\n]*/g, '')), 'no module system in the page\'s scripts');
 });

@@ -44,6 +44,7 @@ const ERR = {   // launch.rs's kinds, each in words (moved from page.js, L315)
   ac_not_found: { title: 'Assetto Corsa was not found', text: 'Rescan, or give the Track Builder your Assetto Corsa folder.' },
   ac_running: { title: 'Assetto Corsa is already running', text: 'Close the session that is open, then press DRIVE again.' },
   not_installed: { title: 'That car or track is not installed', text: 'Rescan: the list may be older than your install.' },
+  no_line: { title: 'No race with opponents here', text: 'Every other session goes on this track.' },
   bad_spec: { title: 'The race could not be set up', text: 'Its settings were refused.' },
   no_documents: { title: 'Your Documents folder was not found', text: 'Assetto Corsa keeps its settings and results there.' },
   write_failed: { title: 'The race file could not be written', text: 'The hub writes it in its own data folder.' },
@@ -96,8 +97,9 @@ const MARKUP = `
     <div class="picker" data-for="race"><span>Strongest</span><div class="level"><input type="range" data-k="aiLevel" min="70" max="100" step="1" aria-label="the strongest opponent"><output data-k="aiLevel-v"></output></div></div>
     <div class="picker" data-for="race"><span>Weakest</span><div class="level"><input type="range" data-k="aiLevelMin" min="70" max="100" step="1" aria-label="the weakest opponent"><output data-k="aiLevelMin-v"></output></div></div>
   </div>
+  <div class="race-say" data-k="race-say" data-for="race" role="status"></div>
   <div class="dm-folds">
-    <details class="more" data-k="grid-fold" data-for="race"><summary data-k="grid-head" title="who you race, and how strong each is">The grid ▾</summary><div class="more-menu"><ol class="grid-list" data-k="grid" aria-label="the grid"></ol></div></details>
+    <details class="more" data-k="grid-fold" data-for="race"><summary data-k="grid-head" title="who you race, and how strong each is">The grid ▾</summary><div class="more-menu"><div class="grid-head" aria-hidden="true"><span></span><span>Car</span><span>Skin</span><span>Strength</span></div><ol class="grid-list" data-k="grid" aria-label="the grid"></ol><button data-k="grid-same" title="every opponent in your car again, its skins in turn, their strength from the two sliders" hidden>All in my car</button></div></details>
     <details class="more" data-k="rules-fold"><summary title="ballast, restrictor, fuel usage, tyre wear and penalties">Car and rules ▾</summary><div class="more-menu"><div class="pickers">
       <div class="picker"><span>Ballast</span><div class="num"><input type="number" data-k="ballast" min="0" max="200" step="1" aria-label="ballast"><span class="dim">kg</span></div></div>
       <div class="picker"><span>Restrictor</span><div class="num"><input type="number" data-k="restrictor" min="0" max="100" step="1" aria-label="restrictor"><span class="dim">%</span></div></div>
@@ -282,12 +284,27 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     $('penalties').checked = o.penalties;
     const g = session.grid(), list = $('grid');
     $('grid-head').textContent = g.length ? `The grid, ${g.length} cars ▾` : 'The grid ▾';
-    list.replaceChildren(...g.map((row) => {
-      const li = el('li', row.you ? 'you' : null), n = el('span', 'n');
-      n.append(el('b', null, row.you ? 'You' : row.name), `  ${row.car}${row.skin ? `, ${row.skin}` : ''}`);
-      li.append(el('span', 'p', `P${row.pos}`), n, el('span', 'lv', row.level == null ? '' : `${row.level}%`));
-      return li;
-    }));
+    $('grid-same').hidden = !o.opponents.length;
+    // drawn anew only when it changed: the list must not close under a hand that is picking from it
+    const cars = [...st.cars, ...st.protos], key = JSON.stringify([g, cars.map((c) => [c.id, c.name])]);
+    if (list.dataset.key !== key) {
+      const held = list.contains(doc.activeElement) ? doc.activeElement.dataset.is : null;
+      list.dataset.key = key; list.replaceChildren(...g.map((row) => gridRow(row, cars)));
+      if (held) { const back = list.querySelector(`[data-is="${held}"]`); if (back) back.focus(); }
+    }
+    const look = ds.look, no = session.noRace(), box = $('race-say');
+    box.replaceChildren(...(no ? [el('div', 'bad', 'No race with opponents here'), el('div', null, no)] : [el('div', 'dim', 'The opponents are the car maker\'s own, and experimental. They do not see other cars.'), ...look.notes.map((t) => el('div', 'warn', t))]));
+  }
+  // one car of the grid: his own is told, an opponent's car, skin and strength are picked in its row
+  function gridRow(row, cars) {
+    const li = el('li', row.you ? 'you' : 'picker'); li.append(el('span', 'p', `P${row.pos}`));
+    if (row.you) { const n = el('span', 'n'); n.append(el('b', null, 'You'), `  ${row.car}${row.skin ? `, ${row.skin}` : ''}`); li.append(n); return li; }
+    const pick = (what, items, now, words) => { const s = el('select'); s.dataset.is = `${what}-${row.at}`; s.setAttribute('aria-label', `${words} of opponent ${row.pos}`); for (const [v, text] of items) { const q = el('option', null, text); q.value = v; s.append(q); } s.value = now; s.title = s.selectedOptions[0] ? s.selectedOptions[0].textContent : ''; s.onchange = () => session.setOpponent(row.at, { [what]: s.value }); return s; };
+    const c = home.findCar(row.carId) || [...home.state.protos, ...home.state.novices].find((q) => q.id === row.carId), all = cars.some((q) => q.id === c.id) ? cars : [c, ...cars];
+    const strong = el('input'); strong.type = 'number'; strong.min = 70; strong.max = 100; strong.step = 1; strong.value = row.level; strong.dataset.is = `level-${row.at}`; strong.setAttribute('aria-label', `the strength of opponent ${row.pos}`); strong.onchange = () => { if (strong.value === '') strong.value = row.level; else session.setOpponent(row.at, { level: strong.value }); };
+    li.append(pick('car', all.map((q) => [q.id, q.name]), c.id, 'the car'), pick('skin', c.skins.map((s) => [s.id, s.name || s.id]), row.skinId, 'the skin'), strong);
+    if (row.gone) li.append(el('span', 'gone', `${row.gone} is no longer installed, so this one drives your car`));
+    return li;
   }
   function paintConditions(st, ds) {
     const r = st.race, o = ds.opts;
@@ -359,9 +376,9 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   }
   let driving = false;
   function paintDrive() {
-    const why = home.blocked();
-    $('drive').disabled = !!why || driving;
-    $('drive-hint').textContent = why === 'busy' ? 'A race is out with Content Manager' : why === 'scanning' ? 'Reading your install…' : why ? 'Nothing to drive yet' : '';   // the why only; the idle words are DRIVE's title (his 11:09, less on screen)
+    const why = home.blocked(), no = !why && session.noRace();
+    $('drive').disabled = !!why || !!no || driving;
+    $('drive-hint').textContent = why === 'busy' ? 'A race is out with Content Manager' : why === 'scanning' ? 'Reading your install…' : why ? 'Nothing to drive yet' : no ? 'No race here: see the session' : '';   // the why only; the idle words are DRIVE's title (his 11:09, less on screen)
   }
   function paint() {
     const st = home.state, ds = session.state;
@@ -405,6 +422,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   slider('airTemp', 'airTemp-v', (v) => session.set('airTemp', v), (v) => `${v} °C`);
   slider('roadTemp', 'roadTemp-v', (v) => session.set('roadTemp', v), (v) => `${v} °C`);
   slider('time', 'time-v', (v) => home.setTime(fmt(v)), fmt);
+  $('grid-same').onclick = () => session.clearOpponents();
   $('ds-rescan').onclick = () => home.scan();
   $('ds-cm-use').onclick = async () => {
     const b = $('ds-cm-use'); b.disabled = true; $('ds-cm-say').textContent = '';
@@ -421,7 +439,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     pollTimer = setInterval(async () => { const s = await home.poll(); if (s.status !== 'waiting') { clearInterval(pollTimer); pollTimer = null; } }, POLL_MS);
   }
   async function drive() {
-    if (driving || home.blocked()) return;
+    if (driving || home.blocked() || session.noRace()) return;
     driving = true; paintDrive(); if (walker && walker.engineOff) walker.engineOff();
     try {
       if (!fxOn() || typeof fx.lights !== 'function') { await session.drive(); return; }
@@ -438,10 +456,11 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   doc.addEventListener('keydown', onKey);
 
   // ---- start: paint on every change of either state; the stats follow the choice; his CM's temperatures once ----
-  let statsKey = null;
+  let statsKey = null, scanned = null;
   const onHome = (st) => {
+    if (st.scan.status === 'done' && st.scan !== scanned) { const again = !!scanned; scanned = st.scan; if (again) session.loadLook(true); }   // after a Rescan the track may have got its line
     const key = JSON.stringify([st.choice.car, st.choice.track, st.choice.layout, st.proto && st.proto.car]);
-    if (st.scan.status === 'done' && key !== statsKey) { statsKey = key; session.loadStats(); }
+    if (st.scan.status === 'done' && key !== statsKey) { statsKey = key; session.loadStats(); session.loadLook(); }
     paint();
   };
   const offs = [home.subscribe(onHome), session.subscribe(() => paint())];

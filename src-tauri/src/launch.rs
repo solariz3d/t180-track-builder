@@ -51,6 +51,8 @@ pub struct RaceSpec {
     #[serde(default = "default_ai_level")] pub ai_level: u32,
     /// the AI's car; empty: the player's car
     #[serde(default)] pub ai_car: String,
+    /// each opponent its own car, skin and strength, the first in the grid first; with any here ai_count, ai_car and the two levels say nothing
+    #[serde(default)] pub opponents: Vec<Opponent>,
     /// 0 to under 24, the hour of the day (AC's own sun reaches from 08:00 to 18:00; the rest is Custom Shaders Patch's)
     #[serde(default = "default_hour")] pub hour: f64,
     #[serde(default = "default_weather")] pub weather: String,
@@ -79,6 +81,9 @@ pub struct RaceSpec {
     #[serde(default = "one")] pub fuel_rate: f64,
     #[serde(default = "one")] pub tyre_wear: f64,
 }
+/// One opponent as the page asks for it; `skin` empty takes one of the car's in turn.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct Opponent { pub car: String, #[serde(default)] pub skin: String, #[serde(default = "default_ai_level")] pub level: u32 }
 fn default_ai_level() -> u32 { 95 }
 fn default_ai_level_min() -> u32 { 85 }
 fn default_hour() -> f64 { 11.5 }
@@ -94,7 +99,7 @@ fn default_road_temp() -> f64 { 36.0 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Kind { BadSpec, CmNotFound, AcNotFound, NotInstalled, AcRunning, NoDocuments, WriteFailed, StartFailed }
+pub enum Kind { NoLine, BadSpec, CmNotFound, AcNotFound, NotInstalled, AcRunning, NoDocuments, WriteFailed, StartFailed }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fail { pub kind: Kind, pub message: String }
@@ -134,9 +139,8 @@ pub enum Session { Practice, Qualify, Race, Hotlap }
 pub struct Resolved {
     pub car: String, pub skin: String, pub track: String, pub layout: String,
     pub session: Session, pub minutes: u32, pub laps: u32,
-    pub ai_car: String, pub ai_skins: Vec<String>,
-    /// [RACE] AI_LEVEL, and each AI car's own level (ai_levels[i] is CAR_{i+1})
-    pub race_ai_level: u32, pub ai_levels: Vec<u32>,
+    /// the opponents, each with its own car, skin and level (ai[i] is CAR_{i+1}), and [RACE] AI_LEVEL
+    pub ai: Vec<Opponent>, pub race_ai_level: u32,
     pub sun_angle: f64, pub weather: String,
     pub ballast: u32, pub restrictor: u32, pub penalties: bool,
     /// [GHOST_CAR]: playing, recording, the advantage in seconds (all off outside a hotlap)
@@ -235,10 +239,16 @@ pub fn resolve(spec: &RaceSpec, ac: &Path) -> Result<Resolved, Fail> {
         // a practice of 0 minutes is CM's untimed practice (CM's Practice has no length and writes 0)
         Session::Qualify if spec.minutes == 0 => return bad("a qualifying needs its minutes, 1 or more".into()),
         Session::Race if spec.laps == 0 => return bad("a race needs its laps, 1 or more".into()),
-        Session::Hotlap if spec.ai_count > 0 => return bad("a hotlap has no AI".into()),
+        Session::Hotlap if spec.ai_count > 0 || !spec.opponents.is_empty() => return bad("a hotlap has no AI".into()),
         _ => {}
     }
-    if spec.ai_count > MAX_AI { return bad(format!("{} AI is more than {MAX_AI}", spec.ai_count)); }
+    let count = if spec.opponents.is_empty() { spec.ai_count as usize } else { spec.opponents.len() };
+    if count > MAX_AI as usize { return bad(format!("{count} opponents are more than {MAX_AI}")); }
+    for (i, o) in spec.opponents.iter().enumerate() {
+        if !valid_id(&o.car) { return bad(format!("{:?}, the car of opponent {}, is not a car folder name", o.car, i + 1)); }
+        if !o.skin.is_empty() && !valid_id(&o.skin) { return bad(format!("{:?}, the skin of opponent {}, is not a skin folder name", o.skin, i + 1)); }
+        if !(AI_LEVEL_MIN..=100).contains(&o.level) { return bad(format!("the strength {} of opponent {} is not from {AI_LEVEL_MIN} to 100", o.level, i + 1)); }
+    }
     for (what, v) in [("AI level", spec.ai_level), ("weakest AI level", spec.ai_level_min)] {
         if !(AI_LEVEL_MIN..=100).contains(&v) { return bad(format!("{what} {v} is not from {AI_LEVEL_MIN} to 100")); }
     }
@@ -268,29 +278,40 @@ pub fn resolve(spec: &RaceSpec, ac: &Path) -> Result<Resolved, Fail> {
     let skin = if spec.skin.is_empty() {
         match skins.first() { Some(s) => s.clone(), None => return missing(format!("the car {} has no skins", spec.car)) }
     } else if skins.contains(&spec.skin) { spec.skin.clone() } else { return missing(format!("the car {} has no skin {}", spec.car, spec.skin)); };
-    let ai_car = if spec.ai_car.is_empty() { spec.car.clone() } else { spec.ai_car.clone() };
-    let ai_skins = skins_of(ac, &ai_car);
-    if spec.ai_count > 0 && (!content.join("cars").join(&ai_car).is_dir() || ai_skins.is_empty()) {
-        return missing(format!("the AI's car {ai_car} is not installed"));
+    let (race_ai_level, ai) = if spec.opponents.is_empty() {
+        let car = if spec.ai_car.is_empty() { &spec.car } else { &spec.ai_car };
+        let (all, each) = ai_levels(count, spec.ai_level_min, spec.ai_level);
+        (all, each.into_iter().map(|level| Opponent { car: car.clone(), skin: String::new(), level }).collect())
+    } else { (100, spec.opponents.clone()) };
+    // each opponent's car and skin as they are on the disk now; with no skin named, the car's own in turn
+    let mut turns: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut grid: Vec<Opponent> = Vec::with_capacity(count);
+    for (i, o) in ai.into_iter().enumerate() {
+        let skins = skins_of(ac, &o.car);
+        if skins.is_empty() || !content.join("cars").join(&o.car).is_dir() { return missing(format!("the car {} of opponent {} is not installed", o.car, i + 1)); }
+        let skin = if o.skin.is_empty() { let t = turns.entry(o.car.clone()).or_insert(0); *t += 1; skins[(*t - 1) % skins.len()].clone() }
+            else if skins.contains(&o.skin) { o.skin } else { return missing(format!("the car {} of opponent {} has no skin {}", o.car, i + 1, o.skin)); };
+        grid.push(Opponent { car: o.car, skin, level: o.level });
     }
     let track = content.join("tracks").join(&spec.track);
     if !track.is_dir() { return missing(format!("the track {} is not installed", spec.track)); }
     if !spec.layout.is_empty() && !track.join(&spec.layout).is_dir() { return missing(format!("the track {} has no layout {}", spec.track, spec.layout)); }
     if !content.join("weather").join(&spec.weather).is_dir() { return missing(format!("the weather {} is not installed", spec.weather)); }
-    let (race_ai_level, ai_levels) = ai_levels(spec.ai_count as usize, spec.ai_level_min, spec.ai_level);
+    if let Some(pits) = super::raceline::pits(ac, &spec.track, &spec.layout) {
+        if count as u32 + 1 > pits { return bad(format!("this track has room for {pits} cars, and {count} opponents and you are {}", count + 1)); }
+    }
     let road = if spec.road_temp_custom { spec.road_temp } else { road_temperature(spec.hour * 3600.0, spec.air_temp, weather_coeff(ac, &spec.weather)) };
     let tenth = |v: f64| (v * 10.0).round() / 10.0;
     let hot = session == Session::Hotlap;
     Ok(Resolved {
         car: spec.car.clone(), skin, track: spec.track.clone(), layout: spec.layout.clone(), session,
-        minutes: spec.minutes, laps: spec.laps, ai_car, ai_skins: if spec.ai_count > 0 { ai_skins } else { vec![] }, race_ai_level, ai_levels,
+        minutes: spec.minutes, laps: spec.laps, ai: grid, race_ai_level,
         sun_angle: (spec.hour - 13.0) * 16.0, weather: spec.weather.clone(),
         ballast: spec.ballast, restrictor: spec.restrictor, penalties: spec.penalties,
         ghost: if hot { (spec.ghost, spec.ghost && !spec.ghost_no_record, spec.ghost_advantage) } else { (false, false, 0.0) },
         dynamic_track, air: spec.air_temp.round() as i64, road: road.round() as i64,
         wind: (tenth(spec.wind_min), tenth(spec.wind_max), spec.wind_direction), fuel_rate: spec.fuel_rate, tyre_wear: spec.tyre_wear,
     })
-    .map(|mut r| { r.ai_skins = (0..spec.ai_count as usize).map(|i| r.ai_skins[i % r.ai_skins.len()].clone()).collect(); r })
 }
 
 fn bit(b: bool) -> String { (if b { "1" } else { "0" }).into() }
@@ -332,7 +353,7 @@ pub fn race_ini(r: &Resolved, p: &Player) -> String {
         s.push_str(&format!("[{name}]\r\n"));
         for (k, v) in kv { s.push_str(&format!("{k}={v}\r\n")); }
     };
-    let n = r.ai_skins.len();
+    let n = r.ai.len();
     let (ty, name, spawn) = match r.session {
         Session::Practice => (1, "Practice", "PIT"),
         Session::Qualify => (2, "Qualifying", "PIT"),
@@ -360,10 +381,10 @@ pub fn race_ini(r: &Resolved, p: &Player) -> String {
     sec("LAP_INVALIDATOR", &[("ALLOWED_TYRES_OUT", "-1".into())]);
     sec("CAR_0", &[("SETUP", String::new()), ("SKIN", r.skin.clone()), ("MODEL", "-".into()), ("MODEL_CONFIG", String::new()),
         ("BALLAST", r.ballast.to_string()), ("RESTRICTOR", r.restrictor.to_string()), ("DRIVER_NAME", p.name.clone()), ("NATIONALITY", p.nationality.clone())]);
-    for (i, skin) in r.ai_skins.iter().enumerate() {
-        sec(&format!("CAR_{}", i + 1), &[("MODEL", r.ai_car.clone()), ("SKIN", skin.clone()), ("SETUP", String::new()), ("MODEL_CONFIG", String::new()),
+    for (i, o) in r.ai.iter().enumerate() {
+        sec(&format!("CAR_{}", i + 1), &[("MODEL", o.car.clone()), ("SKIN", o.skin.clone()), ("SETUP", String::new()), ("MODEL_CONFIG", String::new()),
             ("DRIVER_NAME", format!("AI {}", i + 1)), ("NATIONALITY", String::new()), ("BALLAST", "0".into()), ("RESTRICTOR", "0".into()),
-            ("AI_LEVEL", r.ai_levels[i].to_string()), ("AI_AGGRESSION", "0".into())]);
+            ("AI_LEVEL", o.level.to_string()), ("AI_AGGRESSION", "0".into())]);
     }
     let mut s0 = vec![("NAME", name.to_string()), ("TYPE", ty.to_string()), ("DURATION_MINUTES", minutes.to_string()), ("SPAWN_SET", spawn.to_string())];
     if r.session == Session::Race { s0.push(("LAPS", laps.to_string())); s0.push(("STARTING_POSITION", (n + 1).to_string())); }
@@ -501,6 +522,7 @@ pub fn launch_with(spec: &RaceSpec, env: &Env, starter: &dyn Starter) -> Result<
     let cm = env.cm.ok_or_else(|| fail(Kind::CmNotFound, format!("Content Manager was not found: point the hub at {CM_EXE}")))?;
     let ac = env.ac.ok_or_else(|| fail(Kind::AcNotFound, "the Assetto Corsa folder was not found"))?;
     let r = resolve(spec, ac)?;
+    if !r.ai.is_empty() { if let Some(why) = super::raceline::look(ac, &r.track, &r.layout).why { return Err(fail(Kind::NoLine, why)); } }   // whatever the page said: without a line they never start
     let docs = env.docs.ok_or_else(|| fail(Kind::NoDocuments, "no Documents folder, where Assetto Corsa keeps its results"))?;
     if env.ac_running { return Err(fail(Kind::AcRunning, "Assetto Corsa is already running")); }
     let player = player_from(fs::read_to_string(docs.join("cfg").join("race.ini")).ok().as_deref());
@@ -608,6 +630,8 @@ mod tests {
         for s in ["blue", "red"] { fs::create_dir_all(ac.join("content").join("cars").join("t180_x").join("skins").join(s)).unwrap(); }
         fs::create_dir_all(ac.join("content").join("cars").join("t180_y").join("skins").join("only")).unwrap();
         fs::create_dir_all(ac.join("content").join("tracks").join("some_track").join("long")).unwrap();
+        let ai = ac.join("content").join("tracks").join("some_track").join("long").join("ai"); fs::create_dir_all(&ai).unwrap();
+        fs::write(ai.join("fast_lane.ai"), crate::raceline::tests::line(&crate::raceline::tests::ring(), 5.0, 1.0)).unwrap();   // (a race with opponents needs a driving line now)
         fs::create_dir_all(ac.join("content").join("weather").join("3_clear")).unwrap();
         let data = d.join("data");
         fs::create_dir_all(&data).unwrap();
@@ -1119,6 +1143,54 @@ mod tests {
                 assert!(!file.exists(), "no assists file written");
             }
         }
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+
+    // ---- opponents, each its own ----
+    type Row = (String, String, String);
+    /// The grid read back out of the file that was written: car, skin and strength, one by one.
+    fn grid_of(extra: serde_json::Value) -> Vec<Row> {
+        let ini = ini_for(extra); let n: usize = key(&ini, "RACE", "CARS").unwrap().parse().unwrap(); let get = |i: usize, k: &str| key(&ini, &format!("CAR_{i}"), k).unwrap().to_string();
+        assert_eq!(ini.iter().filter(|(s, _)| s.starts_with("CAR_")).count(), n, "as many cars as it says"); assert_eq!(key(&ini, "SESSION_0", "STARTING_POSITION"), Some(n.to_string().as_str()));
+        (1..n).map(|i| (get(i, "MODEL"), get(i, "SKIN"), get(i, "AI_LEVEL"))).collect()
+    }
+    fn row(a: &str, b: &str, c: &str) -> Row { (a.into(), b.into(), c.into()) }
+
+    #[test]
+    fn each_opponent_has_its_own_car_skin_and_strength_in_the_file() {
+        let ask = serde_json::json!({ "aiCount": 9, "aiCar": "not_there", "opponents": [{ "car": "t180_y", "skin": "only", "level": 71 }, { "car": "t180_x", "skin": "red", "level": 100 }, { "car": "t180_x", "level": 88 }, { "car": "t180_y" }, { "car": "t180_x", "level": 80 }] });
+        assert_eq!(grid_of(ask.clone()), [row("t180_y", "only", "71"), row("t180_x", "red", "100"), row("t180_x", "blue", "88"), row("t180_y", "only", "95"), row("t180_x", "red", "80")]);
+        assert_eq!(key(&ini_for(ask), "RACE", "AI_LEVEL"), Some("100"), "each has its own, so the race's says nothing");
+        assert_eq!(grid_of(serde_json::json!({ "opponents": [{ "car": "t180_x", "skin": "red", "level": 70 }] })), [row("t180_x", "red", "70")]);
+        assert_eq!(grid_of(serde_json::json!({ "aiCount": 0, "opponents": [] })), []);
+    }
+
+    #[test]
+    fn an_opponent_that_cannot_be_is_refused_by_its_place_in_the_grid() {
+        let with = |o: serde_json::Value| serde_json::json!({ "opponents": [{ "car": "t180_x" }, o] });
+        for (o, kind) in [(serde_json::json!({ "car": "gone" }), Kind::NotInstalled), (serde_json::json!({ "car": "t180_x", "skin": "gone" }), Kind::NotInstalled), (serde_json::json!({ "car": "../x" }), Kind::BadSpec), (serde_json::json!({ "car": "t180_x", "skin": "a\r\nb" }), Kind::BadSpec), (serde_json::json!({ "car": "t180_x", "level": 69 }), Kind::BadSpec), (serde_json::json!({ "car": "t180_x", "level": 101 }), Kind::BadSpec)] {
+            let (d, ac, _, _) = fake(&format!("o{}", next())); let e = resolve(&spec_with(with(o.clone())), &ac).unwrap_err(); assert_eq!(e.kind, kind, "{o}"); assert!(e.message.contains("opponent 2"), "{}", e.message); let _ = fs::remove_dir_all(&d);
+        }
+        let many: Vec<_> = (0..=MAX_AI).map(|_| serde_json::json!({ "car": "t180_x" })).collect(); assert_eq!(refused(serde_json::json!({ "opponents": many })), Kind::BadSpec);
+        assert_eq!(refused(serde_json::json!({ "session": "hotlap", "aiCount": 0, "opponents": [{ "car": "t180_x" }] })), Kind::BadSpec);
+    }
+
+    #[test]
+    fn more_cars_than_the_track_has_room_for_are_refused_and_as_many_are_not() {
+        let (d, ac, _, _) = fake("pits"); let ui = ac.join("content").join("tracks").join("some_track").join("ui").join("long"); fs::create_dir_all(&ui).unwrap(); fs::write(ui.join("ui_track.json"), r#"{"pitboxes":"3"}"#).unwrap();
+        assert!(resolve(&spec_with(serde_json::json!({ "aiCount": 2 })), &ac).is_ok());
+        let e = resolve(&spec_with(serde_json::json!({ "aiCount": 3 })), &ac).unwrap_err(); assert_eq!(e.kind, Kind::BadSpec); assert!(e.message.contains("room for 3 cars"), "{}", e.message);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn go_with_opponents_and_no_line_starts_nothing_and_says_why_and_alone_it_goes() {
+        let (d, ac, data, docs) = fake("noline"); let cm = cm_in(&d); fs::remove_file(ac.join("content").join("tracks").join("some_track").join("long").join("ai").join("fast_lane.ai")).unwrap();
+        let env = Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: Some(&cm), ac_running: false, send_assists: false }; let m = mock();
+        let e = launch_with(&spec(), &env, &m).unwrap_err(); assert_eq!(e.kind, Kind::NoLine); assert!(e.message.contains("stand still"), "{}", e.message);
+        assert!(m.seen.borrow().is_empty()); assert!(!data.join(LAUNCH_DIR).exists());
+        launch_with(&spec_with(serde_json::json!({ "session": "practice", "minutes": 5, "laps": 0, "aiCount": 0 })), &env, &m).unwrap(); assert_eq!(m.seen.borrow().len(), 1);
         fs::remove_dir_all(&d).unwrap();
     }
 
