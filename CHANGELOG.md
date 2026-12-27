@@ -647,6 +647,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The menus open over the list of environments.** While the builder asked where a track lies, every menu opened behind that list, so File, Open could not be reached until a place was chosen. The list lies under the menus now. `app/index.html`.
 - **The world no longer comes apart when you look round slowly.** The hub paints what stands still once and keeps the picture while the eye rests. A free camera that only turned was not seen to move, so what moves was drawn from the new angle over a picture from the old one. `app/home/world/held.js`.
 - **Nobody can fall off the south rim road and drive out of the map.** The tops the road runs along lie open to the outside for most of twenty kilometres, and a car may fall down any drop. A dry wash with a sheer far bank now runs
   round the foot of the cliffs, 300 to 400 m under the road, with a few uneven slabs of rock on it, as under the other rim roads; the view out goes over it. In the far south, where the land ends close behind the cliffs, it is a bank alone, winding with them,

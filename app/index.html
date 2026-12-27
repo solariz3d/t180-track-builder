@@ -173,7 +173,7 @@
   #guide .guide-card { top: 64px; border-radius: var(--r3); }   /* r3, a popover (the onboarding's own block says 8 px, a class rule this outranks) */   /* the tour card is wide and would meet the band's end; the Show the guide button keeps its own 12px: the band stops short of it (below) */
   #preview { --preview-shift: 0px; }   /* the values strip centres on the window, the 3D picture's own centre (the camera is drawn across the whole window) */
   /* THE ENVIRONMENTS (app/core/environments.js): over the whole stage, its panels too; the rows at the left, the one pointed at fills the view */
-  .env { position: absolute; inset: 0; z-index: 40; background: var(--bg) center / cover no-repeat; }
+  .env { position: absolute; inset: 0; z-index: 20; background: var(--bg) center / cover no-repeat; }
   .env-side { position: absolute; left: 16px; top: 16px; width: 340px; max-width: calc(100% - 32px); max-height: calc(100% - 32px); overflow-y: auto; box-sizing: border-box; display: grid; gap: 12px; padding: 18px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--hair); border-radius: var(--r3); }
   .env-side h2 { font: 600 24px/1.1 var(--display); margin: 0; }
   .env-side .env-row { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; align-items: center; height: auto; padding: 8px; text-align: left; clip-path: none; transform: none; background: var(--raise); }
