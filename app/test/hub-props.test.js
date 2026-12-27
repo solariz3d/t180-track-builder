@@ -16,6 +16,10 @@ test('what is stood from a file is in that file, its light shape beside it and i
     for (const k of ['c', 'n']) assert.ok(fs.existsSync(path.join(WORLD, 'assets', `${set.sheet}_${k}.dds`)), `${set.sheet}_${k}.dds`); }
   assert.ok(names.size > 0);
 });
+test('every shape the breakers\' yard stands is in its file, its light shape beside it', async () => {
+  const { Works } = await at('props/index.js'), { yard } = await at('areas/breakers/index.js'), w = new Works(); w.stands = []; w.ground = () => 0; await yard(w, w.ground, {}); const files = new Map(); assert.ok(w.stands.some((q) => q.set.file === 'props_yard/yard.glb'));
+  for (const { set, node } of w.stands) { if (!files.has(set.file)) files.set(set.file, new Set(readGlb(fs.readFileSync(path.join(WORLD, 'assets', set.file))).json.nodes.map((n) => n.name))); for (const n of [node, `${node}_far`]) assert.ok(files.get(set.file).has(n), `${n} in ${set.file}`); }
+});
 test('a thing keeps the size its row states, to a hand\'s width', async () => {
   const { PROPS } = await at('props/index.js'); for (const name of ['barrel', 'tyre', 'crate', 'chair', 'table', 'engine', 'rim', 'jerrycan']) { const lo = [9, 9, 9], hi = [-9, -9, -9];
     for (const { set, node } of (await stood(name, {})).stands) { const { json } = readGlb(fs.readFileSync(path.join(WORLD, 'assets', set.file))), n = json.nodes.find((q) => q.name === node); for (const p of json.meshes[n.mesh].primitives) { const a = json.accessors[p.attributes.POSITION]; for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], a.min[i]); hi[i] = Math.max(hi[i], a.max[i]); } } }

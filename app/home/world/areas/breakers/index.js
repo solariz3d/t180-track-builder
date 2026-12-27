@@ -27,7 +27,7 @@ const SOIL = { x: 23, z: 7, r: 53, colour: [0.27, 0.165, 0.108] };   // whole to
 const SOILED = [0.66, 0.60, 0.56];   // the earth in it times this: thirty years of oil and rust and iron dust trodden in
 function floor(w, ground) { const r = rnd(58), any = (l) => l[Math.floor(r() * l.length)], near = (x, z, d) => { const a = r() * PI * 2, q = d * Math.sqrt(r()); return [x + q * Math.cos(a), z + q * Math.sin(a)]; };
   for (const row of AT.rows) for (let i = 0; i < row.n; i++) { const x = row.x + i * AT.pitch; under(w, x, row.z, 0, 1.7, 4.1); for (const k of [-1, 1]) if (r() < 0.75) mark(w, any(['oil', 'oil', 'drips']), x + (r() - 0.5), row.z + k * (2.7 + 0.9 * r()), 1.3 + 2.1 * r() ** 1.5, r() * 6.28, 0.6 + 0.4 * r()); }
-  for (const [x, z] of AT.flats) { under(w, x, z, 0, 1.8, 4); mark(w, 'oil', x + r(), z + 2.4, 2.6, r() * 6.28); }
+  for (const [x, z] of AT.flats) { under(w, x, z, 0, 1.8, 4); mark(w, 'oil', x + r() - 0.5, z + 1.5, 1.7, r() * 6.28); }
   for (const [x, z, s, which] of [[21.5, 16.8, 2.6, 'oil'], [22.6, 13.4, 1.7, 'drips'], [23.2, 3.4, 3.4, 'drips'], [23.3, 5.6, 1.9, 'oil'], [23.4, 0.4, 2.2, 'oil'], [-0.5, -5, 6.2, 'drips'], [1.8, -3.6, 2.8, 'oil'], [5.6, 19.6, 2.2, 'oil'], [5.4, 14, 1.8, 'drips'], [15.5, 1, 3.6, 'drips'], [14.6, 12.5, 1.3, 'drips'], [13.6, 27, 1.5, 'oil'], [16.2, 44, 1.6, 'drips'], [27, 29.8, 1.4, 'drips'], [34, 35.4, 2.4, 'oil']]) mark(w, which, x, z, s, r() * 6.28, 0.95);
   for (const l of [[[13, 58], [13.6, 44], [14.2, 32], [9.4, 24], [5.6, 21]], [[20, 60], [17.6, 46], [15.4, 34], [15, 20], [17.4, 13.6], [19.6, 12]], [[14, 4], [12, -8], [13.4, -14], [18, -9.4], [26, -5.6], [40, -5.9], [50, -5.2]], [[16.6, 26], [21, 15], [28, 12.6], [40, 12.4], [50, 12.6]], [[23.6, 56], [20.4, 50], [22.6, 45.4], [27, 45]]]) prints(w, l, 0.9);
   // what fell and stayed
@@ -66,9 +66,9 @@ function doors(w, ground) { const r = rnd(41), run = (pts, gone) => { for (let i
 
 function gate(w, ground) { const { x, z, wide } = AT.gate, y = (ground(x - 5, z) + ground(x + 5, z)) / 2; w.at(x, y, z, 0, () => { stand(w, MADE, 'gate', { far: 'rusted' }); stand(w, MADE, 'sign', { paint: old('cream') }); stand(w, MADE, 'letters');
     for (const k of sides) { stand(w, MADE, 'gate_leaf', { x: k * (wide / 2 - 0.02), turn: PI / 2 - k * 0.2, far: 'rusted' }); w.cyl('ceiling', 0.16, 0.16, 0.03, k * 2.2, 6.53, 0.84, { seg: 10 }); } });   // its leaves stand open, inward
-  for (const k of sides) (w.stood ||= []).push({ x: x + k * 4.7, z, r: 0.6 });
+  for (const k of sides) { const X = x + k * 4.7; stand(w, MADE, 'footing', { x: X, y: ground(X, z), z, turn: k, far: 'concrete' }); (w.stood ||= []).push({ x: X, z, r: 0.6 }); }
   // one of those that raced here once, on a pole for all to see
-  const q = AT.racer, g = ground(q.x, q.z); w.stood.push({ x: q.x, z: q.z, r: 0.8 }); w.cyl('rusted', 0.16, 0.13, 6.2, q.x, g - 0.8, q.z, { seg: 9 }); w.at(q.x, g + 5.3, q.z, { ry: -1.15, rx: -0.26 }, () => { const loose = Object.create(w, { ground: { value: null }, stood: { value: [], writable: true } }); w.box('rusted', 0.6, 0.12, 1.4, 0, 0.12, 0); put(loose, 'car', 0, 0, 0, { y: 0, kind: 'racer', paint: 'teal', seed: 3 }); }); }
+  const q = AT.racer, g = ground(q.x, q.z); w.stood.push({ x: q.x, z: q.z, r: 0.8 }); for (const node of ['pole', 'footing']) stand(w, MADE, node, { x: q.x, y: g, z: q.z, turn: -1.15, far: node === 'pole' ? 'rusted' : 'concrete' }); w.at(q.x, g + 5.3, q.z, { ry: -1.15, rx: -0.26 }, () => { const loose = Object.create(w, { ground: { value: null }, stood: { value: [], writable: true } }); put(loose, 'car', 0, 0, 0, { y: 0, kind: 'racer', paint: 'teal', seed: 3 }); }); }
 
 // ---- the tyres: a slope of them down into the wash, thrown from the yard's edge ----
 function tyres(w, ground) { const { x: X, z: Z } = AT.tyres, r = rnd(77), WX = 3.4, WZ = 5.4, high = (x, z) => 1.8 * Math.exp(-(((x - X) / WX) ** 2 + ((z - Z) / WZ) ** 2) / 0.9), list = [], q = new THREE.Quaternion(), e = new THREE.Euler();
