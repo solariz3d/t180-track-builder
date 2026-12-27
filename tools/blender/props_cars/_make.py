@@ -1,7 +1,7 @@
 # tools/blender/props_cars/_make.py: WHAT HAD WHEELS, made whole: two files, each with one sheet of two pictures (_c, _n .dds; _wear.py says what is in them).
 #   cars.glb   the saloon, what comes off it, and what a breaker makes of it (shell, shell_low, pressed)        haul.glb   the lorry, its box and its bed, the pickup, the caravan
 #   node tools/hub-assets.cjs props_cars        (or, to look: blender -b --factory-startup -P cars.py -- <out> <downloads> [--side 1024] [--eye <folder>: plain pictures] [--try: a rough bake]
-#   [--shape: no pictures at all, seconds])
+#   [--shape: the .glb alone, in seconds: the same shapes come to lie on the same spots of the sheet, so the pictures there are still go with it])
 # In the files `sheet` wears the pictures and `glasspane` is the kit's dark glass. Nose to +z, wheels on 0, metres.
 import os, sys, time
 sys.dont_write_bytecode = True
@@ -65,7 +65,7 @@ def crushed(ob, name, stand, seed):
     return q
 
 
-FAR = dict(saloon=700, saloon_bonnet=24, saloon_door=40, wheel=60, shell=170, shell_low=150, pressed=60, lorry=900, lorry_box=60, lorry_bed=60, truck_wheel=60, pickup=700, caravan=420, caravan_door=24)
+FAR = dict(saloon=1500, saloon_bonnet=60, saloon_door=110, saloon_glass=90, wheel=130, shell=700, shell_low=700, pressed=420, lorry=1500, lorry_glass=60, lorry_box=160, lorry_bed=160, truck_wheel=130, pickup=1500, pickup_glass=60, caravan=900, caravan_door=60)   # what is drawn from some 14 m on
 COATS = {   # by node: what is pressed in, where it parts, and how the years dealt with it
     'saloon': dict(lines=_saloon.lines, press=_saloon.press, seed=7), 'saloon_bonnet': dict(lines=_saloon.lines, press=_saloon.press, seed=7), 'saloon_door': dict(lines=_saloon.lines, press=_saloon.press, seed=7), 'wheel': dict(seed=3, low=-.5, dents=0), 'truck_wheel': dict(seed=4, low=-.5, dents=0),
     'shell': dict(lines=lambda P, N: _saloon.lines(P + np.array((0, .29, 0), np.float32), N), press=lambda P, N: _saloon.press(P + np.array((0, .29, 0), np.float32), N), seed=23, rust=.55, low=0, dents=.007),
@@ -77,8 +77,9 @@ def family(name, S, twins=()):
     """One file and its sheet. twins: shapes that wear another's piece of it."""
     for k, o in S.items(): hk.shade(o, 42); say(f'{k}: {hk.triangles(o)} triangles')
     worn = [o for k, o in S.items() if not k.endswith('_glass')]; path = os.path.join(OUT, name)
+    unwrap(worn, 3 / SIDE); say('laid out')
     if not SHAPE:
-        unwrap(worn, 3 / SIDE); say('laid out'); sheet = normal = on = None
+        sheet = normal = on = None
         for i, o in enumerate(worn): o.location = B((12 * i, 0, 0))   # not in one another's shade
         bpy.context.view_layer.update()
         for i, o in enumerate(worn):
@@ -92,6 +93,8 @@ def family(name, S, twins=()):
     for o in [*worn, *twins]:
         repaint(o, 'sheet')
         if not TRY: all_.append(hk.far_copy(o, FAR[o.name]))
+    for k, o in S.items():
+        if k.endswith('_glass') and not TRY: all_.append(hk.far_copy(o, FAR[k], thin=0))
     hk.export_glb(all_, path + '.glb'); say(f'{name} done')
 
 
