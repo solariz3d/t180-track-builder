@@ -17,11 +17,16 @@ import { toneOf, handedOver } from './pack.js';
 import { coloured, footOf, anyNumber } from './baked.js';
 import { ofWorn, wornBy, listed } from './worn.js';
 import { leanAt } from '../outside/grounds.js';
-const { Fn, If, float, vec2, vec3, texture, attribute, uv, positionWorld, positionGeometry, normalWorld, normalize, cross, dot, sign, smoothstep, mix, dFdx, dFdy, inverseSqrt, sqrt, max, length, hash, instanceIndex, mx_noise_float } = TSL;
+const { Fn, If, float, vec2, vec3, vec4, texture, attribute, uv, positionWorld, positionGeometry, normalWorld, normalize, cross, dot, sign, smoothstep, mix, dFdx, dFdy, inverseSqrt, sqrt, max, length, hash, instanceIndex, mx_noise_float } = TSL;
 
 // a scan's bumps (nx, ny) on a face, in the frame its picture has there, from how its uv U runs across the screen
 const leaning = (P, Ng, U, nx, ny) => { const z = sqrt(float(1).sub(nx.mul(nx).add(ny.mul(ny)).min(0.98))), p1 = dFdx(P), p2 = dFdy(P), u1 = dFdx(U), u2 = dFdy(U), s = sign(dot(cross(p1, p2), Ng)), q2 = cross(p2, Ng), q1 = cross(Ng, p1);
   const T = q2.mul(u1.x).add(q1.mul(u2.x)).mul(s), B = q2.mul(u1.y).add(q1.mul(u2.y)).mul(s), k = inverseSqrt(max(dot(T, T), dot(B, B)).max(1e-20)); return normalize(T.mul(k).mul(nx).add(B.mul(k).mul(ny)).add(Ng.mul(z))); };
+
+// GRAVEL HAS NO WAY OF ITS OWN and lies in whole yards under the eye: its second layer is turned, and its grain goes where a repeat is only some dots wide, or its squares show: by the ground a dot covers, not by its longer side, or from a car the grain would end at a line across the road. (The same as
+// hub/scans.js loose(), which takes it from here.) back: the turned layer's picture of slopes, x in a and y in g, in the first one's frame
+export const turned = (a) => vec2(a.x.mul(0.79).add(a.y.mul(0.613)), a.y.mul(0.79).sub(a.x.mul(0.613))).mul(0.71).add(vec2(0.417, 0.183)), seen = (a) => smoothstep(0.042, 0.011, sqrt(length(dFdx(a)).mul(length(dFdy(a)))));
+const back = (n) => { const x = n.a.sub(0.5), y = n.g.sub(0.5); return vec4(n.r, y.mul(0.79).sub(x.mul(0.613)).add(0.5), n.b, x.mul(0.79).add(y.mul(0.613)).add(0.5)); };
 
 export const NAMES = ['sandstone', 'sand', 'gravel', 'clay', 'concrete', 'steel', 'painted', 'asphalt', 'adobe', 'timber'];
 const DUST = [0.60, 0.36, 0.22], RUST = [0.26, 0.10, 0.045], WET = [0.42, 0.38, 0.34];   // linear: the desert's own sand, rust, and what old water leaves (a share of what is under it)
@@ -116,16 +121,17 @@ export function makeSurfaces({ base, table, light, shadows = null }) {
   // (masks held to 0 to 1: on a face thinner than a pixel the card reads them past its edge, and what differs across it ran on to white and to black)
   // what a face is made of, before any light: { alb, rough, N, ao, metal }. tone(): the number of the copy its shade is drawn by. tint: a colour the shape carries
   // each wear stands behind its own share in the row: where that is nought nothing of it is read
-  const skinOf = (name, o, n = 0, { tone = o.copies ? () => toneOf().add(0.5).toUint() : () => instanceIndex, tint = null } = {}) => { const info = table[name], nz = (p) => texture(noise(), p), t = o.far ? null : pic(name), bare = o.edge && name === 'sand';
+  const skinOf = (name, o, n = 0, { tone = o.copies ? () => toneOf().add(0.5).toUint() : () => instanceIndex, tint = null } = {}) => { const info = table[name], nz = (p) => texture(noise(), p), t = o.far ? null : pic(name), bare = o.edge && name === 'sand', loose = name === 'gravel';
     const row = rows.row([[...o.tint.map((v, i) => (bare ? v : v * o.colour[i]) / info.mean[i]), info.size * o.scale], [...info.mean, info.rough], [o.vary, o.wear || 0, o.streak || 0, o.rust || 0], [...(o.wearCol || [0.6, 0.5, 0.42]), o.relief],
       [...(o.low || [0, 0]), o.dust || 0, o.base || 0], [o.stain === 'rust' ? 1 : 0, o.stainK || 0.85, o.rough || 0, o.metal], [...(o.emissive || [0, 0, 0]), 0]]);
     const read = row.read(n); return { row, skin: () => { const [r0, r1, r2, r3, r4, r5] = [0, 1, 2, 3, 4, 5].map((i) => read(i).toVar());
       const P = positionWorld, Ng = normalize(normalWorld).toVar(), U = uv(), masks = attribute('color', 'vec4').clamp(0, 1).toVar(), y = (o.copies === 'joined' ? attribute('aOwnY', 'float') : positionGeometry.y).sub(r4.w).toVar(), size = r0.w;
-      const big = nz(U.div(23)).toVar(), mid = nz(U.div(5.3).add(0.37)).toVar(), fine = nz(U.div(1.1)).b.toVar(), alb = r1.xyz.toVar(), rough = r1.w.toVar(), N = Ng.toVar();
+      const big = nz(U.div(23)).toVar(), mid = (loose ? mix(nz(U.div(5.3).add(0.37)), nz(turned(U).div(8.3)), smoothstep(0.42, 0.58, big.a)) : nz(U.div(5.3).add(0.37))).toVar(), fine = (loose ? mix(nz(turned(U).div(9)).b, nz(U.div(1.1)).b, seen(U.div(1.1))) : nz(U.div(1.1)).b).toVar(), alb = r1.xyz.toVar(), rough = r1.w.toVar(), N = Ng.toVar();
       if (!o.far) {
         // two layers of the same scan, the second shifted, mixed in patches: no patch repeats where its neighbour does
-        const a = vec2(U.x, U.y.negate()).div(size), b = a.add(vec2(0.417, 0.183)), w = smoothstep(0.42, 0.58, nz(U.div(size.mul(3.1))).a);
-        const ca = texture(t.c, a), cb = texture(t.c, b), na = texture(t.n, a), nb = texture(t.n, b), c = mix(ca, cb, w).toVar(), n4 = mix(na, nb, w).toVar();
+        const a = vec2(U.x, U.y.negate()).div(size), b = loose ? turned(a) : a.add(vec2(0.417, 0.183)), w = smoothstep(0.42, 0.58, nz(U.div(size.mul(3.1))).a);
+        const ca = texture(t.c, a), cb = texture(t.c, b), na = texture(t.n, a), nb = texture(t.n, b), c = mix(ca, cb, w).toVar(), n4 = mix(na, loose ? back(nb) : nb, w).toVar();
+        if (loose) { const k = seen(a).toVar(); c.assign(mix(vec4(r1), c, k)); n4.assign(mix(vec4(0.5), n4, k)); }
         alb.assign(c.rgb); rough.assign(c.a);
         N.assign(leaning(P, Ng, U, n4.a.mul(2).sub(1).mul(r3.w), n4.g.mul(2).sub(1).mul(r3.w)));
       }
