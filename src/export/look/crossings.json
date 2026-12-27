@@ -88,7 +88,7 @@
 {"file":"hub/materials.js","how":"stands in","hub":"board-marked concrete, steel, soil, bark","game":"plain scans; trunks wear timber, not bark (worldlook MORE). Bark small","mark":"f1dce0793ffa"},
 {"file":"hub/noise.js","how":"not the land","hub":"the noise all surfaces read, number for number three's own","game":"how the hub makes its picture; the game has its own way. An effect of the land added here needs a row that says so","mark":"231d6c533ad9"},
 {"file":"hub/novice.js","how":"stands in","hub":"the beginners' podium: lit groove, name panel","game":"its shape; what the lit letters and the groove become is not settled","mark":"0366f051fb19"},
-{"file":"hub/panels.js","how":"stands in","hub":"light bars, blades, polished turntables, light on the paint","game":"worldhall: shapes, lit by night. Lost: a lit bay, the turntable's mirror","mark":"6b6b4181ca7e"},
+{"file":"hub/panels.js","how":"stands in","hub":"light bars, blades, polished turntables, light on the paint","game":"worldhall: shapes, lit by night. Lost: a lit bay, the turntable's mirror","mark":"f488c4380b62"},
 {"file":"hub/roads.js","how":"stands in","hub":"the drive, loop and spiral of the hub","game":"plain asphalt scan (worldlook MORE). Its pale edge line, joints and wheel lines are missing: small","mark":"2f57034330e0"},
 {"file":"hub/roads_surface.js","how":"stands in","hub":"old and kept tar, dirt, cracks, ruts, sand at the edge","game":"worldroads roadSkin. Lost: edges that crumble, ruts as hollows, no 48 m unlike another","mark":"5eb86ed6f726"},
 {"file":"hub/roads_yards.js","how":"crosses","hub":"yards of tar and trodden earth, one piece with the road","game":"worldyard","mark":"188a8fec2515"},
