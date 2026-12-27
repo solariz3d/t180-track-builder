@@ -4,6 +4,7 @@
 //   idOf(object, material)      which kind of mark a mesh of the hub's is, or null. toldOf(id, geometry): the four numbers a point its shader reads (how strong, of what kind), or null
 //   split(pieces) -> { marks, rest }      a place's pieces (worldplace.js, `mark` says the kind)
 //   laid(piece)   -> [piece]    its triangles, each on the part of a picture that says what its shader would, its height set. materialKey: 'mark_ground' | 'mark_spots' | 'mark_props'
+//   lying(pieces, floors, at) -> pieces      what is laid, put on the ground it belongs to
 //   wear(look, piece)           the material is made in that look (index.js) and the piece handed back
 //   STEPS         how far off they are drawn (worldwrite.js stepped). IS: the names of the materials
 //
@@ -69,6 +70,24 @@ const KINDS = {
 };
 const idOf = (o, m) => [m.name, o.name].find((n) => Object.hasOwn(KINDS, n || '')) || null;
 function toldOf(id, g) { const { told } = KINDS[id]; if (!told) return null; const a = g.attributes[told]; if (!a) throw new Error(`marks: ${id} has no ${told}`); const out = new Float32Array(4 * a.count); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[4 * i + k] = a.getComponent(i, k); return out; }
+// WHERE A MARK LIES: on the highest thing under it that is written, the land, a place's floor or a road, and LIE over that. The heights the hub gives its sheets are for the hub's own floors: beside the game's land, which is
+// thinned, and its roads, which are lifted, they stood from half a centimetre to sixteen over the ground. A piece of a mark with nothing under it is left out
+//   lying(pieces, floors, at) -> pieces     pieces: laid's. floors: [{ positions, indices }]. at(x, z): the land's height, or none
+const LIE = 0.05, UNDER = 0.7, OVER = 0.15, BEND = 0.08, FLAT = 0.6, GRID = 4;   // m: over what it is on; so far under a mark, and over it, its floor is looked for; m a floor bends under one triangle, more is a thing that lies on it; how level a floor is (its up, 0 to 1); m
+function lying(pieces, floors, at = null) {
+  if (!pieces.length) return pieces; const box = [Infinity, Infinity, -Infinity, -Infinity], cells = new Map(), P = [], hold = (x, z) => { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z); };
+  for (const { positions: A } of pieces) for (let i = 0; i < A.length; i += 3) hold(A[i], A[i + 2]);
+  const asked = new Set(); for (const { positions: A, indices: I } of pieces) for (let t = 0; t < I.length; t += 3) { const v = [0, 1, 2].map((k) => 3 * I[t + k]), [x0, x1, z0, z1] = [Math.min(...v.map((q) => A[q])), Math.max(...v.map((q) => A[q])), Math.min(...v.map((q) => A[q + 2])), Math.max(...v.map((q) => A[q + 2]))].map((q) => Math.floor(q / GRID)); for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) asked.add(`${i},${j}`); }
+  for (const { positions: A, indices: I } of floors) for (let t = 0; t < I.length; t += 3) { const v = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], xs = v.map((q) => A[q]), zs = v.map((q) => A[q + 2]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs); if (x1 < box[0] || x0 > box[2] || z1 < box[1] || z0 > box[3]) continue;
+    const e = [0, 1, 2].map((k) => A[v[1] + k] - A[v[0] + k]), f = [0, 1, 2].map((k) => A[v[2] + k] - A[v[0] + k]), n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; if (!(n[1] > FLAT * Math.hypot(...n))) continue; const id = P.length; P.push([xs, zs, v.map((q) => A[q + 1])]);
+    for (let i = Math.floor(Math.max(x0, box[0]) / GRID); i <= Math.floor(Math.min(x1, box[2]) / GRID); i++) for (let j = Math.floor(Math.max(z0, box[1]) / GRID); j <= Math.floor(Math.min(z1, box[3]) / GRID); j++) { const k = `${i},${j}`; if (!asked.has(k)) continue; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(id); } }
+  const floorAt = (x, y, z) => { let best = -Infinity; const take = (h) => { if (h > best && h > y - UNDER && h < y + OVER) best = h; }; if (at) take(at(x, z)); for (const id of cells.get(`${Math.floor(x / GRID)},${Math.floor(z / GRID)}`) || []) { const [xs, zs, ys] = P[id], d = (zs[1] - zs[2]) * (xs[0] - xs[2]) + (xs[2] - xs[1]) * (zs[0] - zs[2]); if (!d) continue; const a = ((zs[1] - zs[2]) * (x - xs[2]) + (xs[2] - xs[1]) * (z - zs[2])) / d, b = ((zs[2] - zs[0]) * (x - xs[2]) + (xs[0] - xs[2]) * (z - zs[2])) / d; if (a < -1e-4 || b < -1e-4 || a + b > 1.0001) continue; take(a * ys[0] + b * ys[1] + (1 - a - b) * ys[2]); } return best; };
+  return pieces.flatMap((p) => { const positions = p.positions.slice(), kept = []; for (let t = 0; t < p.indices.length; t += 3) { const v = [0, 1, 2].map((k) => 3 * p.indices[t + k]), q = v.map((o) => [positions[o], positions[o + 1], positions[o + 2]]), h = q.map((c) => floorAt(...c)); if (!h.every(Number.isFinite)) continue;
+      // a floor that bends under a long triangle: it is raised until its middle and the middles of its sides are over it too
+      let more = 0; for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) { const c = [0, 2].map((k) => w[0] * q[0][k] + w[1] * q[1][k] + w[2] * q[2][k]), own = w[0] * h[0] + w[1] * h[1] + w[2] * h[2], under = floorAt(c[0], own, c[1]); if (under - own < BEND) more = Math.max(more, under - own); }
+      v.forEach((o, k) => { positions[o + 1] = h[k] + LIE + more; }); kept.push(p.indices[t], p.indices[t + 1], p.indices[t + 2]); }
+    return kept.length ? [{ ...p, positions, indices: Uint32Array.from(kept) }] : []; });
+}
 const split = (pieces) => ({ marks: pieces.filter((p) => p.mark), rest: pieces.filter((p) => !p.mark) });
 
 // a piece from corners: each triangle its own three points (worldpoints.js alike makes one of those that are the same)
@@ -99,4 +118,4 @@ function wear(look, p) {
   const { make, need, say } = look.own, name = p.materialKey, on = name.replace(IS, ''); make(name, 'ksPerPixel', 1, {}, [['txDiffuse', need(PICTURE[on]())[0]]], { alphaBlend: 1, depthMode: 1 });
   say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nCAST_SHADOWS = 0\n`); return p;
 }
-module.exports = { idOf, toldOf, split, laid, wear, PICTURE, STRIPS, KINDS, STEPS, IS, LONG };
+module.exports = { idOf, toldOf, split, laid, lying, LIE, wear, PICTURE, STRIPS, KINDS, STEPS, IS, LONG };

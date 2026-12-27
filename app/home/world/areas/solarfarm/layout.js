@@ -107,7 +107,7 @@ export const offLine = (p, x, z) => { let d = Infinity; for (let i = 1; i < p.le
 export const PYLONS = LINES.filter((l) => l.name.startsWith('solar farm')).flatMap((l) => pylons(l, { at: () => 0 }).map((q) => toLocal(P, q.x, q.z))).filter(([x, z]) => Math.abs(x) < 300 && z < 1000);
 // where the ground falls too much along a long tracker, a short one stands at the end of its place by the way, and the rest of the place stays bare: [row, own x of the long one].
 // This file does not read the land: when the land or a way changes, the farm's test says which rows are too steep
-const STEEP = [[130, 22], [137, 52.4], [138, 52.4], [139, 52.7]];
+const STEEP = [[130, 22], [137, 52.4], [138, 52.4], [139, 52.7], [140, 22.5], [141, 22.8]];
 export const ROADSIDE = []; { const Z0 = FENCE.z + 12, Z1 = 712, X0 = -104, X1 = 106, STEP = 0.25;
   // only the stretch of each way that comes near this ground: the road from the gap is kilometres long, and it is asked for each quarter metre of every row
   const ways = ENTRY.map(({ p, half, bank }) => { const m = half + bank, by = (i) => Math.max(p[i - 1][0], p[i][0]) > X0 - m && Math.min(p[i - 1][0], p[i][0]) < X1 + m && Math.max(p[i - 1][1], p[i][1]) > Z0 - m && Math.min(p[i - 1][1], p[i][1]) < Z1 + m, on = p.map((_, i) => i).filter((i) => i && by(i)); return { m, p: on.length ? p.slice(on[0] - 1, on[on.length - 1] + 1) : [] }; });

@@ -71,7 +71,7 @@ def main():
     for o in list(sc.objects):
         if o.name.endswith('_far'): bpy.data.objects.remove(o)
         elif o.type == 'MESH' and o.data.color_attributes: MASKS[0] = o.data.color_attributes[0].name
-    N.block(X(9), X(355), -4.34, 4.34, -.29, 0, 'tar', 0)
+    N.block(X(9), X(355), -N.KERB + .01, N.KERB - .01, -.29, 0, 'tar', 0)
     for e in (-1, 1): N.block(X(12), X(352), e * 4.0 - .06, e * 4.0 + .06, .001, .004, 'line', 0)
     for x0, x1, half, top in RESTS: N.block(x0 - .8, x1 + .8, -half - .8, half + .8, top - 9, top - .01, 'rest', .3)
     surface('concrete', (.36, .305, .24), .9)

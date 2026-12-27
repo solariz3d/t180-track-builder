@@ -5,7 +5,7 @@
 //   one of up to THING m (a length of fence, a barrier) that has no fewer points to give is a card, as long as it was and as high as what one sees of it: a quarter of its faces, the mean over all sides of a round bar
 //   a larger one is given fewer points; where that would cost it more than LOSS of its faces (a mast, a rail: thinner than a cell) it stays as it is, for from afar it would be gone
 'use strict';
-const FEWER = 4, NEAR = 12, LOSS = 0.25, THING = 4.5, CARD = 8, LEAF = 3;   // NEAR: m, the square in which small things are counted together. CARD: a thing of no more triangles is no dearer than a card. LEAF: m, what is a small one among leaves
+const FEWER = 4, NEAR = 12, LOSS = 0.25, THING = 4.5, CARD = 8, LEAF = 3, OWN = ['lap', 'wear', 'homeL', 'homeT', 'hue'];   // OWN: what a point carries, four numbers each. NEAR: m, the square in which small things are counted together. CARD: a thing of no more triangles is no dearer than a card. LEAF: m, what is a small one among leaves
 
 function coarser(p, { cell = 0.6, crowd = p.leafy || p.leafCut !== undefined ? LEAF : 1.5 } = {}) {
   const { positions: P, normals: N, indices: I } = p, n = P.length / 3, nt = I.length / 3; if (!(cell > 0)) throw new Error('worldcoarse: a cell needs a size');
@@ -32,10 +32,10 @@ function coarser(p, { cell = 0.6, crowd = p.leafy || p.leafCut !== undefined ? L
   for (const q of grown) { const own = new Map(), foot = [(q.lo[0] + q.hi[0]) / 2, q.lo[1], (q.lo[2] + q.hi[2]) / 2]; for (const t of q.tris) for (let c = 0; c < 3; c++) { const v = I[3 * t + c]; let k = own.get(v); if (k === undefined) { own.set(v, k = from.length); from.push([v, foot]); } idx.push(k); } }
   const flat = cards.map(({ q, was }) => cardOf(P, I, q, was)); if (!idx.length && !flat.length) return null;
   const pick = (a, w) => { if (!a) return a; const o = new Float32Array(w * from.length); from.forEach(([v], j) => { for (let k = 0; k < w; k++) o[w * j + k] = a[w * v + k]; }); return o; }, positions = pick(P, 3); from.forEach(([, foot], j) => { if (foot) for (let k = 0; k < 3; k++) positions[3 * j + k] = foot[k] + (positions[3 * j + k] - foot[k]) * by; });
-  let less = { ...p, positions, normals: pick(N, 3), uvs: pick(p.uvs, 2), indices: Uint32Array.from(idx) }; if (p.lap) { less.lap = pick(p.lap, 4); less.wear = pick(p.wear, 4); }
+  let less = { ...p, positions, normals: pick(N, 3), uvs: pick(p.uvs, 2), indices: Uint32Array.from(idx) }; const more = OWN.filter((k) => p[k]); for (const k of more) less[k] = pick(p[k], 4);
   if (flat.length) { const n0 = from.length, m = n0 + 8 * flat.length, grow = (a, w, get) => { if (!a) return a; const o = new Float32Array(w * m); o.set(a); flat.forEach((c, j) => { for (let i = 0; i < 8; i++) for (let k = 0; k < w; k++) o[w * (n0 + 8 * j + i) + k] = get(c, i, k); }); return o; }, of = (src, w) => (c, i, k) => src[w * c.of + k];
     const indices = new Uint32Array(idx.length + 12 * flat.length); indices.set(idx); flat.forEach((c, j) => { const o = n0 + 8 * j; indices.set([o, o + 1, o + 2, o, o + 2, o + 3, o + 4, o + 6, o + 5, o + 4, o + 7, o + 6], idx.length + 12 * j); });
-    less = { ...less, positions: grow(less.positions, 3, (c, i, k) => c.at[i % 4][k]), normals: grow(less.normals, 3, (c, i, k) => (k === 1 ? 0.6 : (i < 4 ? 0.8 : -0.8) * c.out[k])), uvs: grow(less.uvs, 2, of(p.uvs, 2)), indices, ...(p.lap ? { lap: grow(less.lap, 4, of(p.lap, 4)), wear: grow(less.wear, 4, of(p.wear, 4)) } : {}) }; }
+    less = { ...less, positions: grow(less.positions, 3, (c, i, k) => c.at[i % 4][k]), normals: grow(less.normals, 3, (c, i, k) => (k === 1 ? 0.6 : (i < 4 ? 0.8 : -0.8) * c.out[k])), uvs: grow(less.uvs, 2, of(p.uvs, 2)), indices, ...Object.fromEntries(more.map((k) => [k, grow(less[k], 4, of(p[k], 4))])) }; }
   return less;
 }
 // the card a thing is seen as from afar: upright, along its longer way over the ground, both its sides

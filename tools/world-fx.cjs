@@ -2,6 +2,7 @@
 //
 //   node tools/world-fx.cjs --out <folder>                       writes fx_*.kn5, the settings, the script, fx.json (what belongs together) and stops_fx.json (cameras on them). Not over a folder that has them, unless --again
 //   node tools/world-fx.cjs --lay <track folder> --from <folder>    lays them in; what lay in it before is taken out first
+//   node tools/world-fx.cjs --lit <track folder> --from <folder>    BEFORE --lay, once the world is written: reads that folder and adds what its lamps light, seen from afar, to the other (src/export/worldglow.js)
 //   node tools/world-fx.cjs --take <track folder>                takes them out: the track's own files are what they were
 //   node tools/world-fx.cjs --count <folder>                     what the files in it come to, and what is drawn of them from the hub and from the dam
 const fs = require('node:fs'), path = require('node:path');
@@ -12,7 +13,7 @@ async function write(out, again) {
   const t0 = Date.now(), say = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s: ${s}`), w = await require('../src/export/worldwhole.js').openWhole({ say }); for (const [name, why] of Object.entries(w.failed)) { console.log(`NOT BUILT: ${name}: ${why}`); process.exitCode = 1; }
   const found = await FX.gather(w); w.close(); say('all of it is found'); const { files, beside, said } = FX.dressFx(found); fs.mkdirSync(out, { recursive: true });
   for (const f of files) fs.writeFileSync(path.join(out, f.name), writeKn5(f.scene)); for (const f of beside) fs.writeFileSync(path.join(out, f.name), f.data);
-  fs.writeFileSync(path.join(out, LAY.STILL), JSON.stringify(found.wet)); fs.writeFileSync(path.join(out, 'stops_fx.json'), JSON.stringify(FX.stopsOf(found), null, 1)); fs.writeFileSync(path.join(out, LAY.LIST), JSON.stringify({ models: files.map((f) => f.name), beside: beside.map((f) => f.name) }));
+  fs.writeFileSync(path.join(out, LAY.STILL), JSON.stringify(found.wet)); fs.writeFileSync(path.join(out, LAY.STOOD), JSON.stringify(found.stood)); fs.writeFileSync(path.join(out, 'stops_fx.json'), JSON.stringify(FX.stopsOf(found), null, 1)); fs.writeFileSync(path.join(out, LAY.LIST), JSON.stringify({ models: files.map((f) => f.name), beside: beside.map((f) => f.name) }));
   for (const [kind, s] of said) console.log(`${kind.padEnd(9)} ${String(s.things).padStart(5)} of them, ${s.meshes} meshes, ${s.triangles} triangles`);
   console.log(`NOT TAKEN, ${found.left.length}:`); for (const q of found.left) console.log(`   ${q.what}: ${q.why}, ${q.n}`); if (found.left.some((q) => q.why === FX.UNSAID)) process.exitCode = 1;
 }
@@ -26,9 +27,10 @@ async function count(dir) {
   const { PLAN, land } = await PLACE.openWorld(); for (const [name, x, z] of [['the hub', 0, 0], ['the dam', PLAN.AREAS.dam.x, PLAN.AREAS.dam.z]]) { const v = fromHere(all, [x, land.at(x, z) + 1.2, z]); console.log(`from ${name}: ${v.meshes} pieces and ${v.triangles} triangles at most in one view`); }
 }
 async function main(argv) {
-  const say = (k) => { const i = argv.indexOf(`--${k}`); if (i < 0) return null; const v = argv[i + 1]; if (!v || v.startsWith('--')) throw new Error(`world-fx: --${k} needs a folder`); return path.resolve(v); }, out = say('out'), lay = say('lay'), take = say('take'), from = say('from'), read = say('count');
+  const say = (k) => { const i = argv.indexOf(`--${k}`); if (i < 0) return null; const v = argv[i + 1]; if (!v || v.startsWith('--')) throw new Error(`world-fx: --${k} needs a folder`); return path.resolve(v); }, out = say('out'), lay = say('lay'), lit = say('lit'), take = say('take'), from = say('from'), read = say('count');
+  if (lit) { if (!from) throw new Error('world-fx: --lit needs --from <folder>'); const t0 = Date.now(), s = require('../src/export/worldglow.js').litInto(lit, from, (f) => console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s: ${f}`)); return console.log(`${s.lamps} lamps in ${s.groups} sheets, ${s.meshes} meshes, ${s.triangles} triangles; ${s.hidden} left out, for a road lies over them`); }
   if (lay) { if (!from) throw new Error('world-fx: --lay needs --from <folder>'); return console.log(`laid into ${lay}: ${LAY.layFolder(from, lay).join(', ')}`); } if (take) return console.log(`taken out of ${take}: ${LAY.takeFolder(take).join(', ') || 'nothing was in it'}`); if (read) return count(read);
-  if (!out) throw new Error('world-fx: --out, --lay, --take or --count <folder>'); return write(out, argv.includes('--again'));
+  if (!out) throw new Error('world-fx: --out, --lit, --lay, --take or --count <folder>'); return write(out, argv.includes('--again'));
 }
 module.exports = { fromHere };
 if (require.main === module) main(process.argv.slice(2)).then(() => process.exit(process.exitCode || 0), (e) => { console.error(e.stack); process.exit(1); });

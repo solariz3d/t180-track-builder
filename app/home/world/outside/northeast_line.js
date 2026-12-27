@@ -12,8 +12,9 @@
 // One that ends on a climb (into) ends on that climb's first point, in its direction, at its height and at its grade, and names it, so no edge shows where the climb begins.
 // One that ends on the floor (to) ends on a round of tar to turn on.
 import { fallAt } from './roadline.js';
+import { roadWide } from './widths.js';
 
-const VALLEY = { kind: 'paved', w: 8, shoulder: 0.7, gravel: 1.2, dark: true, grid: 5 };
+const VALLEY = { kind: 'paved', w: roadWide(8), shoulder: 0.7, gravel: 1.2, dark: true, grid: 5 };
 const RISE = 8;   // m before a climb's first point: where the ground's grade gives way to the climb's
 const ROUND = 20;   // m: the radius of a round at a road's end, to the middle of its tar
 const FORK = [30, 60, 90];   // m along a fork: where it takes the height of the road it leaves; a plan's own heights begin after them

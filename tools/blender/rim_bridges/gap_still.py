@@ -40,7 +40,7 @@ def main():
         if o.name.endswith('_far') != ('far' in a): bpy.data.objects.remove(o)
         elif o.type == 'MESH' and o.data.color_attributes: S.MASKS[0] = o.data.color_attributes[0].name
     x0, x1 = B.DECK
-    for y0, y1, z0, z1, mat in [(-4.34, 4.34, -.29, 0, 'tar')] + [(e * 4 - .06, e * 4 + .06, .001, .004, 'line') for e in (-1, 1)]:
+    for y0, y1, z0, z1, mat in [(-B.KERB + .01, B.KERB - .01, -.29, 0, 'tar')] + [(e * 4.3 - .06, e * 4.3 + .06, .001, .004, 'line') for e in (-1, 1)]:
         B.loft([[B.V((x, y, up(x, z))) for y, z in ((y0, z0), (y1, z0), (y1, z1), (y0, z1))] for x in (x0 - 3, x1 + 3)], mat)
     for what, a0, a1, half, z in seats: B.block(a0 - .8, a1 + .8, -half - .8, half + .8, z - 7, z - .01, 'rest', .3)
     S.surface('concrete', (.36, .305, .24), .9)

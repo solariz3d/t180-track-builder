@@ -12,7 +12,7 @@
 'use strict';
 const { REPEAT } = require('./worldskin.js');
 const UNIT = REPEAT.cliff, FIT = 4, BIT = UNIT / FIT, CELL = 10, FREE = 2, NEAR = 3;   // m; CELL: the plan is walked in squares so wide; FREE: units left empty between two pieces; NEAR: squares round a coarse face in which its piece is looked for
-const BIG = 2000, THINS = [0, 0.3, 0.4, 0.5];   // on a crowded sheet a piece of more than BIG squares that fills less than such a share of the box round it is cut in two before it is laid: the long thin ones waste the room
+const TRIES = [[2000, 0], [2000, 0.3], [2000, 0.4], [2000, 0.5], [500, 0.25], [500, 0.35], [1000, 0.3], [8000, 0.3]];   // [big, thin], one after another until all fits: on a crowded sheet a piece of more than `big` squares that fills less than the share `thin` of the box round it is cut in two before it is laid: the long thin ones waste the room. Near the limit it is chance which one fits, so there are several; a sheet keeps the first that does, so add only at the end
 const LEAN = 0.7;   // a face this near to looking both ways may be laid either way: no metre on it is then drawn more than half as long again
 const BESIDE = 1;   // squares: rock no further behind other rock than this is the same cliff, and may share a dot with it
 const WAYS = [[true, false], [true, true], [false, false], [false, true]];   // alongZ, back
@@ -75,13 +75,13 @@ function halved(p, { at, cols }) {
 }
 
 // the pieces beside each other, the largest first, each at the first spot from below where it and FREE round it is free. One for which no spot is left is cut in two; null where that does not help either. Sixteen of its squares, a repeat of the scan each way, are asked at once
-function layOut(land, sheet, wallNy) { const S = squares(land, sheet, wallNy); for (const thin of THINS) { const l = laid(S, sheet, thin); if (l) return l; } throw new Error(`worldwalls: the steep faces of the sheet at ${sheet.x0}, ${sheet.z0} do not fit on its lower half`); }
-function laid(S, sheet, thin) {
+function layOut(land, sheet, wallNy) { const S = squares(land, sheet, wallNy); for (const [big, thin] of TRIES) { const l = laid(S, sheet, big, thin); if (l) return l; } throw new Error(`worldwalls: the steep faces of the sheet at ${sheet.x0}, ${sheet.z0} do not fit on its lower half`); }
+function laid(S, sheet, big, thin) {
   const W = Math.floor(sheet.wide / UNIT), H = Math.floor(sheet.deep / UNIT), room = new Uint16Array(W * H), owner = new Int32Array(W * H * FIT * FIT).fill(-1), hints = new Map(), all = []; let used = 0, cuts = 0;
   const larger = (a, b) => b.size - a.size || a.way - b.way || a.squares[0] - b.squares[0], line = pieces(S).map(shaped).sort(larger);
   const queue = (two, at) => { for (const q of two) { let lo = at + 1, hi = line.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (larger(line[mid], q) <= 0) lo = mid + 1; else hi = mid; } line.splice(lo, 0, q); } };
   const spotFor = (p, keys, bits, from) => { const n = keys.length; for (let y = Math.floor(from / W), x = from % W; y + p.h <= H; y++, x = 0) for (const end = W - p.w; x <= end; x++) { const o = y * W + x; let k = 0; while (k < n && !(room[o + keys[k]] & bits[k])) k++; if (k === n) return o; } return -1; };
-  for (let at = 0; at < line.length; at++) { const p = line[at], m = new Map(), n0 = p.size; line[at] = null; if (n0 > BIG && n0 < thin * p.w * p.h * FIT * FIT) { const two = halved(p, S); if (two) { cuts++; queue(two, at); continue; } } for (let i = 0; i < n0; i++) { const key = (p.r[i] >> 2) * W + (p.c[i] >> 2); m.set(key, (m.get(key) || 0) | (1 << ((p.r[i] & 3) * 4 + (p.c[i] & 3)))); }
+  for (let at = 0; at < line.length; at++) { const p = line[at], m = new Map(), n0 = p.size; line[at] = null; if (n0 > big && n0 < thin * p.w * p.h * FIT * FIT) { const two = halved(p, S); if (two) { cuts++; queue(two, at); continue; } } for (let i = 0; i < n0; i++) { const key = (p.r[i] >> 2) * W + (p.c[i] >> 2); m.set(key, (m.get(key) || 0) | (1 << ((p.r[i] & 3) * 4 + (p.c[i] & 3)))); }
     // (asked in an order that jumps about in it, so that a spot that is taken is soon known)
     const list = [...m], n = list.length, keys = new Int32Array(n), bits = new Uint16Array(n); let step = Math.max(1, Math.round(n * 0.618)); const gcd = (a, b) => (b ? gcd(b, a % b) : a); while (gcd(step, n) !== 1) step++; for (let k = 0; k < n; k++) [keys[k], bits[k]] = list[(k * step) % n];
     const like = `${Math.min(p.w, 12)},${Math.min(p.h, 12)},${Math.floor(Math.log2(n0) * 2)}`, from = hints.get(like) || 0; let spot = spotFor(p, keys, bits, from); if (spot < 0 && from) spot = spotFor(p, keys, bits, 0);

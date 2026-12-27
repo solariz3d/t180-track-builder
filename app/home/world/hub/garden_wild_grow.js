@@ -87,7 +87,7 @@ export function atlas(seed = 7) {
 }
 
 // ---- the shapes. Every vertex: position, normal, uv (in the cuttings; x under 0: solid), aLeaf and aBark (its two colours, linear; aBark.w how open it lies to the sky, 0..1) ----
-const COL = { creosote: [[0.168, 0.152, 0.082], [0.125, 0.092, 0.066]], bursage: [[0.225, 0.195, 0.125], [0.125, 0.095, 0.07]], grass: [[0.47, 0.345, 0.175], [0.33, 0.225, 0.12]], joshua: [[0.128, 0.132, 0.068], [0.245, 0.185, 0.125]] };
+export const COL = { creosote: [[0.168, 0.152, 0.082], [0.125, 0.092, 0.066]], bursage: [[0.225, 0.195, 0.125], [0.125, 0.095, 0.07]], grass: [[0.47, 0.345, 0.175], [0.33, 0.225, 0.12]], joshua: [[0.128, 0.132, 0.068], [0.245, 0.185, 0.125]] };
 const CELLS = { creosote: [0, 0], bursage: [0.5, 0], grass: [0, 0.5], joshua: [0.5, 0.5] };
 function builder(kind) {
   const pos = [], nor = [], uv = [], leaf = [], bark = [], [LC, BC] = COL[kind], [cu, cv] = CELLS[kind];

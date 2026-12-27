@@ -2,11 +2,12 @@
 // meets, and at a canyon's closed end a round to turn in (plantgap_line.js, solarback_line.js, southgap_line.js). Pure.
 //
 //   floorRoads(PLANS, { layRoad, ROADS }) -> [road, ...]     rows for network.js. ROADS: the rows that stand before these; a plan may also end on one laid before it here
-//     PLANS   [{ name, w, corners, heights, turn? }]   corners and heights as layRoad takes them, but an end that stands on another road is [its name, x, z]: the place on that
+//     PLANS   [{ name, w, corners, heights, turn? }]   w as widths.js roadWide() takes it; corners and heights as layRoad takes them, but an end that stands on another road is [its name, x, z]: the place on that
 //             road nearest to there, at its height (its first or last height is then that road's own, and what stands in heights is not read). A road that begins on another keeps the height of
 //             that one's tar, at the edge it leaves by, until its own tar is clear of it: a plan's heights begin CLEAR metres after that. turn: the radius of the round at its last point
 //   ranksOf(PLANS, own?), mouthsOf(PLANS)     their rows for roadside/ring/ranks.js and hub/roads_joins.js: a mouth where an end stands on another road
 import { fallAt } from './roadline.js';
+import { roadWide } from './widths.js';
 const CLEAR = 22, BESIDE = 3.5;   // m along; and between the two tars, for the bank of the one is not to begin under the other's edge
 const BANK = { kind: 'paved', shoulder: 0.7, gravel: 1.2, dark: true, grid: 5 }, ROUND = ', the round';
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), mix = (a, b, t) => a + (b - a) * t;
@@ -15,8 +16,8 @@ function on(road, at) { let best = 1e9, q = null; for (let i = 1; i < road.p.len
 
 export function floorRoads(PLANS, { layRoad, ROADS }) {
   const all = [...ROADS], rows = [];
-  for (const { name, w = 8, corners, heights, turn } of PLANS) {
-    const y = heights.map((h) => [...h]), last = corners.length - 1, line = corners.map((c, i) => { if (typeof c[0] !== 'string') return c; const host = all.find((r) => r.name === c[0]); if (!host) throw new Error(`floor roads: ${name} ends on ${c[0]}, which is not laid yet`);
+  for (const { name, w: rank = 8, corners, heights, turn } of PLANS) {
+    const w = roadWide(rank), y = heights.map((h) => [...h]), last = corners.length - 1, line = corners.map((c, i) => { if (typeof c[0] !== 'string') return c; const host = all.find((r) => r.name === c[0]); if (!host) throw new Error(`floor roads: ${name} ends on ${c[0]}, which is not laid yet`);
       const q = on(host, [c[1], c[2]]); if (q.y !== null) y[i ? y.length - 1 : 0][1] = q.y; return q.at; });
     if (typeof corners[0][0] === 'string') { const host = all.find((r) => r.name === corners[0][0]);
       if (host.y) { const { p, s } = layRoad({ corners: line, heights: [[0, 0], ['end', 0]] }), k = p.findIndex((q) => on(host, q).d >= (host.w + w) / 2 + BESIDE), off = on(host, p[k]), first = on(host, p[Math.min(k, 2)]); y.splice(0, y.findIndex((h) => h[0] === 'end' || h[0] > s[k] + CLEAR), [0, y[0][1] + first.fall], [s[k], off.y + off.fall, Math.min(24, s[k])]); } }
