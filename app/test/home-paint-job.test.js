@@ -48,6 +48,16 @@ test('a design moved is laid again as a whole: nothing of it stays where it was'
   const { J } = opened(), { id } = put(J), l = J.state().layers[0], eye = [-6, 0.6, 1.4], hit = J.hit(eye, [1, 0, 0]), p = J.placed(l.data.placement, 'moved', { view: { ...VIEW, eye }, hit });
   J.put({ design: plain(), spec: { kind: 'shape' }, placement: p, id }); const q = picture(J, 'One.dds'); assert.deepEqual(points(q, HIT), OWN); assert.deepEqual(points(q, dot(0.85, 0.5)), [255, 0, 0, MASK]); assert.equal(J.state().layers.length, 1);
 });
+test('a design that meets no paint leaves nothing behind: no layer, nothing to undo', () => {
+  const { J } = opened(), r = put(J, { hit: { ...J.hit(VIEW.eye, VIEW.forward), at: [-1.5, 6, 0] }, view: { ...VIEW, eye: [-6, 6, 0] } }); assert.equal(r.area, 0); assert.equal(r.id, null); assert.deepEqual(r.state.layers, []); assert.equal(r.state.undo, false);
+});
+test('a design on the front goes into the second picture and leaves the first alone', () => {
+  const { J } = opened(), eye = [0, 0.6, 8], view = { eye, right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, -1] }; put(J, { view, hit: J.hit(eye, view.forward) }); const p = J.pack(), two = picture(J, 'two.dds');
+  assert.deepEqual(points(two, 4 * (Math.floor(0.26 * S) * S + S / 2)), [255, 0, 0, 255]); assert.deepEqual(points(two, 0), [10, 20, 30, 255]); const one = p.pictures.find((q) => q.name === 'One.dds'); if (one) for (let i = 0; i < one.rgba.length; i += 4) assert.equal(one.rgba[i], OWN[0]);
+});
+test('kept layers are refused when the body is laid out in another size now', () => {
+  const a = opened().J; put(a); const other = car(); other.textures[0].bytes = png(1024, 1024, () => OWN); assert.throws(() => opened({}, { read: other, layers: a.pack().layers }), /another size/);
+});
 test('a second stroke of the brush joins the first on one layer', () => {
   const { J } = opened(), a = put(J, { spec: { kind: 'brush' } }), hit = J.hit([-6, 0.6, 1.4], [1, 0, 0]); J.put({ design: plain([0, 0, 255, 255]), spec: { kind: 'brush' }, view: { ...VIEW, eye: [-6, 0.6, 1.4] }, hit, w: 0.5, h: 0.5, onto: a.id });
   const q = picture(J, 'One.dds'); assert.equal(J.state().layers.length, 1); assert.deepEqual(points(q, HIT), [255, 0, 0, MASK]); assert.deepEqual(points(q, dot(0.85, 0.5)), [0, 0, 255, MASK]);

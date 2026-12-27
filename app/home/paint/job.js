@@ -156,7 +156,7 @@ function createJob() {
   function put({ design, spec, name = 'Design', placement, view: eye, hit: at, w, h, turn = 0, flat = false, reach, mirror = false, reads = false, id = null, onto = null, key = null }) {
     if (!sheets.length) throw new Error('this car has no layout for a design');
     const p = placement || P.place(L, eye, at, { w, h, turn, flat, ...(reach ? { reach } : {}) }), data = { ...spec, placement: p, mirror, reads }; let twice = 0, area = 0, mine = id || onto;
-    const step = (doc) => { let d = doc; if (!mine) { mine = `L${d.next}`; d = E.add(d, { type: 'pixels', name }); } const g = laid(d, mine, { design, placement: p, mirror, reads }, data, !!onto); twice = g.twice; area = g.area; return g.doc; };
+    const step = (doc) => { let d = doc; if (!mine) { mine = `L${d.next}`; d = E.add(d, { type: 'pixels', name }); } const g = laid(d, mine, { design, placement: p, mirror, reads }, data, !!onto); twice = g.twice; area = g.area; if (!(area > 0) && !id) { mine = onto; return doc; } return g.doc; };   // nothing of it on the paint: no layer, and no step back
     hidden = null; if (key) ed.joined(key, step, name); else ed.edit(name, step);
     return shown({ id: mine, twice, area });
   }

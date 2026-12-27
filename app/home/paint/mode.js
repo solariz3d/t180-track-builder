@@ -106,9 +106,9 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
       S.hit = r.hit; S.hitAt = m; if (r.hit) S.far = r.hit.far; if (S.held === h && h) h.lie = r.placement; pointed(); } catch (e) { failed(e); } finally { aiming = false; if (S.mouse !== m && S.mouse) aim(); }
   }
   function pointed() {   // what the last answer means
-    const h = S.hit, turning = press && press.slip; pane.style.cursor = turning ? 'grabbing' : S.held && h && h.paint ? 'none' : S.held ? 'not-allowed' : S.tool === 'brush' && h && h.paint ? 'none' : S.tool === 'parts' && h && h.part ? 'pointer' : 'grab';
-    P.glow(S.tool === 'parts' && h && !turning ? h.part : null);
-    if (S.held && !turning) sayIt(h && h.paint ? 'Click to put it there. Wheel: size. Shift and wheel: turn.' : h ? 'Not here: this part has no layout. Any of the painted body will do.' : 'Point at the car.');
+    const h = S.hit, turning = press && press.slip, over = S.held && h && (h.paint || !S.held.flat); pane.style.cursor = turning ? 'grabbing' : over ? 'none' : S.held ? 'not-allowed' : S.tool === 'brush' && h && h.paint ? 'none' : S.tool === 'parts' && h && h.part ? 'pointer' : 'grab';
+    P.glow(S.tool === 'parts' && h && !turning && h.part !== S.part ? h.part : null);
+    if (S.held && !turning) sayIt(over ? 'Click to put it there. Wheel: size. Shift and wheel: turn.' : h ? 'Not here: this part has no layout. Any of the painted body will do.' : 'Point at the car.');
   }
   const canvases = new Map();
   /** A design's picture, drawn once for each look of it. */
@@ -120,7 +120,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
     if (!open || !P) return; raf = win.requestAnimationFrame(frame);
     if (S.mouse && !grab && !stroke && (S.mouse !== S.hitAt || !P.still())) aim();
     if (stroke) strokeOn(); else if (grab && grab.placement) show(grab.spec, grab.placement, grab.opacity);
-    else if (S.held && S.hit && S.hit.paint && S.mouse && !(press && press.slip)) { const [w, h] = shapeOf(S.held.spec, S.held.size), p = S.held.flat ? S.held.lie : heldAt(P.view(), spotOf(P.ray(S.mouse.x, S.mouse.y)), w, h, S.held.turn); if (p) show(S.held.spec, p, 1); }
+    else if (S.held && S.hit && (S.hit.paint || !S.held.flat) && S.mouse && !(press && press.slip)) { const [w, h] = shapeOf(S.held.spec, S.held.size), p = S.held.flat ? S.held.lie : heldAt(P.view(), spotOf(P.ray(S.mouse.x, S.mouse.y)), w, h, S.held.turn); if (p) show(S.held.spec, p, 1); }
     else if (popped) { const u = (win.performance.now() - popped.t) / N.design.pop, k = N.design.popFrom + (1 - N.design.popFrom) * (1 - Math.pow(1 - Math.min(1, u), 3)); if (popped.done && u >= 1) { popped = null; P.letGo(); } else show(popped.spec, { ...popped.p, w: popped.p.w * k, h: popped.p.h * k }, 1); }
     else P.letGo();
     handles();
@@ -167,7 +167,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
     P.nearer(up); }, { passive: false });
   async function click(p) {
     S.mouse = { x: p[0], y: p[1] }; if (S.takes === null) return; while (aiming) await frames(); await aim();
-    if (S.held) { if (S.hit && S.hit.paint) await drop(); return; } if (S.tool === 'parts') { S.part = S.hit ? S.hit.part : null; return refresh(); } if (S.tool !== 'brush') await pick(p);
+    if (S.held) { if (S.hit && (S.hit.paint || !S.held.flat)) await drop(); return; } if (S.tool === 'parts') { S.part = S.hit ? S.hit.part : null; return refresh(); } if (S.tool !== 'brush') await pick(p);
   }
   async function pick(p) { const id = S.takes ? await run('pick', [P.view().eye, P.ray(...p)]) : null; S.sel = id; if (id) S.tool = null; refresh(); if (id) sayIt('Pull its frame to move it. Its corners size, turn, mirror and remove it.'); }
 
@@ -175,7 +175,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   async function lay(spec, placement, more = {}) { const { placement: _p, mirror = false, reads: _r, ...bare } = spec; return edit('put', { design: pointsOf(bare), spec: bare, placement, mirror, reads: !!READS[bare.kind], name: WORD[bare.kind === 'shape' ? 'shapes' : bare.kind], ...more }); }
   async function drop() {
     const h = S.held, v = P.view(), [w, hh] = shapeOf(h.spec, h.size), p = h.flat ? h.lie : heldAt(v, S.hit.at, w, hh, h.turn); if (!p) return; S.held = null; S.tool = null; const mine = popped = { spec: h.spec, p, t: win.performance.now(), done: false };
-    try { const r = await lay({ ...h.spec, mirror: h.mirror }, p); S.sel = r.id; if (!(r.area > 0)) sayIt('Nothing of it lies on the paint there.'); else if (!(r.twice > 0.01)) sayIt('It is on the car. Pull its frame to move it, or turn the car and go on.'); } finally { mine.done = true; refresh(); }
+    try { const r = await lay({ ...h.spec, mirror: h.mirror }, p); S.sel = r.id; if (!(r.area > 0)) { hold(h.spec, { size: h.size, turn: h.turn, flat: h.flat, mirror: h.mirror }); sayIt('Nothing of it would lie on paint there. The painted body is what takes a design.'); } else if (!(r.twice > 0.01)) sayIt('It is on the car. Pull its frame to move it, or turn the car and go on.'); } finally { mine.done = true; refresh(); }
   }
   /** The chosen design once more, with other values: another colour, word or side. */
   async function again(values, key) { const l = sel(), d = l && { ...specOf(l), ...values }; if (!l || !d.placement) return; let p = d.placement; if (values.text !== undefined || values.design !== undefined) { const [w, h] = shapeOf(d, 1), k = p.h / h; p = sized(p, clamp(w * k, 0.01, 11), p.h); } await lay(d, p, { id: l.id, ...(key ? { key: `${key} ${l.id}` } : {}) }); }

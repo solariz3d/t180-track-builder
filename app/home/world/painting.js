@@ -15,7 +15,7 @@ import { materialReference, uniform, texture, positionGeometry, normalGeometry, 
 const STEEP = 0.12, FULLY = 0.22, NEAR = 0.01;   // src/paint/lay.js's: how far a surface may lean away
 const RAD = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** The camera round the car: metres, degrees, milliseconds. */
-export const EYE = Object.freeze({ target: 0.42, dist: 8.9, pitch: 9, turned: 38, near: 3.2, far: 11, up: 78, down: 2, glide: 700, back: 600, follow: 40, wheel: 1.08, radPerPx: 0.008, degPerPx: 0.25 });
+export const EYE = Object.freeze({ target: 0.42, dist: 8.9, pitch: 18, turned: 38, near: 3.2, far: 11, up: 78, down: 2, glide: 700, back: 600, follow: 40, wheel: 1.08, radPerPx: 0.008, degPerPx: 0.25 });
 /** What a kind of finish is here, as near as this material comes to the game's (src/paint/skin/finish.js KINDS). */
 export const FINISH = Object.freeze({
   gloss: { roughness: 0.38, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04 }, matte: { roughness: 0.85, metalness: 0, clearcoat: 0.0001, clearcoatRoughness: 1 },
@@ -120,7 +120,7 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
     tint(name, colour, { whole = false, full = 255 } = {}) { for (const m of of(name)) { m.full = full / 255; if (!colour) m.tint.set(1, 1, 1, 0); else m.tint.set(...[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255), whole ? 1 : 2); } },
     finish(name, kind) { for (const m of of(name)) Object.assign(m, kind && FINISH[kind] ? FINISH[kind] : m.was); },
     /** Brighter under the pointer, for the parts. */
-    glow(name) { for (const m of mats) { const on = !!name && m.picture === name; m.emissive.setScalar(on ? 0.07 : 0); } },
+    glow(name) { for (const m of mats) { const on = !!name && m.picture === name; m.emissive.setScalar(on ? 0.03 : 0); } },
     /** The design in hand: its picture is a canvas, sent once for each `key`; `win` the part of it that is the design (0..1). */
     hold(source, key, placement, opacity = 1, win = null) {
       let h = hands.get(source);
