@@ -35,7 +35,7 @@
 //   world.show(on)  the page's word on whether the world shows: false while a mode covers it (L322: the loop asks for no frame until true; loop.js)
 //   world.W      the measuring surface (the timing table's harness reads it)
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
-import { uniform, texture as pictureOf, mix, vec3, vec4 } from '../../vendor/three/build/three.tsl.js';
+import { uniform, materialReference, mix, vec3, vec4 } from '../../vendor/three/build/three.tsl.js';
 import { makeScenePass } from './scenepass.js';   // the pass the world is drawn in, and its attachments
 import { createLend } from './lend.js';   // the same world drawn for the track builder, from its camera
 import { createReplay } from './replay.js';  // what has not changed is not worked out again to be drawn
@@ -142,8 +142,11 @@ const isDds = (b) => b.length >= 4 && b[0] === 0x44 && b[1] === 0x44 && b[2] ===
 const propA = (m, name) => { const p = m.props.find((x) => x.name === name); return p ? p.a[0] : 0; };
 // the pictures pbrFor puts on; a material names others (gloss maps, a fine grain) that no draw reads, so they are not read either
 const sampler = (m, name) => { const s = shownPictures(m).find((x) => x.slot === name); return s ? s.texture : null; };
-// a paint laid over a grey base (kn5car.js shownPictures): the material's map is the paint, and the base is told of here, for whoever sends a set's pictures to the card
-const baseUnder = new WeakMap(), picturesOf = (m) => [m.map, m.normalMap, baseUnder.get(m)].filter((p) => p && p.image);
+// a paint laid over a grey base (kn5car.js shownPictures): the material's map is the paint, its `base` the grey under it. The game's own sum: the base times the paint, as far as the base's alpha is 0.
+// ONE GRAPH FOR ALL OF THEM, which finds each material's own pictures: three knows a shader again by the graph it was made from, so with a graph of its own every skin would be a new shader
+const paintOver = (() => { const base = materialReference('base', 'texture'); return vec4(base.rgb.mul(mix(materialReference('map', 'texture').rgb, vec3(1), base.a)), 1); })();
+class PaintedMaterial extends THREE.MeshPhysicalNodeMaterial { constructor(p) { super(); this.base = null; this.colorNode = paintOver; this.setValues(p); } }   // (base: a clone takes it along)
+const picturesOf = (m) => [m.map, m.normalMap, m.base].filter((p) => p && p.image);
 function pbrFor(m, tex) {
   const exp = propA(m, 'ksSpecularEXP') || 1, rough = Math.min(1, Math.max(0.04, Math.sqrt(2 / (exp + 2))));
   const p = { color: 0xffffff, roughness: rough, metalness: 0, side: THREE.FrontSide };
@@ -156,9 +159,7 @@ function pbrFor(m, tex) {
   if (m.alphaBlend) Object.assign(p, { transparent: true, depthWrite: false, roughness: 0.05 });
   if (m.alphaTested) Object.assign(p, { alphaTest: 0.5 });
   const paint = sampler(m, 'txDetail'), over = paint && p.map && tex(paint, true); if (paint && !over) console.error(`a car stands without its paint: ${paint} (${m.name}) did not come`);
-  if (!over) return new THREE.MeshPhysicalMaterial(p);
-  // the game's own sum: the base times the paint, as far as the base's alpha is 0
-  const o = new THREE.MeshPhysicalNodeMaterial({ ...p, map: over }), base = pictureOf(p.map); o.colorNode = vec4(base.rgb.mul(mix(pictureOf(over).rgb, vec3(1), base.a)), 1); baseUnder.set(o, p.map); return o;
+  return over ? new PaintedMaterial({ ...p, map: over, base: p.map }) : new THREE.MeshPhysicalMaterial(p);
 }
 
 class T180World extends HTMLElement {
