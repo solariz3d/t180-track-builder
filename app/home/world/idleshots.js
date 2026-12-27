@@ -8,6 +8,7 @@
 //
 // EDITING
 //   IDLE_S      seconds with no input before the cameras start; 0 turns them off
+//   RARE        the families that are a rare sight, and that one shot in how many is of them; null: every shot comes as often as any other
 //   a shot      { name, family, about, lens, dur, kind, ev, evNight, cam: [from, to], look: [from, to] } and, where it has them, out, dip, needs, least, air, off
 //     about     one word for what it is a picture of (front, rear, side, wheel, whole, row, gate, spiral, edge, roof, hub, dam and so on), so two of a kind stay apart
 //     lens      mm on a 36 mm wide frame: one of 24, 28, 35, 40, 50, 85, 135        dur     seconds on screen
@@ -50,6 +51,7 @@ const ENTRY_S = 1.5;    // s: the ease from the hub's own camera into the first 
 const RETURN_S = 0.5;   // s: any input glides back to the hub's camera in this time (and the exposure with it); the input still does what it does
 const DIP_S = 0.8;      // s: a dip through dark, half out and half in, on a cut marked dip
 const CUT_FAR = 15;     // m: a return from further than this cuts instead of gliding
+const RARE = { families: ['hub', 'world'], every: 100 };   // the outside: one shot in a hundred, some quarter of an hour of idling
 
 // what stands close round the hub: the small round place behind it, on the line of the way out at its back, which moves with the number of cars; and the end of the aqueduct
 const BESIDE = [['back', 19], [48.5, 12]];
@@ -211,7 +213,7 @@ const SHOTS = [
 
 for (const s of SHOTS) for (const [k, x] of Object.entries({ needs: [], least: 1, air: 1, out: false, dip: false })) if (s[k] === undefined) s[k] = x;   // what a shot does not say
 
-const api = { IDLE_S, ENTRY_S, RETURN_S, DIP_S, CUT_FAR, SHOTS };
+const api = { IDLE_S, ENTRY_S, RETURN_S, DIP_S, CUT_FAR, RARE, SHOTS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180IdleShots = api;
 })();

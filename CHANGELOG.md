@@ -460,6 +460,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The idle cameras stay inside the hub, and a shot from outside is a rare sight:** about one in a hundred, where it was more than half. The inside shots take turns as before. `RARE` in `app/home/world/idleshots.js` sets it.
 - **A race needs opponents with a driver the hub stands behind, and there is none for a T-180 yet.** The Drive page says so in one line and every other session goes. A preset or a grid kept from before keeps its cars, and starts no race with a T-180, a proto or the beginners' car in an opponent's place. Cars outside that family race as before, with the game's own driver. One place decides, for the page and for the launch alike: `src-tauri/src/driver.rs`.
 - **The hub's pictures from Blender may take 340 MB in all, where the cap was 256.** The finished places bring 175 MB of their own; each piece stood under the cap and all together stood over it. Measured on the graphics card with the hub open: 0.14 GB more than before, and 0.26 GB more after a visit to nine places. `tools/hub-assets.cjs` `CAPS`.
 - **A view along the roads is at most 12 far draws again.** With the wider roads the stone walls seen from afar had come to lie in three quarters of the map where one is enough, and 277 views took a draw or two more than they may. `roadside/index.js` `FEW`.

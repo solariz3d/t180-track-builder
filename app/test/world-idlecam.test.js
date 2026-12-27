@@ -7,7 +7,8 @@ const assert = require('node:assert/strict');
 const { createTurn, createTables, TURN } = require('../home/world/turn.js');
 const { createIdle, rollPicks, isInput, LENSES } = require('../home/world/idlecam.js');
 const { checkShots, poseOf, measuresOf } = require('../home/world/idleplace.js');
-const T = require('../home/world/idleshots.js');
+const SHIPPED = require('../home/world/idleshots.js');
+const T = { ...SHIPPED, RARE: null };   // every shot taking turns: the rules of the picking. What the shipped table keeps rare has its own tests, at the end
 
 const FRAME = 1 / 60;
 const ROOMS = {}; let hubSizes, CARS;
@@ -351,4 +352,29 @@ test('a shot out on the land draws from its own clear air on, and the hub\'s cam
   const idle = director({ table: T, cars: CARS_API }); idle.start(6); let far = 0, close = 0;
   for (let k = 0; k < 60 * 200; k++) { const r = idle.frame(FRAME, HUB, 1), s = T.SHOTS[idle.state().index]; if (s.out && s.dip) { far++; assert.equal(r.near, s.air * 0.7, s.name); } else { close++; assert.equal(r.near, undefined, s.name); } }
   assert.ok(far > 100 && close > 100); idle.input(); assert.equal(idle.frame(FRAME, HUB, 1).near, undefined);
+});
+
+// ---- the rare ones: the shots from outside ----
+const outside = (s) => ['hub', 'world'].includes(s.family);
+test('as shipped, about one shot in a hundred is from outside, wherever a run stands', () => {
+  for (const seed of [1, 2, 3]) { const R = roll(SHIPPED, { seed }), at = R.seq.map((p, k) => (outside(p.shot) ? k : -1)).filter((k) => k >= 0);
+    assert.ok(at.length > 60 && at.length < 140, `${at.length} of 10,000`); assert.ok(at[0] > 0, 'never the first of a run'); }
+});
+test('as shipped, no cut rule is broken, and an inside shot comes again only after most of the inside ones', () => {
+  const R = roll(SHIPPED), inside = SHIPPED.SHOTS.filter((s) => !outside(s)).length, bad = breaksOf(R.seq, measuresOf(ROOMS[7]), inside);
+  assert.deepEqual(bad.slice(0, 8), []); assert.deepEqual([R.early, R.broken], [0, 0]);
+});
+test('as shipped, every inside shot has its turns, and different ones come from outside', () => {
+  const R = roll(SHIPPED), n = new Map(); for (const p of R.seq) n.set(p.shot, (n.get(p.shot) || 0) + 1);
+  const ins = SHIPPED.SHOTS.filter((s) => !outside(s)), mean = 9900 / ins.length;
+  for (const s of ins) assert.ok(n.get(s) > mean * 0.5 && n.get(s) < mean * 1.6, `${s.name}: ${n.get(s)} times, the others ${mean.toFixed(0)}`);
+  assert.ok(SHIPPED.SHOTS.filter((s) => outside(s) && n.get(s)).length > 20);
+});
+test('as shipped, the director run by the hour keeps to it, and a run begins inside', () => {
+  let out = 0, all = 0; for (let seed = 1; seed <= 4; seed++) { const idle = director({ table: SHIPPED, cars: CARS_API, seed }); idle.start(); const seen = shownBy(idle, 3600), st = idle.state(); assert.deepEqual([st.early, st.broken, st.swapped], [0, 0, 0]);
+    const o = seen.map((x) => outside(SHIPPED.SHOTS.find((s) => s.name === x))); assert.equal(o[0], false); out += o.filter(Boolean).length; all += o.length; }
+  assert.ok(all > 1500 && out > 3 && out < 40, `${out} of ${all}`);
+});
+test('with nothing inside ready the hub\'s camera stands: no shot from outside steps in', () => {
+  const ins = new Set(SHIPPED.SHOTS.filter((s) => !outside(s)).map((s) => s.name)), idle = director({ table: SHIPPED, cars: CARS_API, stage: { stands: (n) => !ins.has(n) } }); idle.start(); run(idle, 60); assert.equal(idle.state().state, 'wait');
 });
