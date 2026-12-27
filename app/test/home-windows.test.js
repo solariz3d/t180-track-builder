@@ -149,7 +149,8 @@ test('the hub\'s page loads only the app\'s own files, with no inline script, an
     assert.ok(!/^[a-z]+:/i.test(src), `a script from elsewhere: ${src}`);
     assert.ok(fs.existsSync(path.join(HOME, src)), `missing: ${src}`);
   }
-  for (const [, href] of html.matchAll(/<link[^>]+href="([^"]+)"/g)) assert.ok(fs.existsSync(path.join(HOME, href)), `missing: ${href}`);
+  // a data: address carries its own bytes and names no file (the page's empty icon); any other link is a file and has to be there
+  for (const [, href] of html.matchAll(/<link[^>]+href="([^"]+)"/g)) if (!/^data:/i.test(href)) assert.ok(fs.existsSync(path.join(HOME, href)), `missing: ${href}`);
   assert.ok(html.indexOf('src="boot.js"') < html.indexOf('<body'), 'the look is set in the head, before the first paint');
 });
 
