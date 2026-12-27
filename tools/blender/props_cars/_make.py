@@ -1,5 +1,5 @@
 # tools/blender/props_cars/_make.py: WHAT HAD WHEELS, made whole: two files, each with one sheet of two pictures (_c, _n .dds; _wear.py says what is in them).
-#   cars.glb   the saloon, what comes off it, and what a breaker makes of it (shell, shell_low, pressed)        haul.glb   the lorry, its box and its bed, the pickup, the caravan
+#   cars.glb   the saloon, what comes off it, and what a breaker makes of it (shell, shell_low, pressed, and the same three once more with other rust: _b)        haul.glb   the lorry, its box and its bed, the pickup, the caravan
 #   node tools/hub-assets.cjs props_cars        (or, to look: blender -b --factory-startup -P cars.py -- <out> <downloads> [--side 1024] [--eye <folder>: plain pictures] [--try: a rough bake]
 #   [--shape: the .glb alone, in seconds: the same shapes come to lie on the same spots of the sheet, so the pictures there are still go with it])
 # In the files `sheet` wears the pictures and `glasspane` is the kit's dark glass. Nose to +z, wheels on 0, metres.
@@ -15,7 +15,7 @@ T0 = time.time(); say = lambda s: print(f'CARS {time.time() - T0:6.1f} s  {s}', 
 
 
 SHARE = dict(paint=1.3, cut=.6, inner=.30, dark=.25, iron=.45, cloth=.55, rubber=.7)
-OWN = dict(lorry_box=.55, lorry_bed=.6, caravan=1.15, shell=.85)   # by node: a plain wall is content with less
+OWN = dict(lorry_box=.55, lorry_bed=.6, caravan=1.15, shell=.8, shell_b=.8)   # by node: a plain wall is content with less
 
 def share(ob):
     """Each island is as large on the sheet as it is seen on the car: the floor's underside gets little, the paint most."""
@@ -60,17 +60,20 @@ def crushed(ob, name, stand, seed):
         x, y, z = v.co.x, v.co.z, -v.co.y; n = noise.noise_vector(Vector((x * 1.7 + seed, y * 1.7, z * 1.7))); m = noise.noise_vector(Vector((x * 5 + seed, y * 5, z * 5)))
         if stand >= 0:
             t = max(0, y - .68); y = min(y, .68) + t * stand + (n.z * .16 + m.z * .05) * min(1, t * 4); x += n.x * .20 * min(1, t * 3); z += n.y * .20 * min(1, t * 3)
-        else: k = y / 1.215; y = .01 + k * .325 + n.z * .05 * k * (1 - k) * 4 + m.z * .022; x = x * 1.04 + n.x * .16 * (.4 + k) + m.x * .03; z += n.y * .20 * (.3 + k) + m.y * .03
+        else: k = min(1, max(0, y / .60)); y = .012 + .315 * (1 - (1 - k) ** 1.7) + n.z * .045 * k + m.z * .020; x = x * 1.04 + n.x * .16 * (.4 + k) + m.x * .03; z += n.y * .20 * (.3 + k) + m.y * .03
         v.co = (x, -z, max(0, y))
     return q
 
 
-FAR = dict(saloon=1500, saloon_bonnet=60, saloon_door=110, saloon_glass=90, wheel=130, shell=700, shell_low=700, pressed=420, lorry=1500, lorry_glass=60, lorry_box=160, lorry_bed=160, truck_wheel=130, pickup=1500, pickup_glass=60, caravan=900, caravan_door=60)   # what is drawn from some 14 m on
+FAR = dict(saloon=1500, saloon_bonnet=60, saloon_door=110, saloon_glass=90, wheel=130, shell=700, shell_low=700, shell_b=700, shell_b_low=700, pressed=420, pressed_b=420, lorry=1500, lorry_glass=60, lorry_box=160, lorry_bed=160, truck_wheel=130, pickup=1500, pickup_glass=60, caravan=900, caravan_door=60)   # what is drawn from some 14 m on
 COATS = {   # by node: what is pressed in, where it parts, and how the years dealt with it
     'saloon': dict(lines=_saloon.lines, press=_saloon.press, seed=7), 'saloon_bonnet': dict(lines=_saloon.lines, press=_saloon.press, seed=7), 'saloon_door': dict(lines=_saloon.lines, press=_saloon.press, seed=7), 'wheel': dict(seed=3, low=-.5, dents=0), 'truck_wheel': dict(seed=4, low=-.5, dents=0),
-    'shell': dict(lines=lambda P, N: _saloon.lines(P + np.array((0, .29, 0), np.float32), N), press=lambda P, N: _saloon.press(P + np.array((0, .29, 0), np.float32), N), seed=23, rust=.55, low=0, dents=.007),
+    'shell': dict(lines=lambda P, N: _saloon.lines(P + np.array((0, .29, 0), np.float32), N), press=lambda P, N: _saloon.press(P + np.array((0, .29, 0), np.float32), N), seed=23, rust=.40, low=.02, dents=.007),
     'lorry': dict(lines=_elders.lines_of(_elders.LORRY), press=_elders.press_of(_elders.LORRY), seed=31, low=.62), 'lorry_box': dict(lines=_elders.box_lines, press=_elders.box_press, seed=37, low=1.0, rust=.28), 'lorry_bed': dict(seed=41, low=.5), 'pickup': dict(lines=_elders.lines_of(_elders.PICKUP), press=_elders.press_of(_elders.PICKUP), seed=43, low=.42),
     'caravan': dict(lines=_caravan.lines, press=_caravan.press, seed=53, low=.45, rust=.2, dents=.002), 'caravan_door': dict(press=lambda P, N: _caravan.press(P + np.array((1.06, 0, -.76), np.float32), N), seed=53, low=.45, rust=.2, dents=.002)}
+
+
+COATS['shell_b'] = {**COATS['shell'], 'seed': 71, 'rust': .50, 'burnt': 1.5}
 
 
 def family(name, S, twins=()):
@@ -83,7 +86,7 @@ def family(name, S, twins=()):
         for i, o in enumerate(worn): o.location = B((12 * i, 0, 0))   # not in one another's shade
         bpy.context.view_layer.update()
         for i, o in enumerate(worn):
-            F = _wear.bake(o, SIDE, 12 if TRY else 48, 6 if TRY else 24); F['P'] = F['P'] - np.array((12 * i, 0, 0), np.float32); a, n = _wear.coat(F, **COATS[o.name]); say(f'{o.name} worn')
+            F = _wear.bake(o, SIDE, 12 if TRY else 32, 6 if TRY else 16); F['P'] = F['P'] - np.array((12 * i, 0, 0), np.float32); a, n = _wear.coat(F, **COATS[o.name]); say(f'{o.name} worn')
             if sheet is None: sheet, normal, on = a, n, F['on']
             else: q = F['on']; sheet[q], normal[q] = a[q], n[q]; on = on | q
         for o in worn: o.location = (0, 0, 0)
@@ -100,14 +103,14 @@ def family(name, S, twins=()):
 
 class Late:
     """The crushed ones are bent from the shell when it has its place on the sheet, not before."""
-    def __init__(self, ob): self.ob = ob; self.got = None
+    def __init__(self, a, b): self.a, self.b, self.got = a, b, None
     def __iter__(self):
-        if self.got is None: self.got = [crushed(self.ob, 'shell_low', .42, 3), crushed(self.ob, 'pressed', -1, 9)]
+        if self.got is None: self.got = [crushed(self.a, 'shell_low', .42, 3), crushed(self.b, 'shell_b_low', .48, 17), crushed(self.a, 'pressed', -1, 9), crushed(self.b, 'pressed_b', -1, 27)]
         return iter(self.got)
 
 
 def main(which):
     if which == 'cars':
-        hk.reset(); S = _saloon.shape(.8); S['wheel'] = _saloon.wheel(.7); S['shell'] = shell(); say('the saloon is cut'); family('cars', S, twins=Late(S['shell']))
+        hk.reset(); S = _saloon.shape(.8); S['wheel'] = _saloon.wheel(.7); S['shell'] = shell(); S['shell_b'] = copy(S['shell'], 'shell_b'); S['shell_b'].data.name = 'shell_b'; say('the saloon is cut'); family('cars', S, twins=Late(S['shell'], S['shell_b']))
     else:
         hk.reset(); S = {**_elders.lorry(.8), **_elders.lorry_box(), **_elders.lorry_bed(), **_elders.pickup(.8), **_caravan.shape(.8)}; S['truck_wheel'] = _saloon.wheel(.75, .5, .25, .29); S['truck_wheel'].name = 'truck_wheel'; say('the lorry, the pickup and the caravan are cut'); family('haul', S)
