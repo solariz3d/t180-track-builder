@@ -27,7 +27,7 @@ export async function build(ctx, place, kit) {
   // the arch's shadow is laid over the ground and the road, so by night it would take the lamps' light there too, not only the moon's: it is put away then
   let dark = false, shades = [];
   // the rock in the desert's own light; S: the place's shadow, or null from afar
-  const rock = (S) => { const m = new THREE.MeshBasicNodeMaterial(), L = ctx.light; m.setupEnvironment = () => null; m.name = 'needle-arch'; own.push(m);
+  const rock = (S) => { const m = new THREE.MeshBasicNodeMaterial(), L = ctx.light; m.setupEnvironment = () => null; m.name = 'needle-arch'; m.thinShadows = false; own.push(m);   // (with its own shadow it reads sixteen pictures already, as many as a material may: roadside/castshade.js)
     m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), k = stone.rock(P, N), sky = attribute('aSky', 'float'), land = L.shadeOf(P); return L.fog(L.lit(k.alb.mul(k.ao), k.N, P, vec2(S ? land.x.mul(S.at(P, N)) : land.x.mul(smoothstep(0.35, 0.7, sky)), land.y.mul(sky))), P); })(); return m; };
   const count = (g) => g.index.count / 3, lite = solid(archOf(lap, { lite: true })), far = new THREE.Mesh(lite, rock(null)); far.name = 'needle-arch-far'; Object.assign(stats, { tris: count(lite), draws: 1, far: { tris: count(lite), draws: 1 } });
 
