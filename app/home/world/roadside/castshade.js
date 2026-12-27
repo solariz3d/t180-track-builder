@@ -12,6 +12,7 @@
 //       8      1 where street lamps stand by that road: under them the moon's shadow is hardly there      9      which quarter it goes into
 //   openCasts({ sun, night })  -> { at(P), fill(casts), look(eye, renderer), whole(), dispose() }
 //       at(P)   TSL: 1 in the light, less in a shadow. The desert has it in its one shade for everything (outside/desert.js shadeOf)
+//               A material may read sixteen pictures and this is one of them: one that has no room for it says `material.thinShadows = false`, and stands in none (areas/cave/stone.js)
 //       look    once a frame. The picture is taken after that frame, never inside it
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
@@ -63,7 +64,7 @@ export function openCasts({ sun, night }) {
     mat.vertexNode = vec4(o.x.mul(0.5).add(right).sub(0.5), o.y.mul(0.5).sub(low).add(0.5), either(z, float(1).sub(z)), 1); mat.maskNode = max(abs(own.x), abs(own.y)).lessThan(1); mat.fragmentNode = vec4(varying(d), varying(atan(way.y, way.x)), varying(w.mul(from.w.sign())), varying(mix(dot(A, S), dot(B, S), u))); }
   const mesh = new THREE.Mesh(g, mat), scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(); mesh.frustumCulled = false; scene.add(mesh);
 
-  const at = Fn(([P]) => { const v = P.sub(C).toVar(), k = float(1).toVar(), out = length(v).toVar();
+  const at = Fn(([P], builder) => { if (builder.material && builder.material.thinShadows === false) return float(1); const v = P.sub(C).toVar(), k = float(1).toVar(), out = length(v).toVar();
     If(ON.greaterThan(0).and(out.lessThan(SEEN)), () => { const q = vec2(dot(v, E1), dot(v, E2)).toVar(), high = dot(v, S).toVar(), cell = floor(vec2(q.x, q.y.negate()).div(ROUND).mul(0.5).add(0.5).mul(POINTS)).toVar(), mid = cell.add(0.5).div(POINTS).mul(2).sub(1).mul(ROUND), by = q.sub(vec2(mid.x, mid.y.negate())).toVar(), far = length(P.sub(cameraPosition)).mul(PIXEL).toVar();
       const thrown = (right, low) => { const T = textureLoad(target.texture, ivec2(cell.add(vec2(right * POINTS, low * POINTS)))).toVar(), w = abs(T.z), off = abs(T.x.add(dot(by, vec2(sin(T.y).negate(), cos(T.y))))), gap = T.w.sub(high), soft = gap.max(0).mul(DISC).add(far), W = w.add(soft), dark = w.div(W.add(w).mul(0.5).max(1e-6)).min(1);
         return TSL.select(w.greaterThan(0).and(gap.greaterThan(NEAR)), float(1).sub(smoothstep(max(w.sub(soft), 0), W, off)).mul(dark).mul(TSL.select(T.z.lessThan(0), float(1).sub(float(night).mul(0.9)), float(1))), float(0)); };
