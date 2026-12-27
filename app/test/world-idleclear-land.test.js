@@ -10,14 +10,14 @@ const T = require('../home/world/idleshots.js');
 
 let W, hubSizes; const CLEAR = 1;   // m of air round a camera
 test.before(async () => { W = await openSolids(); ({ hubSizes } = await import('../home/world/hub/sizes.js')); });
-const infoOf = (S, trees) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, gapStep: S.lower.step, trees, cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
-const uses = (s, ref) => [...s.cam, ...s.look].some((p) => p[0] === ref), SUNS = Array.from({ length: 24 }, (_, i) => i * Math.PI / 12 - Math.PI), NOON = -Math.PI / 2;
+const infoOf = (S, trees) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, back: S.back.a, gapStep: S.lower.step, trees, cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
+const uses = (s, ref) => [...s.cam, ...s.look].some((p) => p[0] === ref), SUNS = Array.from({ length: 48 }, (_, i) => i * Math.PI / 24 - Math.PI), NOON = -Math.PI / 2;
 // the camera's places through a move, no two further apart than the air it is owed; every way the shot can stand: from each bay, for a sun on any side
 const pathOf = (s, ctx, m) => { const a = poseOf(s, 0, ctx, m).pos, b = poseOf(s, 0.5, ctx, m).pos, c = poseOf(s, 1, ctx, m).pos, L = Math.hypot(...a.map((x, i) => x - b[i])) + Math.hypot(...b.map((x, i) => x - c[i])), n = Math.max(4, Math.ceil(L / (1.6 * CLEAR))); return Array.from({ length: n + 1 }, (_, k) => poseOf(s, k / n, ctx, m)); };
 const waysOf = (s, S) => { const bays = uses(s, 'bay') || uses(s, 'across') || uses(s, 'col') ? S.bays : [S.bays[0]], suns = uses(s, 'sun') ? SUNS : [NOON]; return bays.flatMap((bay) => suns.map((sun) => ({ bay, sun }))); };
 const said = (list) => assert.deepEqual([...new Set(list)].slice(0, 20), []);
 
-const outside = () => T.SHOTS.filter((s) => s.family === 'hub' || s.family === 'world'), fourteen = async () => { const S = hubSizes(14); return { S, m: measuresOf(infoOf(S, (await W.hub(14)).trees)) }; };
+const outside = () => T.SHOTS.filter((s) => s.family === 'hub' || s.family === 'world'), roomOf = async (N) => { const S = hubSizes(N); return { S, m: measuresOf(infoOf(S, (await W.hub(N)).trees)) }; }, fourteen = () => roomOf(14);
 test('no camera out on the land comes within its own clear air (a metre, or more where the shot says so) of the ground, of a tree, a bush or a stone, or of anything that stands in an area, through its whole move', async () => {
   const { S, m } = await fourteen(), bad = [], wild = await W.wild(), all = []; assert.ok(wild.length > 30000, `${wild.length} plants and stones`);
   for (const s of outside()) for (const ctx of waysOf(s, S)) { const path = pathOf(s, ctx, m).map((p) => p.pos); for (const [x, y, z] of path) { const up = y - W.land.floorAt(x, z); if (up < s.air) bad.push(`${s.name}: ${up.toFixed(1)} m over the ground, and its air is ${s.air}`); if (up < 15 + s.air) all.push([s.name, [x, y, z], s.air]); }
@@ -38,6 +38,17 @@ test('a shot of the hub from outside has the building in it, and a shot of the w
       if (s.family === 'hub') { if (![HUB, ...rim].some((q) => shows(inPicture(s, pose, q)))) bad.push(`${s.name}: the hub is out of the picture at ${k}`); continue; }
       if (!shows(inPicture(s, pose, HUB))) bad.push(`${s.name}: the hub is out of the picture at ${k}`); const r = hiddenBy(pose.pos); if (r) bad.push(`${s.name}: the rock hides the hub at ${k}, ${Math.round(r)} m out from it`); } }
   assert.ok(n >= 18, `${n} shots of the world with the hub in them`); said(bad);
+});
+
+test('no picture of the hub from outside is walled off: what stands within 25 m of the camera takes less than a third of it, from the first frame to the last, with the sun on any side and, for a shot that goes round with it, a hub for 7 to 24 cars', async () => {
+  const bad = [], ray = new W.THREE.Raycaster(), meshes = new Map(), meshOf = (q) => { let o = meshes.get(q); if (!o) { o = new W.THREE.Mesh(q.g, new W.THREE.MeshBasicMaterial({ side: W.THREE.DoubleSide })); o.matrixAutoUpdate = false; o.matrixWorld.copy(q.m); o.what = q.what; meshes.set(q, o); } return o; }; ray.far = 25;
+  for (const N of [14, 7, 15, 24]) { const { S, m } = await roomOf(N);
+  for (const s of T.SHOTS.filter((q) => q.family === 'hub' && (N === 14 || q.off))) for (const ctx of waysOf(s, S)) for (const k of [0, 1]) { const { pos, dir } = poseOf(s, k, ctx, m), near = []; let n = 0, what = '';
+    for (const a of W.beside([pos])) for (const q of await W.area(a, N)) if (!/leaf|leaves|green|grass/.test(q.what) && Math.hypot(pos[0] - q.x, pos[1] - q.y, pos[2] - q.z) < q.r + 25) near.push(meshOf(q)); if (!near.length) continue;
+    const h = Math.hypot(dir[0], dir[2]), r = [-dir[2] / h, 0, dir[0] / h], u = [-dir[1] * dir[0] / h, h, -dir[1] * dir[2] / h];
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 6; j++) { const a = ((i + 0.5) / 5 - 1) * 18 / s.lens, b = ((j + 0.5) / 3 - 1) * 10.125 / s.lens; ray.ray.origin.set(...pos); ray.ray.direction.set(...dir.map((x, c) => x + a * r[c] + b * u[c])).normalize(); const hit = ray.intersectObjects(near, false)[0]; if (hit) { n++; what = hit.object.what; } }
+    if (n / 60 > 1 / 3) bad.push(`${s.name}, ${N} cars: ${Math.round(n / 0.6)}% at ${k}, the sun at ${Math.round(ctx.sun * 180 / Math.PI)}: ${what}`); } }
+  said(bad);
 });
 
 test('each shot needs the areas whose close version is in its picture, and no other', async () => {

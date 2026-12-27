@@ -10,7 +10,7 @@ const T = require('../home/world/idleshots.js');
 
 let W, hubSizes, frameAt, toWorld; const CLEAR = 0.3, THICK = 4;   // m of air round a camera; m: the hub's concrete is nowhere thicker, so a camera that meets something nearer than this nearly every way it looks stands in it
 test.before(async () => { W = await openSolids(); ({ hubSizes } = await import('../home/world/hub/sizes.js')); ({ frameAt, toWorld } = await import('../home/world/ringlayout.js')); });
-const infoOf = (S, trees) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, gapStep: S.lower.step, trees, cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
+const infoOf = (S, trees) => ({ rr: S.rr, edge: S.edge, gate: S.gate.a, back: S.back.a, gapStep: S.lower.step, trees, cols: S.ribs.filter((r) => r.on.length).map((r) => r.a), ramp: { rc: S.spiral.rc, rout: S.spiral.r1, a0: S.spiral.a0, rise: S.deckY } });
 const uses = (s, ref) => [...s.cam, ...s.look].some((p) => p[0] === ref), SUNS = Array.from({ length: 24 }, (_, i) => i * Math.PI / 12 - Math.PI), NOON = -Math.PI / 2;
 // the camera's places through a move, no two further apart than the air it is owed; every way the shot can stand: from each bay, for a sun on any side
 const pathOf = (s, ctx, m) => { const a = poseOf(s, 0, ctx, m).pos, b = poseOf(s, 0.5, ctx, m).pos, c = poseOf(s, 1, ctx, m).pos, L = Math.hypot(...a.map((x, i) => x - b[i])) + Math.hypot(...b.map((x, i) => x - c[i])), n = Math.max(4, Math.ceil(L / (1.6 * CLEAR))); return Array.from({ length: n + 1 }, (_, k) => poseOf(s, k / n, ctx, m)); };

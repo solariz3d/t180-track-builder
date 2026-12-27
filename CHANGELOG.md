@@ -624,7 +624,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
-- **The check that keeps the idle cameras out of walls and rock works again.** On the open land it had stopped with an error, so nothing was checked there, and in the hub it took an open gateway for concrete. All 73 shots are clear the whole way, so none was moved. It now asks about every place on the map, not nine of them. `app/test/world-solids.test.js`, `world-idleclear-hub.test.js`, `world-idleclear-land.test.js`.
+- **No idle camera ends behind a wall of concrete.** Two of them go round the hub with the sun, and at some hours stood behind the aqueduct or against the small round place at its back; a third slid on until a pier hid the hub. The two now stand at the nearest clear side, whatever the number of cars, and the third stops before the piers. `app/home/world/idleshots.js` (`off`), `idleplace.js`.
+- **The check that keeps the idle cameras out of walls and rock works again.** On the open land it had stopped with an error, so nothing was checked there, and in the hub it took an open gateway for concrete. It asks about every place on the map now, not nine of them, and also how much of a picture of the hub from outside is walled off. `app/test/world-solids.test.js`, `world-idleclear-hub.test.js`, `world-idleclear-land.test.js`.
 - **The opening picture no longer freezes while the hub loads.** It was drawn by the same thread that builds the hub, so every long step of the load stopped it. It has a thread of its own now. `app/home/intro/worker.js`, `draw.js`.
 - **The cars turn by the clock.** While places came in, every stop of the page also took that much off the cars' turn, so it stuck. `app/home/world/loop.js`.
 - **A place in the distance no longer appears while you look at it.** From one picture to the next a dam stood where there had been red rock. What is ready waits until it lies outside the picture, or until the idle cameras
