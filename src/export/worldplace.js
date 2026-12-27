@@ -16,6 +16,9 @@
 // it always shows. far is null (empty) where a place shows nothing from there. Where a place chooses by the eye (mirrors, trackers) the eye stands in its middle
 // for near and 1.2 x swap out, toward the hub, for far.
 //
+// FROM SO FAR. drawsOf's `from`, metres: what the hub itself shows of a thing to an eye that far off: the level of detail it has there, of what is joined past a distance only what is handed over by then, and as
+// many leaves as its one rule leaves (kit/thin.js), each as much larger. Between near and far there is so much of it that a version that is whole up to the swap is several times too heavy.
+//
 // THE STAND-INS are the least the builders ask of a page: self, frames, fetch for their own files, a sun and a light that answer white. The kit is the real one.
 const fs = require('node:fs'), path = require('node:path'), { fileURLToPath } = require('node:url');
 const SKIN = require('./worldskin.js'), LEAF = require('./worldleaf.js'), YARD = require('./worldyard.js'), BAKED = require('./worldbaked.js'), PRINTS = require('./look/prints.js'), WINDOWS = require('./look/windows.js'), MARKS = require('./look/marks.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
@@ -111,7 +114,7 @@ const AIR = /beam|halo-(air|wet|brush|spill)|steam|smoke|flare|-air$|lamp-pools/
 // what a mesh wears of the kit: what its material was asked for as, or the mesh itself, unless the place has since put a named material of its own on it
 function groundUnder({ THREE }, o) { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const m = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld); if (o.isInstancedMesh && o.count) { const q = new THREE.Matrix4(); o.getMatrixAt(0, q); m.copy(g.boundingSphere.center).applyMatrix4(q).applyMatrix4(o.matrixWorld); } return SKIN.leanAt(m.x, m.z); }
 const wearsOf = (W, o, m) => (W.told && W.told(m)) || m.userData.wears || (!m.name || /^kit-/.test(m.name) ? o.userData.wears : null);
-function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = false, wet = false, table = {}, leftOut = [] } = {}) {
+function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = false, wet = false, from: seenFrom = 0, table = {}, leftOut = [] } = {}) {
   const { THREE } = W, out = [], plainName = (s) => s.replace(/^kit-/, '');
   const drop = (what, why, tris) => { const k = `${what}|${why}`; let e = leftOut.find((q) => q.k === k); if (!e) leftOut.push(e = Object.defineProperty({ what, why, triangles: 0 }, 'k', { value: k })); e.triangles = Math.max(e.triangles, tris); };
   const keyOf = (o, m, both, clear) => {
@@ -141,7 +144,7 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     const own = lit && !wears ? { colour: WARM, from: 'the lamps\' warm white', is: 'lampglass' } : !wears && !water && W.named ? W.named(place, o, m) : null; if (own && own.water) water = true;
     if (!panes && (names.some((n) => PANE.test(n) && !NOT_PANE.test(n)) || (wears && wears.name === 'glass'))) return drop(what, 'glass', tris);
     if (many && !g.attributes.aTab) return drop(what, 'stood round the eye by its own shader', tris); if (o.name === 'tracker-sheet') return drop(what, 'a picture of rows seen from high up', tris);
-    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : own && !leafHue(g) ? nameOf(own, both, clear, o, m) : keyOf(o, m, both, clear), ribbon = o.name === 'small-roads' ? ribboned(g, W.WELL, far) : null, shape = ribbon ? ribbon.shape : far ? shapeOf(W, g, d) : apart(g, shapeOf(W, g, 0)), runs = [], baked = W.told && !water && BAKED.isBaked(o); if (!shape.tris) return;
+    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : own && !leafHue(g) ? nameOf(own, both, clear, o, m) : keyOf(o, m, both, clear), ribbon = o.name === 'small-roads' ? ribboned(g, W.WELL, far) : null, shape = ribbon ? ribbon.shape : seenFrom ? apart(g, shapeOf(W, g, seenFrom), seenFrom) : far ? shapeOf(W, g, d) : apart(g, shapeOf(W, g, 0)), runs = [], baked = W.told && !water && BAKED.isBaked(o); if (!shape.tris) return;
     const at = []; if (o.isInstancedMesh) for (let i = 0; i < count; i++) { if (nearMirrors.size && /^heliostats-(slabs|posts)$/.test(o.name) && nearMirrors.has(i)) continue; const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() !== 0) at.push(q.premultiply(o.matrixWorld)); } else if (!many) at.push(restOf(W, o).clone());
     if (ribbon) { for (const [k, pick] of [['small-roads-tar', ribbon.tar], ['small-roads-earth', ribbon.earth]]) if (pick.length) { table[k + '+both+clear'] = { colour: SMALL_ROADS[k], from: 'well/index.js roadsOf' }; runs.push({ at, pick, key: `${k}+both+clear`, is: k }); } }
     else if (many) runs.push(...trackers(W, o, g, count, key, tell));
@@ -149,7 +152,7 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     else if (key === 'heliostat') { const front = [], back = []; for (let t = 0; t < shape.tris; t++) (shape.nor[3 * shape.ix[3 * t] + 2] > 0.5 ? front : back).push(t); for (const [k, pick] of [['heliostat-mirror', front], ['heliostat-back', back]]) if (pick.length) runs.push({ at, pick, key: tell(k) }); }
     else if (baked) runs.push(...BAKED.bakedRuns(o, shape, Array.from({ length: count }, (_, i) => { const q = new THREE.Matrix4(); o.getMatrixAt(i, q); return q.determinant() ? q.premultiply(o.matrixWorld) : null; }), table, `${both ? '+both' : ''}${clear ? '+clear' : ''}`));
     else if (W.told && !water && tintedBy(g, wears)) runs.push(...tinted(g, shape, at, wears, table, `${both ? '+both' : ''}${clear ? '+clear' : ''}`));
-    else if (W.told && o.isInstancedMesh && g.attributes.aLeaf && g.attributes.aLeaf.itemSize === 4) { const a = g.attributes.aLeaf, by = new Map(); for (let i = 0; i < count; i++) { const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() === 0) continue; const c = LEAF.cellOf(a.getX(i), a.getY(i), a.getZ(i)); if (!by.has(c)) by.set(c, []); by.get(c).push(q.premultiply(o.matrixWorld)); } for (const [leafCut, l] of by) runs.push({ at: l, pick: null, key: tell(key), leafCut }); }
+    else if (W.told && o.isInstancedMesh && g.attributes.aLeaf && g.attributes.aLeaf.itemSize === 4) { const a = g.attributes.aLeaf, by = new Map(), off = seenFrom || (far ? d : 0), kept = off ? Math.min(count, W.THIN.countAt(count, off)) : count; for (let i = 0; i < kept; i++) { const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (off) grownAbout(W, q, g.attributes.aSeat, i, off); if (q.determinant() === 0) continue; const c = LEAF.cellOf(a.getX(i), a.getY(i), a.getZ(i)); if (!by.has(c)) by.set(c, []); by.get(c).push(q.premultiply(o.matrixWorld)); } for (const [leafCut, l] of by) runs.push({ at: l, pick: null, key: tell(key), leafCut }); }
     else if (W.told && !water && g.attributes.aStone) runs.push(...marbles(g, shape, at, table));
     else runs.push({ at, pick: null, key: tell(key) });
     const inside = WINDOWS.litOf(m); if (inside) for (const q of runs) q.lit = inside;
@@ -157,7 +160,7 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     out.push({ shape, runs: runs.filter((q) => q.at.length), what, both, clear, leafy: g.userData.leaves > 0, ...(mark ? { mark, told: MARKS.toldOf(mark, g) } : {}), sheet: !!(m.polygonOffset || (m.transparent && !m.depthWrite)), order: o.renderOrder }); };
   const walk = (o, chosen = false) => {
     if (!o.visible && !chosen) return;
-    if (o.isLOD) { if (o.levels.length) walk(o.levels[far ? o.levels.length - 1 : 0].object, true); return; }
+    if (o.isLOD) { if (o.levels.length) walk(o.levels[seenFrom ? Math.max(0, o.levels.findLastIndex((l) => l.distance <= seenFrom)) : far ? o.levels.length - 1 : 0].object, true); return; }
     if (o.isSprite) drop(`${place}: ${o.name || o.material.name || 'a card'}`, 'glow or vapour', 2); else if (o.isLine) drop(`${place}: ${o.name || o.material.name || 'lines'}`, 'lines, which have no face', 0); else if (o.isMesh) take(o);
     for (const c of o.children) walk(c); };
   group.updateMatrixWorld(true); walk(group); return out;
@@ -198,10 +201,15 @@ function trackers({ THREE, ROWS: { A, B, HELD, LAG, STOW, tiltOf }, GLASS: { KIN
 // a geometry laid out plainly: { pos, nor, uv, ix, tris, made }. A plant's leaves are thinned and grown for the distance d as the kit does it (kit/thin.js, kit/green.js)
 const shapes = new WeakMap();
 // a piece joined from many that stand past a distance has their far version in it, which near by only its shader puts away (kit/pack.js handedOver, aHome's fourth number): read from near, where the near ones stand, it is left out
+// (from: so far off is the eye, and what is handed over by then is there)
 const alone = new Map();
-function apart(g, shape) {
-  const home = g.attributes.aHome; if (!home) return shape; if (alone.has(g)) return alone.get(g);
+function apart(g, shape, from = 0) {
+  const home = g.attributes.aHome; if (!home) return shape; if (from) { const ix = []; for (let t = 0; t < shape.tris; t++) if (!(home.getW(shape.ix[3 * t]) > from)) ix.push(shape.ix[3 * t], shape.ix[3 * t + 1], shape.ix[3 * t + 2]); return ix.length === shape.ix.length ? shape : { ...shape, ix: Uint32Array.from(ix), tris: ix.length / 3, wood: 0 }; } if (alone.has(g)) return alone.get(g);
   const ix = []; for (let t = 0; t < shape.tris; t++) { const v = [shape.ix[3 * t], shape.ix[3 * t + 1], shape.ix[3 * t + 2]]; if (!(home.getW(v[0]) > 0)) ix.push(...v); } const s = ix.length === shape.ix.length ? shape : { ...shape, ix: Uint32Array.from(ix), tris: ix.length / 3, wood: 0 }; if (shape.wood && s !== shape) for (let t = 0; t < shape.wood; t++) if (!(home.getW(shape.ix[3 * t]) > 0 || home.getW(shape.ix[3 * t + 1]) > 0 || home.getW(shape.ix[3 * t + 2]) > 0)) s.wood++; alone.set(g, s); return s;
+}
+// the i-th leaf of a list of leaves, as large as the hub draws it so far off, about its own middle (hub/garden_leaf.js aSeat: where that is, and its place in the order)
+function grownAbout({ THREE, THIN }, q, seat, i, off) {
+  const s = THIN.sizeAt(off, seat.getW(i)), [x, y, z] = [seat.getX(i), seat.getY(i), seat.getZ(i)]; return q.premultiply(new THREE.Matrix4().set(s, 0, 0, x * (1 - s), 0, s, 0, y * (1 - s), 0, 0, s, z * (1 - s), 0, 0, 0, 1));
 }
 function shapeOf({ THIN }, g, d) {
   const leafed = g.userData.leaves > 0 && g.attributes.aLeafAt && d > 0, k = leafed ? d : 0; let kept = shapes.get(g); if (!kept) shapes.set(g, kept = new Map()); if (kept.has(k)) return kept.get(k);
