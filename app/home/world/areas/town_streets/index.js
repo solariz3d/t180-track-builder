@@ -1,5 +1,5 @@
-// app/home/world/areas/town_streets/index.js: THE TOWN AT THE TOP OF THE RING, its main street built and its houses still to come: what lies and stands along the streets that outside/town_line.js lays. What build() is
-// given and what it returns: ../index.js. street.js the main street; fronts.js its shops; saloon.js the one drawn closest, and worn.js what it wears; left.js what stands about; afar.js all of it once more, plainly, for the far version; things.js signs, lots, landmarks; lots.js where the lots are. It wears what the stops wear (../stops/parts.js).
+// app/home/world/areas/town_streets/index.js: THE TOWN AT THE TOP OF THE RING, its main street and the first row of its houses, more still to come: what lies and stands along the streets that outside/town_line.js lays. What build() is
+// given and what it returns: ../index.js. street.js the main street; fronts.js its shops; saloon.js the one drawn closest, and worn.js what it wears; left.js what stands about; afar.js all of it once more, plainly, for the far version; things.js signs, lots, landmarks; lots.js where the lots are; row.js the houses, house.js one of them, home.js what they wear. It wears what the stops wear (../stops/parts.js).
 // Its place is town_line.js PLACE, the site's middle and heading, so its own frame is town_line.js own(s, d)
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { ROADS } from '../../outside/network.js';
@@ -13,6 +13,7 @@ import { shops } from './fronts.js';
 import { left } from './left.js';
 import { fromAfar } from './afar.js';
 import { WORN } from './worn.js';
+import { homes } from './row.js';
 
 const RAISE = 0.0006;   // the road is lifted toward the eye by so much a metre (landdraw.js roadLift), and this with it. The street's lamps light it as they light everything (roadside/street.js)
 
@@ -41,9 +42,10 @@ export async function build(ctx, place, kit) {
   const S = kit.shadow({ center: world(mid[0], plane(...mid) + 3, mid[1]), radius: 150, size: 2048, lamps }), own_ = [], away = await dressSoon(ctx.breathe, plain, kit, S, { far: true, name: 'town' }); own_.push(...away.own); await ctx.breathe();
   const near = async () => { S.hold = true; const g = new THREE.Group();   // on hold till it stands (kit/index.js ready), and its shadow is taken at its own height, not where tick has lifted it to
     for (const [w, name] of [[big, 'town'], [small, 'town-small']]) { const n = await dressSoon(ctx.breathe, w, kit, S, { name, more: WORN }); own_.push(...n.own); g.add(n.group); await ctx.breathe(); }
-    const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); g.add(back); back.add(S.ground((x, z) => ctx.land.at(x, z), kit.light, { step: 2.5 }));
-    g.visible = false; group.position.y = place.y; group.add(g); for (const o of S.later || []) S.add(o); S.later = null; S.hold = false; await kit.ready(); return g; };
-  const eye = new THREE.Vector3(), tick = (dt, { camera }) => { eye.setFromMatrixPosition(camera.matrixWorld); const [x, z] = toLocal(place, eye.x, eye.z), d = Math.hypot(Math.max(0, Math.abs(x) - 266), eye.y - place.y, Math.max(0, Math.abs(z) - 139)), y = place.y + Math.min(1.2, RAISE * d); if (Math.abs(y - group.position.y) > 0.01) { group.position.y = y; group.updateMatrixWorld(true); } };
+    const H = await homes(ctx, kit, place, g); own_.push(...H.own); housed = H.tris; await ctx.breathe();
+    const back = new THREE.Group(); back.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOf(place)), new THREE.Vector3(1, 1, 1)).invert()); g.add(back); back.add(S.ground((x, z) => ctx.land.at(x, z), kit.light, { step: 2.5 }), ...H.grounds());
+    g.visible = false; group.position.y = place.y; group.add(g); for (const o of S.later || []) S.add(o); S.later = null; S.hold = false; H.throws(); await kit.ready(); return g; };
+  let housed = 0; const eye = new THREE.Vector3(), tick = (dt, { camera }) => { eye.setFromMatrixPosition(camera.matrixWorld); const [x, z] = toLocal(place, eye.x, eye.z), d = Math.hypot(Math.max(0, Math.abs(x) - 266), eye.y - place.y, Math.max(0, Math.abs(z) - 139)), y = place.y + Math.min(1.2, RAISE * d); if (Math.abs(y - group.position.y) > 0.01) { group.position.y = y; group.updateMatrixWorld(true); } };
   const count = (w) => [...w.of.values()].flat().reduce((s, q) => s + q.attributes.position.count / 3, 0);
-  return { group, far: away.group, near, footprints: feet, tick, dispose() { own_.forEach((o) => o.dispose()); }, stats: { tris: Math.round(count(big) + count(small)), afar: Math.round(count(plain)) } };
+  return { group, far: away.group, near, footprints: feet, tick, dispose() { own_.forEach((o) => o.dispose()); }, stats: { get tris() { return Math.round(count(big) + count(small) + housed); }, afar: Math.round(count(plain)) } };
 }
