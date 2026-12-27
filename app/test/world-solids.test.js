@@ -8,12 +8,29 @@
 //   await W.wild()         -> a list of pieces          the bushes, trees and stones of the open desert; .built: what buildDesert() returned
 //   nearest(pieces, points, reach) -> [{ d, what }]   for each [x, y, z]: metres to the nearest face within reach (Infinity: none), and whose it is
 //   within(pieces, points) -> [what or null]           the solid thing a point stands inside of: nearly every way it looks, the first face it meets is a back
+//   within(pieces, points, thick)                      the same for what is drawn from both sides, whose faces are wound either way (the hub's concrete): nearly every way it
+//                                                      looks it meets something within `thick` metres
+//   W.beside(points)       the names of the places (plan.js, all of them and not the nine alone) that reach to within 60 m of a point
 //   W.land                 the ground: at(x, z), floorAt(x, z)
 'use strict';
 const fs = require('node:fs'), { fileURLToPath } = require('node:url');
 
-// what node lacks and the builders ask for: a page's fetch for their own files, and frames
+// a page's Worker, by node's own threads: the file is loaded there as a page's worker would be, with the same fetch for its own files. What is sent before it has loaded waits for it
+const THREAD = `const { parentPort: port, workerData } = require('node:worker_threads'), fs = require('node:fs'), { fileURLToPath } = require('node:url'), real = globalThis.fetch, early = []; let up = false;
+globalThis.self = globalThis; globalThis.postMessage = (d, t) => port.postMessage(d, Array.isArray(t) ? t : t && t.transfer);
+globalThis.fetch = async (u, o) => { const s = String(u); if (!s.startsWith('file:')) return real(u, o); const f = fileURLToPath(s); return fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response(null, { status: 404 }); };
+port.on('message', (d) => { if (up) globalThis.onmessage({ data: d }); else early.push(d); });
+import(workerData).then(() => { up = true; for (const d of early) globalThis.onmessage({ data: d }); });`;
+class PageWorker {
+  constructor(url) { const w = this.w = new (require('node:worker_threads').Worker)(THREAD, { eval: true, workerData: String(url) }); w.unref(); this.onmessage = this.onerror = null;
+    w.on('message', (data) => { if (this.onmessage) this.onmessage({ data }); }); w.on('error', (e) => { if (this.onerror) this.onerror(e); else throw e; }); }
+  postMessage(d, t) { this.w.ref(); this.w.postMessage(d, Array.isArray(t) ? t : t && t.transfer); }
+  terminate() { this.w.terminate(); }
+}
+
+// what node lacks and the builders ask for: a page's fetch for their own files, its workers, and frames
 function shims() {
+  if (!globalThis.Worker) globalThis.Worker = PageWorker;
   globalThis.self = globalThis; if (!globalThis.requestAnimationFrame) globalThis.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 0);
   globalThis.T180WorldDds = globalThis.T180WorldDds || require('../home/world/ddstex.js'); globalThis.T180Daylight = globalThis.T180Daylight || require('../home/world/themes/daylight.js');
   const real = globalThis.fetch; if (real.forFiles) return;
@@ -69,19 +86,19 @@ function makeNearest(THREE) {
 const LOOKS = [[1, 0.13, 0.21], [-1, 0.17, -0.11], [0.19, 0.11, 1], [-0.23, 0.07, -1], [0.12, 1, 0.09], [0.7, 0.4, -0.7], [-0.6, 0.5, 0.7]];
 function makeWithin(THREE) {
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), H = new THREE.Vector3(), I = new THREE.Matrix4(), ray = new THREE.Ray(), world = new THREE.Ray(), S = new THREE.Sphere();
-  return (pieces, points) => points.map((p) => { let backs = 0, what = null;
+  return (pieces, points, thick = 0) => points.map((p) => { let backs = 0, what = null;
     for (const l of LOOKS) { world.origin.set(...p); world.direction.set(...l).normalize(); let best = Infinity, back = false, of = null;
       for (const q of pieces) { S.center.set(q.x, q.y, q.z); S.radius = q.r; if (Math.hypot(p[0] - q.x, p[1] - q.y, p[2] - q.z) - q.r > best || !world.intersectsSphere(S)) continue;
         const pos = q.g.attributes.position, idx = q.g.index, n = idx ? idx.count : pos.count, turned = q.m.determinant() < 0; ray.copy(world).applyMatrix4(I.copy(q.m).invert());
         for (let t = 0; t + 2 < n; t += 3) { A.fromBufferAttribute(pos, idx ? idx.getX(t) : t); B.fromBufferAttribute(pos, idx ? idx.getX(t + 1) : t + 1); C.fromBufferAttribute(pos, idx ? idx.getX(t + 2) : t + 2); if (!ray.intersectTriangle(A, B, C, false, H)) continue;
           const front = !!ray.intersectTriangle(A, B, C, true, H), d = H.applyMatrix4(q.m).distanceTo(world.origin); if (d < best) { best = d; back = front === turned; of = q.what; } } }
-      if (back) { backs++; what = of; } }
+      if (thick ? best < thick : back) { backs++; what = of; } }
     return backs >= LOOKS.length - 1 ? what : null; });
 }
 
 async function openSolids() {
   shims();
-  const THREE = await import('../vendor/three/build/three.webgpu.js'), TSL = await import('../vendor/three/build/three.tsl.js'), PLAN = await import('../home/world/areas/plan.js'), KIT = await import('../home/world/kit/index.js');
+  const THREE = await import('../vendor/three/build/three.webgpu.js'), TSL = await import('../vendor/three/build/three.tsl.js'), PLAN = await import('../home/world/areas/plan.js'), KIT = await import('../home/world/kit/index.js'), { MODULES } = await import('../home/world/areas/index.js');
   const { mouthsOf } = await import('../home/world/outside/landdraw.js'), mouths = mouthsOf(), { landBytes, openedLand } = require('./landfile.js'), land = openedLand(mouths);
   const { uniform, vec3, vec4, float } = TSL, col = () => uniform(new THREE.Color()), one = () => vec3(1, 1, 1), basic = () => new THREE.MeshBasicNodeMaterial(), noon = new THREE.Vector3(0.3, 0.8, -0.5).normalize();
   const U = { toSun: uniform(noon.clone()), toSky: uniform(noon.clone()), disc: uniform(0), fogK: uniform(0), oSun: uniform(0), night: uniform(0), sunEl: uniform(0) }; for (const k of ['sunCol', 'zen', 'hor', 'horSun', 'glow', 'oAmb', 'cLit', 'cShade']) U[k] = col();
@@ -91,7 +108,7 @@ async function openSolids() {
   const buildArea = async (name) => {
     const place = PLAN.AREAS[name] || PLAN.BESIDE[name], ctx = { THREE, TSL, renderer, scene: new THREE.Scene(), light, water: basic, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }), breathe: async () => {}, alive: () => true, others: {}, rooms: { [name]: new THREE.Group() }, dropPlant() {}, cast() {},
       land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } } };
-    const r = await (await import(`../home/world/areas/${name}/index.js`)).build(ctx, place, kit), g = r.group, near = typeof r.near === 'function' ? await r.near() : r.near;
+    const r = await (await MODULES[name]()).build(ctx, place, kit), g = r.group, near = typeof r.near === 'function' ? await r.near() : r.near;
     if (r.far) r.far.removeFromParent(); if (near && near !== g) g.add(near);
     g.position.set(place.x, place.y, place.z); g.rotation.set(0, PLAN.yawOf(place), 0); const f = place.footprint, mid = new THREE.Vector3(f.cx || 0, 0, f.cz || 0).applyMatrix4((g.updateMatrixWorld(true), g.matrixWorld));
     return Object.assign(piecesOf(THREE, g, name), { swap: r.swap || place.swap, mid: mid.toArray(), built: r }); };
@@ -106,7 +123,8 @@ async function openSolids() {
   const buildWild = async () => { const { buildDesert } = await import('../home/world/outside/desert.js'), d = await buildDesert({ scene: new THREE.Scene(), toSun: noon.clone(), areas: false, hubSun: () => float(1), land: landBytes() }), wild = new THREE.Group();
     for (const o of [...d.group.children]) { let many = false; o.traverse((c) => { if (c.isInstancedMesh) many = true; }); if (many && !/^desert-(tower|heliostats|posts|fence)/.test(o.name)) wild.add(o); } return Object.assign(piecesOf(THREE, wild, 'the desert'), { built: { group: wild } }); };
   let wild = null;
-  return { THREE, land, nearest, within, names: PLAN.NAMES, wild: () => (wild = wild || buildWild()), hub: (N) => { if (!hubs.has(N)) hubs.set(N, buildHub(N)); return hubs.get(N); }, area: (name) => { if (!areas.has(name)) areas.set(name, buildArea(name)); return areas.get(name); } };
+  const besides = (points) => Object.entries({ ...PLAN.AREAS, ...PLAN.BESIDE }).filter(([n, p]) => { const f = p.footprint || {}, r = (f.r || Math.hypot(f.w || 0, f.d || 0) / 2) + Math.hypot(f.cx || 0, f.cz || 0) + 60; return MODULES[n] && points.some((q) => Math.hypot(q[0] - p.x, q[2] - p.z) < r); }).map(([n]) => n);
+  return { THREE, land, nearest, within, beside: besides, names: PLAN.NAMES, wild: () => (wild = wild || buildWild()), hub: (N) => { if (!hubs.has(N)) hubs.set(N, buildHub(N)); return hubs.get(N); }, area: (name) => { if (!areas.has(name)) areas.set(name, buildArea(name)); return areas.get(name); } };
 }
 module.exports = { openSolids };
 
@@ -117,6 +135,9 @@ if (require.main === module) {
   test('the check knows a wall from the air beside it: a camera put inside a thing of each area is found, one beside it is not', async () => {
     const at = (n, x, y, z) => { const [a, b] = P.toWorld(P.AREAS[n], x, z); return [a, P.AREAS[n].y + y, b]; };
     for (const [n, inside, beside] of [['dam', [0, 60, -58], [0, 60, -30]], ['solartower', [0, 60, 0], [40, 60, 0]], ['nuclear', [0, 20, 0], [0, 90, 0]], ['base', [-214, 8, -292], [-214, 90, -292]]]) { const a = await W.area(n); assert.ok(W.within(a, [at(n, ...inside)])[0], `${n}: a point in its concrete is taken for air`); assert.equal(W.within(a, [at(n, ...beside)])[0], null, `${n}: open air is taken for concrete`); }
+    // the hub's concrete is wound either way: a camera in a pier of the gate is found, one in the open gateway is not
+    const { hubSizes } = await import('../home/world/hub/sizes.js'), S = hubSizes(14), G = S.gate, hub = await W.hub(14), pt = (r, x) => [r * Math.cos(G.a) - x * Math.sin(G.a), 2, r * Math.sin(G.a) + x * Math.cos(G.a)], mid = (G.r0 + G.r1 - 1.5) / 2;
+    assert.ok(W.within(hub, [pt(mid, G.pierAt)], 4)[0], 'a point in a pier of the gate is taken for air'); assert.equal(W.within(hub, [pt(mid, 0)], 4)[0], null, 'the open gateway is taken for concrete');
     // and at the face of a thing in every area, whatever it is made of
     for (const n of W.names) { const a = await W.area(n), q = a.find((x) => x.g.attributes.position.count > 20 && x.r > 1), p = q.g.attributes.position, v = new W.THREE.Vector3().fromBufferAttribute(p, 0).applyMatrix4(q.m); assert.ok(W.nearest(a, [[v.x, v.y + 0.1, v.z]], 1)[0].d <= 0.1 + 1e-6, n); }
   });
