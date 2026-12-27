@@ -665,6 +665,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Flying to the grandstand no longer stops the picture as its close version comes in.** All of it was put down in one go: 58 ms, in which no picture was drawn. It is made a few milliseconds at a time now, and so is the far city behind it, 13 ms before; every shape is the same as it was. The place's shadow waits until all of it stands. `areas/grandstand/index.js`, `floor.js`, `city.js`.
 - **While the places come in the picture stops less, and shorter.** A shader being built holds up the browser's own threads: on a busy PC a frame over 25 ms came fourteen times as often beside one as beside none, though the page itself had nothing to do. Up to four were built side by side, and then the stops were longest. While a car turns before the eye it is one at a time now; the far places take a little longer for it. A place one has asked to fly to still has all four. `outside/desert.js`.
 - **Every idle shot comes about as often as any other.** The next one was drawn blindly among all that had rested, so a shot few others can be cut to came half as often as the rest. Of three drawn, the one shown longest ago is taken. `idlecam.js`.
 - **Nothing is made in the desert while the camera flies to a car.** Each piece of that work could land on one of the flight's pictures. The world says when it flies, and the work stands until it has landed. `outside/desert.js`, `outside/shaderhold.js`, `shaderline.js`.
