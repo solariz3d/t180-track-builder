@@ -1,4 +1,4 @@
-# tools/blender/props_eco/eco.py: SUNDEW, THE GREEN STORE AND ITS STATION, as parts on one sheet of pictures. app/home/world/props/eco.js puts them together, in three sizes.
+# tools/blender/props_eco/eco.py: SUNDEW, THE GREEN STORE AND ITS STATION, as parts on one sheet of pictures. app/home/world/props/eco.js puts them together, in four sizes.
 #   node tools/hub-assets.cjs props_eco        writes eco.glb, eco_c.dds, eco_n.dds        (HUB_LOOK=<folder> also the sheet as .png and words.json; HUB_ONLY="petal pump" only those)
 # After photographs: a station whose roof grows out of its legs, a shop by night seen through its glass, coolers and shelves near by. Said as in ../props_stop/_hands.py: x right, y up, z the way a thing
 # faces; foot at 0, a wall's face at z 0. It is new and looked after: rain has run off it and dust lies at its foot, no more. No glass and nothing that shines is in here: those are the place's own.
@@ -79,7 +79,7 @@ def petal():
     def ribs(k):
         x, y, z = k.xyz(); a = k.mul(k.node('Math', [y, x], operation='ARCTAN2'), 24 / math.tau); r = k.do('SQRT', k.add(k.mul(x, x), k.mul(y, y))); f = k.do('ABSOLUTE', k.add(k.do('FRACT', a), -.5)); w = k.node('Math', [.017, k.do('MAXIMUM', r, .3)], operation='DIVIDE')
         ray = k.mul(k.node('Math', [f, k.mul(w, 4.0)], operation='LESS_THAN'), k.step(1.0, 1.3, r)); ring = lambda R: k.node('Math', [k.do('ABSOLUTE', k.add(r, -R)), .012], operation='LESS_THAN'); return k.do('MAXIMUM', ray, k.do('MAXIMUM', ring(2.55), ring(1.25)))
-    w, g, c = clean('shell', WHITE, .20, .5, .35, lines=ribs, under=True), clean('shellband', LIME, .16), clean('cells', (.008, .050, .190), .10, .01, .06, .3, lines=lambda k: k.do('MAXIMUM', *[k.node('Math', [k.do('ABSOLUTE', k.add(k.do('FRACT', k.mul(v, 1 / 1.02)), -.5)), .478], operation='GREATER_THAN') for v in k.xyz()[:2]]))
+    w, g, c = clean('shell', WHITE, .20, .5, .35, lines=ribs, under=True), clean('shellband', LIME, .16), clean('cells', (.004, .042, .085), .10, .01, .02, .3, lines=lambda k: k.do('MAXIMUM', *[k.node('Math', [k.do('ABSOLUTE', k.add(k.do('FRACT', k.mul(v, 1 / 1.02)), -.5)), .478], operation='GREATER_THAN') for v in k.xyz()[:2]]))
     N = 48
     def ring(r, y, sq):   # sq: how far from a circle to the rounded square
         out = []
