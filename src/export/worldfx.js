@@ -10,15 +10,15 @@
 // OVER THE WORLD'S OWN WATER. A river, a pool and the water on the loop stand in the world's files as still water: here is only what moves on them, laid LIFT over it, and further over it where it is seen from far,
 // since the game tells depths apart less finely there. Falling and thrown water is whole here: the world's own, which stands still, is dried while this is in (fxlay.js dry), and found.wet has its points, a list for each file of the world's.
 'use strict';
-const PLACE = require('./worldplace.js'), DRESS = require('./worldlook.js'), { openLook, layIn } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { lampOf } = require('./look/rules.js'), { SETTINGS, STREET } = require('./fxlay.js');
+const PLACE = require('./worldplace.js'), DRESS = require('./worldlook.js'), { openLook, layIn } = require('./look/index.js'), { openFx } = require('./look/fx.js'), { lampOf } = require('./look/rules.js'), CARS = require('./look/hallcars.js'), { carStands } = require('./worldhall.js'), { SETTINGS, STREET } = require('./fxlay.js');
 const WORLD = '../../app/home/world', LIMIT = 32768, G = 9.81, UNSAID = 'nobody has said why', LIFT = { near: 0.12, far: 0.6 }, I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 // far: m, as the hub lets go of it where it does, else where it has become a few dots
 const FAR = {
   river: { far: 900, near: 400, cell: 480, file: 'water' }, white: { far: 2500, near: 400, cell: 480, file: 'water' }, falls: { far: 3000, cell: 480, file: 'water' }, thrown: { far: 5000, cell: 480, file: 'water' }, loop: { far: 2500, cell: 240, file: 'water' }, jets: { far: 400, cell: 60, file: 'water' }, splash: { far: 400, cell: 60, file: 'water' }, mist: { far: 300, cell: 60, file: 'air' },
-  steam: { far: 9000, cell: 480, file: 'air' }, spray: { far: 1500, cell: 240, file: 'air' }, foam: { far: 2000, cell: 480, file: 'water' }, froth: { far: 1200, cell: 480, file: 'water' }, hot: { far: 20000, cell: 960, file: 'air' }, shafts: { far: 400, cell: 240, file: 'air' }, beams: { far: 0, cell: 0, file: 'air' }, airs: { far: 20000, cell: 960, file: 'air' }, beacons: { far: 9000, cell: 480, file: 'air' }, wires: { far: 4200, cell: 960, file: 'wires' }, moving: { far: 0, cell: 0, file: 'moving' },
+  steam: { far: 9000, cell: 480, file: 'air' }, spray: { far: 1500, cell: 240, file: 'air' }, foam: { far: 2000, cell: 480, file: 'water' }, froth: { far: 1200, cell: 480, file: 'water' }, hot: { far: 20000, cell: 960, file: 'air' }, shafts: { far: 400, cell: 240, file: 'air' }, beams: { far: 0, cell: 0, file: 'air' }, airs: { far: 20000, cell: 960, file: 'air' }, beacons: { far: 9000, cell: 480, file: 'air' }, wires: { far: 4200, cell: 960, file: 'wires' }, moving: { far: 0, cell: 0, file: 'moving' }, cars: { far: 900, near: 160, cell: 0, file: 'cars' },   // (cars: one in the ring as much further as it is larger)
 };
-const EMPTY = () => ({ river: [], falls: [], thrown: [], loop: [], jets: [], steam: [], spray: [], shafts: [], beams: [], airs: [], hot: [], beacons: [], wires: [], moving: [], lamps: [], wet: {}, left: [] });
+const EMPTY = () => ({ river: [], falls: [], thrown: [], loop: [], jets: [], steam: [], spray: [], shafts: [], beams: [], airs: [], hot: [], beacons: [], wires: [], moving: [], lamps: [], cars: [], wet: {}, stood: {}, left: [] });
 
 // what is in the air or on the water and does not go over, by `place|its name|its material's`: why. The first that fits
 const LEFT = [
@@ -101,6 +101,7 @@ async function gather(w) {
   for (const p of w.places) { const [x, y, z] = p.middle; await w.look(x, y + 2, z); walk(p.name, p.group); movingIn(found, w, p); }
   await w.look(0, 2, 0); for (const o of w.rest) walk(o.name || 'the world', o);
   for (const h of w.sides.halos) found.lamps.push({ at: [h.x, h.y, h.z], power: h.power, street: true });
+  if (w.hall) { const { stands, stood } = carStands(w); found.cars = stands; found.stood = stood; }
   const { standing } = await import(`${WORLD}/kit/shadow.js`), kits = []; for (const { lamps } of standing) for (const l of lamps) { const at = Array.isArray(l.at) ? l.at : l.at.toArray(); if (apart(kits, at, 0.1)) kits.push({ at, power: l.power || 1, colour: l.colour || [1, 0.72, 0.42], reach: l.reach, always: l.always ? Number(l.always) : 0, ...(l.land < 1 ? { wall: true } : {}) }); }   // land: how much of it the ground gets, less than all for one turned at a wall (kit/shadow.js)
   found.lamps = [...kits, ...found.lamps.filter((l) => l.street || apart(kits, l.at))];   // (what the kit says of a lamp is the nearer to it)
   if (w.land) for (const l of found.lamps) { const high = Math.round(l.at[1] - w.land.at(l.at[0], l.at[2])); if (!l.street && !l.wall && high > 1) l.high = high; }   // (one under the ground has none; nor has one turned at a wall: what it lights is not under it)
@@ -123,7 +124,7 @@ function meshesOf(name, pieces, { cell, from = 0, to }) { return PLACE.meshesOf(
 const SHAFT = 0.06, BEAM = 0.5, GLOW = 0.85, HOT = 9, RED = 5;   // how bright, as light: the weakest of the trial's three shafts; a lamp's beam; the air by the solar tower, its hot tubes and its red lamps as the hub has them (areas/solartower/glow.js)
 const HOT_OFF = { near: 0.12, far: 2, at: 400 };   // m: how far off its wall what is hot lies, near by and from `at` on, where the game cannot tell a hand's breadth in depth and showed the cold wall
 function dressFx(found) {
-  const look = openLook(), fx = openFx(look), nodes = { water: [], air: [], wires: [], moving: [] }, said = new Map();
+  const look = openLook(), fx = openFx(look), nodes = { water: [], air: [], wires: [], moving: [], cars: [] }, said = new Map();
   const count = (kind, things, meshes) => { const s = said.get(kind) || { things: 0, meshes: 0, triangles: 0 }; s.things += things; s.meshes += meshes.length; s.triangles += meshes.reduce((n, m) => n + m.indices.length / 3, 0); said.set(kind, s); };
   const add = (kind, things, meshes) => { if (!meshes.length) return; nodes[FAR[kind].file].push(...meshes); count(kind, things, meshes); };
   // make: things -> pieces; list: other things than those found of that kind. What stands in the small world in the Well is let go as much sooner as it is smaller
@@ -148,10 +149,17 @@ function dressFx(found) {
   // a lamp that turns is a node of the file, so its beam has no distance of its own; it is lit by night alone
   for (const [i, b] of found.beams.entries()) { const name = `FX_TURN_${i}`, [ray] = fx.beam(`BEAM_${i}`, { ...b, power: BEAM }), { file } = FAR.beams, m = meshesOf(`BEAM_${i}`, [ray], { cell: 0, to: 0 }); fx.turn(name, b.rate); nodes[file].push({ type: 'dummy', name, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...b.at, 1], children: m }); count('beams', 1, m); }
 
+  // a piece as the game draws every other thing of its kind. into, from: another measure for it than the world's
+  const solid = (q, into = (P) => Float32Array.from(P), at = [0, 0, 0]) => { const w = look.wear(DRESS.styleOf(q.is).style, Array.isArray(q.colour) ? q.colour : [0.35, 0.33, 0.31]), p = w.metres ? DRESS.inMetres(q) : q, own = w.at ? layIn(p, w.at, w.metres) : p, ix = own.indices, turned = Uint32Array.from(ix, (_, k) => ix[k - k % 3 + 2 - k % 3]); return { positions: into(own.positions, at), normals: into(own.normals, [0, 0, 0]), uvs: own.uvs, indices: q.both ? Uint32Array.from([...ix, ...turned]) : ix, material: w.name }; };
   // what turns or swings: a node whose upright is its axle, and in it the one the script moves. Solid, in the look every other thing of its kind has
   for (const [i, s] of found.moving.entries()) { const name = `FX_MOVE_${i}`, y = s.axle, l = Math.hypot(y[1], y[2]) > 0.1 ? [1, 0, 0] : [0, 0, 1], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const n = Math.hypot(...a); return a.map((v) => v / n); }, z = unit(cross(l, y)), x = cross(y, z), into = (P, from) => { const out = new Float32Array(P.length); for (let k = 0; k < P.length; k += 3) { const d = [0, 1, 2].map((c) => P[k + c] - from[c]); [x, y, z].forEach((a, c) => { out[k + c] = a[0] * d[0] + a[1] * d[1] + a[2] * d[2]; }); } return out; };
-    const pieces = s.pieces.map((q) => { const w = look.wear(DRESS.styleOf(q.is).style, Array.isArray(q.colour) ? q.colour : [0.35, 0.33, 0.31]), p = w.metres ? DRESS.inMetres(q) : q, own = w.at ? layIn(p, w.at, w.metres) : p, ix = own.indices, turned = Uint32Array.from(ix, (_, k) => ix[k - k % 3 + 2 - k % 3]); return { positions: into(own.positions, s.at), normals: into(own.normals, [0, 0, 0]), uvs: own.uvs, indices: q.both ? Uint32Array.from([...ix, ...turned]) : ix, material: w.name }; });
+    const pieces = s.pieces.map((q) => solid(q, into, s.at));
     const m = meshesOf(`MOVE_${i}`, pieces, { cell: 0, to: 0 }).map((q) => ({ ...q, transparent: false, castShadows: true })); fx.turn(name, +s.rate.toFixed(4), +s.sway.toFixed(5)); nodes[FAR.moving.file].push({ type: 'dummy', name: `${name}_AXLE`, matrix: [...x, 0, ...y, 0, ...z, 0, ...s.at, 1], children: [{ type: 'dummy', name, matrix: I, children: m }] }); count('moving', 1, m); }
+
+  // the plain cars on the hall's tables and in the ring, each a node of its own for the script, which stands the player's there in their stead (look/hallcars.js)
+  for (const [i, s] of found.cars.entries()) { const { near, far, file } = FAR.cars, set = (name, list, how) => meshesOf(name, list.map((q) => solid(q)), { cell: 0, ...how }).map((q) => ({ ...q, transparent: false, castShadows: true })), k = s.scale, m = [...set(`${CARS.plain(i)}_NEAR`, s.near, { to: near * k }), ...set(`${CARS.plain(i)}_FAR`, s.far, { from: Math.ceil(near * k), to: far * k * k })].map((q) => (q.lodIn ? q : { ...q, lodOut: Math.ceil(near * k) }));
+    nodes[file].push({ type: 'dummy', name: `${CARS.node(i)}_PLACE`, matrix: s.pose, children: [{ type: 'dummy', name: CARS.node(i), matrix: I, children: m }] }); const held = s.blocks.length ? set(`CARBLOCKS_${i}`, s.blocks, { to: far * k }) : []; nodes[file].push(...held); count('cars', 1, [...m, ...held]); }
+  if (found.cars.length) { look.own.say('hall cars', `[SCRIPT_...]\nSCRIPT = ${CARS.SCRIPT}\n`); look.own.file({ name: CARS.SCRIPT, data: Buffer.from(CARS.scriptOf(found.cars)) }); }
 
   // the lamps that reach far, a race circuit's masts: from afar as bright as they were liked, near by the hub's own light, which the settings give them
   const masts = []; for (const l of found.lamps) { if (l.street || l.always || !(l.reach >= MAST.reach)) continue; const own = masts.find((g) => Math.hypot(g[0].at[0] - l.at[0], g[0].at[2] - l.at[2]) < MAST.apart); if (own) own.push(l); else masts.push([l]); } for (const g of masts) fx.afar(g);
