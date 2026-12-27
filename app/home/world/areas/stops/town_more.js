@@ -140,7 +140,7 @@ function small(w) {
   // the letter box by the sign, its flag up
   w.at(14.2, 0.05, 23.6, 0.3, () => { w.box('timber', 0.1, 1.1, 0.1, 0, 0, 0); w.box('tin', 0.22, 0.14, 0.48, 0, 1.1, 0.05); w.cyl('tin', 0.11, 0.11, 0.48, 0, 1.24, 0.05, { axis: 'z', seg: 12 }); w.box('red', 0.02, 0.26, 0.03, 0.125, 1.2, 0.12); w.box('red', 0.02, 0.09, 0.12, 0.125, 1.37, 0.16); });
   // the wind sock's pole (the sock is in live()), and a lamp on a post off the plane's wing, to light her without standing before her nose
-  w.cyl('white', 0.06, 0.045, SOCK[1] - 0.05, SOCK[0], 0.05, SOCK[2], { seg: 8 }); w.cyl('red', 0.062, 0.058, 0.5, SOCK[0], 1.2, SOCK[2], { seg: 8 }); w.cyl('white', 0.07, 0.05, 3.0, POST[0], 0.05, POST[1], { seg: 8 }); w.ball('globe', 0.17, POST[0], 3.18, POST[1]); }
+  w.cyl('white', 0.06, 0.045, SOCK[1] - 0.05, SOCK[0], 0.05, SOCK[2], { seg: 8 }); w.cyl('red', 0.07, 0.066, 0.5, SOCK[0], 1.2, SOCK[2], { seg: 8 }); w.cyl('white', 0.07, 0.05, 3.0, POST[0], 0.05, POST[1], { seg: 8 }); w.ball('globe', 0.17, POST[0], 3.18, POST[1]); }
 
 // a rhyme on boards at either end of the court, each end to be read by those who come from that side: four boards, the first the farthest out and the farthest from
 // the road, each next one a step nearer it, so that from the road none stands before the next
@@ -181,9 +181,9 @@ async function live(kit, S, blades) { const group = new THREE.Group(), own = [],
   // the course lights, the pump's wheel, the sock, the washing
   const green = kit.glow([0.06, 1, 0.28], { power: 1.6 }), bead = new THREE.IcosahedronGeometry(0.125, 1); own.push(bead);
   const course = [-1, 1].map((k) => { const o = new THREE.Mesh(bead, green); o.position.set(...fromBeacon(k * 1.1, TOWER + 1.3, 0)); o.userData.noShadow = true; group.add(o); return o; });
-  const wheel = body(blades, PUMP.hub, group, true), axle = new THREE.Vector3(...PUMP.axle);
+  const wheel = body(blades, PUMP.hub, group, true), axle = new THREE.Vector3(...PUMP.axle); wheel.userData.moves = { axle: PUMP.axle, rate: 1.5 };   // (for whoever writes it down standing still: src/export/worldfx.js)
   const sock = body(made((v) => { const r = (q) => 0.3 - 0.034 * q; for (let i = 0; i < 5; i++) v.cyl(i % 2 ? 'white' : 'orange', r(i + 1), r(i), 0.46, 0.23 + i * 0.46, 0, 0, { axis: 'x', seg: 12, open: true }); v.ring('steel', 0.3, 0.014, 0, 0, 0, { ry: PI / 2, seg: 16 }); }), SOCK);
-  const wash = WASH.map(([x, fn]) => body(made(fn), [x, LINE.at(x), LINE.z]));
+  const wash = WASH.map(([x, fn]) => body(made(fn), [x, LINE.at(x), LINE.z])); wash.forEach((o, i) => { o.userData.moves = { axle: [1, 0, 0], rate: 1.5 + 0.13 * (i % 3), sway: 0.12 }; });
   const tick = () => { const t = performance.now() / 1000, night = light.U.night.value > 0.34, gust = 0.8 + 0.3 * Math.sin(t * 0.23) + 0.12 * Math.sin(t * 0.61 + 1);
     wheel.quaternion.setFromAxisAngle(axle, t * 1.5 + 1.6 * Math.sin(t * 0.23)); head.rotation.y = t * 0.63; beam.visible = night; const on = night && CODE[Math.floor(t / 0.28) % CODE.length] === '1'; for (const o of course) o.visible = on;
     sock.rotation.set(0, PI / 2 + 0.3 + 0.2 * Math.sin(t * 0.47) + 0.06 * Math.sin(t * 1.9), -0.42 + 0.22 * gust + 0.04 * Math.sin(t * 2.7)); wash.forEach((o, i) => { o.rotation.x = 0.1 * gust + 0.09 * gust * Math.sin(t * 1.5 + i * 1.9) + 0.03 * Math.sin(t * 3.3 + i); }); };

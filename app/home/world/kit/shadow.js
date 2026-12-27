@@ -86,6 +86,7 @@ const trisOf = (o) => { const g = o.geometry, n = g.index ? g.index.count : g.at
 export const STEP = 0.15, LATE = 1, FIRST = 1500, watcher = { camera: null };   // camera: the one that draws the hub (hub/sun.js gives it)
 export const due = (lag, { shot, seen, cut }) => lag >= STEP && (!shot || !seen() || (lag >= LATE && cut < FIRST));
 
+export const standing = new Set();   // every shadow that has lamps, while it stands: { lamps, center }, for whoever writes the world for the game (src/export/worldfx.js)
 let pictures = 0;   // how many depth pictures were made
 export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }) {   // back, m: how much further toward the sun than its radius a thing may stand and still throw into it (a tall one beside a small picture, a low sun)
   if (lamps.length > 12) throw new Error(`kit shadow: ${lamps.length} lamps in one place (12 at most: split the place, or let the far ones only glow)`);
@@ -176,6 +177,7 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
       const dark = mix(vec3(1), keep, off).mul(mix(float(1), open, float(1).sub(light.haze(P)))); return mix(vec3(1), dark, clearOf(P)); })();
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-shadow-on-land'; mesh.renderOrder = 1; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
-  const dispose = () => { gone = true; lists.forEach((l) => l.a.dispose()); rt.dispose(); depth.dispose(); mat.dispose(); bare.forEach((b) => b.dispose()); owned.forEach((o) => o.dispose()); };
-  return { add, at, depth, rows, onRows: (f) => { told = f; }, tell: () => { if (told) told(); }, draw, drawNew, fresh: () => fresh.length > 0, seen, ground, pools, lampsOn, lamps, dispose, center: c, radius, texel, bytes: size * size * 5 };
+  const dispose = () => { gone = true; standing.delete(self); lists.forEach((l) => l.a.dispose()); rt.dispose(); depth.dispose(); mat.dispose(); bare.forEach((b) => b.dispose()); owned.forEach((o) => o.dispose()); };
+  const self = { add, at, depth, rows, onRows: (f) => { told = f; }, tell: () => { if (told) told(); }, draw, drawNew, fresh: () => fresh.length > 0, seen, ground, pools, lampsOn, lamps, dispose, center: c, radius, texel, bytes: size * size * 5 };
+  if (lamps.length) standing.add(self); return self;
 }

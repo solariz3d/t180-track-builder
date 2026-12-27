@@ -175,7 +175,7 @@ const BOARD = { y0: 8.6, y1: 20.8, half: 5.35 }, DECK = 21.4, DRUM = [23.6, 29.4
 const TIMES = [[12, '3:58.204'], [7, '3:58.371'], [31, '3:58.590'], [4, '3:58.948'], [22, '3:59.127'], [58, '3:59.402'], [9, '3:59.815'], [16, '4:00.063']];   // a quick GT car round 12.4 km
 // one face of the board, read from +z of its own frame: black sheet on a steel frame, a heading in white paint, eight rows of lamps
 function board() { const w = new Works(), B = BOARD, high = B.y1 - B.y0; w.box('dark', 2 * B.half, high, 0.22, 0, B.y0, 0); w.box('blackgloss', 2 * B.half - 0.5, high - 1.75, 0.04, 0, B.y0 + 0.25, 0.12); w.box('teal', 2 * B.half, 1.3, 0.06, 0, B.y1 - 1.3, 0.13);
-  w.brush('white', 'LAP TIMES', 0.8, 0, B.y1 - 1.05, 0.17, { t: 0.14 }); for (const y of [B.y0, B.y1 - 0.12]) w.box('ochre', 2 * B.half + 0.1, 0.12, 0.3, 0, y, 0.02);
+  w.brush('white', 'LAP TIMES', 0.8, 0, B.y1 - 1.05, 0.17, { t: 0.14 }); for (const y of [B.y0 - 0.02, B.y1 - 0.1]) w.box('ochre', 2 * B.half + 0.1, 0.12, 0.3, 0, y, 0.02);
   TIMES.forEach(([car, time], i) => { const y = B.y1 - 2.52 - i * 1.29; for (const [text, x] of [[String(i + 1), -4.55], [String(car), -2.75], [time, 1.95]]) ink(w, 'board', text, 0.86, x, y, 0.18, 0.15); }); return w; }
 async function tower(w, rest) { const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]], p = ([a, b], y) => [a * spreadAt(y), y, b * spreadAt(y)], N = 4, level = (i) => 0.4 + i * (DECK - 0.4) / N;
   w.at(T.x, 0, T.z, 0, () => { // four legs, leaning in, braced with rods; the pipe up the middle that a water tower has

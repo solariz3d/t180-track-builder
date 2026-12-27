@@ -5,7 +5,7 @@ const { KINDS, LEFT, kindOf } = require('../src/export/look/table.js'), { openCe
 const { writeVao, readVao, byteOf } = require('../src/export/look/vao.js'), { ddsLevel } = require('../src/texture/dds.js'), { validateScene } = require('../src/export/scene.js');
 const WORLD = path.join(__dirname, '../app/home/world'), HOUSE = [...KINDS, ...LEFT];
 const filesUnder = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'assets' ? [] : filesUnder(path.join(d, e.name))) : /\.js$/.test(e.name) ? [path.join(d, e.name)] : []));
-const built = KINDS.filter((k) => !['ground', 'rock', 'far', 'tar', 'earth'].includes(k.style)), land = () => ({ sheet: 's', base: { name: 's.dds', data: Buffer.alloc(8) }, mask: { name: 's_mask.dds', data: Buffer.alloc(8) }, span: 7680 });
+const built = KINDS.filter((k) => !['ground', 'rock', 'far', 'tar', 'earth', 'houses'].includes(k.style)), land = () => ({ sheet: 's', base: { name: 's.dds', data: Buffer.alloc(8) }, mask: { name: 's_mask.dds', data: Buffer.alloc(8) }, span: 7680 });
 const triangle = (uvs, n = 3) => ({ positions: new Float32Array(3 * n).map((_, i) => i), normals: new Float32Array(3 * n).fill(1), uvs: Float32Array.from(uvs), indices: Uint32Array.from({ length: n }, (_, i) => i), materialKey: 'plain' });
 
 test('every file of the world that makes a material is named by a row of the table', () => {
@@ -48,6 +48,10 @@ test('every shader in the file is the plain game\'s own', () => {
   const own = new Set(['ksMultilayer', 'ksMultilayer_fresnel_nm', 'ksMultilayer_objsp', 'ksPerPixelMultiMap_NMDetail', 'ksPerPixel', 'ksPerPixelAT']), k = openLook(); for (const r of built) k.wear(r.style, r.colour); k.road('tar', { half: 4, out: 4.6 }); for (const g of 'abcd') for (const r of 'abc') k.land({ ...land(), ground: g, rock: r });
   assert.deepEqual(k.materials().map((m) => m.shader).filter((s) => !own.has(s)), []);
 });
+test('rock and far land throw their shade with both sides, the ground a car is on does not', () => {
+  const k = openLook(), l = k.land(land()), both = k.ini({}).replace(/\r/g, '').split(/^(?=\[)/m).filter((b) => /^DOUBLE_FACE_SHADOW_BIASED = 1$/m.test(b)).map((b) => /^MATERIALS = (.+)$/m.exec(b)[1]);
+  assert.deepEqual(both.sort(), [l.far, l.wall].sort());
+});
 test('what the settings name is there: each material, each picture in the file, each file beside them', () => {
   const k = openLook(); for (const r of built) k.wear(r.style, r.colour); k.road('tar', { half: 4, out: 4.6 }); for (const g of 'abcd') for (const r of 'abc') k.land({ ...land(), ground: g, rock: r });
   const ini = k.ini({ lamps: [{ at: [1, 2, 3] }] }), mats = new Set(k.materials().map((m) => m.name)), pics = new Set(k.textures().map((t) => t.name)), files = new Set(k.files().map((f) => f.name));
@@ -77,3 +81,16 @@ test('a place\'s own way, a sheet with no road\'s line, wears the scan in its ow
 test('the land itself is not dressed as a piece', () => assert.throws(() => openLook().dress([{ ...triangle([0, 0, 1, 0, 0, 1]), materialKey: 'land-floor' }]), /ask land\(\)/));
 test('light thrown back brightens a colour and never turns its hue', () => { const { warmed } = require('../src/export/look/trial.js'), lin = (v) => ((v / 255 + 0.055) / 1.055) ** 2.4, tint = [1.6, 1.6, 1.6], pale = [240, 150, 100], [r, g, b] = warmed(pale, tint); assert.equal(r, 255); assert.ok(Math.abs(lin(g) / lin(r) - lin(150) / lin(240)) < 0.01 && Math.abs(lin(b) / lin(r) - lin(100) / lin(240)) < 0.01); assert.deepEqual(warmed([80, 60, 50], [1, 1, 1]), [80, 60, 50]); });
 test('kept tar is darker than old, and both lie under the same sand at the edge', () => { const { roadOf } = require('../src/export/look/pictures.js'), at = (k, x) => { const d = ddsLevel(roadOf(k, { half: 6, out: 6.6 })[0].data), o = 4 * (900 * d.width + Math.floor(x * d.width)); return d.rgba[o] + d.rgba[o + 1] + d.rgba[o + 2]; }; assert.ok(at('kept', 0.3) < at('tar', 0.3) - 40); assert.ok(Math.abs(at('kept', 0.999) - at('tar', 0.999)) < 12); assert.throws(() => roadOf('glass', { half: 6, out: 6.6 }), /a road is/); });
+
+// the patch's own sums, as they are in its shaders in linear colour: a lamp's shine is ksSpecular x 4.444 x (N.H) to the power 2.2 x ksSpecularEXP, and what is mirrored is the square of fresnelC, at a glance of fresnelMaxLevel
+test('what shines gives back a lamp and the sky as much as the hub\'s light says of a surface so rough', () => {
+  const { SHINE, litBy, WORLD } = require('../src/export/look/rules.js'), paint = SHINE.painted, pane = SHINE.glass;
+  assert.ok(Math.abs(paint[0] * 4.444445 / litBy(WORLD.diffuse) - 0.04 * 0.25 / 0.5 ** 4) < 1e-3);   // GGX square on, roughness 0.5
+  const half = (n) => Math.acos(0.5 ** (1 / (2.2 * n))); assert.ok(half(paint[1]) > 0.15 && half(paint[1]) < 0.35 && half(pane[1]) < 0.06);   // half its light within some fifteen degrees on paint, three on a pane
+  assert.ok(pane[2] ** 2 > 0.03 && pane[2] ** 2 < 0.05 && pane[3] ** 2 > 0.8); assert.ok(SHINE.steel[3] < SHINE.painted[3] && SHINE.mirror[2] ** 2 > 0.8);
+});
+test('the sand with the wind\'s ripples in it takes no more room on the card than the plain scan, and one word puts the plain one back', () => {
+  const PIC = require('../src/export/look/pictures.js'), { packDds } = require('../src/export/worldpictures.js'), { data } = PIC.blown(); assert.equal(data.readUInt32LE(16), 1024); assert.ok(packDds(data, { most: 1.5 }).bytes);
+  const worn = (o, g) => { const k = openLook(o), l = k.land({ ...land(), ground: g }), f = k.materials().find((q) => q.name === l.floor); return [f.samplers.find((q) => q.name === 'txDetailR').texture, Math.round(1 / f.props.find((p) => p.name === 'multR').value[0])]; };
+  assert.deepEqual(worn({}, 'b'), ['world_sand_blown.dds', 12]); for (const [o, g] of [[{ sand: 'plain' }, 'b'], [{}, 'c'], [{}, 'd']]) assert.deepEqual(worn(o, g), ['world_sand.dds', 3]); assert.throws(() => openLook({ sand: 'wet' }), /sand/);
+});

@@ -1,0 +1,8 @@
+{
+  "area": "signs",
+  "caps": {"fileBytes":500000,"videoBytes":500000},
+  "drawnFrom": "cced51e96ba77cc2",
+  "files": [
+    {"file":"sheet.png","source":"tools/hub-signs.cjs","licence":"own","author":"T-180"}
+  ]
+}

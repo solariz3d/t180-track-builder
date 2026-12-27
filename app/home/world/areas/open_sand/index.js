@@ -20,7 +20,7 @@ export function tracks(pts, ground, seed = 1) {
 // ---- the sofa: it faces where the sun goes down in winter, over the road and the hub ----
 function sofa(w, ground) { const turn = 0.82, X = 0, Z = 5, c = Math.cos(turn), s = Math.sin(turn), spot = (a, b) => [X + a * c + b * s, Z - a * s + b * c];
   w.at(X, ground(X, Z), Z, turn, () => {
-    w.box('teal', 3.3, 0.02, 2.5, 0, 0.012, 0.75); w.fine(() => { for (const k of [-1.05, 1.05]) w.box('cream', 3.3, 0.006, 0.09, 0, 0.03, 0.75 + k); for (const k of [-1.45, 1.45]) w.box('mustard', 0.09, 0.006, 2.1, k, 0.031, 0.75); });
+    w.box('teal', 3.3, 0.02, 2.5, 0, 0.012, 0.75); w.fine(() => { for (const k of [-1.05, 1.05]) w.box('cream', 3.3, 0.014, 0.09, 0, 0.03, 0.75 + k); for (const k of [-1.45, 1.45]) w.box('mustard', 0.09, 0.013, 2.1, k, 0.031, 0.75); });
     for (const a of sides) for (const b of [-0.32, 0.34]) w.cyl('timber', 0.022, 0.035, 0.16, a * 0.95, 0.02, b, { seg: 6 });
     w.box('coral', 2.1, 0.2, 0.84, 0, 0.17, 0); w.box('coral', 2.1, 0.56, 0.2, 0, 0.36, -0.36, { rx: -0.14 }); for (const a of sides) { w.box('coral', 0.2, 0.4, 0.88, a * 1.06, 0.18, 0); w.cyl('coral', 0.115, 0.115, 0.9, a * 1.06, 0.6, 0.0, { axis: 'z', seg: 10 }); }
     for (const a of sides) { w.box('coral', 0.93, 0.13, 0.66, a * 0.475, 0.37 - (a > 0 ? 0.03 : 0), 0.08, { rz: a > 0 ? 0.03 : 0 }); w.box('coral', 0.92, 0.42, 0.13, a * 0.475, 0.48, -0.22, { rx: -0.16 }); } w.box('mustard', 0.4, 0.38, 0.12, -0.72, 0.5, -0.02, { rx: -0.35, ry: 0.4 });
