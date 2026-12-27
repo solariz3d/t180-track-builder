@@ -102,6 +102,7 @@ const PIECE = 2 * 1024 * 1024;      // bytes of a big car file asked for at once
 const PIECE_OPENING = 4 * PIECE;    // sees that, and each piece waits for the page to be done with what it is building: larger ones then
 export const WALK_NEAR = 16;       // m: a car he walks up to has its full pictures made ready from here, the nearest two at most
 const SMALL = '\u0001small';        // a small set's skin id in the cache (carcache.js keys a skin by its id; this byte is in no folder name)
+const SOUND_REST = 400;       // ms he stays with a car before its sound is made ready: who leafs through them all fetches none
 const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole before the intro may let go (W.drawnWhole)
 // Three compiles in slices and waits for the next frame after each (vendor/three/PATCHES.md, patch 3). Under the intro no frame of the world is seen and the load
 // should be quick, and with three's own 8 ms a 60 Hz screen's compile stood still half of its time: longer ones there. Once the world is shown, a slice has to fit
@@ -537,7 +538,9 @@ class T180World extends HTMLElement {
     for (const k of ['pointerdown', 'pointermove', 'wheel', 'keydown']) { window.addEventListener(k, heard, heardOpts); this._cleanup.push(() => window.removeEventListener(k, heard, heardOpts)); }
     // every car change (W.go, the pick from the home state below) comes here
     let sharpDue = 0;   // a glide's neighbours still to sharpen once it lands: ticks counted since the change (L365 stage 6)
-    const quietFor = (i) => { if (hand && i !== chosen) hand.leave(); if (panel) panel.wake(); };   // another car is chosen: the one that runs goes off
+    // the sound of the car on show is made ready before he starts it: once the cars stand, while the hub's shaders are still built and the intro plays, and again once he has stayed with that car for SOUND_REST
+    let soundAt = null, carsStand = false; const soundReady = () => { clearTimeout(soundAt); if (hand && carsStand) soundAt = setTimeout(() => { if (this._disposed) return; if (W.away) W.away.then(soundReady); else hand.ready(chosen); }, SOUND_REST); }; this._cleanup.push(() => clearTimeout(soundAt));
+    const quietFor = (i) => { if (hand && i !== chosen) hand.leave(); if (panel) panel.wake(); soundReady(); };   // another car is chosen: the one that runs goes off
     const goNow = (i, there = false) => {   // there: the camera is at the car at once (he walked up to it), and its neighbours are sharpened as after a glide
       // (sharpen, once chosen is i, places the car if it was not yet, in its full pictures, while the glide runs)
       quietFor(i); if (this.reduce.matches) { chosen = i; theme.cut(i); return sharpen(); }
@@ -806,7 +809,7 @@ class T180World extends HTMLElement {
       return PIECE_MAGIC.every((v, i) => b[i] === v) ? { total: Number(new DataView(b.buffer, b.byteOffset + 8, 8).getBigUint64(0, true)), bytes: b.subarray(16) } : { total: b.length, bytes: b.subarray(from, from + len) }; };   // (a reader that knows no pieces gives it whole)
     // what a car says of its engine: two small plain files. One the app will not hand over, or that is not there, is null, and its start is told from the rest
     const carText = (path) => this.invoke('world_read', { path }).then((b) => new TextDecoder().decode(new Uint8Array(b)), () => null), carTells = async (id) => { const [coords, words] = await Promise.all([carText(`${carDir(id)}\\extension\\car_coordinates.lua`), carText(`${carDir(id)}\\ui\\ui_car.json`)]); return { coords, words }; };
-    if (theme.feet) { hand = this._hand = makeHand({ N, read: bankPiece, tells: carTells, volume: () => home.state.sound, say: () => sayWalk(),
+    if (theme.feet) { hand = this._hand = makeHand({ N, read: bankPiece, tells: carTells, volume: () => home.state.sound, say: () => sayWalk(), breathe: theme.breathe,
       car: (i) => { const sl = slots[i], p = sl.sg.position; return { id: sl.car.id, at: [p.x, p.y, p.z], turn: sl.sg.rotation.y + sl.angle, len: sl.size ? sl.size.len : 4 }; } });
       let loud = home.state.sound; this._cleanup.push(() => hand.dispose(), home.subscribe((st) => { if (st.sound !== loud) hand.volume(loud = st.sound); })); }
     // a car's body leaned by its engine (rock.js); W.rock.body(slot) is the group whatever rides on that body is hung on. A world that dresses the cars its own way keeps them whole
@@ -855,6 +858,7 @@ class T180World extends HTMLElement {
     let loaded = 0;
     const progress = () => this.dispatchEvent(new CustomEvent('world-progress', { detail: { loaded, total: cars.length } }));
     await this._step(`cars (${N})`, async () => { await ahead; await Promise.all(outward.map((i) => place(slots[i]).then(() => { loaded++; progress(); }))); });
+    carsStand = true; soundReady();
     // compiled as the scene pass draws (its target and attachments), so the first frame builds none of the scene's pipelines (renderer.compileAsync alone
     // compiles for the canvas, a different target, and the deck's extra attachment has nowhere to go there)
     // L335: every placed car compiled, IN VIEW OR NOT. compileAsync culls like a frame (three's Renderer project(): a mesh outside the camera's frustum is
