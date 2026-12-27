@@ -8,6 +8,7 @@ All notable changes to this project are recorded here. The format follows
 ### Fixed
 
 - **The ground no longer comes up through the tar where the rim loop leaves the west rim.** That road climbs there, and the other one's bed lay level across it, 28 cm over it on one side and 60 under on the other. The bed lies in its slope now, on the slot's road too. `outside/high_line.js` `tilted`.
+- **The tar's edge no longer rises where the ground falls away close beside a road.** The strip beside the tar dipped under its shelf there, and lifting it took the tar's edge along: 0.8 m at the worst on the north rim, and it would have been 1.9 on the wider road. Only the strip's outer line goes up now. The end of a road that lies in another's slope has its tar in the bed cut for it, where it lay level over it, and a track that leaves a broad road slantwise is eased for longer. `outside/landdraw.js` `roadBed`.
 - **The road north narrows into the track it becomes**, where its edge stopped with a step. `outside/network.js` `thins`, `roadside/ring/ranks.js`.
 - **The painted lines of the town's main street are no bumps in Assetto Corsa.** Each parking line was a bar 7 cm high that a wheel met. A wheel meets the road under it now. `src/export/worldwrite.js` `offPaint`; `tools/world-ac.cjs --world --only ground` writes what is hit by itself.
 - **The wind pump's wheel, the wind sock and the washing no longer glow by night in Assetto Corsa.** The table took them for lamp glass. `src/export/worldfx.js`.

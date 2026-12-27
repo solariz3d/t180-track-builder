@@ -12,7 +12,7 @@
 //            thins: [w, w], how wide it is at its first and its last end where it goes on there into a narrower track of earth (0: it does not); it eases into that (roadside/ring/ranks.js)
 //            sand: how much of the sand its rank would have blow on to it does (left out: all of it, 1)
 //            square: [first, last], true at an end where a bridge of its own carries it on (areas/rim_bridges/): no ground is made or cut past it
-//            tilt: like lean, for the ground alone: by an end that lies on another road the bed leans as that one climbs, or, level across, it would cover the other's tar on the low side
+//            tilt: like lean, but no banking of its own: by an end that lies on another road the bed leans as that one climbs, or, level across, it would cover the other's tar on the low side
 //            lean, bend, shoulder, gravel: on a road laid by roadline.js, which gives y too. shoulder is the paved strip inside the tar's edge, gravel the stones beyond it
 //            wall: true, a road cut into rock of its own; another road's name, one that lies in that road's rock. cut, fall, open, flat, wider: on those alone, one for each point, what the rock is to be there (outside/mountain_line.js says each)
 //            rough: true, no wall or rail runs beside it from end to end: broken rock comes down to the ditch, and guards the drop where it can; 'view', it does not there (roadside/rough.js)

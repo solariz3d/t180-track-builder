@@ -34,3 +34,14 @@ test('no kerb of the two rim bridges\' models stands on their tar, and it stands
       for (let i = 0; i < a.count; i++) { const [x, y, z] = [0, 4, 8].map((k) => bin.readFloatLE(o + i * step + k)), up = y + (file === 'gap' ? x * 5 / 224.27 : 0); if (up > 0.1 && up < 0.3) near = Math.min(near, Math.abs(z)); } }
       assert.ok(near >= B.w / 2 && near < B.w / 2 + 0.15, `${m.name}: a kerb ${near.toFixed(2)} m from the middle, the tar ends at ${(B.w / 2).toFixed(2)}`); } }
 });
+test('where the ground falls away close beside a road with heights of its own, its tar stays level and the strip beside it still lies over the ground', () => {
+  const { roadBed } = require('../home/world/outside/landdraw.js'), p = Array.from({ length: 41 }, (_, i) => [2.5 * i, 0]), road = { name: 'on a shelf', kind: 'paved', w: 9.36, p, y: p.map(() => 50) };
+  for (const shelf of [0.6, 1.2, 1.9]) { const at = (x, z) => 49.85 - Math.max(0, Math.min(6, 4 * (Math.abs(z) - 4.68 - shelf))), land = { at, normalAt: () => [0, 1, 0] }, bed = roadBed(road, { land, bridges: [], roads: [road] });
+    for (const s of [30, 50.6, 71]) { for (const v of [-4.68, -4, 0, 4, 4.68]) assert.ok(Math.abs(bed.height(s, v) - 50) < 0.02, `${shelf} m of shelf: ${(bed.height(s, v) - 50).toFixed(2)} m at ${v}`);
+      for (let o = 0; o <= 2.1; o += 0.3) for (const e of [-1, 1]) assert.ok(bed.height(s, e * (4.68 + o)) - at(s, 4.68 + o) > -0.12, `${shelf} m of shelf: under the ground ${o.toFixed(1)} m out`); } }
+});
+test('an end that lies in the slope of the road it meets has its tar in the bed cut for it, not level over it', () => {
+  const { roadBed } = require('../home/world/outside/landdraw.js'), p = Array.from({ length: 41 }, (_, i) => [2.5 * i, 0]), at = (x, z) => 49.85 - 0.06 * z;
+  const bed = roadBed({ name: 'an end', kind: 'paved', w: 9.36, p, y: p.map(() => 50), tilt: p.map(() => -0.06) }, { land: { at, normalAt: () => [0, 1, 0] }, bridges: [], roads: [] });
+  for (const s of [0, 40.3, 99]) for (const v of [-4.68, -2, 0, 2, 4.68]) assert.ok(Math.abs(bed.height(s, v) - at(0, v) - 0.15) < 0.01, `${(bed.height(s, v) - at(0, v)).toFixed(2)} m over its bed at ${v}`);
+});
