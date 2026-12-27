@@ -1,6 +1,7 @@
 // rules.js: HOW A SURFACE'S LOOK IS SAID TO THE GAME, for the hub's world (index.js) and for a scene somebody brought in (own.js). Numbers only: it opens no file.
 //   AMBIENT, DIFFUSE   how much of a picture's colour the sky and the sun light up, for a scene somebody brought in
-//   WORLD              the same two for the hub's world: less of the sun and more of the sky, for its sand is paler than the game's tracks are, and in a player's own weather it burned out beside black shade
+//   WORLD              the same two for the hub's world. THE SUN'S IS THE ONE THAT CHANGES NOTHING, 1 / FIT: a wall gives back its own colour and no more. A low sun stands square on a wall and only grazes the road, and the eye opens for the road:
+//                      at 0.35, 2.6 times the colour, every wall burned out white then. More of the sky, for the shade was black beside it. Ground and walls, near and far, have the same two, or they would part where they meet
 //   litBy(factor)      WHAT A FACTOR COMES TO. In linear colour the patch lights a surface by (picture x factor x FIT) to the power CURVE, and 1 / FIT is the factor that changes nothing: 0.5 is not half the light, it is 5.8 times
 //   lift(times)        so to be so many times as bright, a factor is multiplied by this
 //   glowOf(light, by)  the ksEmissive that gives so much light: it goes through the same power, and then by what the air multiplies all that glows with (GLOW: by day, by night)
@@ -8,19 +9,20 @@
 //   shineOf(rough, metal, light) -> the same five for Blender's own two numbers, 0 to 1; light: how bright its colour is. It passes near the rows of SHINE that have a name
 //   srgb(v), linear(byte)
 'use strict';
-const AMBIENT = 0.4, DIFFUSE = 0.5, WORLD = Object.freeze({ ambient: 0.5, diffuse: 0.35 }), FIT = 40 / 9, CURVE = 2.2, GLOW = Object.freeze({ day: 0.13, night: 1.6 });
+const AMBIENT = 0.4, DIFFUSE = 0.5, FIT = 40 / 9, WORLD = Object.freeze({ ambient: 0.5, diffuse: 1 / FIT }), CURVE = 2.2, GLOW = Object.freeze({ day: 0.13, night: 1.6 });
 const litBy = (factor) => (factor * FIT) ** CURVE, lift = (times) => times ** (1 / CURVE), glowOf = (light, by) => (light / by) ** (1 / CURVE);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // A LAMP. Its colour and its strength both go through the power: read off a night picture of the game, where a lamp of 12 gave 1 : 0.66 : 0.33 back as 1 : 0.4 : 0.09, and twenty-five times the hub's light.
-// STREET: a street lamp's strength (power 2.6 in the hub). With WORLD.diffuse it lights a road some two thirds as strongly in the game's numbers as the middle of other tracks' lamps and roads do, for sand is paler than tar and the pools overlap
+// STREET: a street lamp's strength (power 2.6 in the hub), 6 on ground of 0.35: strength and factor go through the one power, so it is as much stronger as the ground's factor is less. With WORLD.diffuse it lights a road some two thirds as strongly in the game's numbers as the middle of other tracks' lamps and roads do, for sand is paler than tar and the pools overlap
 // lampOf(colour, power, { reach, high }) -> [r, g, b, strength] for the settings       GLASS: the ksEmissive of a lit lamp's glass, the middle of other tracks'. LAMPS: what our own air multiplies all lamps by, so that the ground
 // right under a street lamp has the hub's light: there the game's lamp, RANGE 24 and 7.6 m up, leaves 0.576 of its strength (its fall is close to the hub's from there on)
-const STREET = 6, UNDER = 0.576, GLASS = +glowOf(60, GLOW.night).toFixed(1), LAMPS = 1 / (STREET ** CURVE * UNDER * litBy(WORLD.diffuse));
+const STREET = +(6 * 0.35 / WORLD.diffuse).toFixed(2), UNDER = 0.576, GLASS = +glowOf(60, GLOW.night).toFixed(1), LAMPS = 1 / (STREET ** CURVE * UNDER * litBy(WORLD.diffuse));
 // reach, high: a lamp of another reach, that hangs so high. The hub's light falls off with the square of the way as well as toward its reach (kit/shadow.js readLamps), the game's only toward its reach: said by
 // its power alone, a mast 33 m up gave twelve times too much on the ground. So the two are made equal down there, as far off as the lamp is high; with no height known, a quarter of its reach
+// wall: a flood turned at a wall. It gives that wall as much light in all as the hub's gives it: over the dam's own faces the two are one at a quarter of the reach (79 m of 330).
 const hubFall = (d, reach) => { const t = clamp(1 - d / reach, 0, 1), s = t * t * (3 - 2 * t); return s * s / (1 + 0.06 * d * d); }, gameFall = (d, reach) => clamp((1 - d / reach) / 0.9, 0, 1) ** 2;
 const POST = { high: 7.6, reach: 24 }, given = (d, reach) => hubFall(d, reach) / gameFall(d, reach);
-const lampOf = (colour, power, { reach = POST.reach, high = reach === POST.reach ? POST.high : reach / 4 } = {}) => [...colour.map((v) => +lift(v).toFixed(2)), +(STREET * lift(power / 2.6 * given(clamp(high, 2, reach * 0.6), reach) / given(POST.high, POST.reach))).toFixed(1)];
+const lampOf = (colour, power, { reach = POST.reach, high = reach === POST.reach ? POST.high : reach / 4, wall = false } = {}) => [...colour.map((v) => +lift(v).toFixed(2)), +(STREET * lift(power / 2.6 * (wall ? UNDER * given(reach / 4, reach) : given(clamp(high, 2, reach * 0.6), reach) / given(POST.high, POST.reach)))).toFixed(1)];
 // what the hub's own light says (kit/light.js lit): how much of the sky a surface mirrors, for how rough it is, what it mirrors square on, and how squarely it is seen
 const mirrored = (rough, square, facing) => { const r = 1 - rough, a = Math.min(r * r, 2 ** (-9.28 * facing)) * r - 0.0275 * rough + 0.0425; return clamp(square * (1.04 - 0.572 * rough - 1.04 * a) + Math.max(0, 1.04 * a + 0.022 * rough - 0.04), 0, 1); };
 // the same surface in the game's five numbers. No glint is stronger than 6: past that a field of mirrors only flares. The patch squares what is mirrored, raises both falls to 2.2 times the power, and multiplies the strength by FIT; and the light it falls under is the one WORLD.diffuse is made up for
