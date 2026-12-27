@@ -191,7 +191,7 @@ function hitMeshes(name, pieces) {
 // the roads as they are driven: tar, and the earth of the others and of the strip of sand beside every road
 const drivenRoads = (all) => hitMeshes('ROADS', [all, all.verge].flatMap((both) => both.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1 }).map((p) => ({ ...p, earth: both === all.verge || i === 0 })))));
 async function groundOf(w, { leftOut = [] } = {}) {
-  const table = {}, solid = (l) => l.filter((p) => !p.leafy && !/\+clear$/.test(p.materialKey) && p.materialKey !== 'water'), pieces = (o, opt) => solid(PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }))), hits = [];
+  const table = {}, solid = (l) => HIT.standing(l).filter((p) => !p.leafy && !/\+clear$/.test(p.materialKey) && p.materialKey !== 'water'), pieces = (o, opt) => solid(PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }))), hits = [];
   const all = roadsOf(w); hits.push(...drivenRoads(all));
   for (const mat of ['stone', 'concrete', 'steel']) hits.push(...hitMeshes(`SIDE_${mat}`, ROADS.sidePieces(w.sides.bags.filter((b) => b.mat === mat), 'far').pieces));
   // a place's far version is never driven on: it paves over ramps. A heavy one is hit where a car can come to it (worldhit.js); under: the floors no land may stand over

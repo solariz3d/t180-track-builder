@@ -21,6 +21,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **In Assetto Corsa a car drives through grass, garden leaves and blown paper, as in the hub.** The plants and litter made in Blender are plain shapes with no holes in their picture, so the writer of the world took them for walls: a tuft stood like a kerb, and the garden's leaves were six hundred thousand solid triangles. They give way now by their shapes' names (`worldhit.js` `standing`); beds, pots and the small trees stand. A track written before this has to be written again.
+
 - **The hub no longer grows slower the more of the map one has seen.** The near version of every place stays in the scene once it is made, hidden while the eye is far; two walks over the scene looked at each of its things in every frame all the same. After a round of the whole map that was 28,000 things, and the same view took 2.9 ms where it had taken 1.8. What stands under a hidden group is passed by now, and worked out in the frame that shows it. `held.js` `list`, `still.js` `sleeps`.
 - **A brown slab forty metres high stood behind the homes in the cliffs.** Where two tiles of the land meet over a room in the rock, the flap that hides the gap between them hung down through its roof. Neither the hub nor the world written for the game draws it now.
 - **A sheet seen from both sides keeps both sides.** Where a shape gave the same points a face each way round (a leaf, a tin roof), the export wrote only one, so from the other side it was not there. The second face gets points of its own now. `tools/blender/hubkit.py` `mesh`; files made before it are as they were until they are made anew.

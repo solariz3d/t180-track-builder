@@ -1,7 +1,7 @@
 // export_worldhit.test.js: node --test test/export_worldhit.test.js. What of a heavy place a car can come to (src/export/worldhit.js): the ground goes down where the place's own ramp does, and what stands out of
 // reach is left out. The place here is made up: a pad with a cutting in it, 11 m wide, down 6 m over 60 m, a stand whose rows climb, a roof, a kerb, a wall by the ramp and one high up.
 const test = require('node:test'), assert = require('node:assert/strict');
-const { metOf, walked, sided, levelsOf, parted, lost } = require('../src/export/worldhit.js');
+const { metOf, walked, sided, levelsOf, parted, lost, standing } = require('../src/export/worldhit.js');
 const piece = (what, quads) => { const positions = [], indices = []; for (const q of quads) { const o = positions.length / 3; positions.push(...q.flat()); indices.push(o, o + 1, o + 2, o, o + 2, o + 3); } return { what, positions: Float32Array.from(positions), normals: new Float32Array(positions.length), uvs: new Float32Array(positions.length / 3 * 2), indices: Uint32Array.from(indices), both: false }; };
 const level = (x0, x1, z0, z1, y0, y1 = y0) => [[x0, y0, z0], [x0, y1, z1], [x1, y1, z1], [x1, y0, z0]];   // y0 at z0, y1 at z1
 const PAD = piece('pad', [level(-60, 0, -40, 100, 5), level(11, 60, -40, 100, 5), level(0, 11, -40, 0, 5)]), RAMP = piece('ramp', [level(0, 11, 0, 60, 5, -1)]), FLOOR = piece('tunnel', [level(0, 11, 60, 100, -1)]), LID = piece('lid', [level(-60, 60, -40, 100, 5)]);
@@ -30,3 +30,10 @@ test('two long steep slopes that meet along an edge are one', () => { const low 
 test('a floor only the far version has is found where a car would fall, and a ramp it paves over is no such place', () => { const { levels } = go(), PIER = piece('pier', [level(60, 80, 0, 40, 5)]), opt = { at: land, roads: new Map() }; assert.equal(lost(levels, [LID], opt).squares, 0);
   const r = lost(levels, [LID, PIER], opt); assert.ok(r.squares > 700 && r.squares < 900, JSON.stringify(r)); assert.ok(Math.abs(r.most - 1.2) < 0.01); assert.ok(r.at[0] > 60 && r.at[0] < 80); });
 test('nothing at all, and a face with no size, are no error', () => { assert.deepEqual(names(go([])), []); assert.deepEqual(names(go([piece('none', [[[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]])])), []); });
+test('what grows or is blown there gives way to a car: grass, leaves and paper stop none, and the bed, the pot and the tree they stand by do', () => {
+  const of = (what, is) => ({ ...PAD, what, is }), shapes = (list) => standing(list).map((p) => p.what);
+  const soft = [of('garden: garden-tuft-tuft', 'baked-cinema'), of('garden: garden-melonleaf-melonleaf', 'baked-between'), of('mine: mine-litter-litter-2', 'baked-cinema'), of('gaswest: gaswest-plain-leaf', 'painted-5f713f')];
+  const hard = [of('garden: garden-bed-bed', 'baked-between'), of('garden: garden-pot-pot', 'baked-between'), of('garden: garden-tree-tree', 'baked-between'), of('breakers: breakers-gate_leaf-gate_leaf', 'baked-yard'), of('mine: mine-plain-timber', 'timber-927e6b')];
+  assert.deepEqual(shapes([...soft, ...hard]), hard.map((p) => p.what)); assert.deepEqual(standing([]), []);
+});
+test('a thing of a soft one\'s name that is not from the props\' sheets stays solid', () => assert.equal(standing([{ ...PAD, what: 'a place: a-bush-bush', is: 'concrete-aabbcc' }]).length, 1));
