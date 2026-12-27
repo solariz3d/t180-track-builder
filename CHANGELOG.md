@@ -5,10 +5,6 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- **The world written for Assetto Corsa takes less of the graphics card, and looks the same.** All of it lies there at once, near and far copies both, and with a browser open a card of 16 GB came close to full. A point that several triangles share is written once; a triangle that stands in the near and the far copy of a thing is written once and stays for both; the land's and the roads' wide pictures are written in BC7 blocks, a quarter the size, where that takes no more than 1.5 of 255 from them. Normal maps and the land's masks stay as they were. `src/export/worldpoints.js`, `src/texture/bc7.js`, `tools/world-ac.cjs`.
-
 ### Fixed
 
 - **A road's white edge line stops at the mouth of a yard of trodden earth in Assetto Corsa**, as it does in the hub: at the drive-in and the station in the town it ran on across the way in. The line down the middle and the one over the way go on. `src/export/worldjoins.js`.
@@ -341,6 +337,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The world written for Assetto Corsa takes less of the graphics card, and looks the same.** All of it lies there at once, near and far copies both, and with a browser open a card of 16 GB came close to full. A point that several triangles share is written once; a triangle that stands in the near and the far copy of a thing is written once and stays for both; the land's and the roads' wide pictures are written in BC7 blocks, a quarter the size, where that takes no more than 1.5 of 255 from them. Normal maps and the land's masks stay as they were. `src/export/worldpoints.js`, `src/texture/bc7.js`, `tools/world-ac.cjs`.
 - **Every other stop along the roads has a yard of its own shape too, one piece with the road.** They lay on a rectangle of tar with two straight strips to the highway, all alike, and a car crossed sand to get in.
   The motel's court runs out wide to the road behind a thin strip of sand;
   the drive-in cinema, which no road reached, is a fan of trodden earth behind one way that parts in two, with a worn lane behind each row of banks;
