@@ -27,7 +27,7 @@ const MORE = [
   [/^side-sheet-|^kit-[0-9a-f]{6}$|^town-oldpaint$/, 'scan:painted'], [/^side-steel-|^(speakers, steel|hub-roads-rail|solarfarm-metal|pendulum-line)$/, 'metal'], [/^side-net-|^base:mesh$/, 'net'], [/^side-lens-|^(light lines|hub-roads-light|stops-neon)$/, 'glow'],
   [/^small-roads-tar$/, 'plain'], [/^small-roads-earth$/, 'plain'], [/^(circuit-glass|stops-glass|town-(room|shop)pane)$/, 'glass'], [/green|^stops-brush$/, 'leaf'],
   [/^hall-steel$/, 'metal'], [/^hall-frame$/, 'metal'], [/^hall-stone$/, 'scan:concrete'], [/^hall-glow$/, 'glow'], [/^hall-paint-\d$/, 'metal'], [/^hall-glass$/, 'glass'], [/^hall-tyre$/, 'plain'],
-  [/^marble-\d$/, 'marble'], [/^(speakers, dark|props-painter|town-doorway|base:|well:unnamed|solartower:unnamed)$/, 'plain'],
+  [/^marble-\d$/, 'marble'], [/^base(-lakebed|:(strip|scuffs))$/, 'lake'], [/^(speakers, dark|props-painter|town-doorway|base:|well:unnamed|solartower:unnamed)$/, 'plain'],
 ];
 // sheets the hub lays on the ground see-through, with shade drawn on them by code: here they would be a dark board over the road. (What has marks on it is look/marks.js)
 const CLEAR = /^drift-panel-shade$/;

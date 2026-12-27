@@ -41,6 +41,8 @@ function openLook({ ground = 'b', rock = 'b', sand = 'blown' } = {}) {
   function wear(style, colour) {
     const [way, scan] = style.split(':'), at = way === 'net' || way === 'water' ? null : cells.spot(colour);
     if (way === 'scan') return { name: many(`look_${scan}`, CELLS, scan, SHINE[scan] ? scan : 'none'), at, metres: PIC.metresOf(scan) };
+    // the dry lake's floor: its own picture from above, its repeat hidden by the patch as the land's is
+    if (way === 'lake') { const name = 'look_lakebed', all = need(PIC.plainOf('look_all_red.dds', 255, 0, 0, 0))[0], own = need(PIC.lake())[0]; make(name, 'ksMultilayer', 1, { ...Object.fromEntries(LAYERS.map(([k]) => [`mult${k}`, 1 / WIND.PLATES])), magicMult: 1 / TONE }, [['txDiffuse', CELLS], ['txMask', all], ...LAYERS.map(([k]) => [`txDetail${k}`, own])]); say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nPROP_... = ksAlphaRef, -193\n`); return { name, at, metres: null }; }
     if (way === 'plain') return { name: many('look_plain', CELLS, null, 'none'), at, metres: null };
     if (['metal', 'glass', 'mirror'].includes(way)) return { name: many(`look_${way}`, CELLS, null, way), at, metres: null };
     if (way === 'marble') return { name: many('look_marble', CELLS, null, way, MULT, EASED), at, metres: null };
@@ -57,10 +59,10 @@ function openLook({ ground = 'b', rock = 'b', sand = 'blown' } = {}) {
   const BOTH = 'DOUBLE_FACE_SHADOW_BIASED = 1\n';
   function land({ sheet, base, mask, span, gain = 1, ground: g = ground, rock: r = rock }) {
     const blown = sand === 'blown' && 'ab'.includes(g);
-    need(base, mask); if (blown) need(PIC.blown()); const M = SKIN.materials({ name: sheet, baseTexture: base.name, maskTexture: mask.name, span, gain, light: WORLD }), lay = (name, m) => { mats.set(name, { ...m, name }); return name; }, scans = () => need(...M.scans);
+    need(base, mask); if (blown) need(PIC.blown(), PIC.clay()); const M = SKIN.materials({ name: sheet, baseTexture: base.name, maskTexture: mask.name, span, gain, light: WORLD }), lay = (name, m) => { mats.set(name, { ...m, name }); return name; }, scans = () => need(...M.scans);
     const four = LAYERS.map(([k, n]) => [`txDetail${k}`, `world_${n}.dds`]), mults = Object.fromEntries(LAYERS.map(([k, n]) => [`mult${k}`, 1 / SKIN.REPEAT[n]]));
     const out = {};
-    const floor = !blown ? M.floor : { ...M.floor, props: M.floor.props.map((p) => (p.name === 'multR' ? { ...p, value: [1 / WIND.SIDE] } : p)), samplers: M.floor.samplers.map((s) => (s.name === 'txDetailR' ? { ...s, texture: PIC.blown().name } : s)) };
+    const floor = !blown ? M.floor : { ...M.floor, props: M.floor.props.map((p) => (/^mult[RA]$/.test(p.name) ? { ...p, value: [1 / WIND.SIDE] } : p)), samplers: M.floor.samplers.map((s) => (s.name === 'txDetailR' ? { ...s, texture: PIC.blown().name } : s.name === 'txDetailA' ? { ...s, texture: PIC.clay().name } : s)) };
     if (g === 'a') { scans(); out.floor = lay(`${sheet}_ground_a`, floor); }
     else if (g === 'b') { scans(); out.floor = lay(`${sheet}_ground_b`, floor); say(out.floor, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${out.floor}\nPROP_... = ksAlphaRef, -193\n`); }
     else if (g === 'c') { scans(); out.floor = make(`${sheet}_ground_c`, 'ksMultilayer_fresnel_nm', 1, { ...mults, magicMult: 1 / TONE, fresnelC: 0, fresnelEXP: 5, fresnelMaxLevel: 0, tarmacSpecularMultiplier: 0, detailNMMult: [1, 1] }, [['txDiffuse', base.name], ['txMask', mask.name], ...four, ['txDetailNM', flat(), 21]]);
