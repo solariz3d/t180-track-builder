@@ -123,7 +123,7 @@ function worn(t, lorries, tents) { const r = chances(984), spots = [];
   tufts(t, () => 0, spots, r); }
 
 export async function near(rest, t) {
-  const w = new Works(), copies = [], r = rnd(31), feet = [];
+  const w = new Works(), copies = [], r = rnd(31), own = rnd(986), feet = [];   // r says where things stand, and its order of draws is kept: one more or less and everything after it stands elsewhere. own: for all else
   ground(w, false); await rest(); sheds(w, t); await rest(); medical(w); fuel(w, t); screen(w); tunnel(w); lorryGate(w); plaza(w); await rest();
   // behind the stand: sails for shade, a row of flags, benches. And cars in the two parks of raked dirt either side of the plaza, most of them near the gate, no bays marked
   copies.push({ name: 'sail', w: sail(), places: [-140, -95, -50, 50, 95, 140].map((x, i) => ({ x, y: 0, z: -104 - (i % 2) * 9, yaw: (i % 3) * 0.5 })) });
@@ -139,14 +139,14 @@ export async function near(rest, t) {
   for (let i = 0, x = L.PITS.x0 + 6; x < L.PITS.x1 - 20; x += 14, i++) { if (r() < 0.22) continue; const k = Math.floor(r() * 3), q = { x: x + (r() - 0.5) * 1.2, z: zl + (r() - 0.5) * 1.4, turn: (r() - 0.5) * 0.03 }; rows.push(q);
     put(t, 'rig', q.x, q.z, q.turn, { y: 0, cab: k ? 'flat' : 'long', load: 'box', paint: PAINTS[(i * 5 + k) % 6], seed: i }); under(t, q.x, q.z, q.turn, 2.5, 17); if (r() < 0.72) tents.push({ x: x + 6.5, z: zt + (r() - 0.5) * 2 }); if (i % 4 === 3) await rest(); }
   // a team's yard under each awning: a bench of tools, a chest, wheels or cases. Nothing stands where nothing stood before: cars go everywhere between
-  tents.forEach((q, i) => t.at(q.x, 0, q.z, 0, () => { gear(t, 'awning', { paint: CLOTH[i % 4] }); gear(t, 'chest', { x: 3.4, z: -5.4, turn: -0.1, paint: ['redgloss', 'sky', 'mustard'][i % 3] }); gear(t, 'workbench', { x: -2.6, z: -4.6, turn: 0.04 }); if (i % 2) for (const [x, n] of [[1.5, 4], [2.2, 3], [2.9, 4]]) pile(t, x, 3.6, n, r); else { put(t, 'case', 1.75, 3.6, 0.06, { y: 0 }); put(t, 'crate', 2.9, 3.6, 0.2, { y: 0 }); } })); await rest();
+  tents.forEach((q, i) => t.at(q.x, 0, q.z, 0, () => { gear(t, 'awning', { paint: CLOTH[i % 4] }); gear(t, 'chest', { x: 3.4, z: -5.4, turn: -0.1, paint: ['redgloss', 'sky', 'mustard'][i % 3] }); gear(t, 'workbench', { x: -2.6, z: -4.6, turn: 0.04 }); if (i % 2) for (const [x, n] of [[1.5, 4], [2.2, 3], [2.9, 4]]) pile(t, x, 3.6, n, own); else { put(t, 'case', 1.75, 3.6, 0.06, { y: 0 }); put(t, 'crate', 2.9, 3.6, 0.2, { y: 0 }); } })); await rest();
   // wheels in piles: behind the garages, by the lorries, at the tyre store
-  for (let x = L.PITS.x0 + 4; x < L.PITS.x1 - 30; x += 7) { if (r() < 0.45) continue; const n = 1 + Math.floor(r() * 4), z = P.apron[0] + 1.2 + r() * 2.5; for (let k = 0; k < n; k++) pile(t, x + k * 0.72, z, 2 + Math.floor(3 * r()), r); }
-  for (let k = 0; k < 14; k++) pile(t, -158 + (k % 7) * 0.75, P.sheds[0] - 1.2 - Math.floor(k / 7) * 0.75, 4 + (k % 3), r); worn(t, rows, tents); await rest();
+  for (let x = L.PITS.x0 + 4; x < L.PITS.x1 - 30; x += 7) { if (r() < 0.45) continue; const n = 1 + Math.floor(r() * 4); for (let k = 0; k < n; k++) { const z = P.apron[0] + 1.2 + r() * 2.5; r(); pile(t, x + k * 0.72, z, 2 + Math.floor(3 * own()), own); } }
+  for (let k = 0; k < 14; k++) { r(); pile(t, -158 + (k % 7) * 0.75, P.sheds[0] - 1.2 - Math.floor(k / 7) * 0.75, 4 + (k % 3), own); } worn(t, rows, tents); await rest();
   copies.push({ name: 'mast', w: mast(), places: L.MASTS.map(([x, z]) => ({ x, y: 0, z, yaw: 0 })), lists: 2 }); await rest();
   // left on the loose gravel: vans and trailers, at whatever angle they were parked
   const loose = (n, x0, x1) => Array.from({ length: n }, () => ({ x: x0 + r() * (x1 - x0), y: 0, z: P.sheds[1] + 10 + r() * (P.gravel - P.sheds[1] - 22), yaw: r() * 6.28 }));
-  for (const [i, q] of loose(7, -330, 150).entries()) put(t, 'car', q.x, q.z, q.yaw, { y: 0, kind: i % 3 ? 'pickup' : 'saloon', bonnet: 'shut', paint: ['cream', 'sky', 'mustard', 'teal', 'coral'][i % 5], seed: 40 + i }); copies.push({ name: 'trailer', w: trailer(), places: loose(5, -300, 160) });
+  for (const [i, q] of [...loose(5, -330, 150), ...loose(2, -250, 120)].entries()) put(t, 'car', q.x, q.z, q.yaw, { y: 0, kind: i % 3 ? 'pickup' : 'saloon', bonnet: 'shut', paint: ['cream', 'sky', 'mustard', 'teal', 'coral'][i % 5], seed: 40 + i }); copies.push({ name: 'trailer', w: trailer(), places: loose(5, -300, 160) });
   const posts = []; for (let x = P.x0; x < P.x1; x += 6) posts.push({ x, y: 0, z: P.fence, yaw: 0 }); copies.push({ name: 'fence', w: fencePost(), places: posts, lists: 3 });
   feet.push({ x: (L.PAD.x0 + L.PAD.x1) / 2, z: (L.PAD.z0 + L.PAD.z1) / 2, w: L.PAD.x1 - L.PAD.x0 + 110, d: L.PAD.z1 - L.PAD.z0 + 110 });
   return { w, copies, lamps: [], paved: [], feet };

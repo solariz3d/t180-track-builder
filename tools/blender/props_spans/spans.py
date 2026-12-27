@@ -72,13 +72,15 @@ def lanes():
 
 # ---- beside both tracks, in the frames of areas/circuit/parts.js (the track at -z, the ground at 0, a foot .6 under it): a pack of tyres, 4 m of wall; and by the drift track the judges' tower and a lane's hut ----
 def track():
-    p, b = coat('tpaint', .0, None, .62, .35, .55, chips=1.6), rubber('tyre', .5); q = []; T_, N = .21, 5; jit = lambda i: (.016 * math.sin(i * 7.3), .016 * math.cos(i * 4.1))
+    def hit(k):   # where cars have been: the paint rubbed through to rubber in long smears, off altogether on the tread's middle here and there, grey dust over it
+        z = k.xyz()[2]; tread = k.do('PINGPONG', k.add(z, .6 * T_), T_ / 2 * 1.0); smear = k.step(.50, .62, k.noise(3, 5, k.at((.9, 1, 5.5)))); bare = k.step(.56, .66, k.noise(7, 4)); return [(k.mul(bare, .85), (.030, .028, .026)), (k.mul(smear, .75), (.040, .036, .034)), (k.mul(k.step(.45, .8, k.noise(2, 3)), .30), (.42, .30, .20)), (k.mul(k.step(.012, .0, tread), .7), (.02, .018, .016))]
+    T_ = .21; p, b, hole = coat('tpaint', .0, None, .74, .45, .8, chips=2.2, marks=hit), rubber('tyre', .5), black('tyrehole', .1); q = []; T_, N = .21, 5; jit = lambda i: (.016 * math.sin(i * 7.3), .016 * math.cos(i * 4.1))
     prof = [(.262, .003), (.318, .045), (.318, .165), (.262, .207)]
     for n, x in enumerate((-2 / 3, 0, 2 / 3)):
         for z, m, turn in ((-.33, p, 0), (.33, b, 3)):
             q.append(turned([(.27, -.6), (.30, .0), (.0, .0)], (x, 0, z), m, 8))
             for i in range(N): dx, dz = jit(n * 5 + i + turn); q.append(turned(prof, (x + dx, i * T_, z + dz), m, 10 if m == p else 8))
-            q.append(turned([(.0, .0), (.264, .0)][::-1], (x, N * T_ - .02, z), b, 10))
+            q += [turned([(.262, .0), (.185, -.012), (.175, -.10)], (x, N * T_ - .003, z), m, 10), turned([(.178, .0), (.0, .0)], (x, N * T_ - .10, z), hole, 10)]
     F.make('tyrepack', q, (0, 1280), 512, [box((2, 1.65, .62), (0, .225, -.33), 'tpaint', 0), box((2, 1.65, .62), (0, .225, .33), 'tyre', 0)], tight=.004)
     scuff = lambda k: k.mul(k.step(.62, .80, k.noise(2, 4, k.at((.7, 1, 5.0)))), between(k, k.xyz()[2], .18, .72, .1)); c = cast('wblock', (.42, .39, .33), None, band=scuff, paint=(.045, .042, .04), foot=.35, wet=runs(1.0, .5, 9)); d = black('wslot', .2); st = alloy('wlift', .9, .4)
     prof2 = [(-.25, -.6), (-.25, .08), (-.16, .3), (-.09, .985), (-.075, 1.0), (.075, 1.0), (.09, .985), (.16, .3), (.25, .08), (.25, -.6)]

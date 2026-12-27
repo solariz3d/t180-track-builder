@@ -32,7 +32,7 @@ const REACH = 2600;   // m: the gravel and the service road, which are seen as p
 const KINDS = { block: { tile: 250, far: 330, reach: 1600 }, rail: { tile: 250, far: 330, reach: 1600 }, tyres: { tile: 80, far: 100, reach: 1600 }, board: { tile: 800, far: 700, reach: 1000 }, post: { tile: 800, far: 700, reach: 1400 }, gate: { tile: 800, far: 700, reach: 1400 }, mast: { tile: 800, far: 700, reach: 1600 }, bracket: { tile: 800, far: 700, reach: 1000 } };   // m
 const EACH = 400, LIFT = 0.04, RISE = 0.0005;   // m: a sheet is cut into such lengths; it lies so far over the land, and so much more for each metre past 60 from the eye
 // the kerbs' own red and cream (laid.js), so the tyres belong to the same place
-const RED = [0.44, 0.035, 0.028], CREAM = [0.62, 0.57, 0.46], paint = (colour) => ({ as: 'painted', colour, rust: 0, wear: 0.3, wearCol: [0.05, 0.05, 0.052], streak: 0.1, relief: 0.3 });
+const RED = [0.33, 0.05, 0.036], CREAM = [0.52, 0.48, 0.40];   // the packs' two paints, linear, faded
 export const WEAR = {
   concrete: { low: [0.5, 0.5], streak: 0.35 },
   zinc: { as: 'painted', metal: 0.5, rust: 0.12 },
