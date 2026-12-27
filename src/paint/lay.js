@@ -75,7 +75,7 @@ function layOne(L, maps, design, p, sheet, second) {
     if (Math.abs(det) < 1e-9) continue;
     const y0 = Math.ceil(ay + Math.min(0, by, cy)), y1 = Math.floor(ay + Math.max(0, by, cy)), x0 = Math.ceil(ax + Math.min(0, bx, cx)), x1 = Math.floor(ax + Math.max(0, bx, cx));
     // one dot of the picture in metres on the car, and in dots of the design: how fine a copy of the design is asked for
-    const perDot = Math.min(COARSE, Math.sqrt(2 * areaOf(L, t) / Math.abs(det))), want = Math.log2(Math.max(1, perDot * Math.max(design.width / p.w, design.height / p.h))), level = design.levels[Math.min(design.levels.length - 1, Math.floor(want + 0.25))], one = perDot * perDot;
+    const one = 2 * areaOf(L, t) / Math.abs(det), perDot = Math.min(COARSE, Math.sqrt(one)), want = Math.log2(Math.max(1, perDot * Math.max(design.width / p.w, design.height / p.h))), level = design.levels[Math.min(design.levels.length - 1, Math.floor(want + 0.25))];
     const px = pos[3 * c[0]], qx = pos[3 * c[1]] - px, rx = pos[3 * c[2]] - px;
     // a triangle that faces the eye squarely at its corners does so between them: its angle is asked once
     let least = 1; for (let k = 0; k < 9; k += 3) least = Math.min(least, -(S.eye ? (m[k] * v[k] + m[k + 1] * v[k + 1] + m[k + 2] * v[k + 2]) / Math.hypot(v[k], v[k + 1], v[k + 2]) : m[k + 2]) / (Math.hypot(m[k], m[k + 1], m[k + 2]) || 1));
