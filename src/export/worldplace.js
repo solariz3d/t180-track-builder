@@ -18,7 +18,7 @@
 //
 // THE STAND-INS are the least the builders ask of a page: self, frames, fetch for their own files, a sun and a light that answer white. The kit is the real one.
 const fs = require('node:fs'), path = require('node:path'), { fileURLToPath } = require('node:url');
-const LEAF = require('./worldleaf.js'), YARD = require('./worldyard.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
+const LEAF = require('./worldleaf.js'), YARD = require('./worldyard.js'), BAKED = require('./worldbaked.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD), LIMIT = 32768;
 
 // ---- the colours that can be read. A surface of the kit has its own mean colour (kit/surface.js LOOK) times the tint the place gives it. The rest is read in the
 // place's own source, where the shader names a colour; a mix of two is given as its middle. What has none is 'unknown', never guessed ----
@@ -138,17 +138,18 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     const own = lit && !wears ? { colour: WARM, from: 'the lamps\' warm white', is: 'lampglass' } : !wears && !water && W.named ? W.named(place, o, m) : null; if (own && own.water) water = true;
     if (!panes && (names.some((n) => PANE.test(n) && !NOT_PANE.test(n)) || (wears && wears.name === 'glass'))) return drop(what, 'glass', tris);
     if (many && !g.attributes.aTab) return drop(what, 'stood round the eye by its own shader', tris); if (o.name === 'tracker-sheet') return drop(what, 'a picture of rows seen from high up', tris);
-    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : own && !leafHue(g) ? nameOf(own, both, clear, o, m) : keyOf(o, m, both, clear), ribbon = o.name === 'small-roads' ? ribboned(g, W.WELL, far) : null, shape = ribbon ? ribbon.shape : far ? shapeOf(W, g, d) : apart(g, shapeOf(W, g, 0)), runs = []; if (!shape.tris) return;
+    const both = m.side === THREE.DoubleSide, clear = !!m.transparent, { key, tell } = water ? { key: 'water', tell: () => { table.water = table.water || { colour: WATER, from: 'the deep colour of outside/desert.js water, with some sky in it' }; return 'water'; } } : own && !leafHue(g) ? nameOf(own, both, clear, o, m) : keyOf(o, m, both, clear), ribbon = o.name === 'small-roads' ? ribboned(g, W.WELL, far) : null, shape = ribbon ? ribbon.shape : far ? shapeOf(W, g, d) : apart(g, shapeOf(W, g, 0)), runs = [], baked = W.told && !water && BAKED.isBaked(o); if (!shape.tris) return;
     const at = []; if (o.isInstancedMesh) for (let i = 0; i < count; i++) { if (nearMirrors.size && /^heliostats-(slabs|posts)$/.test(o.name) && nearMirrors.has(i)) continue; const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() !== 0) at.push(q.premultiply(o.matrixWorld)); } else if (!many) at.push(o.matrixWorld.clone());
     if (ribbon) { for (const [k, pick] of [['small-roads-tar', ribbon.tar], ['small-roads-earth', ribbon.earth]]) if (pick.length) { table[k + '+both+clear'] = { colour: SMALL_ROADS[k], from: 'well/index.js roadsOf' }; runs.push({ at, pick, key: `${k}+both+clear`, is: k }); } }
     else if (many) runs.push(...trackers(W, o, g, count, key, tell));
     else if (key === 'heliostat') { const front = [], back = []; for (let t = 0; t < shape.tris; t++) (shape.nor[3 * shape.ix[3 * t] + 2] > 0.5 ? front : back).push(t); for (const [k, pick] of [['heliostat-mirror', front], ['heliostat-back', back]]) if (pick.length) runs.push({ at, pick, key: tell(k) }); }
+    else if (baked) runs.push(...BAKED.bakedRuns(o, shape, Array.from({ length: count }, (_, i) => { const q = new THREE.Matrix4(); o.getMatrixAt(i, q); return q.determinant() ? q.premultiply(o.matrixWorld) : null; }), table, `${both ? '+both' : ''}${clear ? '+clear' : ''}`));
     else if (W.told && !water && tintedBy(g, wears)) runs.push(...tinted(g, shape, at, wears, table, `${both ? '+both' : ''}${clear ? '+clear' : ''}`));
     else if (W.told && o.isInstancedMesh && g.attributes.aLeaf && g.attributes.aLeaf.itemSize === 4) { const a = g.attributes.aLeaf, by = new Map(); for (let i = 0; i < count; i++) { const q = new THREE.Matrix4(); o.getMatrixAt(i, q); if (q.determinant() === 0) continue; const c = LEAF.cellOf(a.getX(i), a.getY(i), a.getZ(i)); if (!by.has(c)) by.set(c, []); by.get(c).push(q.premultiply(o.matrixWorld)); } for (const [leafCut, l] of by) runs.push({ at: l, pick: null, key: tell(key), leafCut }); }
     else if (W.told && !water && g.attributes.aStone) runs.push(...marbles(g, shape, at, table));
     else runs.push({ at, pick: null, key: tell(key) });
     for (const q of runs) if (!q.is) q.is = q.key.startsWith('named-') ? key : q.key.replace(/\+(both|clear)/g, '');
-    out.push({ shape, runs: runs.filter((q) => q.at.length), what, both, clear, leafy: g.userData.leaves > 0, sheet: !!(m.polygonOffset || (m.transparent && !m.depthWrite)), order: o.renderOrder }); };
+    out.push({ shape: baked ? BAKED.inMetres(shape) : shape, runs: runs.filter((q) => q.at.length), what, both, clear, leafy: g.userData.leaves > 0, sheet: !!(m.polygonOffset || (m.transparent && !m.depthWrite)), order: o.renderOrder }); };
   const walk = (o, chosen = false) => {
     if (!o.visible && !chosen) return;
     if (o.isLOD) { if (o.levels.length) walk(o.levels[far ? o.levels.length - 1 : 0].object, true); return; }

@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Dead cars, barrels and the breakers' crane keep their colours in Assetto Corsa.** What was made in Blender with pictures of its own was a kind the exporter did not know, and would have come out one grey. Each face has the colour its picture has there now, in the paint of that copy. `src/export/worldbaked.js`.
+- **The hub's world can be written for Assetto Corsa again** since posts and rails throw their thin shadows: they asked for a picture where nothing is drawn. `roadside/castshade.js`.
 - **No second road lies over the one a car drives on in Assetto Corsa.** A farther copy of a road is raised, and it came in by the distance to the middle of its square, so whoever drove in the outer part of a square had it 25 cm over the tar, on a quarter of all roads. Farther copies of roads, roadsides and plants come in by the edge of their square now. `src/export/worldwrite.js` (`edge`, `inOf`), `test/export_worldcopies.test.js`.
 - **The land's near and far copies in Assetto Corsa change square by square, and none is written twice.** One copy lay there alone and joined, to hide that the two change at different spots; all copies of a square have its middle now, which spares some 450 MB. `src/export/worldland.js`.
 - **A road's white edge line stops at the mouth of a yard of trodden earth in Assetto Corsa**, as it does in the hub: at the drive-in and the station in the town it ran on across the way in. The line down the middle and the one over the way go on. `src/export/worldjoins.js`.
