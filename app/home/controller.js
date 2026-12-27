@@ -27,6 +27,7 @@
 //   home.selectCar(id) / selectSkin(id) / selectTrack(id) / selectLayout(id)
 //   home.selectProto(id)       a proto to be driven instead, by its id, or null for none again; home.selectProtoSkin(id). choice stays the T-180s' own, and picking one there
 //                              (selectCar) ends it. driven() is the car and skin a race takes: { car, skin }
+//   home.addSkin(carId, skin)  a skin just saved, { id, name }, into its car's own list, once, without a new scan; it is not chosen by that
 //   home.stepCar(side)         'left' or 'right': the car standing on that side of the chosen one on screen, round at both ends (L342); it goes car to car,
 //                              each in the version last picked for it this session (Normal until one is), never through the active versions (L361)
 //   home.findCar(id)           any installed car by its id, a car's active version too (L361), or null
