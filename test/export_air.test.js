@@ -49,6 +49,6 @@ test('a surface of the hub\'s world gets the hub\'s own light through the game\'
 
 test('the ground under a street lamp has the hub\'s light, and a lamp\'s colour stays the hub\'s through the power', async () => {
   const { gather, styleOf } = require('../src/export/air/style.js'), { openLook } = require('../src/export/look/index.js'), { litBy, WORLD: WORN } = require('../src/export/look/rules.js'), S = styleOf(await gather()), lamps = Number(/GLOW_DAY = ([\d.]+),/.exec(S.find((q) => q.name === 'weather.lua').data)[1]), strong = Number(/lampPower = ([\d.]+)/.exec(S.find((q) => q.name === 'air.lua').data)[1]);
-  const c = /COLOR = (.+)\r/.exec(openLook().ini({ lamps: [{ at: [0, 7.6, 0], power: 1 }] }))[1].split(',').map(Number), fall = ((1 - 7.6 / 24) / 0.9) ** 2, given = c.slice(0, 3).map((v) => (v * c[3]) ** 2.2 * lamps * strong * fall * litBy(WORN.diffuse));
+  const ini = openLook().ini({ lamps: [{ at: [0, 7.6, 0], power: 1 }] }), back = Number(/^LIT_MULT = (\S+)/m.exec(ini)[1]), c = /COLOR = (.+)\r/.exec(ini)[1].split(',').map(Number), fall = ((1 - 7.6 / 24) / 0.9) ** 2, given = c.slice(0, 3).map((v) => (v * c[3]) ** 2.2 * lamps * strong * fall * back * litBy(WORN.diffuse));
   [1, 0.66, 0.33].forEach((v, i) => assert.ok(Math.abs(given[i] / (2.6 * v) - 1) < 0.03, `${given}`));
 });
