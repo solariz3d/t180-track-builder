@@ -46,4 +46,4 @@ const PICTURE = {
   clock: draw('clock', 16, 320, (u, v) => rung(v)), clockside: draw('clockside', 320, 16, (u) => rung(u)),
 };
 const WIRE = 0.07;
-module.exports = { PICTURE, VEIL, PERIOD, ACROSS, WIRE };
+module.exports = { PICTURE, VEIL, PERIOD, ACROSS, WIRE, noise, ss, mix3 };

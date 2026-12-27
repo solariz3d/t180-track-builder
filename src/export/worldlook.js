@@ -15,7 +15,7 @@
 //   rocky(piece, light)         -> [{ colour, piece }]: rock that is no land, in the land's own colours, a piece a colour
 //   inMetres(piece)             -> the piece, its uvs laid anew from six sides in metres where its own are of another size: a scan drawn by them would be smeared or a speck
 'use strict';
-const LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { openLook, layIn, kindOf } = require('./look/index.js'), { writeVao } = require('./look/vao.js'), LAP = require('./worldlap.js'), LEAF = require('./worldleaf.js'), WIND = require('./look/wind.js'), { openMade } = require('./worldbaked.js'), { openHouses, isLight } = require('./look/houses.js'), PRINTS = require('./look/prints.js'), WINDOWS = require('./look/windows.js'), { encodeDds } = require('../texture/dds.js');
+const LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { openLook, layIn, kindOf } = require('./look/index.js'), { writeVao } = require('./look/vao.js'), MARKS = require('./look/marks.js'), LAP = require('./worldlap.js'), LEAF = require('./worldleaf.js'), WIND = require('./look/wind.js'), { openMade } = require('./worldbaked.js'), { openHouses, isLight } = require('./look/houses.js'), PRINTS = require('./look/prints.js'), WINDOWS = require('./look/windows.js'), { encodeDds } = require('../texture/dds.js');
 
 const EDGE = '_edge', CELLS = 'look_cells.dds', FAR_FROM = 900;   // m: a mesh that comes in here or later is mostly seen where the game lays no shadow
 const LAID = { rock: 'scan:cliff', far: 'scan:cliff', ground: 'scan:sand', tar: 'scan:asphalt', earth: 'scan:gravel' };   // the land's kinds, on a thing that is no land and no road of the desert's: the scan, in the thing's own colour
@@ -29,8 +29,8 @@ const MORE = [
   [/^hall-steel$/, 'metal'], [/^hall-frame$/, 'metal'], [/^hall-stone$/, 'scan:concrete'], [/^hall-glow$/, 'glow'], [/^hall-paint-\d$/, 'metal'], [/^hall-glass$/, 'glass'], [/^hall-tyre$/, 'plain'],
   [/^marble-\d$/, 'marble'], [/^(speakers, dark|props-painter|town-doorway|base:|well:unnamed|solartower:unnamed)$/, 'plain'],
 ];
-// sheets the hub lays on the ground see-through, with marks or shade drawn on them by code: here they would be a dark board over the road or the yard
-const CLEAR = /^(town-tarmarks|drift-panel-shade|yard-wear)$/;
+// sheets the hub lays on the ground see-through, with shade drawn on them by code: here they would be a dark board over the road. (What has marks on it is look/marks.js)
+const CLEAR = /^drift-panel-shade$/;
 const TINY = /^well:(5|10|20|edge|sheet)$/;   // the whole land once more, small, in the Well
 const LOOSE = /^wild-stone|^:rocks$|^side-stone-/;   // stones lie about in their own colour, their grain at its own size
 const styleOf = (is) => { const row = kindOf(is); if (row && row.style) return { style: LAID[row.style] || row.style, row: row.id }; const own = MORE.find(([re]) => re.test(is)); return own ? { style: own[1], row: 'worldlook.js MORE' } : { style: 'plain', row: row ? `left by the table: ${row.id}` : null }; };
@@ -121,6 +121,7 @@ function openDress({ light, small = null }) {
     const roadOf = (kind) => { if (!road[kind]) { const { LONG, WIDTH } = ROADS.SKIN, name = look.road(kind === 'earth' ? 'earth' : 'kept', { half: WIDTH / 2, out: WIDTH / 2 + 0.6 }); road[kind] = { name, along: LONG, across: ROADS.across() }; } return road[kind]; };
     function wear(p, colourOf) {
       const key = p.materialKey; if (key === 'road') { const w = roadOf(p.what); note('road', { style: p.what === 'earth' ? 'earth' : 'tar', row: p.what }, p); return ROADS.byGround(p).map(({ edge, piece }) => { edges.add(edge); return { ...piece, materialKey: `${w.name}${EDGE}${edge}` }; }); }
+      if (MARKS.IS.test(key)) { note(p.is, { style: 'a mark on the ground, seen through', row: 'look/marks.js' }, p); return [MARKS.wear(look, p)]; }
       if (p.yard) { const { colour, mask } = p.yard.skin(), base = key.replace(/\W/g, '_'); note(p.what === 'earth' ? 'yard-earth' : 'yard-tar', { style: `${p.what}, one with its road`, row: 'worldyard.js' }, p); return [{ ...p, materialKey: look.yard(p.what, base, tex(`${base}.dds`, colour), tex(`${base}_mask.dds`, mask)) }]; }
       const is = (p.is || key).replace(/\+(both|clear)/g, ''), s = styleOf(is), told = colourOf(key); if (CLEAR.test(is)) { note(is, { style: 'NOT WRITTEN', row: 'left out: a sheet the hub lays see-through' }, p); return []; }
       if (p.print) { note(is, { style: `its own picture: ${p.print.what}`, row: 'look/prints.js' }, p); return [{ ...p, materialKey: PRINTS.wear(look, p.print) }]; }
