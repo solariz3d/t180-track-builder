@@ -47,9 +47,9 @@ async function placeFx({ look, im, put, add, box, at, along, s0, side, half, riv
     nodes.push({ type: 'dummy', name: 'FX_TURN_0', matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...a, 1], meshes: [{ ...ray, transparent: true }] });
     fx.lampBeam({ at: [b[0], b[1], b[2]], dir: [T[0], -0.03, T[2]], reach: 46, spot: 7, colour, power: 6.5 }); stands.beam = a; stands.lampBeam = b; see('fx-beams', P(66, 6, 3), P(116, 27, 8), { hour: 'night', again: 2 }); }
 
-  // three of a race circuit's masts (areas/circuit_pits/index.js): calm by the settings, bright from afar by the script; seen from a kilometre off, from half way, and from under them
+  // three of a race circuit's masts (areas/circuit_pits/index.js): lit by the settings near by; seen from a kilometre off, from half way, and from under them
   { const masts = [-60, 0, 60].map((d, k) => { const foot = P(d, 70), top = P(d, 70, 33); put(`FX_CIRCUIT_MAST_${k}`, box([foot[0], foot[1] - 1, foot[2]], [0.8, 34, 0.8]), 'metal', IRON); put(`FX_CIRCUIT_HEAD_${k}`, box([top[0], top[1] + 0.4, top[2]], [4, 1.2, 0.6]), 'glow', [1, 0.93, 0.82]); return { at: top, power: 52, reach: 170, high: 33, colour: [1, 0.93, 0.82] }; });
-    fx.afar(masts); look.own.say('masts', lampsIni(masts)); stands.masts = masts[1].at; for (const [name, d, up] of [['far', -1000, 30], ['half', -450, 8], ['under', -30, 1.4]]) see(`fx-masts-${name}`, P(d, name === 'under' ? 62 : 6, up), P(0, 70, name === 'under' ? 0 : 6), { hour: 'night' }); }
+    look.own.say('masts', lampsIni(masts)); stands.masts = masts[1].at; for (const [name, d, up] of [['far', -1000, 30], ['half', -450, 8], ['under', -30, 1.4]]) see(`fx-masts-${name}`, P(d, name === 'under' ? 62 : 6, up), P(0, 70, name === 'under' ? 0 : 6), { hour: 'night' }); }
 
   // steam: the cards on the first tower, the patch's smoke on the second
   for (const [k, d] of [-150, -238].entries()) { const o = P(d, 58), top = o[1] + 9, r = 26; put(`FX_TOWER_${k}`, drum([o[0], o[1] - 8, o[2]], 30, 17), 'scan:concrete', CAST); const h = { at: [o[0], top, o[2]], r }; if (k) { fx.steamSmoke(h); stands.steamSmoke = h.at; } else { all(fx.steamCards('FX_STEAM', h)); stands.steamCards = h.at; } }
