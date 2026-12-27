@@ -88,6 +88,13 @@ function skinOverrides(files, used) {
   return out;
 }
 
+// The pictures of a material the world shows: [{ slot, texture, srgb }]. The page asks for these (world.js pbrFor) and the worker brings no others (parse-worker.js).
+// SOME CARS KEEP THEIR PAINT IN THE DETAIL PICTURE, laid once over the whole car (detailUVMultiplier 1), and their base picture is grey: only the shade in the corners. The game shows base times detail, as far as the base's
+// alpha is 0; with the base alone such a car stands grey. A detail repeated over the car is a fine grain and no paint: not shown.
+const SLOTS = { txDiffuse: true, txNormal: false, txDetail: true };
+const hasPaint = (m) => { const of = (name) => { const p = m.props.find((x) => x.name === name); return p ? p.a[0] : 0; }; return of('useDetail') > 0.5 && Math.abs(of('detailUVMultiplier') - 1) < 0.01; };
+function shownPictures(m) { return m.samplers.filter((s) => s.texture && s.name in SLOTS && (s.name !== 'txDetail' || hasPaint(m))).map((s) => ({ slot: s.name, texture: s.texture, srgb: SLOTS[s.name] })); }
+
 // A car's shown meshes merged by material (one draw a material), in the order each material first appears; each mesh's indices moved past the
 // vertices before it. bounds: the shown vertices' box ({ lo, hi }), null when nothing is shown. The world's worker runs it, off the page's thread.
 // L362 outlets: each group's parts, [{ name, i0, ni }] in its order, is every merged mesh's name and its run of the group's indices.
@@ -193,7 +200,7 @@ function assemblyOf(car) {
   return { corners, tagOf };
 }
 
-const api = { readCar, skinOverrides, mergeByMaterial, assemblyOf, Kn5Error };
+const api = { readCar, skinOverrides, shownPictures, mergeByMaterial, assemblyOf, Kn5Error };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof self !== 'undefined') self.T180WorldKn5 = api;   // the page (self is its window) and the world's worker
 })();

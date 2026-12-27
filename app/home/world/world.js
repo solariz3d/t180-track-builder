@@ -35,7 +35,7 @@
 //   world.show(on)  the page's word on whether the world shows: false while a mode covers it (L322: the loop asks for no frame until true; loop.js)
 //   world.W      the measuring surface (the timing table's harness reads it)
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
-import { uniform } from '../../vendor/three/build/three.tsl.js';
+import { uniform, texture as pictureOf, mix, vec3, vec4 } from '../../vendor/three/build/three.tsl.js';
 import { makeScenePass } from './scenepass.js';   // the pass the world is drawn in, and its attachments
 import { createLend } from './lend.js';   // the same world drawn for the track builder, from its camera
 import { createReplay } from './replay.js';  // what has not changed is not worked out again to be drawn
@@ -82,7 +82,7 @@ import { createShow } from './show/index.js';   // a running car's lamps, bangs 
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 import { createRest } from './rest.js';   // and the largest groups of them, with a watch that nothing in them moves
 
-const { skinOverrides } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, ratioFor, watchRatio, whenStill } = window.T180WorldPixels;
+const { skinOverrides, shownPictures } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, ratioFor, watchRatio, whenStill } = window.T180WorldPixels;
 const { createIdle, isInput } = window.T180IdleCam, { createNoclip } = window.T180Noclip;
 const PAD_DEAD = 0.25;   // a pad's stick past this, or any button down, is input to the idle clock (L365)
 const HERE = (p) => new URL(p, import.meta.url).href;
@@ -140,8 +140,10 @@ const isDds = (b) => b.length >= 4 && b[0] === 0x44 && b[1] === 0x44 && b[2] ===
 
 // ---- an AC material to a physical one (the prototype's mapping, from the kn5's own numbers) ----
 const propA = (m, name) => { const p = m.props.find((x) => x.name === name); return p ? p.a[0] : 0; };
-const SHOWN = new Set(['txDiffuse', 'txNormal']);   // the pictures pbrFor puts on; a material names others (gloss maps, details) that no draw reads, so they are not read either
-const sampler = (m, name) => { const s = m.samplers.find((x) => x.name === name); return s ? s.texture : null; };
+// the pictures pbrFor puts on; a material names others (gloss maps, a fine grain) that no draw reads, so they are not read either
+const sampler = (m, name) => { const s = shownPictures(m).find((x) => x.slot === name); return s ? s.texture : null; };
+// a paint laid over a grey base (kn5car.js shownPictures): the material's map is the paint, and the base is told of here, for whoever sends a set's pictures to the card
+const baseUnder = new WeakMap(), picturesOf = (m) => [m.map, m.normalMap, baseUnder.get(m)].filter((p) => p && p.image);
 function pbrFor(m, tex) {
   const exp = propA(m, 'ksSpecularEXP') || 1, rough = Math.min(1, Math.max(0.04, Math.sqrt(2 / (exp + 2))));
   const p = { color: 0xffffff, roughness: rough, metalness: 0, side: THREE.FrontSide };
@@ -153,7 +155,10 @@ function pbrFor(m, tex) {
   if (m.name === 'mirror') Object.assign(p, { metalness: 1, roughness: 0.02, map: null });
   if (m.alphaBlend) Object.assign(p, { transparent: true, depthWrite: false, roughness: 0.05 });
   if (m.alphaTested) Object.assign(p, { alphaTest: 0.5 });
-  return new THREE.MeshPhysicalMaterial(p);
+  const paint = sampler(m, 'txDetail'), over = paint && p.map && tex(paint, true); if (paint && !over) console.error(`a car stands without its paint: ${paint} (${m.name}) did not come`);
+  if (!over) return new THREE.MeshPhysicalMaterial(p);
+  // the game's own sum: the base times the paint, as far as the base's alpha is 0
+  const o = new THREE.MeshPhysicalNodeMaterial({ ...p, map: over }), base = pictureOf(p.map); o.colorNode = vec4(base.rgb.mul(mix(pictureOf(over).rgb, vec3(1), base.a)), 1); baseUnder.set(o, p.map); return o;
 }
 
 class T180World extends HTMLElement {
@@ -351,7 +356,8 @@ class T180World extends HTMLElement {
           return local.get(key);
         };
         // the skin's own textures are read first, then the materials made with them
-        model.materials.forEach((m) => { for (const s of m.samplers) if (s.texture && SHOWN.has(s.name)) tex(s.texture, s.name === 'txDiffuse'); });
+        const worn = new Set(); model.materials.forEach((m) => { for (const s of shownPictures(m)) { tex(s.texture, s.srgb); worn.add(s.texture.toLowerCase()); } });
+        for (const m of model.materials) for (const s of m.samplers) if (/^tx(Diffuse|Detail)$/.test(s.name) && over.has(s.texture.toLowerCase()) && !worn.has(s.texture.toLowerCase())) console.warn(`a colour picture of a skin is worn by nothing: ${s.texture} (${m.name})`);
         await Promise.all(pending);
         return { materials: model.materials.map((m) => pbrFor(m, tex)), textures: [...local.values()] };
       },
@@ -378,7 +384,7 @@ class T180World extends HTMLElement {
         else waits.push(texFromImage(x.bytes, srgb, count).then((tx) => { mine.set(key, tx); }, (e) => console.error(`a texture of the car did not load (${name}): ${e.message}`)));
       };
       // every texture the materials show is made now, so a skin made later finds them ready
-      for (const m of car.materials) for (const s of m.samplers) if (s.texture && SHOWN.has(s.name)) kn5Tex(s.texture, s.name === 'txDiffuse');
+      for (const m of car.materials) for (const s of shownPictures(m)) kn5Tex(s.texture, s.srgb);
       byName.clear(); car.textures.length = 0;   // the pictures are their textures' now: a second hold on the bytes would keep them after those let go (letgo.js)
       const group = new THREE.Group(), geos = [];
       for (const g of car.groups) {
@@ -406,7 +412,7 @@ class T180World extends HTMLElement {
     const failedCar = (sl, e) => { const message = (e && e.message) || String(e); console.error(`the world could not show ${sl.car.id}: ${message}`); this.dispatchEvent(new CustomEvent('world-car-failed', { detail: { car: sl.car.id, message } })); };
     // wear a skin: its material set from the cache; with no skin folder, the kn5's own textures
     // a material set's textures sent to the GPU before any frame draws them (else the first frame that does uploads them, a hitch in a glide)
-    const upload = (materials) => { for (const m of materials) for (const k of ['map', 'normalMap']) if (m[k] && m[k].image) renderer.initTexture(m[k]); };
+    const upload = (materials) => { for (const m of materials) for (const p of picturesOf(m)) renderer.initTexture(p); };
     // sharp: the skin's full pictures, else its small set (SMALL SKINS FIRST, above). The wear asked last is the one shown when the reads land in
     // another order (a small set never replaces the full one asked after it); an unplaced slot takes whichever lands first.
     // NO COMPILE HERE (L335 part 2, E's L341 BLOCKING): a wear compiled its set on a clone, which was never disposed (+14 render objects a skin change,
@@ -480,7 +486,7 @@ class T180World extends HTMLElement {
         record.event('asked', 0, 0, i + 1);
         x.set = await (x.read = carReads.read('skin', id, skin)); if (x.gone) return;
         // a piece a frame, and nothing of the set compiled before it is whole on the card (upload.js says why)
-        const pics = [...new Set(x.set.materials.flatMap((m) => [m.map, m.normalMap]))].filter((p) => p && p.image); record.event('read', 0, mbOf(pics), i + 1);
+        const pics = [...new Set(x.set.materials.flatMap(picturesOf))]; record.event('read', 0, mbOf(pics), i + 1);
         x.ask = sender.send(pics); sending.set(x.set, x.ask.done.catch(() => {})); const sent = await x.ask.done; if (x.gone) return;
         if (sent.dropped) throw new Error('its pictures were let go while they were sent');
         const pairs = []; for (const mesh of placed.children) { const b = x.set.materials[mesh.userData.mat]; if (b) pairs.push([mesh.geometry, b], [mesh.geometry, unlit(b)]); }
@@ -681,7 +687,7 @@ class T180World extends HTMLElement {
     const freeSet = (v) => { for (const m of v.materials) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures) x.dispose(); };
     const standing = (list, after, more = {}) => createProtoCars({ ...more, renderer, scene, camera, list, after, meshReach, compile: compileInPass, far: createFarCars, model: (id) => cache.model(id),
       skin: async (id, skin) => { if (skin) return cache.skin(id, skin + SMALL); const m = await cache.model(id); return { materials: m.materials.map((x) => pbrFor(x, m.kn5Tex)) }; }, full: (id, skin) => carReads.read('skin', id, skin), free: freeSet,
-      send: async (materials) => { const pics = [...new Set(materials.flatMap((m) => [m.map, m.normalMap]))].filter((p) => p && p.image), sent = await sender.send(pics).done; if (sent.dropped) throw new Error('its pictures were let go while they were sent'); } });
+      send: async (materials) => { const pics = [...new Set(materials.flatMap(picturesOf))], sent = await sender.send(pics).done; if (sent.dropped) throw new Error('its pictures were let go while they were sent'); } });
     protoCars = W.protoCars = standing(protos, new Promise((r) => { protosMay = r; })); protosStand(); this._cleanup.push(() => protoCars.dispose());
     if (W.solar && novices.length) { const q = noviceSpot(hubSizes(N)); noviceCars = W.noviceCars = standing(novices, new Promise((r) => { noviceMay = r; }), { day: 3.2 }); this._cleanup.push(() => noviceCars.dispose()); noviceCars.near(0); noviceCars.stand([{ x: q.x, y: q.top, z: q.z, yaw: q.yaw }]).catch((e) => console.error(`the beginners' car does not stand: ${e && e.message}`)); }
     // ---- TO THE PROTOS AND BACK (areas/protos/flight.js): the page asks for plate k or for home; the hub's chosen car stays chosen all the while ----
