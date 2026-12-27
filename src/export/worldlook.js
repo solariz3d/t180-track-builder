@@ -14,7 +14,7 @@
 //   rocky(piece, light)         -> [{ colour, piece }]: rock that is no land, in the land's own colours, a piece a colour
 //   inMetres(piece)             -> the piece, its uvs laid anew from six sides in metres where its own are of another size: a scan drawn by them would be smeared or a speck
 'use strict';
-const LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { openLook, layIn, kindOf } = require('./look/index.js'), { writeVao } = require('./look/vao.js'), LAP = require('./worldlap.js'), LEAF = require('./worldleaf.js'), { encodeDds } = require('../texture/dds.js');
+const LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { openLook, layIn, kindOf } = require('./look/index.js'), { writeVao } = require('./look/vao.js'), LAP = require('./worldlap.js'), LEAF = require('./worldleaf.js'), { openHouses, isLight } = require('./look/houses.js'), { encodeDds } = require('../texture/dds.js');
 
 const CELLS = 'look_cells.dds', FAR_FROM = 900;   // m: a mesh that comes in here or later is mostly seen where the game lays no shadow
 const LAID = { rock: 'scan:cliff', far: 'scan:cliff', ground: 'scan:sand', tar: 'scan:asphalt', earth: 'scan:gravel' };   // the land's kinds, on a thing that is no land and no road of the desert's: the scan, in the thing's own colour
@@ -107,7 +107,7 @@ function openDress({ light, small = null }) {
     for (const n of new Set(also)) if (!scene.textures.some((t) => t.name === n)) { const t = pics.find((q) => q.name === n); if (!t) throw new Error(`worldlook: ${file} has no picture ${n}`); scene.textures.push(t); } return scene; };
 
   function open(file) {
-    const look = openLook(), road = {}; let walls = false;
+    const look = openLook(), houses = openHouses(look), road = {}; let walls = false;
     // a desert road wears one of the look's own two, on the picture that has every road's lines side by side
     const roadOf = (kind) => { if (!road[kind]) { const { LONG, WIDTH } = ROADS.SKIN, name = look.road(kind === 'earth' ? 'earth' : 'kept', { half: WIDTH / 2, out: WIDTH / 2 + 0.6 }); road[kind] = { name, along: LONG, across: ROADS.across() }; } return road[kind]; };
     function wear(p, colourOf) {
@@ -115,6 +115,7 @@ function openDress({ light, small = null }) {
       if (p.yard) { const { colour, mask } = p.yard.skin(), base = key.replace(/\W/g, '_'); note(p.what === 'earth' ? 'yard-earth' : 'yard-tar', { style: `${p.what}, one with its road`, row: 'worldyard.js' }, p); return [{ ...p, materialKey: look.yard(p.what, base, tex(`${base}.dds`, colour), tex(`${base}_mask.dds`, mask)) }]; }
       const is = (p.is || key).replace(/\+(both|clear)/g, ''), s = styleOf(is), told = colourOf(key); if (CLEAR.test(is)) { note(is, { style: 'NOT WRITTEN', row: 'left out: a sheet the hub lays see-through' }, p); return []; }
       if (p.lap) { note(is, { style: 'the track, its lines and kerbs', row: 'worldlap.js' }, p); const materialKey = look.lap(...lapOf()); return LAP.lapPieces(p).map((q) => ({ ...q, materialKey })); }
+      if (p.homeL) { note(is, s, p); return houses.wear(p); }
       if (p.leafCut !== undefined) { note(is, { style: 'leaves, cut', row: 'worldleaf.js' }, p); const uvs = new Float32Array(p.uvs.length); for (let i = 0; i < uvs.length; i += 2) uvs.set(LEAF.uvIn(p.leafCut, p.uvs[i], p.uvs[i + 1]), i); return [{ ...p, uvs, materialKey: look.leaves(leavesOf()) }]; }
       if (s.style === 'scan:cliff' && !LOOSE.test(is)) { note(is, s, p); const q = inMetres(p); return rocky(q, light).map(({ colour, piece }) => { const w = look.wear(s.style, colour); return { ...piece, ...layIn(piece, w.at, ROCK_SIZE), materialKey: ROCK }; }); }
       if (TINY.test(is)) { if (!small) throw new Error(`worldlook: ${is} is the land made small, and nobody said where it stands`); note(is, { style: 'the land\'s own colours, made small', row: 'worldlook.js TINY' }, p); const q = inMetres(p); return rocky(q, light, large).map(({ colour, piece, level }) => { const w = look.wear(level ? 'scan:sand' : 'scan:cliff', colour); return { ...piece, ...layIn(piece, w.at, level ? w.metres : ROCK_SIZE), materialKey: level ? w.name : ROCK }; }); }
@@ -124,7 +125,7 @@ function openDress({ light, small = null }) {
     // the look's road material, on our picture: its scans' repeats are counted anew for that picture's width and length
     const swap = (m) => { const kind = Object.keys(road).find((k) => road[k].name === m.name); if (!kind) return m; const { along, across } = road[kind], was = { u: 2 * (ROADS.SKIN.WIDTH / 2 + 0.6), v: 48 };
       return { ...m, props: m.props.map((q) => (/^mult[RGBA]$/.test(q.name) ? { ...q, value: [q.value[0] / was.u * across, q.value[1] / was.v * along] } : q)), samplers: m.samplers.map((q) => (q.name === 'txDiffuse' ? { ...q, texture: 'world_roads.dds' } : q.name === 'txMask' ? { ...q, texture: 'world_roads_mask.dds' } : q)) }; };
-    return { wear, scene: (meshes, sceneOf) => { let extra = walls ? brickOf() : []; if (Object.keys(road).length) { roads = roads || (() => { const r = ROADS.roadSkin(); return [tex('world_roads.dds', r.colour), tex('world_roads_mask.dds', r.mask)]; })(); extra = [...extra, ...roads]; } return finish(file, look, meshes, sceneOf, swap, extra, walls); } };
+    return { wear, scene: (all, sceneOf) => { const meshes = all.map((m) => (isLight(m.material) ? { ...m, transparent: true, castShadows: false } : m)); let extra = walls ? brickOf() : []; if (Object.keys(road).length) { roads = roads || (() => { const r = ROADS.roadSkin(); return [tex('world_roads.dds', r.colour), tex('world_roads_mask.dds', r.mask)]; })(); extra = [...extra, ...roads]; } return finish(file, look, meshes, sceneOf, swap, extra, walls); } };
   }
   function note(is, { style, row }, p) { const k = said.kinds.get(is) || { style, row, triangles: 0, where: new Set() }; k.triangles += p.indices.length / 3; if (k.where.size < 4) k.where.add(p.what); said.kinds.set(is, k); }
 
