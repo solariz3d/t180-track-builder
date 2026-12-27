@@ -130,7 +130,7 @@ file in both places.
 - `schema.js` every kind of layer with its values, and the one check all pass; `doc.js` what can be done to layers (`add`, `change`, `group`, `setPixels`, `fill`, `lift`, …); `select.js` selections; `brush.js` `createStroke`; `history.js` `createEditor` (undo, redo, the limit `HISTORY_BYTES`).
 - `render.js` layers to pixels: `pixelsOf`, `createView` (makes anew only what changed), `changed`; `blend.js` the W3C's blend formulas, 8 bits after each layer; `path.js` outlines to coverage; `letters.js` `readFont` (.ttf), `lettersFor`: a text layer carries its own outlines; `adjust.js` levels, hue, blur; `tiles.js` pixels in squares of 256; `num.js` sine and power that are the same in every engine; `errors.js` every refusal's `code`.
 - `file.js` `save`, `open`: a new kind of layer or value needs a higher `VERSION`, and `open` still takes the older ones. `test/layers_v1.t180layers.json` is a file of version 1, never made again.
-- test: `test/layers.test.js`; broken copies: `test/layers_mutation.test.js`
+- test: `test/layers.test.js`; broken copies: `test/layers_mutation.test.js`; whole pictures and files are compared in any test by `test/same.js`, never by `assert` itself (it writes out both when they differ)
 
 **`src/markers/`, start, grid and pit markers.** `index.js` `placeAll`, `layout.js` (the layout in track coordinates; `lapSectors` puts a closed lap's sector gates on the nearest flat road, `gateFlatAt`), `place.js` `placeMarker`, `paint.js` `paintFor` (the visible paint), `checks.js` `checkPlaced` (including every sector gate at least half the road wide seen from above).
 
