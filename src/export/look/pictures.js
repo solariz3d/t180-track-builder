@@ -13,8 +13,30 @@ const MARBLE = 9, marbled = () => once('marbled', () => { const { noise, ss } = 
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = (x + 0.5) / n, v = (y + 0.5) / n, cloud = ss(-0.1, 0.55, noise(u, v, 2, 2, 5) * 0.8 + noise(u, v, 7, 7, 6) * 0.2), dark = Math.min(1, cloud * cloud * 0.3 + vein(u, v, 2, 0.16, 11) * 0.3 * (0.3 + 0.7 * cloud) + vein(u, v, 3, 0.07, 23) * 0.4 * cloud + vein(u, v, 9, 0.08, 37) * cloud * 0.2), c = srgb(0.72 * (1 - 0.42 * dark)); rgba.set([c, c, Math.min(255, c + Math.round(3 * dark)), 0], 4 * (y * n + x)); }
   return [tex('look_marble.dds', SKIN.evenScan({ width: n, height: n, rgba })), plainOf('look_marble_n.dds', 128, 128, 255, 255)]; });
 const scanOf = (n) => (n === 'marble' ? marbled() : once(`scan ${n}`, () => [tex(`look_${n}.dds`, SKIN.evenScan(colour(n))), tex(`look_${n}_n.dds`, normal(n))]));
-// the cliff for a face that wears four sizes of it at once (index.js rock b)
-const STRONG = 2.5, rockOf = () => once('rock', () => [tex('look_rock.dds', SKIN.evenScan(SKIN.strong(SKIN.evenScan(SKIN.readScan(bytes('ground/cliff_c.dds'))), STRONG))), tex('look_rock_n.dds', SKIN.strong.relief(SKIN.plainNormal(decodeDds(bytes('ground/cliff_n.dds'), 1024)), STRONG))]);
+// the cliff for a face that wears four sizes of it at once (index.js rock b): rockOf() -> { broad, mid, grain, relief }
+//   broad, mid   the scan at its two large sizes, only what is finer than BED metres of it: the beds themselves are in the land's own painted picture, each in its place. Laid whole here they lay beside the painted ones, and the two wiped each other out
+//   grain        the scan at its small sizes. The hub lets that go between 30 and 130 m; the game's shader knows no distance, but it reads a smaller copy of a picture the farther off it is: so the smaller copies are drawn towards their mean, from FADE[0] whole to FADE[1] gone
+const STRONG = 2.5, BED = 4.5, FADE = [2, 5];
+const rockOf = () => once('rock', () => { const scan = SKIN.evenScan(SKIN.readScan(bytes('ground/cliff_c.dds'))), part = (name, metres, by) => tex(name, SKIN.evenScan(SKIN.strong(finer(scan, BED / metres), by)));
+  return { broad: part('look_rock_broad.dds', 163, 2.7), mid: part('look_rock_mid.dds', 31, 2.4), grain: fading(tex('look_rock.dds', SKIN.evenScan(SKIN.strong(scan, STRONG))), ...FADE), relief: tex('look_rock_n.dds', SKIN.strong.relief(SKIN.plainNormal(decodeDds(bytes('ground/cliff_n.dds'), 1024)), STRONG)) }; });
+// a picture that repeats, without what is wider than `share` of it: what is left lies round the same mean
+function finer(img, share) {
+  const { width: W, height: H, rgba } = img, n = Math.max(1, Math.round(1 / share)), sum = new Float64Array(n * n * 3), count = new Float64Array(n * n), out = new Uint8Array(rgba.length), mean = [0, 0, 0];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = Math.floor(y * n / H) * n + Math.floor(x * n / W); count[k]++; for (let c = 0; c < 3; c++) { const v = rgba[4 * (y * W + x) + c]; sum[3 * k + c] += v; mean[c] += v / (W * H); } }
+  const wide = (i, j, c) => { const k = ((j + n) % n) * n + (i + n) % n; return sum[3 * k + c] / count[k]; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = (x + 0.5) * n / W - 0.5, v = (y + 0.5) * n / H - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = 4 * (y * W + x);
+    for (let c = 0; c < 3; c++) { const low = (wide(i, j, c) * (1 - a) + wide(i + 1, j, c) * a) * (1 - b) + (wide(i, j + 1, c) * (1 - a) + wide(i + 1, j + 1, c) * a) * b; out[o + c] = Math.min(255, Math.max(0, Math.round(mean[c] + rgba[o + c] - low))); } }
+  return { width: W, height: H, rgba: out };
+}
+// an uncompressed DDS of dds.js whose smaller copies lose their contrast: the `whole`th still has all of it, the `gone`th none
+function fading({ name, data }, whole, gone) {
+  const out = Buffer.from(data), H = out.readUInt32LE(12), W = out.readUInt32LE(16), levels = out.readUInt32LE(28); let o = 128;
+  for (let k = 0; k < levels; k++) { const n = Math.max(1, W >> k) * Math.max(1, H >> k), keep = Math.min(1, Math.max(0, (gone - k) / (gone - whole)));
+    if (keep < 1) for (let c = 0; c < 3; c++) { let m = 0; for (let i = 0; i < n; i++) m += out[o + 4 * i + c]; m /= n; for (let i = 0; i < n; i++) out[o + 4 * i + c] = Math.round(m + (out[o + 4 * i + c] - m) * keep); }
+    o += 4 * n; }
+  if (o !== out.length) throw new Error(`look: ${name} is not the picture its header says`);
+  return { name, data: out };
+}
 // the land's sand with the wind's ripples in it (ripples.js), as even as the other scans
 // the drifts of tone, read between their dots
 const between = () => { const n = SKIN.pictures().noise.levels[0]; return (c, u, v) => { const x = u * n.s - 0.5, y = v * n.s - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, dot = (p, q) => n.d[4 * ((q & (n.s - 1)) * n.s + (p & (n.s - 1))) + c]; return (dot(i, j) * (1 - a) + dot(i + 1, j) * a) * (1 - b) + (dot(i, j + 1) * (1 - a) + dot(i + 1, j + 1) * a) * b; }; };
@@ -49,4 +71,4 @@ function roadOf(kind, { half, out }) {
     const w = W / 4, h = H / 4, m = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) s += mask[(4 * y + b) * W + 4 * x + a]; s = Math.round(s / 16); m.set([255 - s, s, 0, 0], 4 * (y * w + x)); }
     return [tex(`look_road_${kind}_${half}.dds`, { width: W, height: H, rgba }), tex(`look_road_${kind}_${half}_mask.dds`, { width: w, height: h, rgba: m })]; });
 }
-module.exports = { scanOf, rockOf, blown, clay, lake, plainOf, weave, roadOf, packed, tex, LONG, metresOf: (n) => { if (n === 'marble') return MARBLE; need(n); return TABLE[n].size; } };
+module.exports = { scanOf, rockOf, blown, clay, lake, plainOf, weave, roadOf, packed, tex, finer, fading, LONG, metresOf: (n) => { if (n === 'marble') return MARBLE; need(n); return TABLE[n].size; } };

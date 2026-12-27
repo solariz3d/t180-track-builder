@@ -15,6 +15,7 @@
 //   rocky(piece, light)         -> [{ colour, piece }]: rock that is no land, in the land's own colours, a piece a colour
 //   inMetres(piece)             -> the piece, its uvs laid anew from six sides in metres where its own are of another size: a scan drawn by them would be smeared or a speck
 'use strict';
+const { faced } = require('./look/facing.js');
 const LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { openLook, layIn, kindOf } = require('./look/index.js'), { writeVao } = require('./look/vao.js'), MARKS = require('./look/marks.js'), RIVER = require('./look/riverbed.js'), LAP = require('./worldlap.js'), LEAF = require('./worldleaf.js'), SPRIG = require('./worldsprig.js'), GREEN = require('./worldgreen.js'), FILM = require('./look/film.js'), { coarser } = require('./worldcoarse.js'), WIND = require('./look/wind.js'), { openMade } = require('./worldbaked.js'), { openHouses, isLight } = require('./look/houses.js'), PRINTS = require('./look/prints.js'), WINDOWS = require('./look/windows.js'), { encodeDds } = require('../texture/dds.js'), { srgb } = require('./look/rules.js');
 
 const EDGE = '_edge', CELLS = 'look_cells.dds', FAR_FROM = 900;   // m: a mesh that comes in here or later is mostly seen where the game lays no shadow
@@ -163,7 +164,7 @@ function openDress({ light, small = null }) {
   }
   function note(is, { style, row }, p) { const k = said.kinds.get(is) || { style, row, triangles: 0, where: new Set() }; k.triangles += p.indices.length / 3; if (k.where.size < 4) k.where.add(p.what); said.kinds.set(is, k); }
 
-  function landScene(name, meshes, sheet, { base, mask }, sceneOf) { const look = openLook(), of = look.land({ sheet, base, mask, span: LAND.SPAN, gain: SKIN.GAIN }); return finish(name, look, meshes.map((q) => { if (!of[q.skin]) throw new Error(`worldlook: the land has no skin "${q.skin}"`); return { ...q, material: of[q.skin] }; }), sceneOf); }
+  function landScene(name, meshes, sheet, { base, mask }, sceneOf) { const look = openLook(), of = look.land({ sheet, base, mask, span: LAND.SPAN, gain: SKIN.GAIN }); return finish(name, look, meshes.map((q) => { if (!of[q.skin]) throw new Error(`worldlook: the land has no skin "${q.skin}"`); return { ...(q.skin === 'floor' ? q : faced(q, LAND.drawn, LAND.WALL_NY)), material: of[q.skin] }; }), sceneOf); }
 
   function shade(meshes) { for (const m of meshes) { if (m.renderable === false) continue; const P = m.positions, n = P.length / 3, far = m.far === undefined ? Number(m.lodIn >= FAR_FROM) : m.far, open_ = new Float32Array(n); for (let i = 0; i < n; i++) { const p = [P[3 * i], P[3 * i + 1], P[3 * i + 2]]; open_[i] = far < 1 ? light.dark(p, false) * (1 - far) + (far > 0 ? light.dark(p, true) * far : 0) : light.dark(p, true); } dark.push({ name: m.name, positions: { 0: P[0], 1: P[1], 2: P[2], length: P.length }, open: open_ }); } }   // (of the points only the first is written: the rest is not kept)
   // the patch draws what is far in groups, each cut off at a distance of its own, which is not the one near and far change by: whole squares of the canyon were gone some 650 m off. Seen in the game with and without this line

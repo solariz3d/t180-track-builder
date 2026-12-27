@@ -18,6 +18,7 @@
 //   underYards(points)                [x, z, x, z, ...] of the places' yards, told before underRoads: a yard is lifted by nothing where its place stands on it, so the land under it is thinned by no more than LEVEL at any distance
 //   joinFar(list)                     -> the copies of [{ t, m }] (m: what tileMeshes gave) that say `join`, lie in one such square and come in at one distance, joined: [{ mesh, from: [the meshes in it] }]
 //   sealed(fine, coarse)              the fine meshes stay until every coarse one is there: the game measures to a mesh's middle, and theirs are not in one place
+//   drawn(N, g, q)                    -> the way a point N of the triangle q of g.p looks, by the hub's rule: where the face is much steeper than its corners say, the face is believed. The painter asks it, and look/facing.js
 //   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
 // `land` is what outside/land.js parseLand gives, with that module's indexFor and TILE_N handed in as land.indexFor, land.TILE_N (it is an ES module; this one is not).
 const { KEY } = require('./desertground.js'), { wallsOf, halves } = require('./worldwalls.js');
@@ -193,4 +194,4 @@ function drawn(N, g, q) {
   return r.map((v) => v / rl);
 }
 
-module.exports = { pinned, cut, SPAN, WALL_NY, REACH, sheetsOf, stepsOf, tileMeshes, thinned, underRoads, underYards, lowered, joinFar, sealed, painter };
+module.exports = { pinned, cut, SPAN, WALL_NY, REACH, sheetsOf, stepsOf, tileMeshes, thinned, underRoads, underYards, lowered, joinFar, sealed, painter, drawn };
