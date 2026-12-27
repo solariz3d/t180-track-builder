@@ -1,7 +1,8 @@
 // app/home/world/props/made.js: THE WAY IN FOR WHAT IS MADE IN BLENDER. A thing's make() (shapes.js, cars.js) says stand() where it said box() and tube(), and every place that puts that thing down has the new one:
 // index.js brings the file, draws all copies of a node together, each in its own paint, and gives the far version of the place the light shape in plain paint.
 //
-//   const SET = { file: 'props_cars/cars.glb', sheet: 'props_cars/cars', k: { saloon: 2 } }       the shapes, their sheet of pictures (kit/baked.js), and what the sheet's grey is times under paint (else 2)
+//   const SET = { file: 'props_cars/cars.glb', sheet: 'props_cars/cars', k: { saloon: 2 }, at: 40 }       the shapes, their sheet of pictures (kit/baked.js), what the sheet's grey is times under paint (else 2),
+//                    and, for many of one kind, from how many metres off they are drawn light (else 14: right for a barrel, too near for a car)
 //   stand(w, SET, 'saloon', { x, y, z, turn, size, paint, far })   one node, in the frame w is in, as w.box() is. turn: as w.at() takes it. size: a number, or [x, y, z]
 //       paint   any name index.js knows ('teal', 'old teal', 'zinc'); left out, the sheet's own colours           far   the plain paint it has from afar, where it has no paint of its own ('black')
 //   In the file: what wears the sheet is a material called `sheet`; any other (`glasspane`) is the name of a paint index.js knows and is dressed in that. Nose to +z, foot at 0; the light shape beside it, <node>_far, its uv on the same sheet. w.fine() and w.afar() hold for it as for any shape
