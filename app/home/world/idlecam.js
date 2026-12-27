@@ -72,6 +72,7 @@ const LENSES = [24, 28, 35, 40, 50, 85, 135];   // the lenses "two lenses" is co
 const TURN_DEG = 30, LENS_STEPS = 2;            // a cut turns the view more than this, or moves this many lenses
 const OWN_EVERY = 6, OWN_SHARE = 0.1;           // the chosen car: at least one car shot in this many; else by this chance
 const LEADS = 3;                                // a pick leaves this many good cuts after it, where one does
+const DRAWS = 3;                                // shots drawn for one pick (longer, below): with 1 the rarest came half as often as the rest, with 3 at least seven tenths as often
 const SUBJECTS = 3;                             // a subject rests for this many shots
 const AHEAD = 60, FIRST = 3;                    // shots written ahead: a quarter of an hour, which is a whole run and nearly every shot there is; of a run's first shots, how many are such as stand when they are written
 const HOLD_S = 3;                               // s a shot may hold its last frame with nothing ready before the camera goes back
@@ -109,6 +110,8 @@ function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chose
   let turn = as ? as.turn : 0; for (const name of shown) { const i = shots.findIndex((s) => s.name === name); if (i < 0) continue; last[i] = turn++; recent.unshift({ about: shots[i].about, family: shots[i].family, car: null }); recent.length = Math.min(recent.length, SUBJECTS); }
   const since = (i) => { if (last[i] < 0) return Infinity; let n = 0; for (let j = 0; j < last.length; j++) if (j !== i && last[j] > last[i]) n++; return n; };   // the other shots shown since shot i was
   const oldest = (list) => { let best = [], top = -1; for (const x of list) { const n = since(x.index); if (n > top) { top = n; best = [x]; } else if (n === top) best.push(x); } return one(best); };
+  // of DRAWS drawn by chance the one shown longest ago: a shot that few others can be cut to is passed over often, and by chance alone it would come half as often as the rest
+  const longer = (list) => { let x = one(list); for (let k = 1; k < DRAWS; k++) { const y = one(list); if (since(y.index) > since(x.index)) x = y; } return x; };
   const soon = (x, many) => (x.shot.about !== undefined && recent.some((r) => r.about === x.shot.about))
     || (x.shot.family !== undefined && recent.length > 1 && recent[0].family === x.shot.family && recent[1].family === x.shot.family)
     || (many && x.car !== null && x.car === lastCar && recent.some((r) => r.car === lastCar));   // (only `own` can ask for lastCar again: next() gives no other shot that car)
@@ -136,7 +139,7 @@ function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chose
     // first among those whose subject, family and car are not too soon; the others only where none of the first leaves a good cut after it
     let best = null, top = -1;
     for (const bends of [false, true]) {
-      for (let pool = fresh.filter((x) => soon(x, many) === bends); pool.length;) { const x = one(pool), n = leads(x); if (n > top) { top = n; best = bends ? { ...x, bent: true } : x; } if (n >= LEADS) break; pool = pool.filter((y) => y !== x); }
+      for (let pool = fresh.filter((x) => soon(x, many) === bends); pool.length;) { const x = longer(pool), n = leads(x); if (n > top) { top = n; best = bends ? { ...x, bent: true } : x; } if (n >= LEADS) break; pool = pool.filter((y) => y !== x); }
       if (top > 0) break; }
     if (best) return best;
     if (newOnly) return null;
