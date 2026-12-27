@@ -7,7 +7,11 @@ const ASSETS = path.join(__dirname, '../../../app/home/world/assets'), kept = ne
 const TABLE = { ...require('../../../app/home/world/assets/kit/surfaces.json'), ...require('../../../app/home/world/assets/ground/surfaces.json') }, dirOf = (n) => (n === 'cliff' ? 'ground' : 'kit');
 const tex = (name, img) => ({ name, data: Buffer.from(encodeDds(img)) }), bytes = (f) => fs.readFileSync(path.join(ASSETS, f)), need = (n) => { if (!TABLE[n]) throw new Error(`look: no scan is called ${n}`); };
 const colour = (n) => once(`c ${n}`, () => { need(n); return SKIN.readScan(bytes(`${dirOf(n)}/${n}_c.dds`), 1); }), normal = (n) => once(`n ${n}`, () => { need(n); return SKIN.plainNormal(decodeDds(bytes(`${dirOf(n)}/${n}_n.dds`), 512)); });
-const scanOf = (n) => once(`scan ${n}`, () => [tex(`look_${n}.dds`, SKIN.evenScan(colour(n))), tex(`look_${n}_n.dds`, normal(n))]);
+// polished marble, which has no scan: a broad soft figure, veins a finger or two wide in it and beside it and finer ones, as roadside/ring/marble.js draws them. It meets itself every MARBLE metres
+const MARBLE = 9, marbled = () => once('marbled', () => { const { noise, ss } = require('./fxpictures.js'), n = 1024, rgba = new Uint8Array(4 * n * n), vein = (u, v, k, wide, seed) => { const a = noise(u, v, k, 2 * k, seed) * 0.6 + noise(u, v, 3 * k, 5 * k, seed + 1) * 0.3 + noise(u, v, 11 * k, 13 * k, seed + 2) * 0.1; return ss(wide, 0, Math.abs(a)); };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = (x + 0.5) / n, v = (y + 0.5) / n, cloud = ss(-0.1, 0.55, noise(u, v, 2, 2, 5) * 0.8 + noise(u, v, 7, 7, 6) * 0.2), dark = Math.min(1, cloud * cloud * 0.3 + vein(u, v, 2, 0.16, 11) * 0.3 * (0.3 + 0.7 * cloud) + vein(u, v, 3, 0.07, 23) * 0.4 * cloud + vein(u, v, 9, 0.08, 37) * cloud * 0.2), c = srgb(0.72 * (1 - 0.42 * dark)); rgba.set([c, c, Math.min(255, c + Math.round(3 * dark)), 0], 4 * (y * n + x)); }
+  return [tex('look_marble.dds', SKIN.evenScan({ width: n, height: n, rgba })), plainOf('look_marble_n.dds', 128, 128, 255, 255)]; });
+const scanOf = (n) => (n === 'marble' ? marbled() : once(`scan ${n}`, () => [tex(`look_${n}.dds`, SKIN.evenScan(colour(n))), tex(`look_${n}_n.dds`, normal(n))]));
 // the cliff for a face that wears four sizes of it at once (index.js rock b)
 const STRONG = 2.5, rockOf = () => once('rock', () => [tex('look_rock.dds', SKIN.evenScan(SKIN.strong(SKIN.evenScan(SKIN.readScan(bytes('ground/cliff_c.dds'))), STRONG))), tex('look_rock_n.dds', SKIN.strong.relief(SKIN.plainNormal(decodeDds(bytes('ground/cliff_n.dds'), 1024)), STRONG))]);
 // the land's sand with the wind's ripples in it (ripples.js), as even as the other scans
@@ -38,4 +42,4 @@ function roadOf(kind, { half, out }) {
     const w = W / 4, h = H / 4, m = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) s += mask[(4 * y + b) * W + 4 * x + a]; s = Math.round(s / 16); m.set([255 - s, s, 0, 0], 4 * (y * w + x)); }
     return [tex(`look_road_${kind}_${half}.dds`, { width: W, height: H, rgba }), tex(`look_road_${kind}_${half}_mask.dds`, { width: w, height: h, rgba: m })]; });
 }
-module.exports = { scanOf, rockOf, blown, plainOf, weave, roadOf, packed, tex, LONG, metresOf: (n) => { need(n); return TABLE[n].size; } };
+module.exports = { scanOf, rockOf, blown, plainOf, weave, roadOf, packed, tex, LONG, metresOf: (n) => { if (n === 'marble') return MARBLE; need(n); return TABLE[n].size; } };

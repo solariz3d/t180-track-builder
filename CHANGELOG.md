@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The fountains read as water in Assetto Corsa.** A jet was one solid white picture, brighter than any wall beside it, with white scraps round it: the game burned it out. It is a bundle of threads now that is seen through and thins out, and fine drops go on from there; one thrown straight up no longer stands twice. `src/export/look/fx.js` `jets`, `fxpictures.js` `rope`, `spray`.
+- **Palms have brown trunks and olives, shrubs and crops have leaves in Assetto Corsa.** A plant was written in one green, its trunk too, and each sprig as a whole flat card. Every part has the colour the hub gives it, and sprigs are cut by the hub's own picture. `src/export/worldgreen.js`.
+- **Walls beside the roads are laid stone, the drive's kerb is marble, and marble has veins in Assetto Corsa.** Walls and kerb wore the canyon's rock, marble was one plain white. `src/export/worldlook.js` `ashlarOf`, `src/export/look/pictures.js` `marbled`.
 - **Signs stand still as one drives past them in Assetto Corsa.** The town hotel's letters were bars that crossed in one plane, and its old painted name a board a centimetre before the brick: the game showed the two by turns. What lies right behind something else is taken out of every place. `src/export/worldcover.js`; `test/export_worldcover.test.js`.
 - **Desert bushes look like bushes in Assetto Corsa.** Each is ten cards, written whole: a dark folded cup. They are cut to their twigs by the hub's own picture. `src/export/worldsprig.js`.
 - **Tyre marks, ruts, oil and trodden ways are in Assetto Corsa, on the ground they belong to.** They stood from half a centimetre to sixteen too high and were left out. `src/export/look/marks.js` `lying`.
