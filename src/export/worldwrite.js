@@ -110,13 +110,24 @@ async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new 
 // WHAT IS PAINTED ON A ROAD, by its place in the town and not by its name: whatever looks up and lies no more than ON over a paved road. The road is laid higher from ROAD's second step on, and would cover it: this is
 // the same paint again, as much higher
 const ON = 0.12;
-function onRoads(list, w) {
+// how high the paved road lies under a point near these pieces, -Infinity where there is none
+function roadUnder(list, w) {
   const CELL = 4, at = new Map(), lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (const { positions: P } of list) for (let i = 0; i < P.length; i += 3) for (const [k, c] of [[0, 0], [1, 2]]) { lo[k] = Math.min(lo[k], P[i + c]); hi[k] = Math.max(hi[k], P[i + c]); }
   for (const { lengths } of (w.joined || w.roads).slice(1)) for (const { attributes: { position: [P] }, index: I } of lengths) for (let t = 0; t < I.length; t += 3) { const v = [0, 1, 2].map((k) => [P[3 * I[t + k]], P[3 * I[t + k] + 1], P[3 * I[t + k] + 2]]), x = v.map((q) => q[0]), z = v.map((q) => q[2]); if (Math.max(...x) < lo[0] || Math.min(...x) > hi[0] || Math.max(...z) < lo[1] || Math.min(...z) > hi[1]) continue;
     for (let i = Math.floor(Math.min(...x) / CELL); i <= Math.floor(Math.max(...x) / CELL); i++) for (let j = Math.floor(Math.min(...z) / CELL); j <= Math.floor(Math.max(...z) / CELL); j++) { const k = `${i},${j}`; if (!at.has(k)) at.set(k, []); at.get(k).push(v); } }
   const under = (x, z) => { let y = -Infinity; for (const [a, b, c] of at.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) || []) { const d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]); if (!d) continue; const s = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d, t = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d; if (s >= -1e-6 && t >= -1e-6 && s + t <= 1 + 1e-6) y = Math.max(y, a[1] + s * (b[1] - a[1]) + t * (c[1] - a[1])); } return y; };
+  return under;
+}
+function onRoads(list, w) {
+  const under = roadUnder(list, w);
   return list.flatMap((p) => { const { positions: P, normals: N, indices: I } = p, ix = []; for (let t = 0; t < I.length; t += 3) { const v = [I[t], I[t + 1], I[t + 2]]; if (v.every((q) => { if (N[3 * q + 1] < 0.9) return false; const over = P[3 * q + 1] - under(P[3 * q], P[3 * q + 2]); return over > 0 && over < ON; })) ix.push(...v); }
     if (!ix.length) return []; const positions = P.slice(), up = ROAD[1].lift + 0.02; for (const q of new Set(ix)) positions[3 * q + 1] += up; return [{ ...p, positions, indices: Uint32Array.from(ix), sheet: false }]; });
+}
+
+// and what is left of a place for a wheel to meet: paint has a thickness here, and a car would be thrown by every line of it
+function offPaint(list, w) {
+  const under = roadUnder(list, w); return list.flatMap((p) => { const { positions: P, indices: I } = p, ix = [], on = (q) => { const over = P[3 * q + 1] - under(P[3 * q], P[3 * q + 2]); return over > 0 && over < ON; };
+    for (let t = 0; t < I.length; t += 3) if (![I[t], I[t + 1], I[t + 2]].every(on)) ix.push(I[t], I[t + 1], I[t + 2]); return ix.length === I.length ? [p] : ix.length ? [{ ...p, indices: Uint32Array.from(ix) }] : []; });
 }
 
 // A PLACE THAT SHOWS NOTHING TO AN EYE IN ITS MIDDLE: the race circuit, twelve kilometres that are shown a stretch at a time, and whose middle in the plan is the hub, from where none of it is seen. All of it is read,
@@ -159,7 +170,7 @@ async function groundOf(w, { leftOut = [] } = {}) {
   for (const mat of ['stone', 'concrete', 'steel']) hits.push(...hitMeshes(`SIDE_${mat}`, ROADS.sidePieces(w.sides.bags.filter((b) => b.mat === mat), 'far').pieces));
   // a place's far version is never driven on: it paves over ramps. A heavy one is hit where a car can come to it (worldhit.js); under: the floors no land may stand over
   const under = [], heavy = [], roads = HIT.levelsOf(tarPoints(w)), at = (x, z) => w.land.at(x, z);
-  for (const p of w.places) { const { near, far, shared = [] } = await shapesOf(w, p, pieces); near.push(...shared); const { met, spots, said } = HIT.metOf(near, far, { at, roads, most: MOST_HIT }); for (const v of spots) under.push(v); hits.push(...hitMeshes(p.name, met)); if (said) heavy.push({ name: p.name, ...said }); }
+  for (const p of w.places) { const { near, far, shared = [] } = await shapesOf(w, p, pieces); near.push(...shared); const { met, spots, said } = HIT.metOf(near, far, { at, roads, most: MOST_HIT }); for (const v of spots) under.push(v); hits.push(...hitMeshes(p.name, p.name === 'town_streets' ? offPaint(met, w) : met)); if (said) heavy.push({ name: p.name, ...said }); }
   for (const o of w.rest) { const { to } = goesTo(o); if (to === 'ring') { const [x, y, z] = ringAt(w); await w.look(x, y + 2, z); } if (['hub', 'ring', 'rock_and_water', 'other'].includes(to)) hits.push(...hitMeshes((o.name || 'other').replace(/\W/g, '_'), pieces(o))); }
   if (w.hall) hits.push(...hitMeshes('HALL', hallPieces(w.hall).far));
   // the start: on the drive, outside the loop and its water, one behind the other, looking out
@@ -168,4 +179,4 @@ async function groundOf(w, { leftOut = [] } = {}) {
   return { hits, spots, at: onDrive(w, 330), under, heavy };
 }
 
-module.exports = { LIFT, farther, allOf, onRoads, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, drivenRoads, goesTo, WHERE, ROAD, SIDE, PLANT };
+module.exports = { LIFT, farther, allOf, onRoads, offPaint, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, drivenRoads, goesTo, WHERE, ROAD, SIDE, PLANT };
