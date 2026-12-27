@@ -86,6 +86,8 @@ function facesOf({ l, t, indices: I }, KIND) {
 const dotsOf = (f, by) => { if (f.is === 'glass') return PANE.map((d, k) => Math.max(8, Math.ceil(d * by * (k ? f.h : f.w)))); if (f.is === 'plain') return [PLAIN, PLAIN]; const d = by * (f.is === 'earth' ? DOTS.earth : ['tin', 'shingle'].includes(f.is) ? DOTS.roof : ['stone', 'batten', 'logs'].includes(f.is) ? DOTS.rough : Math.min(f.w, f.h) < THIN ? DOTS.thin : DOTS.wall); return [f.w, f.h].map((m) => Math.max(2, Math.ceil(m * d))); };
 function packed(rects, width) { let x = 0, y = 0, row = 0; for (const r of [...rects].sort((a, b) => b.H - a.H || b.W - a.W)) { if (r.W > width) return Infinity; if (x + r.W > width) { x = 0; y += row; row = 0; } r.x = x; r.y = y; x += r.W; row = Math.max(row, r.H); } return y + row; }
 const lay = (faces, by) => faces.map((f) => { const d = dotsOf(f, by), turned = d[1] > d[0], [w, h] = turned ? [d[1], d[0]] : d; return { f, w, h, turned, W: w + 2 * RIM, H: h + 2 * RIM }; });   // turned: a tall face lies on its side, or it would leave a hole beside it
+// the smallest picture they go into as sharp as they are meant to be, or the largest there may be
+const sizeFor = (faces, side) => [side / 4, side / 2].find((s) => { const r = lay(faces, 1); return r.every((q) => Math.max(q.W, q.H) <= s) && packed(r, s) <= s / 2; }) || side;
 // the finest that fits, no finer than asked for
 function fitted(faces, side, tall = side) { let lo = 0, hi = 1, best = null; const tryIt = (by) => { const r = lay(faces, by), high = packed(r, side); return high <= tall ? { rects: r, by, high } : null; }; best = tryIt(1); if (best) return best; for (let k = 0; k < 9; k++) { const by = (lo + hi) / 2, got = tryIt(by); if (got) { best = got; lo = by; } else hi = by; } if (!best) throw new Error(`houses: ${faces.length} faces do not go into a picture of ${side} x ${tall}`); return best; }
 
@@ -108,10 +110,10 @@ function openHouses(look, { side = SIDE } = {}) {
   function wear(p) {
     const { KIND, paint } = formula(), { homeL: l, homeT: t } = p, faces = facesOf({ l, t, indices: p.indices }, KIND), id = block++, bulbs = faces.filter((f) => f.is === 'bulb'), solid = faces.filter((f) => f.is !== 'bulb'), panes = solid.filter((f) => f.is === 'glass'), lit = panes.filter((f) => f.on), out = [];
     if (!solid.length) throw new Error('houses: a block with nothing in it');
-    const tall = side / 2, { rects } = fitted(solid, side, tall), img = picture(side, tall), uvs = new Float32Array(p.uvs.length);
+    const wide = sizeFor(solid, side), tall = wide / 2, { rects } = fitted(solid, wide, tall), img = picture(wide, tall), uvs = new Float32Array(p.uvs.length);
     for (const r of rects) { const { f, w, h, W, H, x, y } = r, d = dotsIn(r, l), { alb } = paint({ ...d, kind: f.kind, tone: f.tone, chance: f.chance }), glass = f.is === 'glass';
-      for (let j = 0, i = 0; j < H; j++) for (let k = 0; k < W; k++, i++) { const o = 4 * ((y + j) * side + x + k), q = glass ? 1 : 1 - SHADE * (1 - (typeof d.open === 'number' ? d.open : d.open[i])); for (let c = 0; c < 3; c++) img.rgba[o + c] = srgb(alb[c][i] * q); }
-      for (const q of f.pts) { const a = f.w > 1e-6 ? (l[4 * q] - f.box[0]) / f.w : 0.5, b = f.h > 1e-6 ? (l[4 * q + 1] - f.box[1]) / f.h : 0.5; uvs[2 * q] = (x + RIM + w * (r.turned ? b : a)) / side; uvs[2 * q + 1] = 1 - (y + RIM + h * (1 - (r.turned ? a : b))) / tall; } }
+      for (let j = 0, i = 0; j < H; j++) for (let k = 0; k < W; k++, i++) { const o = 4 * ((y + j) * wide + x + k), q = glass ? 1 : 1 - SHADE * (1 - (typeof d.open === 'number' ? d.open : d.open[i])); for (let c = 0; c < 3; c++) img.rgba[o + c] = srgb(alb[c][i] * q); }
+      for (const q of f.pts) { const a = f.w > 1e-6 ? (l[4 * q] - f.box[0]) / f.w : 0.5, b = f.h > 1e-6 ? (l[4 * q + 1] - f.box[1]) / f.h : 0.5; uvs[2 * q] = (x + RIM + w * (r.turned ? b : a)) / wide; uvs[2 * q + 1] = 1 - (y + RIM + h * (1 - (r.turned ? a : b))) / tall; } }
     const sheet = need(press(`look_houses_${id}.dds`, img))[0], only = (list, materialKey) => { const { homeL, homeT, ...q } = p; return { ...q, uvs, indices: Uint32Array.from(list.flatMap((f) => f.ix)), materialKey, clear: false }; };
     out.push(only(solid.filter((f) => f.is !== 'glass'), make(`look_houses_${id}`, 'ksPerPixel', 1, {}, [['txDiffuse', sheet]])));
     if (panes.length) { const [spec, exp, c, most, e] = SHINE.glass, flat = need(PIC.plainOf('look_flat_n.dds', 128, 128, 255, 255))[0], white = need(PIC.plainOf('look_white.dds', 255, 255, 255, 255))[0], half = need(PIC.plainOf('look_half.dds', 128, 128, 128, 0))[0];

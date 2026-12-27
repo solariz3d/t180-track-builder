@@ -1,0 +1,8 @@
+{
+  "area": "town_fronts",
+  "caps": {"fileBytes":12000000,"videoBytes":12000000},
+  "files": [
+    {"file":"fronts_c.dds","source":"tools/blender/town_fronts/","licence":"own","author":"T-180"},
+    {"file":"fronts_n.dds","source":"tools/blender/town_fronts/","licence":"own","author":"T-180"}
+  ]
+}

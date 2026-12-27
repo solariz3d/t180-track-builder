@@ -1,0 +1,9 @@
+{
+  "area": "town_homes",
+  "caps": {"fileBytes":14000000,"videoBytes":14000000},
+  "files": [
+    {"file":"homes.glb","source":"tools/blender/town_homes/","licence":"own","author":"T-180"},
+    {"file":"homes_c.dds","source":"tools/blender/town_homes/","licence":"own","author":"T-180"},
+    {"file":"homes_n.dds","source":"tools/blender/town_homes/","licence":"own","author":"T-180"}
+  ]
+}

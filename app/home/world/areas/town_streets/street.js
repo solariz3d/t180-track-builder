@@ -1,8 +1,9 @@
 // app/home/world/areas/town_streets/street.js: THE MAIN STREET between its two ends: kerbs and pavements with rounded corners, slanted parking, crossings, benches, and the
 // arch over its north end. The tar itself is a road of the map (outside/town_line.js); this lies along its edges. Put down with the stops' own hands (areas/stops/parts.js).
 //   Town          those hands, on sloping ground: what is put down follows the site's plane; off(x, z, turn, fn) stands a thing on the land where it is, for what lies past it
-//   mainStreet(w)         what is seen from afar too            furniture(w)        what is only there close by
+//   mainStreet(w, lines)  what is seen from afar too, and the hands its painted lines go to            furniture(w)        what is only there close by
 //   bar(w, wears, [s, d], [s, d], wide, high, y)    a straight strip from one place in the town to another
+import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { Works } from '../stops/parts.js';
 import { MAIN, own } from '../../outside/town_line.js';
 import { DASH } from '../../roadside/ring/kept.js';
@@ -35,14 +36,17 @@ const CROSSING = [[0, 2.75, 8], [100, 3, 8], [200, 2.75, 7]].map(([d, h, r]) => 
 const uncrossed = (from, to) => CROSSING.reduce((list, d) => list.flatMap(([a, b]) => [[a, Math.min(b, d - BARS - 0.4)], [Math.max(a, d + BARS + 0.4), b]].filter(([p, q]) => q - p > 1)), [[from, to]]);   // what is left of a line along the street
 const offBars = (a, b) => CROSSING.every((d) => Math.max(a, b) < d - BARS - 0.2 || Math.min(a, b) > d + BARS + 0.2);   // no bay is drawn where people cross
 
-export function mainStreet(w) {
+const four = (w, wears, [a, b, c, d]) => w.put(wears, () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([a, b, c, a, c, d].flat(), 3)); g.computeVertexNormals(); return g; });
+export function mainStreet(w, lines) {
   for (const k of [1, -1]) for (const block of blocks(k)) { const at = (l) => l.map(([v, d]) => own(k * v, d)), face = at(kerbLine(block, 0));
-    w.plan('concrete', [...at(kerbLine(block, 0.24)), ...at(kerbLine(block, WALK)).reverse()], TOP + 0.3, -0.3);   // (from behind the painted stone: two faces in one plane show by turns)
-    w.plan('white', [...face, ...at(kerbLine(block, 0.26)).reverse()], TOP + 0.32, -0.3);
-    const [d0, d1] = free(block), n = Math.floor((d1 - d0 - 5.4) / 3.7); if (n > 0) for (let i = 0; i <= n; i++) { const d = d0 + (k > 0 ? 0 : 5.4) + i * 3.7; if (offBars(d, d + k * 5.4)) bar(w, 'white', [k * (ROAD + 0.2), d], [k * (H - 0.05), d + k * 5.4], 0.12, 0.012, 0.062); } }
+    w.plan('walk', [...at(kerbLine(block, 0.24)), ...at(kerbLine(block, WALK)).reverse()], TOP + 0.3, -0.3);   // (from behind the painted stone: two faces in one plane show by turns)
+    // the kerb, a stone between each two points of its line: the face to the street and its top
+    { const back = at(kerbLine(block, 0.26)); for (let i = 0; i + 1 < face.length; i++) { const [a, b, c, d] = [face[i], face[i + 1], back[i + 1], back[i]], y = TOP + 0.02, n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)); if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.02) continue; const on = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; for (let j = 0; j < n; j++) { const [p, q, r, s] = [on(a, b, j / n), on(a, b, (j + 1) / n), on(d, c, (j + 1) / n), on(d, c, j / n)], v = ([x, z], h) => [x, h, z], turn = (l) => (k > 0 ? l : l.reverse());
+      four(w, 'kerb', turn([v(q, -0.12), v(p, -0.12), v(p, y), v(q, y)])); four(w, 'kerb', turn([v(q, y), v(p, y), v(s, y), v(r, y)])); } } }
+    const [d0, d1] = free(block), n = Math.floor((d1 - d0 - 5.4) / 3.7); if (n > 0) for (let i = 0; i <= n; i++) { const d = d0 + (k > 0 ? 0 : 5.4) + i * 3.7; if (offBars(d, d + k * 5.4)) bar(lines, 'white', [k * (ROAD + 0.2), d], [k * (H - 0.05), d + k * 5.4], 0.12, 0.012, 0.062); } }
   // the lanes' edges, where the bays begin; open where a street comes in
-  for (const k of [1, -1]) for (const [a, b] of blocks(k)) for (const [from, to] of uncrossed(a.end !== undefined ? a.end + 4 : a.d + a.h + a.r - 2, b.end !== undefined ? b.end - 4 : b.d - b.h - b.r + 2)) bar(w, 'white', [k * ROAD, from], [k * ROAD, to], 0.12, 0.012, 0.062);
-  for (const d of CROSSING) for (let v = -H + 0.6; v < H - 0.3; v += 1) bar(w, 'white', [v, d - BARS], [v, d + BARS], 0.5, 0.012, 0.062);
+  for (const k of [1, -1]) for (const [a, b] of blocks(k)) for (const [from, to] of uncrossed(a.end !== undefined ? a.end + 4 : a.d + a.h + a.r - 2, b.end !== undefined ? b.end - 4 : b.d - b.h - b.r + 2)) bar(lines, 'white', [k * ROAD, from], [k * ROAD, to], 0.12, 0.012, 0.062);
+  for (const d of CROSSING) for (let v = -H + 0.6; v < H - 0.3; v += 1) bar(lines, 'white', [v, d - BARS], [v, d + BARS], 0.5, 0.012, 0.062);
   // the arch: two posts on the pavement where the street narrows, a flat truss between them and its name on both sides
   const [ax, az] = own(0, MAIN.to - 1); w.at(ax, 0, az, 0, () => { const X = ROAD + 1.7; for (const s of [-1, 1]) { w.box('concrete', 0.9, 0.7, 0.9, s * X, TOP, 0); w.cyl('teal', 0.17, 0.13, 7.3, s * X, TOP + 0.6, 0, { seg: 14 }); w.ball('globe', 0.24, s * X, TOP + 8.1, 0, 2); }
     for (const y of [5.6, 7.35]) w.box('teal', 2 * X, 0.14, 0.2, 0, y, 0); for (let i = 0; i < 8; i++) { const x0 = -X + i * X / 4, up = i % 2; w.tube('teal', [[x0, up ? 7.4 : 5.7, 0], [x0 + X / 4, up ? 5.7 : 7.4, 0]], 0.035, 6); }
