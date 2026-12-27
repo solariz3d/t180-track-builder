@@ -1,4 +1,4 @@
-// bc7.js: A DDS A QUARTER THE SIZE, for a picture that would otherwise lie on the graphics card at four bytes a dot. Dependency-free.
+// worldpictures.js: A DDS A QUARTER THE SIZE, for a picture that would otherwise lie on the graphics card at four bytes a dot. Dependency-free.
 //
 //   packDds(bytes, { most })   an uncompressed DDS of dds.js -> { bytes, rms, worst }: the same picture and all its smaller copies in BC7, a byte a dot; rms and worst: how far a value is off, of 255, over the full-size
 //                              copy. bytes is null where rms is over `most`: such a picture is better left as it is
@@ -7,7 +7,7 @@
 // Microsoft, "BC7 Format" and "BC7 Format Mode Reference" (Direct3D 11): 16 bytes hold 4 x 4 dots. Only mode 6 is written: one line through the block's colours, its two ends of 7 bits a channel and one more that the four
 // share, and 16 steps between them. It suits a picture whose neighbours differ mostly in how bright they are, as ground does; four channels that go their own ways it holds badly, and the rms says so.
 'use strict';
-const { TextureError } = require('./errors.js');
+const { TextureError } = require('../texture/errors.js');
 const STEPS = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64], BGRA = 0x00ff0000, BC7_UNORM = 98;
 const D = new Float64Array(64), lo = new Float64Array(4), hi = new Float64Array(4), E = new Int32Array(8), TRY = new Int32Array(8), AT = new Uint8Array(16), BEST = new Uint8Array(16), PAL = new Int32Array(64);
 
