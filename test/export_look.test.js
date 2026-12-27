@@ -5,7 +5,7 @@ const { KINDS, LEFT, kindOf } = require('../src/export/look/table.js'), { openCe
 const { writeVao, readVao, byteOf } = require('../src/export/look/vao.js'), { ddsLevel } = require('../src/texture/dds.js'), { validateScene } = require('../src/export/scene.js');
 const WORLD = path.join(__dirname, '../app/home/world'), HOUSE = [...KINDS, ...LEFT];
 const filesUnder = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'assets' ? [] : filesUnder(path.join(d, e.name))) : /\.js$/.test(e.name) ? [path.join(d, e.name)] : []));
-const built = KINDS.filter((k) => !['ground', 'rock', 'far', 'tar', 'earth'].includes(k.style)), land = () => ({ sheet: 's', base: { name: 's.dds', data: Buffer.alloc(8) }, mask: { name: 's_mask.dds', data: Buffer.alloc(8) }, span: 7680 });
+const built = KINDS.filter((k) => !['ground', 'rock', 'far', 'tar', 'earth', 'houses'].includes(k.style)), land = () => ({ sheet: 's', base: { name: 's.dds', data: Buffer.alloc(8) }, mask: { name: 's_mask.dds', data: Buffer.alloc(8) }, span: 7680 });
 const triangle = (uvs, n = 3) => ({ positions: new Float32Array(3 * n).map((_, i) => i), normals: new Float32Array(3 * n).fill(1), uvs: Float32Array.from(uvs), indices: Uint32Array.from({ length: n }, (_, i) => i), materialKey: 'plain' });
 
 test('every file of the world that makes a material is named by a row of the table', () => {

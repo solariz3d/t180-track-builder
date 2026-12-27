@@ -1,6 +1,7 @@
 // export_worldlacks.test.js: node --test test/export_worldlacks.test.js. What the written world has beside its shapes: the race tracks' paint (worldlap.js), leaves cut to their outline (worldleaf.js), what stands in
 // the hub's hall (worldhall.js), the paint on a raised road (worldwrite.js onRoads), and land that is cut along a mouth's edge (worldland.js).
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url');
+const MARKS = require('../src/export/look/marks.js');
 const LAP = require('../src/export/worldlap.js'), LEAF = require('../src/export/worldleaf.js'), { hallPieces, loopCars } = require('../src/export/worldhall.js'), { marbles } = require('../src/export/worldplace.js'), { named } = require('../src/export/worldwhole.js'), { onRoads, allOf } = require('../src/export/worldwrite.js'), LAND = require('../src/export/worldland.js'), { openDress, styleOf } = require('../src/export/worldlook.js');
 const WORLD = path.join(__dirname, '../app/home/world'), im = (f) => import(pathToFileURL(path.join(WORLD, f)).href);
 const area = ({ positions: P, indices: I }) => { let s = 0; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], e = [0, 1, 2].map((k) => P[b + k] - P[a + k]), f = [0, 1, 2].map((k) => P[c + k] - P[a + k]); s += Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / 2; } return s; };
@@ -39,8 +40,8 @@ test('three cars hang in the ring, each in its own marble, high over the drive',
 test('a mesh of several marbles is told apart by its points, and each is polished', () => {
   const kinds = [0, 2, 4], stone = { getX: (v) => kinds[Math.floor(v / 3)] }, table = {}, runs = marbles({ attributes: { aStone: stone } }, { ix: Uint32Array.from({ length: 9 }, (_, i) => i), tris: 3 }, [], table); assert.deepEqual(runs.map((r) => [r.key, r.pick]), [['marble-0', [0]], ['marble-2', [1]], ['marble-4', [2]]]); assert.ok(table['marble-0'].colour[0] > 0.6 && table['marble-2'].colour[0] < 0.1); assert.equal(styleOf('marble-0').style, 'marble');
 });
-test('the stains on the plant\'s yard are no floor of tar, and the dam\'s panes are the dust on them', () => {
-  const dress = openDress({ light: { dark: () => 1, bounce: () => [1, 1, 1] } }), quad = { positions: new Float32Array(9), normals: new Float32Array(9), uvs: new Float32Array(6), indices: Uint32Array.from([0, 1, 2]), materialKey: 'yard-wear', is: 'yard-wear', what: 'nuclear' }; assert.equal(dress.open('f').wear(quad, () => [0, 0, 0]).length, 0); assert.match(dress.said.kinds.get('yard-wear').row, /^left out/);
+test('the stains on the plant\'s yard are a mark one sees through and no floor of tar, and the dam\'s panes are the dust on them', () => {
+  const quad = { materialKey: 'yard-wear', is: 'yard-wear', what: 'nuclear', mark: MARKS.idOf({}, { name: 'yard-wear' }) }, { marks, rest } = MARKS.split([quad]); assert.equal(marks.length, 1); assert.deepEqual(rest, []);
   const [r, , b] = named('dam', { name: 'hall' }, { name: 'dam-panes' }).colour; assert.ok(r > 0.12 && r > b);
 });
 
