@@ -648,6 +648,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Faces of two colours no longer lie in one plane at the places of the map.** A depth picture shows such a pair by turns, so a stripe, a sill or a sign shimmered as one drove by, in the game more than in the hub: the leaning edge of the motel's sundial, the town's kerbs, roofs and window sills, the floors of the base's bunkers and its open hangar, the stand and the tunnel at the circuit's pits, the braking boards, the solar farm's panels and huts, and smaller things at the stops. Each was moved by the least that parts it, one to four centimetres. What is still found is mostly near and far shapes written into one file by the export.
 - **The hub's world is lit in Assetto Corsa as it is in the hub.** In the hub's own air its sand, concrete and rock burned out to white by day and by night, and in a player's own weather the sand went pale yellow beside black shade. The game's patch puts a
   surface's factors through a power of 2.2, so the half that was written came to nearly six times the light; the air now hands over just what comes back as the hub's. A wall in shade gets the sky as well as the ground, and no longer turns brown. `src/export/look/rules.js` (`litBy`), `src/export/air/style.js`.
 - **Street lamps in Assetto Corsa light the road and no longer blind.** A lamp's strength goes through the same power of 2.2 as a surface does, so one written as 12 gave the road twenty-five times the hub's light, and orange where it should be warm. It has the hub's
