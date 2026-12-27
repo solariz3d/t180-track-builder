@@ -5,7 +5,7 @@
 //     piece     { positions, normals, uvs, indices (Uint32Array), materialKey, what, both, clear }     the world's metres, Y up, counter-clockwise from outside.
 //               One piece is one mesh of the place with all its instances in it. both: seen from both sides. clear: its own picture has holes or a soft edge
 //               is: what it is made of, by the name src/export/look/table.js goes by, where materialKey is only a colour
-//               lap, wear: a race track's own eight numbers a point (worldlap.js); leafCut: which cell of worldleaf.js's picture its cards are cut by
+//               lap, wear: a race track's own eight numbers a point (worldlap.js); leafCut: which cell of worldleaf.js's picture its cards are cut by; made: the sheet and the paint of what has pictures of its own (worldbaked.js)
 //     materials { materialKey: { colour: [r, g, b] linear or 'unknown', from } }
 //     leftOut   [{ what, why, triangles }] what shapes alone do not carry: glow, shade, steam, water, glass. openPlace(name, { panes: true }) keeps the glass, as shapes
 //   countPlaces()     -> [{ name, swap, near: { meshes, materials, triangles, points, instances, keys }, far: the same or null }]
@@ -151,7 +151,7 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     else if (W.told && !water && g.attributes.aStone) runs.push(...marbles(g, shape, at, table));
     else runs.push({ at, pick: null, key: tell(key) });
     for (const q of runs) if (!q.is) q.is = q.key.startsWith('named-') ? key : q.key.replace(/\+(both|clear)/g, '');
-    out.push({ shape: baked ? BAKED.inMetres(shape) : shape, runs: runs.filter((q) => q.at.length), what, both, clear, leafy: g.userData.leaves > 0, sheet: !!(m.polygonOffset || (m.transparent && !m.depthWrite)), order: o.renderOrder }); };
+    out.push({ shape, runs: runs.filter((q) => q.at.length), what, both, clear, leafy: g.userData.leaves > 0, sheet: !!(m.polygonOffset || (m.transparent && !m.depthWrite)), order: o.renderOrder }); };
   const walk = (o, chosen = false) => {
     if (!o.visible && !chosen) return;
     if (o.isLOD) { if (o.levels.length) walk(o.levels[far ? o.levels.length - 1 : 0].object, true); return; }
@@ -227,7 +227,7 @@ function woodOf({ shape, runs, ...d }) {
 }
 function piecesOf(draws) {
   const out = [];
-  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear }, runs, what, both, clear, sheet, order, leafy } of draws.map(woodOf)) for (const { at, pick, key, is, leafCut, wood } of runs) {
+  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear }, runs, what, both, clear, sheet, order, leafy } of draws.map(woodOf)) for (const { at, pick, key, is, leafCut, wood, made: own } of runs) {
     // only the points this run uses
     const nt = pick ? pick.length : tris, id = new Map(), local = new Uint32Array(nt * 3); for (let i = 0; i < nt * 3; i++) { const v = ix[pick ? 3 * pick[(i / 3) | 0] + i % 3 : i]; let k = id.get(v); if (k === undefined) id.set(v, k = id.size); local[i] = k; }
     const vs = [...id.keys()], nv = vs.length, n = at.length, positions = new Float32Array(3 * nv * n), normals = new Float32Array(3 * nv * n), uvs = new Float32Array(2 * nv * n), indices = new Uint32Array(3 * nt * n);
@@ -240,7 +240,7 @@ function piecesOf(draws) {
         indices[o] = a; indices[o + 1] = turn ? c : b; indices[o + 2] = turn ? b : c; } });
     const four = (a) => { const o = new Float32Array(4 * nv * n); for (let j = 0; j < n; j++) vs.forEach((v, i) => { for (let k = 0; k < 4; k++) o[4 * (j * nv + i) + k] = a[4 * v + k]; }); return o; };
     if (both && made) for (let i = 0; i < normals.length; i += 3) if (normals[i + 1] < 0) for (let k = 0; k < 3; k++) normals[i + k] *= -1;
-    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet, order, leafy, ...(wood ? { wood } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(leafCut === undefined ? {} : { leafCut }) }); }
+    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet, order, leafy, ...(wood ? { wood } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(leafCut === undefined ? {} : { leafCut }), ...(own ? { made: own } : {}) }); }
   return out;
 }
 

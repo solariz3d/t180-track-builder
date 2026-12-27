@@ -5,6 +5,7 @@
 //     dress.open(file)          -> { wear(piece, colourOf), scene(meshes, sceneOf) }     one file's materials and pictures. wear gives the piece back, or more than one, with their uvs laid and materialKey the name of a material.
 //                               What no row takes, and what the table would leave behind, wears its plain colour and is named in dress.said. Only what CLEAR names is left out, and named too
 //     dress.landScene(name, meshes, sheet, pictures, sceneOf)     the land: meshes with `skin` 'floor' | 'wall' | 'far', on paintSheet's two pictures
+//     dress.apart(meshes)       the meshes but for those with pictures of their own (worldbaked.js), which it keeps; dress.madeScene(name, sceneOf): all it kept, one file; null if there is none
 //     dress.shade(meshes)       remembers how much sky each point of them sees. A mesh that comes in past the reach of the game's shadows is held to the full sun there (look/light.js dark); one that says `far` itself (worldland.js) so far held, 0 to 1
 //     dress.same(x, z)         whether a point there carries the same soft dark near and far (worldpoints.js joined)
 //     dress.ini(lamps)  dress.vao()     the text of extension/ext_config.ini and the bytes of the .vao-patch, of all that was written
@@ -14,7 +15,7 @@
 //   rocky(piece, light)         -> [{ colour, piece }]: rock that is no land, in the land's own colours, a piece a colour
 //   inMetres(piece)             -> the piece, its uvs laid anew from six sides in metres where its own are of another size: a scan drawn by them would be smeared or a speck
 'use strict';
-const LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { openLook, layIn, kindOf } = require('./look/index.js'), { writeVao } = require('./look/vao.js'), LAP = require('./worldlap.js'), LEAF = require('./worldleaf.js'), WIND = require('./look/wind.js'), { encodeDds } = require('../texture/dds.js');
+const LAND = require('./worldland.js'), SKIN = require('./worldskin.js'), ROADS = require('./worldroads.js'), { openLook, layIn, kindOf } = require('./look/index.js'), { writeVao } = require('./look/vao.js'), LAP = require('./worldlap.js'), LEAF = require('./worldleaf.js'), WIND = require('./look/wind.js'), { openMade } = require('./worldbaked.js'), { encodeDds } = require('../texture/dds.js');
 
 const EDGE = '_edge', CELLS = 'look_cells.dds', FAR_FROM = 900;   // m: a mesh that comes in here or later is mostly seen where the game lays no shadow
 const LAID = { rock: 'scan:cliff', far: 'scan:cliff', ground: 'scan:sand', tar: 'scan:asphalt', earth: 'scan:gravel' };   // the land's kinds, on a thing that is no land and no road of the desert's: the scan, in the thing's own colour
@@ -104,7 +105,7 @@ const bedrock = (m) => ({ ...m, name: ROCK, props: m.props.map((p) => (/^ks(Ambi
 // small: { at, scale } where the small copy of the land stands (areas/well), needed only when one is written
 function openDress({ light, small = null }) {
   const large = (m) => m.map((v, k) => (v - small.at[k]) * small.scale);
-  const sections = new Map(), dark = [], said = { kinds: new Map() }; let head = null; const roads = new Map();
+  const sections = new Map(), dark = [], said = { kinds: new Map() }, own = openMade(), made = []; let head = null; const roads = new Map();
   // what a file's materials ask of the settings: a section is said once, however many files wear its material
   const hear = (look, worn) => { const text = look.ini(), parts = text.split(/\r\n(?=\[)/); head = head || parts.filter((p) => /^(;|\[INCLUDE\]|\[LIGHTING\])/.test(p)).join('\r\n'); let on = false; const names = [];
     for (const p of parts) { if (/^(;|\[INCLUDE\]|\[LIGHTING\])/.test(p)) continue; const of = /^MATERIALS\s*=\s*(\S+)/im.exec(p); if (!of) throw new Error(`worldlook: a section that names no material: ${p.slice(0, 60)}`); const own = [...worn].filter((n) => n === of[1] || n.startsWith(`${of[1]}${EDGE}`)); on = own.length > 0; if (!on) continue; sections.set(p.replace(of[0], `MATERIALS = ${own.join(', ')}`).trim(), true); for (const m of p.matchAll(/^RESOURCE_TEXTURE_\d+ = (\S+)/gm)) names.push(m[1]); } return names; };
@@ -123,6 +124,7 @@ function openDress({ light, small = null }) {
       if (p.yard) { const { colour, mask } = p.yard.skin(), base = key.replace(/\W/g, '_'); note(p.what === 'earth' ? 'yard-earth' : 'yard-tar', { style: `${p.what}, one with its road`, row: 'worldyard.js' }, p); return [{ ...p, materialKey: look.yard(p.what, base, tex(`${base}.dds`, colour), tex(`${base}_mask.dds`, mask)) }]; }
       const is = (p.is || key).replace(/\+(both|clear)/g, ''), s = styleOf(is), told = colourOf(key); if (CLEAR.test(is)) { note(is, { style: 'NOT WRITTEN', row: 'left out: a sheet the hub lays see-through' }, p); return []; }
       if (p.lap) { note(is, { style: 'the track, its lines and kerbs', row: 'worldlap.js' }, p); const materialKey = look.lap(...lapOf()); return LAP.lapPieces(p).map((q) => ({ ...q, materialKey })); }
+      if (p.made) { note(is, { style: 'its own pictures, in the paint of each copy', row: 'worldbaked.js' }, p); return [own.wear(p)]; }
       if (p.leafCut !== undefined) { note(is, { style: 'leaves, cut', row: 'worldleaf.js' }, p); const uvs = new Float32Array(p.uvs.length); for (let i = 0; i < uvs.length; i += 2) uvs.set(LEAF.uvIn(p.leafCut, p.uvs[i], p.uvs[i + 1]), i); return [{ ...p, uvs, materialKey: WIND.wear(look, file, is, look.leaves(leavesOf()), p.wood) }]; }
       if (s.style === 'scan:cliff' && !LOOSE.test(is)) { note(is, s, p); const q = inMetres(p); return rocky(q, light).map(({ colour, piece }) => { const w = look.wear(s.style, colour); return { ...piece, ...layIn(piece, w.at, ROCK_SIZE), materialKey: ROCK }; }); }
       if (s.style === 'scan:sand' && isBare(told)) { note(is, s, p); return sandy(inMetres(p)).map(({ colour, piece }) => { const w = look.wear(s.style, colour); return { ...piece, ...layIn(piece, w.at, w.metres), materialKey: w.name }; }); }
@@ -141,9 +143,11 @@ function openDress({ light, small = null }) {
 
   function shade(meshes) { for (const m of meshes) { if (m.renderable === false) continue; const P = m.positions, n = P.length / 3, far = m.far === undefined ? Number(m.lodIn >= FAR_FROM) : m.far, open_ = new Float32Array(n); for (let i = 0; i < n; i++) { const p = [P[3 * i], P[3 * i + 1], P[3 * i + 2]]; open_[i] = far < 1 ? light.dark(p, false) * (1 - far) + (far > 0 ? light.dark(p, true) * far : 0) : light.dark(p, true); } dark.push({ name: m.name, positions: { 0: P[0], 1: P[1], 2: P[2], length: P.length }, open: open_ }); } }   // (of the points only the first is written: the rest is not kept)
   const ini = (lamps = []) => { if (!head) throw new Error('worldlook: nothing was dressed'); const lit = openLook().ini({ lamps }).split(/\r\n(?=\[)/).filter((p) => /^\[LIGHT_SERIES/.test(p)); return [head.trim(), ...sections.keys(), ...lit.map((p) => p.trim())].join('\r\n\r\n') + '\r\n'; };
+  // what wears pictures of its own goes out of its place's file into one for the whole world, each mesh with the distances it had there
+  const apart = (meshes) => { const names = new Set(own.materials().map((m) => m.name)); return meshes.filter((m) => { if (!names.has(m.material)) return true; made.push(m); return false; }); }, madeScene = (name, sceneOf) => (made.length ? sceneOf(name, made, own.materials(), own.textures()) : null);
   // whether the soft dark of a point there is the same near and far
   const same = (x, z) => light.dark([x, 0, z], false) === light.dark([x, 0, z], true);
-  return { open, landScene, shade, same, ini, vao: () => writeVao(dark), said };
+  return { open, landScene, apart, madeScene, shade, same, ini, vao: () => writeVao(dark), said };
 }
 
 module.exports = { openDress, paintSheet, inMetres, sizeOf, styleOf, rocky, MORE, FAR_FROM };

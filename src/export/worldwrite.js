@@ -18,6 +18,7 @@ const LIMIT = 32768, FAR_END = 20000, GREY = [0.35, 0.33, 0.31], SMALL = 240, SQ
 const UP = 0.7, MOST_HIT = 150000;   // how level a face must be to be driven on; triangles: of a place whose full version has more, only what a car can come to is hit
 const LIFT = { near: 0.04, far: 0.5 };   // m: a sheet laid on the ground, over it: the hub lifts it toward the eye, and the game cannot
 
+const MADE = 'made';   // the file of what was made in Blender with pictures of its own, out of every place that was asked for
 const SHOWN = { well: 1000 };   // m: a place the hub draws no farther than this, for it lies in a pit (areas/well/index.js SHOWN)
 
 // FROM FARTHER OFF than `from` a metre is half a dot: what has no end to its distance gets a last, much lighter copy there (worldcoarse.js), if that spares it a FIFTH and LEAST triangles or more
@@ -56,7 +57,7 @@ function colourOf(k, table) { const t = table[k] || table[`${k}+clear`]; if (t &
 
 // one file: groups of steps, one picture of plain colours for all of it, and the roads' picture where a road is in it
 function fileOf(file, groups, table, { sceneOf, bothSides, dress }) {
-  if (dress) { const own = dress.open(file), wear = (p) => own.wear(p, (k) => (colourOf(k, table) || { colour: GREY }).colour), meshes = groups.flatMap((g) => stepped(g.name, g.steps, { bothSides, wear, same: dress.same })); return meshes.length ? { file, scene: own.scene(meshes, sceneOf) } : null; }
+  if (dress) { const own = dress.open(file), wear = (p) => own.wear(p, (k) => (colourOf(k, table) || { colour: GREY }).colour), meshes = dress.apart(groups.flatMap((g) => stepped(g.name, g.steps, { bothSides, wear, same: dress.same }))); return meshes.length ? { file, scene: own.scene(meshes, sceneOf) } : null; }
   const keys = new Set(groups.flatMap((g) => g.steps.flatMap((s) => s.pieces.map((p) => p.materialKey.replace('+clear', ''))))), known = {}; for (const k of keys) if (k !== 'road') { known[k] = colourOf(k, table) || { colour: GREY, from: 'not known' }; }
   const palette = PLACE.paletteOf(known), meshes = groups.flatMap((g) => stepped(g.name, g.steps, { palette, bothSides })); if (!meshes.length) return null;
   const colours = `${file}_colours.dds`, lines = 'world_road.dds', pic = new Uint8Array(palette.size ** 2 * 4); for (let i = 0; i < palette.size ** 2; i++) pic.set([palette.pixels[3 * i], palette.pixels[3 * i + 1], palette.pixels[3 * i + 2], 0], 4 * i);
@@ -100,6 +101,7 @@ async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new 
     for (const [kind, list] of by) { const leafy = list[0].geometry.userData.leaves > 0, steps = leafy ? PLANT.map((s, i) => ({ pieces: flat(list.map((o) => pieces(o, { far: true, d: s.d }))), cell: s.cell, edge: s.edge, from: s.from, to: s.to, shadows: i === 0 })) : [{ pieces: flat(list.map((o) => pieces(o))), cell: BIG, from: 0, to: 5000, shadows: true }]; yield done(`wild_${kind}`, [{ name: `WILD_${kind}`, steps }]); } }
   if (wants('rock_and_water')) { const list = rest.get('rock_and_water') || [], land = (rest.get('land') || [])[0], beyond = land && land.getObjectByName('desert-beyond'); if (beyond) { beyond.visible = true; list.push(beyond); } yield done('rock_and_water', [{ name: 'ROCK', steps: [{ pieces: flat(list.map((o) => pieces(o))), cell: BIG * 4, from: 0, to: FAR_END }] }]); }
   if (wants('other') && rest.has('other')) yield done('other', rest.get('other').map((o, i) => ({ name: `OTHER_${i}`, steps: [{ pieces: pieces(o), from: 0, to: FAR_END }] })));
+  const made = dress && dress.madeScene(MADE, sceneOf); if (made) yield { file: MADE, scene: made };   // last: all the places have been through
 }
 
 // WHAT IS PAINTED ON A ROAD, by its place in the town and not by its name: whatever looks up and lies no more than ON over a paved road. The road is laid higher from ROAD's second step on, and would cover it: this is
