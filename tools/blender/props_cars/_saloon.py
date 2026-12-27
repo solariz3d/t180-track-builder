@@ -49,12 +49,13 @@ def blade(a, b, t, mat):
     return mesh(v, f + [tuple(q * n for q in range(4)), tuple(q * n + n - 1 for q in range(3, -1, -1))], mat)
 
 
-def sun(skin, foot, r, squash, bars, A, wide=.021):
-    """The low sun: bars from one foot, bowed out a little, a lip round them, the dark behind. Returns the parts and the outline of its mouth (x, y)."""
+def sun(skin, foot, r, squash, bars, A, wide=.021, bent=None):
+    """The low sun: bars from one foot, bowed out a little, a lip round them, the dark behind. bent: by bar, how far it is knocked in and to the side, or None where it is gone. Returns the parts and the outline of its mouth (x, y)."""
     n = A(24, 12); arc = [(r * math.cos(math.pi * k / n), foot + r * squash * math.sin(math.pi * k / n)) for k in range(n + 1)]; parts = []; z = lambda x, y: skin.front(max(-.74, min(.74, x)), y)
     for i in range(bars):
-        a = math.pi * (i + .5) / bars; c, s = math.cos(a), math.sin(a); path = []
-        for t in np.linspace(.24, .985, A(5, 3)): x, y = c * r * t, foot + s * r * squash * t; path.append((x, y, z(x, y) - .030 + .022 * math.sin(math.pi * t)))
+        if bent and i in bent and bent[i] is None: continue
+        kick, lean = (bent or {}).get(i, (0, 0)); a = math.pi * (i + .5) / bars; c, s = math.cos(a), math.sin(a); path = []
+        for t in np.linspace(.24, .985, A(5, 3)): x, y = c * r * t, foot + s * r * squash * t; path.append((x - s * lean * math.sin(math.pi * t), y + c * lean * math.sin(math.pi * t), z(x, y) - .030 + (.022 - kick) * math.sin(math.pi * t)))
         P = [np.array(p) for p in path]; across = np.array((-s, c, 0)); v, f = [], []
         for q, p in enumerate(P):
             w = wide * (.45 + .55 * q / (len(P) - 1)); v += [tuple(p + across * w), tuple(p + (0, 0, .016)), tuple(p - across * w), tuple(p - (0, 0, .010))]
@@ -124,7 +125,7 @@ def shape(fine=1, bare=False):
     less = lambda poly, d: [tuple(np.array(p) - d * np.sign(np.array(p) - (np.max(poly, 0) + np.min(poly, 0)) / 2)) for p in poly]
     lid = rounded(BONNET, .05, seg); bonnet = cut(copy(out, 'saloon_bonnet'), prism(less(lid, .004), 'top', .82, 1.3, 'cut'), 'INTERSECT'); cut(out, prism(lid, 'top', .82, 1.3, 'cut'))
     leaf = rounded(DOOR, .05, seg); door = cut(copy(out, 'saloon_door'), prism(less(leaf, .004), 'side', .52, 1.2, 'cut'), 'INTERSECT'); cut(out, prism(leaf, 'side', .52, 1.2, 'cut'))
-    fan, mouth = sun(skin, .505, .47, .86, 13, A); cut(out, prism(mouth, 'front', 1.9, 2.6, 'dark'))
+    fan, mouth = sun(skin, .505, .47, .86, 13, A, bent={1: (.03, .02), 2: (.06, .035), 3: (.075, .02), 4: (.05, -.03), 8: None, 9: (.02, .03), 11: None}); cut(out, prism(mouth, 'front', 1.9, 2.6, 'dark'))
     for k in (-1, 1): cut(out, prism([(k * .655 + .112 * math.cos(TAU * q / 20), .735 + .112 * math.sin(TAU * q / 20)) for q in range(20)], 'front', 2.07, 2.6, 'dark'))
     for o in (out, bonnet, door): tidy(o)
     lips = []
@@ -138,11 +139,12 @@ def shape(fine=1, bare=False):
     for k in (-1, 1): parts += lamp(skin, k * .655, .735, .115, A, k > 0) + dusk(skin, k * .635, .655, .092, A)
     # bumpers: a blade that follows the body, two horns on it, two irons behind
     for s in (1, -1):
-        end = lambda x: (skin.front if s > 0 else skin.back)(x * .90, .50) + s * .055; y = .425 if s > 0 else .44
+        own = len(parts); end = lambda x: (skin.front if s > 0 else skin.back)(x * .90, .50) + s * .055; y = .425 if s > 0 else .44
         mid = [(x, y, end(x)) for x in np.linspace(-.78, .78, A(17, 8))]; turn = lambda k: [(k * .865, y, mid[0][2] - s * .055), (k * .915, y, mid[0][2] - s * .14), (k * .925, y, mid[0][2] - s * .30)]
         parts.append(bar(turn(-1)[::-1] + mid + turn(1), .035, .125, 'chrome', .55, A(10, 6)))
         for k in (-1, 1):
             parts.append(hk.box((.062, .060, .215), .022, 'chrome', Matrix.Translation(B((k * .36, y + .01, end(.36) + s * .030))), segments=A(3, 1))); parts.append(hk.box((.05, .22, .05), .004, 'iron', Matrix.Translation(B((k * .52, y, end(.52) - s * .085)))))
+        for o in parts[own:]: o.data.transform(Matrix.Translation(B((-.5, y, end(.5)))) @ hk.turned(y=9 if s > 0 else -4, z=-4 if s > 0 else 2) @ Matrix.Translation(B((.5, -y, -end(.5)))))   # one end has come down
     grips = []
     for k, z0, to in ((1, -.17, grips), (-1, -.17, parts), (1, -1.12, parts), (-1, -1.12, parts)): X = lambda z: skin.side(z, .885, k); to.append(bar([(X(z0) - k * .006, .885, z0), (X(z0 + .02) + k * .026, .888, z0 + .02), (X(z0 + .11) + k * .026, .888, z0 + .11), (X(z0 + .14) - k * .006, .885, z0 + .14)], .014, .022, 'chrome', n=A(6, 4)))
     door = hk.join('saloon_door', [door, *grips])

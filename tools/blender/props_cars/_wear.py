@@ -102,20 +102,22 @@ def rusty(P, seed):
     col = blend(np.tile(np.array(RUST, np.float32), (len(P), 1)), DEEP, step(.48, .68, a)); col = blend(col, PALE, step(.55, .75, b) * .75); return blend(col, (.17, .085, .06), step(.5, .7, c) * .5) * (.8 + .4 * noise(P, .008, seed + 3, 2))[:, None]
 
 
-def coat(F, lines=(), press=None, seed=1, low=.30, rust=.34, sand=.42, dents=.004, burnt=1.0):
+def coat(F, lines=(), press=None, seed=1, low=.30, rust=.34, sand=.42, dents=.004, burnt=1.0, folds=None):
     """The three pictures as arrays, colour linear. lines(P, N) -> [(distance to a gap, its width, its depth)]; low: where the ground's damp and sand begin; rust, sand 0..1; burnt: how far the sun
-    has eaten the paint on what looks up."""
+    has eaten the paint on what looks up; folds(P) -> (heights, how cracked), of _dents.py."""
     on = F['on']; P, N, E, ao, ID = (F[k][on].astype(np.float32) if k != 'id' else F[k][on] for k in ('P', 'N', 'E', 'ao', 'id')); n = len(P); is_ = lambda *k: np.isin(ID, [STUFF.index(q) for q in k])
     edge = np.clip((1 - (N * E).sum(1)) * 9, 0, 1) * step(.25, .6, ao); up = np.clip(N[:, 1], 0, 1); wall = 1 - np.abs(N[:, 1])
     H = np.zeros(n, np.float32); gap = np.zeros(n, np.float32); by = np.zeros(n, np.float32); body = is_('paint', 'cut', 'white')
     for d, width, deep in (lines(P, N) if lines else ()):
         d = np.where(body, d, 9.); s = step(width, width * .45, d); H -= deep * s; H += .0008 * step(width * 3, width * 1.3, d) * (1 - s); gap = np.maximum(gap, s); by = np.maximum(by, step(.10, .0, d))
     if press: H += np.where(body, press(P, N), 0)
+    torn = np.zeros(n, np.float32)
+    if folds: h, torn = folds(P); H += np.where(body, h, 0); torn = np.where(body, torn, 0)
     fine, mid, big, run = noise(P, .02, seed + 10, 3), noise(P, .14, seed + 11, 5, .62), noise(P, .7, seed + 12, 4), noise(P, (.022, .55, .022), seed + 13, 3)
 
     # paint: chalked by the sun, thin on top, gone where water stood, where it was knocked, and down from every gap
     col = np.full((n, 3), .5, np.float32) * (.86 + .28 * big)[:, None] * (.95 + .1 * fine)[:, None]; col = blend(col, (.58, .57, .55), step(.2, .9, up) * .35 * burnt); rough = .42 + .22 * step(.1, .8, up) + .10 * big
-    eaten = mid + .42 * (big - .5) + rust * .34 * by * (.4 + run) + rust * .30 * step(low + .30, low, P[:, 1]) + .30 * edge + burnt * rust * .27 * step(.45, .95, up) * (.35 + big) + rust * .16 * (run - .5) * wall
+    eaten = mid + .42 * (big - .5) + rust * .34 * by * (.4 + run) + rust * .30 * step(low + .30, low, P[:, 1]) + .30 * edge + .17 * torn + burnt * rust * .27 * step(.45, .95, up) * (.35 + big) + rust * .16 * (run - .5) * wall
     soft = noise(P, .55, seed + 14, 5, .55) + .10 * step(.4, .95, up) * burnt; under = step(.55, .62, soft + .05 * (fine - .5)) * .85; chip = step(.70, .73, noise(P, .028, seed + 15, 2) + .10 * mid) * rust
     primer, bare = step(.655 - .10 * rust, .672 - .10 * rust, eaten), np.maximum(step(.675 - .10 * rust, .705 - .10 * rust, eaten), chip)
     old = rusty(P, seed + 20); paint = 1 - bare
