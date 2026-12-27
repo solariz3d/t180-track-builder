@@ -10,7 +10,7 @@
 //     send(materials)   Promise: their pictures whole on the card, a piece a frame. compile(object) -> Promise. meshReach: the world's light on a mesh. far: createFarCars
 //     after             a Promise: nothing is read before it
 //     day               how much of the room's light they take by day, where not the plates' own (DAY)
-//   cars.stand(plates)  the place is ready: [{ x, y, z, yaw }] in the world, y the plate's top, yaw where a nose points        cars.frame(by, unseen, placed)  once a frame; unseen: he is where their place cannot be made out, so whatever stands may show; placed: their place itself is seen        cars.near(i)  the plate he is on his way to, or would go to first: its car before the others, and in its full pictures wherever he is        cars.dress(i, skin)  the car there in another skin        cars.whole  a Promise: all that will stand do        cars.stands(i)  whether plate i has its car        cars.bodies()  where they stand and how large, for who walks there        cars.state()        cars.dispose()
+//   cars.stand(plates)  the place is ready: [{ x, y, z, yaw }] in the world, y the plate's top, yaw where a nose points        cars.frame(by, unseen, placed, flies)  once a frame; unseen: he is where their place cannot be made out, so whatever stands may show; flies: the camera is on its way, and no full pictures are begun but those of the car it goes to; placed: their place itself is seen        cars.near(i)  the plate he is on his way to, or would go to first: its car before the others, and in its full pictures wherever he is        cars.dress(i, skin)  the car there in another skin        cars.whole  a Promise: all that will stand do        cars.stands(i)  whether plate i has its car        cars.ready(i)  whether it has it in its full pictures too, or will not get them        cars.bodies()  where they stand and how large, for who walks there        cars.state()        cars.dispose()
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { Fn, uv, vec2, vec3, float, abs, max, min, length, smoothstep, uniform, exp } from '../../vendor/three/build/three.tsl.js';
 
@@ -61,12 +61,13 @@ export function createProtoCars({ renderer, scene, camera, list, model, skin, fu
 
   return {
     stand, whole, dress, bodies: () => slots.map((s) => ({ x: s.sg.position.x, z: s.sg.position.z, yaw: s.sg.rotation.y, ...s.size })), near(i) { due = i; },
-    frame(by = camera, unseen = false, placed = true) {
+    frame(by = camera, unseen = false, placed = true, flies = false) {
       if (gone || !slots.length) return; const px = renderer.getDrawingBufferSize(buffer).y / 2 * Math.abs(by.projectionMatrix.elements[5]); let looked = false; gain.value = Math.max(day, LEAST / Math.max(0.05, scene.environmentIntensity));
       for (const sl of slots) { const d = by.position.distanceTo(sl.sg.position);
         if (!sl.sg.visible && placed) { if (!looked) { camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); looked = true; } ball.center.copy(sl.sg.position); ball.radius = ROUND; if (unseen || sl.size.len * px / d < SPECK || !frustum.intersectsSphere(ball)) sl.sg.visible = true; }
-        if (!sl.sharp && sl.skin && (sl.i === due || (sl.sg.visible && d < SHARP.NEAR))) sharpen(sl); else if (sl.sharp && d > SHARP.GONE && sl.i !== due) blunt(sl); }
+        if (!sl.sharp && sl.skin && (sl.i === due || (!flies && sl.sg.visible && d < SHARP.NEAR))) sharpen(sl); else if (!flies && sl.sharp && d > SHARP.GONE && sl.i !== due) blunt(sl); }
       if (copies) copies.frame(by); },
+    ready: (i) => slots.some((s) => s.i === i && (!s.skin || (!!s.sharp && s.sharp.done))),
     stands: (i) => slots.some((s) => s.i === i),   // this plate has its car: the others may still be on their way
     state: () => ({ done, of: list.length, standing: slots.length, shown: slots.filter((s) => s.sg.visible).length, sharp: slots.filter((s) => s.sharp && s.sharp.on).length, far: copies ? copies.state() : null }),
     dispose() { gone = true; if (copies) copies.dispose(); for (const sl of slots) if (sl.sharp) blunt(sl); group.removeFromParent(); flat.dispose(); shades.forEach((m) => m.dispose()); },
