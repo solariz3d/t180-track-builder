@@ -2,7 +2,7 @@
 //   scanOf(name) -> [colour, normal]     plainOf(name, r, g, b, a) -> 4 x 4 dots of one colour     weave() -> a fence with holes     roadOf(kind) -> [a road seen from above, LONG m along; whose grain lies where]
 //   packed(name) -> { albedo, rest }: the scan as the patch's own layered material wants it: colour and dark; normal x y, metal, roughness
 'use strict';
-const fs = require('node:fs'), path = require('node:path'), SKIN = require('../worldskin.js'), { encodeDds } = require('../../texture/dds.js'), { decodeDds } = require('../../lookmatch/dds.js');
+const fs = require('node:fs'), path = require('node:path'), SKIN = require('../worldskin.js'), { encodeDds } = require('../../texture/dds.js'), { decodeDds } = require('../../lookmatch/dds.js'), WIND = require('./ripples.js');
 const ASSETS = path.join(__dirname, '../../../app/home/world/assets'), kept = new Map(), once = (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); };
 const TABLE = { ...require('../../../app/home/world/assets/kit/surfaces.json'), ...require('../../../app/home/world/assets/ground/surfaces.json') }, dirOf = (n) => (n === 'cliff' ? 'ground' : 'kit');
 const tex = (name, img) => ({ name, data: Buffer.from(encodeDds(img)) }), bytes = (f) => fs.readFileSync(path.join(ASSETS, f)), need = (n) => { if (!TABLE[n]) throw new Error(`look: no scan is called ${n}`); };
@@ -10,6 +10,8 @@ const colour = (n) => once(`c ${n}`, () => { need(n); return SKIN.readScan(bytes
 const scanOf = (n) => once(`scan ${n}`, () => [tex(`look_${n}.dds`, SKIN.evenScan(colour(n))), tex(`look_${n}_n.dds`, normal(n))]);
 // the cliff for a face that wears four sizes of it at once (index.js rock b)
 const STRONG = 2.5, rockOf = () => once('rock', () => [tex('look_rock.dds', SKIN.evenScan(SKIN.strong(SKIN.evenScan(SKIN.readScan(bytes('ground/cliff_c.dds'))), STRONG))), tex('look_rock_n.dds', SKIN.strong.relief(SKIN.plainNormal(decodeDds(bytes('ground/cliff_n.dds'), 1024)), STRONG))]);
+// the land's sand with the wind's ripples in it (ripples.js), as even as the other scans
+const blown = () => once('blown', () => { const n = SKIN.pictures().noise.levels[0], at = (c, u, v) => { const x = u * n.s - 0.5, y = v * n.s - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, dot = (p, q) => n.d[4 * ((q & (n.s - 1)) * n.s + (p & (n.s - 1))) + c]; return (dot(i, j) * (1 - a) + dot(i + 1, j) * a) * (1 - b) + (dot(i, j + 1) * (1 - a) + dot(i + 1, j + 1) * a) * b; }; return tex('world_sand_blown.dds', SKIN.evenScan(WIND.sandOf(SKIN.readScan(bytes('kit/sand_c.dds')), at))); });
 const plainOf = (name, ...c) => once(`plain ${name}`, () => { const rgba = new Uint8Array(64); for (let i = 0; i < 64; i++) rgba[i] = c[i & 3]; return tex(name, { width: 4, height: 4, rgba }); });
 const packed = (n) => once(`packed ${n}`, () => { const even = SKIN.evenScan(colour(n)), src = colour(n), nm = normal(n), a = even.rgba.slice(), b = new Uint8Array(a.length), k = nm.width / src.width;
   for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) { const i = 4 * (y * src.width + x), j = 4 * (Math.floor(y * k) * nm.width + Math.floor(x * k)); a[i + 3] = 255; b[i] = nm.rgba[j]; b[i + 1] = nm.rgba[j + 1]; b[i + 2] = 10; b[i + 3] = src.rgba[i + 3]; }
@@ -36,4 +38,4 @@ function roadOf(kind, { half, out }) {
     const w = W / 4, h = H / 4, m = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) s += mask[(4 * y + b) * W + 4 * x + a]; s = Math.round(s / 16); m.set([255 - s, s, 0, 0], 4 * (y * w + x)); }
     return [tex(`look_road_${kind}_${half}.dds`, { width: W, height: H, rgba }), tex(`look_road_${kind}_${half}_mask.dds`, { width: w, height: h, rgba: m })]; });
 }
-module.exports = { scanOf, rockOf, plainOf, weave, roadOf, packed, tex, LONG, metresOf: (n) => { need(n); return TABLE[n].size; } };
+module.exports = { scanOf, rockOf, blown, plainOf, weave, roadOf, packed, tex, LONG, metresOf: (n) => { need(n); return TABLE[n].size; } };

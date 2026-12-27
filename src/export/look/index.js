@@ -1,6 +1,6 @@
 // index.js: THE HUB'S WORLD, DRESSED FOR THE GAME: which material each piece wears in a kn5, and what the track's settings say to the Shaders Patch.
 //
-//   openLook({ ground = 'b', rock = 'b' })  -> look
+//   openLook({ ground = 'b', rock = 'b', sand = 'blown' })  -> look
 //     look.dress(pieces, colours)   pieces: worldplace.js's, each with its materialKey and uvs in metres; colours: { key: { colour } } as openPlace gives. -> { pieces, left, unknown }: the same pieces with their
 //                                   uvs laid for the game and materialKey the NAME OF A MATERIAL of look.materials(); left: what does not go over, a row of table.js LEFT each; unknown: keys no row takes
 //     look.land({ sheet, base, mask, span, gain, ground, rock })   -> { floor, wall, far }: names, for a sheet of the land (worldskin.js bake), and the gain it was painted with; ground, rock: another way than the look's own
@@ -18,14 +18,16 @@
 //   rock    a  ksMultilayer: the scan from above, drawn out down a wall      b  ksMultilayer_objsp, which the patch makes ..._nm4: the scan by the face's own metres at three sizes, with relief
 //           c  ksPerPixelMultiMap_NMDetail: one scan, one size, with relief
 // Every shader written into the kn5 is the plain game's own, so that without the patch, or where it does not know the name it is asked for, the track still loads and that plain look is what is left.
+//   sand    blown  the wind's ripples painted in it (ripples.js), on ground a and b      plain  the scan as it is, which c and d always wear: a relief of their own lies over it
 'use strict';
-const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js'), { WORLD, GLASS, lampOf, SHINE, lift } = require('./rules.js');
+const SKIN = require('../worldskin.js'), PIC = require('./pictures.js'), WIND = require('./ripples.js'), { kindOf, KINDS } = require('./table.js'), { openCells, layIn, MULT } = require('./cells.js'), { WORLD, GLASS, lampOf, SHINE, lift } = require('./rules.js');
 const TONE = SKIN.TONE, FLAT_N = 'look_flat_n.dds', LAYERS = [['R', 'sand'], ['G', 'gravel'], ['B', 'cliff'], ['A', 'clay']], NIGHT = 'NIGHT_SMOOTH';
 const PLACED = { rock: 'scan:cliff', tar: 'scan:asphalt', earth: 'scan:gravel' };   // a place's own rock and its bits of road are pieces like any other: the scan, in the thing's colour
 const SIZES = [[163, 60], [31, 90], [6.1, 65], [1.83, 40]];   // rock b: metres of a repeat, and its share of 255: the three the hub lays one over the other, and the scan's own
 const EASED = lift(1.5);   // the ring's marble is brighter than its colour by so much in the hub, most of all in its own shade (roadside/ring/marble.js eased)
 
-function openLook({ ground = 'b', rock = 'b' } = {}) {
+function openLook({ ground = 'b', rock = 'b', sand = 'blown' } = {}) {
+  if (!['blown', 'plain'].includes(sand)) throw new Error(`look: no sand is called "${sand}"`);
   const cells = openCells(), mats = new Map(), pics = new Map(), files = new Map(), says = [], CELLS = 'look_cells.dds';
   const need = (...list) => { for (const t of list) pics.set(t.name, t); return list.map((t) => t.name); }, flat = () => need(PIC.plainOf(FLAT_N, 128, 128, 255, 255))[0], white = () => need(PIC.plainOf('look_white.dds', 255, 255, 255, 255))[0], half = () => need(PIC.plainOf('look_half.dds', 128, 128, 128, 0))[0];
   const make = (name, shader, gain, props, samplers, more = {}) => { if (!mats.has(name)) mats.set(name, { name, shader, alphaBlend: 0, alphaTested: false, depthMode: 0, props: Object.entries({ ksAmbient: WORLD.ambient * gain, ksDiffuse: WORLD.diffuse * gain, ksSpecular: 0, ksSpecularEXP: 1, ksEmissive: [0, 0, 0], ksAlphaRef: 0, ...props }).map(([k, v]) => ({ name: k, value: [].concat(v) })), samplers: samplers.map(([k, texture, slot], i) => ({ name: k, slot: slot === undefined ? i : slot, texture })), ...more }); return name; };
@@ -54,11 +56,13 @@ function openLook({ ground = 'b', rock = 'b' } = {}) {
   // rock throws its shade with both its sides: from its lit side alone the shade starts a little way off the wall and a thin edge lets light through
   const BOTH = 'DOUBLE_FACE_SHADOW_BIASED = 1\n';
   function land({ sheet, base, mask, span, gain = 1, ground: g = ground, rock: r = rock }) {
-    need(base, mask); const M = SKIN.materials({ name: sheet, baseTexture: base.name, maskTexture: mask.name, span, gain, light: WORLD }), lay = (name, m) => { mats.set(name, { ...m, name }); return name; }, scans = () => need(...M.scans);
+    const blown = sand === 'blown' && 'ab'.includes(g);
+    need(base, mask); if (blown) need(PIC.blown()); const M = SKIN.materials({ name: sheet, baseTexture: base.name, maskTexture: mask.name, span, gain, light: WORLD }), lay = (name, m) => { mats.set(name, { ...m, name }); return name; }, scans = () => need(...M.scans);
     const four = LAYERS.map(([k, n]) => [`txDetail${k}`, `world_${n}.dds`]), mults = Object.fromEntries(LAYERS.map(([k, n]) => [`mult${k}`, 1 / SKIN.REPEAT[n]]));
     const out = {};
-    if (g === 'a') { scans(); out.floor = lay(`${sheet}_ground_a`, M.floor); }
-    else if (g === 'b') { scans(); out.floor = lay(`${sheet}_ground_b`, M.floor); say(out.floor, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${out.floor}\nPROP_... = ksAlphaRef, -193\n`); }
+    const floor = !blown ? M.floor : { ...M.floor, props: M.floor.props.map((p) => (p.name === 'multR' ? { ...p, value: [1 / WIND.SIDE] } : p)), samplers: M.floor.samplers.map((s) => (s.name === 'txDetailR' ? { ...s, texture: PIC.blown().name } : s)) };
+    if (g === 'a') { scans(); out.floor = lay(`${sheet}_ground_a`, floor); }
+    else if (g === 'b') { scans(); out.floor = lay(`${sheet}_ground_b`, floor); say(out.floor, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${out.floor}\nPROP_... = ksAlphaRef, -193\n`); }
     else if (g === 'c') { scans(); out.floor = make(`${sheet}_ground_c`, 'ksMultilayer_fresnel_nm', 1, { ...mults, magicMult: 1 / TONE, fresnelC: 0, fresnelEXP: 5, fresnelMaxLevel: 0, tarmacSpecularMultiplier: 0, detailNMMult: [1, 1] }, [['txDiffuse', base.name], ['txMask', mask.name], ...four, ['txDetailNM', flat(), 21]]);
       say(out.floor, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${out.floor}\n${layered('ksMultilayer_fresnel_nm4', LAYERS.map((l) => l[1]))}`); }
     else if (g === 'd') { scans(); out.floor = lay(`${sheet}_ground_d`, M.floor); const own = LAYERS.map(([k, n]) => { const p = PIC.packed(n); files.set(p.albedo.name, p.albedo); files.set(p.rest.name, p.rest); return `Texture${k}AlbedoAO = ${p.albedo.name}\nTexture${k}NmMeRo = ${p.rest.name}\nMult${k} = ${1 / SKIN.REPEAT[n]}`; }), f = PIC.plainOf(FLAT_N, 128, 128, 255, 255); for (const t of [base, mask, f]) files.set(t.name, t);

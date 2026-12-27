@@ -24,6 +24,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The loose sand has wind ripples in Assetto Corsa**, as in the hub: small ones a hand apart by the car, low waves farther out, in long tongues with hard ground between. They are painted into the sand picture the land wore already, so the graphics card holds no more than before; none lie on slab, clay, gravel or tar. `src/export/look/ripples.js`.
 - **A small round place behind the hub, over a bridge.** The cars from before had nowhere of their own. The hub's back wall is open now, on the line of the way in, and a bridge goes over the pool to a round floor three steps up, with
   a bay for each car and none of them in yet. It is the hub's small sister: one storey of the same pale concrete, a roof on ribs over every bay with the middle open to the sky, sun panels on it, green hanging over both its edges, palms round its foot, and by night a lamp over each car. The bridge's line turns with the number of cars, because a
   fixed one would have met a column; the pool's jets are left out under it. `areas/protos/`, `hub/sizes.js` (`back`), `roadside/ring/jets.js`.

@@ -89,3 +89,8 @@ test('what shines gives back a lamp and the sky as much as the hub\'s light says
   const half = (n) => Math.acos(0.5 ** (1 / (2.2 * n))); assert.ok(half(paint[1]) > 0.15 && half(paint[1]) < 0.35 && half(pane[1]) < 0.06);   // half its light within some fifteen degrees on paint, three on a pane
   assert.ok(pane[2] ** 2 > 0.03 && pane[2] ** 2 < 0.05 && pane[3] ** 2 > 0.8); assert.ok(SHINE.steel[3] < SHINE.painted[3] && SHINE.mirror[2] ** 2 > 0.8);
 });
+test('the sand with the wind\'s ripples in it takes no more room on the card than the plain scan, and one word puts the plain one back', () => {
+  const PIC = require('../src/export/look/pictures.js'), { packDds } = require('../src/export/worldpictures.js'), { data } = PIC.blown(); assert.equal(data.readUInt32LE(16), 1024); assert.ok(packDds(data, { most: 1.5 }).bytes);
+  const worn = (o, g) => { const k = openLook(o), l = k.land({ ...land(), ground: g }), f = k.materials().find((q) => q.name === l.floor); return [f.samplers.find((q) => q.name === 'txDetailR').texture, Math.round(1 / f.props.find((p) => p.name === 'multR').value[0])]; };
+  assert.deepEqual(worn({}, 'b'), ['world_sand_blown.dds', 12]); for (const [o, g] of [[{ sand: 'plain' }, 'b'], [{}, 'c'], [{}, 'd']]) assert.deepEqual(worn(o, g), ['world_sand.dds', 3]); assert.throws(() => openLook({ sand: 'wet' }), /sand/);
+});
