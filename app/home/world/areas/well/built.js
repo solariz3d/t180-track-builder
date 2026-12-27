@@ -3,10 +3,10 @@
 // Own metres, y over the pit's floor (sums.js FLOOR). Bearings are the well's.
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { rnd } from '../../props/index.js';
-import { beam, stone } from '../mine/line.js';
+import { beam } from '../mine/line.js';
 import { IN, OPEN, FLOOR, UNDER } from './sums.js';
 
-const PI = Math.PI, LOW = UNDER.floor - FLOOR, WIDE = 1.15, ROOF = -0.24;   // m: the passage's floor, half its width inside, its roof boards' underside: the small desert's lowest sand lies a hand over them
+const LOW = UNDER.floor - FLOOR, WIDE = 1.15, ROOF = -0.24;   // m: the passage's floor, half its width inside, its roof boards' underside: the small desert's lowest sand lies a hand over them
 export const STEPS = Math.round(-LOW / 0.18), TREAD = (UNDER.from - UNDER.foot) / STEPS;
 export const TURNS = 14, UP = -LOW / TURNS;               // the winding stair: so many steps, each so high
 const KERB = 132, RAIL = 0.9, TOP = -0.07;                // m: the handrail over a step's edge; and how high it goes at most
@@ -14,11 +14,11 @@ const KERB = 132, RAIL = 0.9, TOP = -0.07;                // m: the handrail ove
 export function built(w) { const chance = rnd(1206), c = Math.cos(UNDER.way), s = Math.sin(UNDER.way), at = (a, v) => [a * c - v * s, a * s + v * c];
   // the kerb: worn blocks, no two quite in line, open where the steps go down
   for (let i = 0; i < KERB; i++) { const t = (i + 0.5) * 2 * Math.PI / KERB, R = IN + 0.16, x = R * Math.cos(t), z = R * Math.sin(t), long = 2 * Math.PI * R / KERB; const a = x * c + z * s, v = Math.abs(-x * s + z * c); if (a > 0 && v < WIDE + 0.5) continue;
-    { const deep = 0.38 + 0.05 * chance(), wide = long + 0.01 - 0.03 * chance(), y = -0.31 + 0.03 * chance(); stone(w, x, y, z, wide, 0.42, deep, -t + PI / 2 + 0.03 * (chance() - 0.5)); } }
+    w.box('sandstone', 0.34 + 0.05 * chance(), 0.42, long - 0.02 - 0.03 * chance(), x, -0.31 + 0.03 * chance(), z, { ry: -t + 0.02 * (chance() - 0.5) }); }
   // everything of the passage is laid out along its bearing: own x along it, outward, own z across
   w.at(0, 0, 0, -UNDER.way, () => {
     // the steps, and the walls beside them, a hand higher than the way so that no wheel goes over
-    for (let i = 0; i < STEPS; i++) { const y = -(i + 1) * -LOW / STEPS, x = UNDER.from - (i + 0.5) * TREAD; for (const [z, q] of i % 2 ? [[-0.62, 1.1], [0.55, 1.24]] : [[-0.5, 1.34], [0.67, 1.0]]) stone(w, x, y - 0.3 + -LOW / STEPS, z, q, 0.3, TREAD + 0.05, PI / 2); }
+    for (let i = 0; i < STEPS; i++) { const y = -(i + 1) * -LOW / STEPS, x = UNDER.from - (i + 0.5) * TREAD; w.box('sandstone', TREAD + 0.03, 0.3, 2 * WIDE, x, y - 0.3 + -LOW / STEPS, 0); }
     for (const k of [-1, 1]) { w.box('sandstone', UNDER.from - IN + 0.5, -LOW + 0.62, 0.34, (UNDER.from + IN) / 2 + 0.05, LOW - 0.3, k * (WIDE + 0.17)); w.fine(() => w.tube('timber', [[UNDER.from - 0.1, 0.92, k * (WIDE + 0.05)], [UNDER.foot, LOW + 0.95, k * (WIDE - 0.08)]], 0.03, 6)); }
       // the dig is wider than the steps: flags lie over it on both sides and before them, level with the way, so a car rolls over them
     for (const k of [-1, 1]) for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) w.box('sandstone', 2.1, 0.3, 2.05, IN + 0.3 + (i + 0.5) * 2.13, -0.285 + 0.012 * chance(), k * (WIDE + 0.34 + (j + 0.5) * 2.08)); for (let j = 0; j < 2; j++) w.box('sandstone', IN + 10.95 - UNDER.from - 0.02, 0.3, WIDE + 0.32, (UNDER.from + IN + 10.95) / 2, -0.285 + 0.012 * chance(), (j - 0.5) * (WIDE + 0.34));

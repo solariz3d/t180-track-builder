@@ -15,9 +15,6 @@ export const SET = { file: 'props_mine/mine.glb', sheet: 'props_mine/mine', at: 
 export function one(w, node, { foot = -1e4, ...o } = {}) { const was = w.foot; w.foot = foot; stand(w, SET, node, { seen: 'timber', ...o }); w.foot = was; return w; }
 export const tin = (w, wears, wide, high, x, y, z) => one(w, wears === 'rusted' ? 'tin_b' : 'tin_a', { x, y, z, size: [wide / 0.95, high / 2.4, 1], seen: wears === 'rusted' ? 'tin' : 'grey' });
 
-// a rough stone, wide along x and deep along z, its foot at y; no two neighbours are the same
-export const stone = (w, x, y, z, wide, high, deep, turn = 0) => one(w, `block_${'abc'[Math.floor((Math.abs(Math.sin(x * 9.7 + z * 31.3 + y * 5.1) * 4375.85) % 1) * 2.999)]}`, { x, y, z, turn, size: [wide, high / 0.3, deep / 0.5], seen: 'sand' });
-
 // a squared timber is a baulk drawn out to its length, a thin one a board; no two neighbours are the same. Where nothing can be stood (no raise()), and in any other stuff, a plain box
 const FLAT = [new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0)), new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0))].map((m) => new THREE.Quaternion().setFromRotationMatrix(m)), turnOf = (q) => { const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); return { ry: e.y, rx: e.x, rz: e.z }; };
 export function beam(w, wears, a, b, t = 0.2, d = t) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), v = B.clone().sub(A), L = v.length(); if (L < 1e-4) return w; const q = new THREE.Quaternion().setFromUnitVectors(UP, v.normalize()), x = (A.x + B.x) / 2, y = (A.y + B.y) / 2, z = (A.z + B.z) / 2;
