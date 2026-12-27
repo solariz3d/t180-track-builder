@@ -1,7 +1,7 @@
 // rules.js: HOW A SURFACE'S LOOK IS SAID TO THE GAME, for the hub's world (index.js) and for a scene somebody brought in (own.js). Numbers only: it opens no file.
 //   AMBIENT, DIFFUSE   how much of a picture's colour the sky and the sun light up, for a scene somebody brought in
 //   WORLD              the same two for the hub's world. THE SUN'S IS THE ONE THAT CHANGES NOTHING, 1 / FIT: a wall gives back its own colour and no more. A low sun stands square on a wall and only grazes the road, and the eye opens for the road:
-//                      at 0.35, 2.6 times the colour, every wall burned out white then. More of the sky, for the shade was black beside it. Ground and walls, near and far, have the same two, or they would part where they meet
+//                      at 0.35, 2.6 times the colour, every wall burned out white then. More of the sky, for the shade was black beside it: a weather lights the shade with the darkest of its sky and throws nothing back from the ground, and at 0.5 rock, cars and walls in shade had some four fifths of the light they have in the hub. (Our own air is handed over by so much weaker, and stays as it is.) Ground and walls, near and far, have the same two, or they would part where they meet
 //   litBy(factor)      WHAT A FACTOR COMES TO. In linear colour the patch lights a surface by (picture x factor x FIT) to the power CURVE, and 1 / FIT is the factor that changes nothing: 0.5 is not half the light, it is 5.8 times
 //   lift(times)        so to be so many times as bright, a factor is multiplied by this
 //   glowOf(light, by)  the ksEmissive that gives so much light: it goes through the same power, and then by what the air multiplies all that glows with (GLOW: by day, by night)
@@ -9,7 +9,7 @@
 //   shineOf(rough, metal, light) -> the same five for Blender's own two numbers, 0 to 1; light: how bright its colour is. It passes near the rows of SHINE that have a name
 //   srgb(v), linear(byte)
 'use strict';
-const AMBIENT = 0.4, DIFFUSE = 0.5, FIT = 40 / 9, WORLD = Object.freeze({ ambient: 0.5, diffuse: 1 / FIT }), CURVE = 2.2, GLOW = Object.freeze({ day: 0.13, night: 1.6 });
+const AMBIENT = 0.4, DIFFUSE = 0.5, FIT = 40 / 9, WORLD = Object.freeze({ ambient: 0.553, diffuse: 1 / FIT }), CURVE = 2.2, GLOW = Object.freeze({ day: 0.13, night: 1.6 });
 const litBy = (factor) => (factor * FIT) ** CURVE, lift = (times) => times ** (1 / CURVE), glowOf = (light, by) => (light / by) ** (1 / CURVE);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // A LAMP. Its colour and its strength both go through the power: read off a night picture of the game, where a lamp of 12 gave 1 : 0.66 : 0.33 back as 1 : 0.4 : 0.09, and twenty-five times the hub's light.

@@ -8,7 +8,7 @@
 //     dress.apart(meshes)       the meshes but for those with pictures of their own (worldbaked.js), which it keeps; dress.madeScene(name, sceneOf): all it kept, one file; null if there is none
 //     dress.shade(meshes)       remembers how much sky each point of them sees. A mesh that comes in past the reach of the game's shadows is held to the full sun there (look/light.js dark); one that says `far` itself (worldland.js) so far held, 0 to 1
 //     dress.same(x, z)         whether a point there carries the same soft dark near and far (worldpoints.js joined)
-//     dress.ini(lamps)  dress.vao()     the text of extension/ext_config.ini and the bytes of the .vao-patch, of all that was written
+//     dress.ini(lamps, air)  dress.vao()     air: more of the settings' lines, as they are (air/haze.js). The text of extension/ext_config.ini and the bytes of the .vao-patch, of all that was written
 //     dress.said                { kinds: Map(what it is -> { style, triangles, row }) }
 //   paintSheet(land, S, k, dots, light) -> { base, mask }: a sheet of the land painted, the light the rock throws back laid into it
 //                                 both the land's sheets and rocky's colours are stored worldskin.js GAIN times dimmer than they are, and the materials that wear them give it back
@@ -146,7 +146,7 @@ function openDress({ light, small = null }) {
   function landScene(name, meshes, sheet, { base, mask }, sceneOf) { const look = openLook(), of = look.land({ sheet, base, mask, span: LAND.SPAN, gain: SKIN.GAIN }); return finish(name, look, meshes.map((q) => { if (!of[q.skin]) throw new Error(`worldlook: the land has no skin "${q.skin}"`); return { ...q, material: of[q.skin] }; }), sceneOf); }
 
   function shade(meshes) { for (const m of meshes) { if (m.renderable === false) continue; const P = m.positions, n = P.length / 3, far = m.far === undefined ? Number(m.lodIn >= FAR_FROM) : m.far, open_ = new Float32Array(n); for (let i = 0; i < n; i++) { const p = [P[3 * i], P[3 * i + 1], P[3 * i + 2]]; open_[i] = far < 1 ? light.dark(p, false) * (1 - far) + (far > 0 ? light.dark(p, true) * far : 0) : light.dark(p, true); } dark.push({ name: m.name, positions: { 0: P[0], 1: P[1], 2: P[2], length: P.length }, open: open_ }); } }   // (of the points only the first is written: the rest is not kept)
-  const ini = (lamps = []) => { if (!head) throw new Error('worldlook: nothing was dressed'); const lit = openLook().ini({ lamps }).split(/\r\n(?=\[)/).filter((p) => /^\[LIGHT_SERIES/.test(p)); return [head.trim(), ...sections.keys(), ...lit.map((p) => p.trim())].join('\r\n\r\n') + '\r\n'; };
+  const ini = (lamps = [], air = []) => { if (!head) throw new Error('worldlook: nothing was dressed'); const lit = openLook().ini({ lamps }).split(/\r\n(?=\[)/).filter((p) => /^\[LIGHT_SERIES/.test(p)); return [head.trim(), ...air.map((p) => p.trim()), ...sections.keys(), ...lit.map((p) => p.trim())].join('\r\n\r\n') + '\r\n'; };
   // what wears pictures of its own goes out of its place's file into one for the whole world, each mesh with the distances it had there
   const apart = (meshes) => { const names = new Set(own.materials().map((m) => m.name)); return meshes.filter((m) => { if (!names.has(m.material)) return true; made.push(m); return false; }); }, madeScene = (name, sceneOf) => (made.length ? sceneOf(name, made, own.materials(), own.textures()) : null);
   // whether the soft dark of a point there is the same near and far
