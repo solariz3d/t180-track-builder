@@ -57,8 +57,9 @@ export const faces = (THREE, part, m2) => { const V = [0, 1, 2].map(() => new TH
 
 export async function makeFar({ ctx, kit, P, stand, track, own, S, rest = async () => {} }) {
   const { THREE } = ctx, shapes = [], mine = (part) => { shapes.push(...part.prims.map((p) => p.geometry)); return part; }, one = [{ x: 0, y: 0, z: 0 }], bays = XS.map((x) => ({ x, y: 0, z: 0 })), ends = [-1, 1].map((s) => ({ x: s * (END + 0.3), y: 0, z: 0 }));
-  const only = (part, want, name) => partOf(name, part.prims.filter((p) => want(p.surface))), cut = seats(THREE, stand.bay_far, END - (HALF - AISLE)), bay = along(THREE, cut.rest, { [HALF]: END }), roof = along(THREE, only(stand.roof_far, (s) => s !== 'solar', 'roof'), { [HALF]: END });
-  const stood = { 'bay-seats': [cut.sheets, one], 'bay-run': [evened(THREE, bay.run), one], 'bay-rest': [raised(THREE, bay.rest, LIFT), bays], 'roof-run': [roof.run, one], 'roof-rest': [roof.rest, bays], cells: [evened(THREE, faces(THREE, only(stand.roof_far, (s) => s === 'solar', 'cells'), 1)), bays], wing: [evened(THREE, stand.wing_far), ends], box: [evened(THREE, stand.box_far), one] }; for (const n of ['tower', 'mast', 'gantry']) stood[n] = [evened(THREE, track[`${n}_far`]), PLACES[n]];
+  const only = (part, want, name) => partOf(name, part.prims.filter((p) => want(p.surface))), soon = async (f) => { await rest(); return f(); };
+  const cut = await soon(() => seats(THREE, stand.bay_far, END - (HALF - AISLE))), bay = await soon(() => along(THREE, cut.rest, { [HALF]: END })), roof = along(THREE, only(stand.roof_far, (s) => s !== 'solar', 'roof'), { [HALF]: END });
+  const stood = { 'bay-seats': [cut.sheets, one], 'bay-run': [await soon(() => evened(THREE, bay.run)), one], 'bay-rest': [raised(THREE, bay.rest, LIFT), bays], 'roof-run': [roof.run, one], 'roof-rest': [roof.rest, bays], cells: [await soon(() => evened(THREE, faces(THREE, only(stand.roof_far, (s) => s === 'solar', 'cells'), 1))), bays], wing: [await soon(() => evened(THREE, stand.wing_far)), ends], box: [await soon(() => evened(THREE, stand.box_far)), one] }; for (const n of ['tower', 'mast', 'gantry']) stood[n] = [await soon(() => evened(THREE, track[`${n}_far`])), PLACES[n]];
   for (const k in stood) mine(stood[k][0]);
   stood.strip = [stand.strip, STRIPS];
 

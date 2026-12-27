@@ -124,7 +124,8 @@ export function* standing({ bags, halos }, mats) {
   const mesh = (g, mat, name) => { if (!mats[mat]) throw new Error(`roadside: no material for ${mat}`); const o = new THREE.Mesh(g, mats[mat]); o.renderOrder = ORDER[mat] || 0; o.name = `roadside-${name}`; geos.push(g); group.add(o); return o; };
   for (const b of [...bags].sort((p, q) => p.key - q.key)) {
     const close = b.level === 'close', k = `${b.mat} ${close ? 'close ' : ''}${b.key}`, m = b.joined ? b.list[0] : yield* joining(b.list); if (!squares.has(k)) squares.set(k, { mat: b.mat, most: close ? (b.mat === 'land' ? STREWN : CLOSE) : NEAR[b.mat], box: new THREE.Box3(), near: null, far: null, at: '' }); const q = squares.get(k);
-    if (b.level !== 'far') { q.near = mesh(yield* geometry(held(b.slim ? m : slimmed(m))), b.mat, `${k} near`); q.near.visible = false; q.box.union(q.near.geometry.boundingBox); }
+    yield 'a square';   // (one that came joined has no rest of its own on the way: some twenty of them were one go of 20 ms)
+    if (b.level !== 'far') { const thin = held(b.slim ? m : slimmed(m)); yield 'a square slimmed'; q.near = mesh(yield* geometry(thin), b.mat, `${k} near`); q.near.visible = false; q.box.union(q.near.geometry.boundingBox); }
     else { const side = SECTOR / TILE, at = [Math.floor((Math.floor(b.key / 1024) - 512) / side + 0.5), Math.floor((b.key % 1024 - 512) / side + 0.5)], s = `${b.mat} ${at.join(' ')}`; if (!sectors.has(s)) sectors.set(s, { mat: b.mat, name: s, at, size: 0, list: [], squares: [] }); const S = sectors.get(s); S.size += m.index.length / 3; S.list.push(m); S.squares.push(q); q.box.union(new THREE.Box3().setFromArray(m.position)); }
   }
   // a draw for a handful of triangles costs as much as one for thousands: a sector with few is joined to the largest beside it that has more
