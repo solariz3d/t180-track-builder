@@ -37,7 +37,7 @@ const win = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.wind
 // nothing to clean up; the X asks first only while the Textures mode holds unsaved work (textures/mode.js closeAsk; null otherwise, so it closes as before)
 let textures = null;
 // while the builder lies over the hub (builderframe.js) the question, the save and the cleaning up are the builder's
-let builder = null, spoilt = false; const inBuilder = () => (builder && builder.asks) || null;
+let builder = null; const inBuilder = () => (builder && builder.asks) || null;
 let paint3d = null; const painting = () => !!paint3d && paint3d.isOpen();   // the Paint mode (paint/mode.js), once it was entered
 const closeOpts = { ask: () => (inBuilder() ? inBuilder().ask() : painting() ? paint3d.closeAsk() : textures ? textures.closeAsk() : null), save: () => (inBuilder() ? inBuilder().save() : painting() ? paint3d.save() : textures ? textures.save() : true) };
 try { if (typeof installCloseHandler === 'function') { const r = installCloseHandler(win, () => (inBuilder() ? inBuilder().cleanup : null), closeOpts); if (r && r.catch) r.catch((e) => console.error(`close handler not registered: ${e && e.message}`)); } }
@@ -119,8 +119,8 @@ const replays = T180HubReplays.mount(document.getElementById('hub-replays'), { i
 $('#rescan').onclick = () => home.scan();
 let builderTrack = null;   // the saved track the builder is to open with (Content), or null
 function openBuilder() {
-  try { builder = builder || H.createBuilderFrame({ doc: document, src: H.BUILDER_FROM_HUB, world: () => $('t180-world', worldSlot), spoilt: () => { spoilt = letGoWorld() || spoilt; }, onOpen: showWorld,
-    onClose: () => { if (spoilt && !(race && race.released)) { if (back) { back.drop(); stoodWas = null; uncover(); } restoreWorld(); } else if (back) back.look(); spoilt = false; showWorld(); window.focus(); } }); builder.open(builderTrack ? H.builderWith(builderTrack) : undefined); showWorld(); } catch (e) { builderFailed(e); }   // ‹ HUB in it takes it away again, and the hub is as he left it
+  try { builder = builder || H.createBuilderFrame({ doc: document, src: H.BUILDER_FROM_HUB, onOpen: showWorld,
+    onClose: () => { if (back) back.look(); showWorld(); window.focus(); } }); builder.open(builderTrack ? H.builderWith(builderTrack) : undefined); showWorld(); } catch (e) { builderFailed(e); }   // ‹ HUB in it takes it away again, and the hub is as he left it
 }
 function builderFailed(e) { const w = $('#scan-words'); w.textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; }
 // TEXTURES (L321, textures/mode.js): the texture maker as a mode in this window. The maker is CommonJS, loaded here by app/lib/cjs.js as the builder loads

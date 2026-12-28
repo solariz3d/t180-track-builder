@@ -9,11 +9,12 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { noise as mx_noise_float, only } from './noise.js';   // three's, quicker to compile
 import { roadShape } from './roads_shape.js';
-import { startsAt, alongDrive } from '../roadside/ring/kept.js';
+import { startsAt, alongDrive, BLEND, LINE } from '../roadside/ring/kept.js';
+import { DRIVE } from '../outside/network.js';
 const { Fn, float, vec2, vec3, uv, attribute, positionWorld, abs, fract, floor, length, smoothstep, mix, hash, max, min, fwidth, step } = TSL;
 
 const LAMP = [1.0, 0.78, 0.5];                   // the lit line on the spiral's walls
-const line = (x, w, f) => { const h = max(f, 1e-5).mul(0.5); return min(x.add(h), w).sub(max(x.sub(h), -w)).max(0).div(h.mul(2)).min(1); };   // a line half w wide at x, filtered over its pixel
+const line = (x, w, f) => { const h = max(f, 1e-5).mul(0.5); return min(x.add(h), w).sub(max(x.sub(h), float(w).negate())).max(0).div(h.mul(2)).min(1); };   // a line half w wide at x, filtered over its pixel
 
 export function build(ctx, S, mats) {
   const group = new THREE.Group(), { uDay, haze, concrete, basic } = mats, { lightOf, air, facing } = mats.sun, shape = roadShape(S), made = [];
@@ -23,12 +24,14 @@ export function build(ctx, S, mats) {
     const o = new THREE.Mesh(g, mat); o.name = 'hub-roads-' + name; group.add(o); made.push(g, mat); return o; };
 
   // ---- the light ----
-  const lit = (alb) => Fn(() => { const P = positionWorld, N = facing(P), a = alb(P, N); return haze(lightOf(a, P, N), P).add(air(P)); })();
+  // out through the gate the light over the cars falls on the lane as it does on the drive (outside/desert.js hubLight): it comes in as the room's own share of it goes, before the drive's tar does. Asked for on the gate's own line, for inside no pillar stands in its way
+  const through = (P) => smoothstep(S.edge - 10, S.edge, alongDrive(P)).mul(smoothstep(20, 7, abs(P.z.mul(Math.cos(S.gate.a)).sub(P.x.mul(Math.sin(S.gate.a)))))).mul(step(P.y, 1));
+  const lit = (alb) => Fn(() => { const P = positionWorld, N = facing(P), a = alb(P, N); return haze(lightOf(a, P, N).add(a.mul(mats.sun.spillOn(vec3(length(P.xz).mul(Math.cos(S.gate.a)), P.y, length(P.xz).mul(Math.sin(S.gate.a))), N)).mul(through(P))), P).add(air(P)); })();
   const mat = (alb, glow = null) => { const m = basic(); m.colorNode = glow ? lit(alb).add(Fn(() => glow(positionWorld))()) : lit(alb); return m; };
 
-  // ---- the lanes: fine dark concrete, floated smooth; a joint every 6 m, two worn wheel lines, a pale edge line. It stops at a straight joint inside the gate, where the drive's tar
-  // begins (roadside/ring/kept.js): the two would lie 3 cm apart, and from afar neither would win ----
-  const ENDS = startsAt(S.gate.r1);
+  // ---- the lanes: fine dark concrete, floated smooth; a joint every 6 m, two worn wheel lines, a pale edge line. Between the gate's piers the
+  // drive's tar comes in over it, a little more with every metre (roadside/ring/kept.js comesIn), in its own shade and with its line carried on. Past that the lane is left out: the two lie 3 cm apart, and from afar neither would win ----
+  const ENDS = startsAt(S.gate.r1) + BLEND, EDGE_LINE = { at: 0.32, half: 0.055 }, OUT_LINE = { at: LINE.at - (DRIVE.w / 2 - S.gate.mouthHalf), half: LINE.half };
   // the metres to the lane's edge: the mesh carries them, straight between its points; round the mouths' corners they are taken from the corner's own circle
   const edgeAt = (d, P) => shape.corners.reduce((e, c) => { const v = P.xz.sub(vec2(c.x, c.z)), k = c.rim[0] * c.lane[1] - c.rim[1] * c.lane[0], a = v.x.mul(c.lane[1]).sub(v.y.mul(c.lane[0])).div(k), b = v.y.mul(c.rim[0]).sub(v.x.mul(c.rim[1])).div(k);
     const near = step(0, a).mul(step(0, b)).mul(step(length(v), c.R + 1.2)).mul(step(P.y, 1)); return mix(e, length(v).sub(c.R), near); }, d);
@@ -42,16 +45,17 @@ export function build(ctx, S, mats) {
     const track = smoothstep(0.42, 0.1, abs(abs(off).sub(0.82))).mul(one).toVar(), wheel = only(track.greaterThan(0), () => track.mul(mx_noise_float(vec3(off.mul(3), run.mul(0.22), 2.0)).mul(0.3).add(0.7)));
     const stain = smoothstep(0.58, 0.86, mx_noise_float(vec3(P.xz.mul(0.6), up.add(3.9))).mul(0.5).add(0.5)).mul(0.25), damp = smoothstep(0.5, 0.0, edge).mul(0.16);
     let c = vec3(0.175, 0.176, 0.18).mul(tone.add(grit).add(drag).add(pour)).mul(float(1).sub(wheel.mul(0.3))).mul(float(1).sub(stain)).mul(float(1).sub(damp)).mul(float(1).sub(joint));
-    const pale = line(edge.sub(0.32), 0.055, f).toVar(), worn = only(pale.greaterThan(0), () => pale.mul(smoothstep(0.2, 0.55, mx_noise_float(vec3(P.xz.mul(1.5), up.add(5.5))).add(0.66)).mul(0.5).add(0.5)));   // the edge line, in flakes
+    // round the gate's corners the edge line grows into the drive's: as wide, as whole and in the same place
+    const own = smoothstep(ENDS - BLEND - 8, ENDS - BLEND, alongDrive(P)).mul(step(P.y, 1)).toVar(), pale = line(edge.sub(mix(EDGE_LINE.at, OUT_LINE.at, own)), mix(EDGE_LINE.half, OUT_LINE.half, own), f).toVar(), worn = only(pale.greaterThan(0), () => pale.mul(smoothstep(0.2, 0.55, mx_noise_float(vec3(P.xz.mul(1.5), up.add(5.5))).add(0.66)).mul(0.5).add(0.5)));   // the edge line, in flakes
     // on the roof the outer line stops where the lane there begins, for from it on the two run together; and the dark concrete thins out into the roof's own pale one
     const joined = step(0, off).mul(step(L.lane0, length(P.xz))).mul(on), gone = only(on.greaterThan(0), () => smoothstep(shape.joins - 16, shape.joins - 0.5, run.add(mx_noise_float(vec3(P.xz.mul(0.7), 3.1)).mul(2.5))));
-    c = mix(c, vec3(0.6, 0.585, 0.54), worn.mul(0.8).mul(float(1).sub(joined)));
+    c = mix(c, mix(vec3(0.6, 0.585, 0.54), vec3(0.66, 0.655, 0.63), own), mix(worn.mul(0.8), pale, own).mul(float(1).sub(joined)));
     c = mix(c, vec3(0.37, 0.352, 0.325).mul(tone.add(grit).add(0.05)), gone);
     return c;
   }, (P) => { const e = attribute('lane', 'vec4').x;                               // after dark the walls' lit line falls on the lane beside it
     return vec3(...LAMP).mul(float(1).sub(uDay)).mul(e.mul(-1.5).exp().mul(0.05).add(e.mul(-0.5).exp().mul(0.012))).mul(smoothstep(0.12, 0.6, P.y)).mul(smoothstep(S.openR + 3.5, S.openR + 1.6, length(P.xz))); });   // on the roof only as far as the walls go
   road.polygonOffset = true; road.polygonOffsetFactor = -1; road.polygonOffsetUnits = -4;
-  // what lies past the joint is left out: the drive covers it
+  // what lies past there is left out: the drive covers it
   const D = shape.drive, out = (i) => D.pos[3 * i] * Math.cos(S.gate.a) + D.pos[3 * i + 2] * Math.sin(S.gate.a) > ENDS, home = []; for (let i = 0; i < D.idx.length; i += 3) { const t = D.idx.slice(i, i + 3); if (!t.every(out)) home.push(...t); }
   add('drive', { ...D, idx: home }, road); add('over', shape.over, road);
 

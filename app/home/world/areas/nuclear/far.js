@@ -13,10 +13,12 @@
 import { partOf, geo, listOf } from '../../kit/index.js';
 import { leafed } from '../../kit/green.js';
 import { sizeAt, countAt } from '../../kit/thin.js';
+import { LONG } from '../byhub.js';
 import { FENCE, FAN, RACK, DOME } from './layout.js';
 import { PIPE } from '../links.js';
 
 export const SWITCH = 700, OUT = 1.06, LENS = Math.tan(45.7 / 2 * Math.PI / 180);   // m to the nearest edge; the view the metres are meant for
+export const CLOSE_UP = Math.hypot(FENCE.x1, FENCE.z1) + SWITCH * OUT * LENS / LONG;   // m from the plant's middle: past it no lens the hub has shows the near one (areas/byhub.js)
 export const THIN = 0.14, SMALL = 0.8;
 export function sideOf(eye, fov, was) {
   const d = Math.hypot(Math.max(0, FENCE.x0 - eye.x, eye.x - FENCE.x1), Math.max(0, eye.y - DOME.top, -eye.y), Math.max(0, FENCE.z0 - eye.z, eye.z - FENCE.z1)), seen = d * Math.min(1, Math.tan(fov / 2 * Math.PI / 180) / LENS);

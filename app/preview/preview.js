@@ -11,7 +11,7 @@
 //   p.setTextureSet(set)    the texture set (src/texture/set.js; the textures panel sends it as 't180:textures'), or null
 //   p.setTextureSet(set, kind)   with the surface the panel has CHOSEN: 'asphalt' or 'solid' draw the SIGIL surface (below), 'image' (the user's picture) draws the set;
 //                           with no kind (a set handed over by anything else) the set is drawn as before
-//   p.setWorld(world, note?)   a land under the road (app/preview/worldview.js: { draw(pose, w, h), depthTiles(), depthPicture(), dispose() }), drawn each frame from this view's own pose on the canvas
+//   p.setWorld(world, note?)   a land under the road (app/preview/smallview.js, ownworld.js: { draw(pose, w, h), depthTiles(), depthPicture(), dispose() }), drawn each frame from this view's own pose on the canvas
 //                           below this one, or null for none; `note` is said in the HUD. A world that throws is taken away, the HUD says why, and the builder goes on
 //   p.land()                the shown world's own heights (its view's land()), for a click on the ground; null with no world
 //   p.pick(x, y)            the track station under a canvas point (css px): { s, pos, px } or null (the brush)

@@ -14,7 +14,7 @@ import { makeRows } from './rows.js';
 import { makeRoadside } from './roadside.js';
 import { makeGround } from './ground.js';
 import { makeThings } from './things.js';
-import { makeFar, sideOf } from './far.js';
+import { makeFar, sideOf, CLOSE_UP } from './far.js';
 import { pace } from '../aqueduct/mesh.js';
 import { strewn } from '../../props/index.js';
 import { solarfarm as leavings, FLOORS } from '../leavings.js';
@@ -59,5 +59,5 @@ export async function build(outer, place, kit) {
     if (first > 0) { first--; if (first) return; } const away = side === 'far'; rows.tick(camera, away, seen); roadside.tick(camera, away); if (!away) things.tick(eye, dt);
     const d = Math.hypot(Math.max(0, Math.abs(eye.x) - 100), eye.y, Math.max(0, Math.abs(eye.z - 400) - 190)); ground.raise(d); world.matrix.copy(back); world.matrix.elements[13] += Math.min(1.05, d * 0.0012, d * d * 5e-6) + 0.012; world.matrixWorldNeedsUpdate = true; };
   const around = [{ x: 0, z: 0, w: 2 * FENCE.x, d: 2 * FENCE.z }, ...roadside.feet], stats = { get side() { return side; }, near: true, get rows() { return rows.stats(); }, get tris() { return rows.stats().tris; }, bytes: files.length };
-  return { group, far: far.group, footprints: around, tick, setSun, stats, dispose: () => { left.dispose(); far.dispose(); rows.dispose(); roadside.dispose(); ground.dispose(); things.dispose(); stuff.dispose(); } };
+  return { group, far: far.group, closeUp: [{ of: near, within: CLOSE_UP }], footprints: around, tick, setSun, stats, dispose: () => { left.dispose(); far.dispose(); rows.dispose(); roadside.dispose(); ground.dispose(); things.dispose(); stuff.dispose(); } };
 }

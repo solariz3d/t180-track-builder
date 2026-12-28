@@ -7,6 +7,7 @@
 //       half     half the road's width, m                                 paved    true: old tar; false: packed earth and stones
 //       end      0..1, how far it has gone to pieces (a node; left out, whole)
 //       kept     0..1 (a node; left out, 0): tar that is looked after: 1 is freshly laid, whole to its straight edge, with nothing on it. paint: vec2, how white and how dark a line is there; middle: 0..1 (a node; left out, 0), that the line is the road's middle one, yellow
+//       drive    0..1 (a node; left out, 0): the hub's own drive, whose tar has the shade of the lane inside (roads.js), so that the two are one road
 //       sand     0..1 (a node; left out, as much as the wear has): sand and dust alone, on tar: 0 none, a little along the sides, then further in, and at 1 tongues across it
 //       gravel   m (a node; left out, 0): an even band of stones laid so wide along the tar's edge, thinning into the sand. 0: only what has spilled from under a broken edge
 //     alpha is 0 where sand lies on the road or it is gone: THE LAND ITSELF SHOWS THERE, so no colour here has to match the sand. Give it to a see-through
@@ -16,6 +17,7 @@ import { scan, noisePicture } from './scans.js';
 import { seen } from '../kit/surface.js';
 const { float, vec2, vec3, texture, abs, fract, floor, hash, mix, max, smoothstep, step, normalize, fwidth, dFdx, dFdy, length, cameraPosition, select } = TSL;
 
+export const DRIVE_TAR = [0.156, 0.157, 0.161];   // what the lane in the hub comes to over a few metres (roads.js, its 0.175 with its wear)
 const FRESH = vec3(0.098, 0.106, 0.126), MIDDLE = vec3(0.72, 0.40, 0.045), LINES = [vec3(0.66, 0.655, 0.63), vec3(0.016, 0.017, 0.020)];   // new tar; a middle line; what else is painted on it, and the gutter's dark
 export const WIND = [0.83, 0.56];   // where the wind blows the sand, over every road alike
 
@@ -25,7 +27,7 @@ export function openRoads() {
 }
 
 const aslantOf = (q) => vec2(q.x.mul(0.79).add(q.y.mul(0.61)), q.y.mul(0.79).sub(q.x.mul(0.61)));
-function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null, kept = null, sand: dirt = null, paint = null, middle = null, gravel = null }) {
+function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null, kept = null, sand: dirt = null, paint = null, middle = null, gravel = null, drive = null }) {
   const half = float(h), wide = smoothstep(2.9, 3.1, half);
   const q = P.xz, nz = (p) => texture(noise, p), far = length(P.sub(cameraPosition)), av = abs(v);
   // 0 to 1 as x passes 0, over a pixel and a little
@@ -64,7 +66,7 @@ function lookOf({ tar, stones, noise }, { P, N, v, s, half: h, paved, end = null
     let c = mix(vec3(0.190, 0.158, 0.128), vec3(0.275, 0.228, 0.180), big.r.mul(0.6).add(mid.a.mul(0.4))).mul(mix(vec3(1), T.rgb, 0.9));
     c = mix(c, vec3(0.115, 0.108, 0.1).mul(T.rgb), laid.mul(dirt ? smoothstep(0.42, 0.12, kept).mul(0.75) : 0.75)); c = c.mul(float(1).sub(wheels.mul(0.17)).sub(oil));
     c = mix(c, c.mul(mix(float(0.28), float(0.12), sealed)), crack.mul(mix(float(0.75), float(0.9), sealed)));
-    if (kept) c = mix(c, FRESH.mul(mix(vec3(1), T.rgb, 0.85)).mul(big.r.mul(0.12).add(0.94)), kept.mul(smoothstep(0.45, 0.9, kept).mul(0.45).add(0.55)));   // the sun has bleached what is not new
+    if (kept) c = mix(c, (drive ? mix(FRESH, vec3(...DRIVE_TAR), drive) : FRESH).mul(mix(vec3(1), T.rgb, 0.85)).mul(big.r.mul(0.12).add(0.94)), kept.mul(smoothstep(0.45, 0.9, kept).mul(0.45).add(0.55)));   // the sun has bleached what is not new
     // sand in the pits of the tar before it lies over it, and dust everywhere
     // a road with a number for its sand: how much has to blow in before it lies at the edge, and out in the middle, and how far in the one goes over to the other
     // somebody sweeps every road whose tar is still looked after: a third less lies on it, thin along the edges, and the middle of each lane is clear. The last stretches are left to the wind

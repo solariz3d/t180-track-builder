@@ -10,7 +10,7 @@
 //   lightOn(K)             after dusk, how much light the tar has from the small lamps set low in the drive's kerbs, a pair every LIGHTS.every metres: no post stands between the eye and the
 //                          loop. 1 in the middle of a pool of light. lampIn(K, y): 1 on such a lamp itself, y its height over the tar's edge. Both times GLOW, for the drive only
 //   clearOfGate(P, hubEdge)   false where the drive runs in between the gate's posts: there they are its edge, and it has no kerb and no gutter
-//   startsAt(hubEdge)      m out: where the drive's tar begins and the hub's own lane ends, inside the gate. hubEdge: as desert.js has it
+//   startsAt(hubEdge)      m out: where the drive's tar begins, inside the gate. hubEdge: as desert.js has it. comesIn(d, hubEdge): how much of it lies over the hub's own lane there, 0..1, all of it BLEND m farther on, where that lane ends
 import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { DRIVE } from '../../outside/network.js';
 const { float, vec2, vec3, abs, floor, length, max, min, mix, mod, smoothstep, step, fwidth } = TSL;
@@ -18,7 +18,8 @@ const { float, vec2, vec3, abs, floor, length, max, min, mix, mod, smoothstep, s
 export const FADE = 30, LINE = { at: 0.35, half: 0.09 }, GUTTER = 0.2, DASH = { every: 9, long: 3 }, CHEQUER = { from: 5, rows: 3, half: 6 }, LIGHTS = { every: 10, in: 2.0, long: 2.7, wide: 2.2 };   // m
 export const GLOW = [4.4, 2.8, 1.42];
 const AT = Math.hypot(...DRIVE.fountain.at), [AX, AZ] = DRIVE.fountain.at.map((q) => q / AT), ROUND = Math.hypot(...DRIVE.round.at), HALF = DRIVE.w / 2, REACH = DRIVE.round.r + DRIVE.round.w / 2;
-export const startsAt = (hubEdge = 0) => Math.max(DRIVE.from + 0.3, hubEdge - 9.7);
+export const startsAt = (hubEdge = 0) => Math.max(DRIVE.from + 0.3, hubEdge - 9.7), BLEND = 6;
+export const comesIn = (d, hubEdge) => smoothstep(startsAt(hubEdge), startsAt(hubEdge) + BLEND, d);
 const POSTS = 1.53;   // m inside hubEdge that the posts' outer face stands, and a few cm more, so a kerb ends in the concrete and not before it
 export const clearOfGate = (P, hubEdge) => { const d = P.x.mul(AX).add(P.z.mul(AZ)), v = P.z.mul(AX).sub(P.x.mul(AZ)); return d.greaterThan(hubEdge - POSTS).or(d.lessThan(0)).or(abs(v).greaterThan(HALF + 1)); };
 export const alongDrive = (P) => P.x.mul(AX).add(P.z.mul(AZ));

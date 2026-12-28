@@ -35,7 +35,7 @@ export function createIdleView({ shots, place, room, cars, stage, sun, night }) 
         if (next && (waited += dt) >= AGAIN_S) { waited = 0; stage.make(next); } }   // a place that has come in since is asked for its close version too
       if (!cur) return null;
       if (t >= cur.shot.dur) { t = 0; stand(cur); stage.show(cur); }
-      const s = cur.shot, near = s.out && s.dip && s.air ? { near: s.air * NEAR } : null; return { ...near, ...place.poseOf(s, t / s.dur, cur.ctx, place.measuresOf(info)), exposure: dark !== null ? 0 : base * Math.pow(2, (night() ? s.evNight : s.ev) || 0) };
+      const s = cur.shot, near = s.out && s.dip && s.air ? { near: s.air * NEAR } : null; return { ...near, ...place.poseOf(s, t / s.dur, s.ride ? place.ridden(s, t / s.dur, cur.ctx, cars.at(cur.car, 0)) : cur.ctx, place.measuresOf(info)), exposure: dark !== null ? 0 : base * Math.pow(2, (night() ? s.evNight : s.ev) || 0) };
     },
     key: (code) => {
       if (!open) return false;

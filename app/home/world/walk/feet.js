@@ -18,7 +18,7 @@
 import { TAU, wrap, BAY } from '../hub/sizes.js';
 import { roofPlan, WALL_H as BED_H, inArc } from '../hub/roof_plan.js';
 import { speakerSpots, CAB } from '../hub/speakers_plan.js';
-import { roadShape, FALL, LIE, SLAB, KERB_H, FLUSH, WALL_H, RAIL_UP } from '../hub/roads_shape.js';
+import { roadShape, FALL, LIE, SLAB, KERB_H, PIER_FOOT, FLUSH, WALL_H, RAIL_UP } from '../hub/roads_shape.js';
 import { R as DECK_R, H as DECK_H, frameAt, toWorld, CAM_LOCAL } from '../ringlayout.js';
 
 export const BOUND = 126;
@@ -44,7 +44,7 @@ export const SAME = {
   pillar: { in: 0.92, out: 0.4, lean: 0.5, half: 0.2, swell: 0.05, body: 1.8 },      // shell_geo.js pillarOutline, up to a body's height
   fin: { from: 1.2, splay: 1.7, neck: 0.9, to: 15.6 },                               // roads_shape.js FIN and the fins' loop: the first stands `from` past the solid foot's end
   rise: { in: 0.6, over: 1.5 }, wallRise: { from: 1, over: 7 },                      // roads_shape.js nearIn, wall() and wallH: a kerb's rise on the way in; a wall's on the spiral
-  pathKerb: { end: 4, sunk: 0.02, stop: 2, over: 8 }, tube: 0.028,                   // roads_shape.js: the outer edge's kerb running out in the sand; the rail
+  tube: 0.028,                                                                       // roads_shape.js: the rail
   stop: { half: 0.055, wide: 0.85, h: 0.11, in: 0.75 }, post: { half: 0.12, wide: 0.2, h: 1.48, out: 0.28 },   // roof.js: a wheel stop's flat top, a charging post
   opening: { lip: 0.2, soilDown: 0.16, rail: [0.08, 0.42] },                         // roof.js: the wall round the opening; its rail, in from its face and over its top
   rake: { r: 0.085, foot: 0.2, in: 1.3, drop: 0.3 },                                 // roof.js: the posts that carry the panels
@@ -81,7 +81,7 @@ export function hubSolids(S, { road = roadShape(S) } = {}) {
 
   // ---- the ground, the floor, the way out ----
   disc('sand', 0, 0, flatR, DOWN, sand); disc('floor', 0, 0, edge + K.floorOut, DOWN, 0); ring('paving', edge + K.paving[0], B.foot[1] + K.paving[1], DOWN, 0);
-  const pathY = (d) => (sand + LIE) * smooth((d - G.r1 - FALL.from) / FALL.over), falls = G.r1 + FALL.from, lies = Math.min(flatR, falls + FALL.over), h = G.pathHalf;
+  const pathY = (d) => (sand + LIE) * smooth((d - G.r1 - FALL.from) / FALL.over), falls = G.r1 + FALL.from, lies = Math.min(flatR, falls + FALL.over), h = G.mouthHalf;
   slab('path', G.a, loop.r1 - 1, falls, -h, h, DOWN, 0); if (lies < flatR) slab('path', G.a, lies, flatR, -h, h, DOWN, sand + LIE);   // a very big ring's path ends before it is all the way down
   for (let i = 0, d = (lies - falls) / 5; i < 5; i++) slab('path', G.a, falls + i * d, falls + (i + 1) * d, -h, h, DOWN, pathY(falls + (i + 0.5) * d));
 
@@ -89,13 +89,11 @@ export function hubSolids(S, { road = roadShape(S) } = {}) {
   const kerb = P.wallT, c = road.corners, angleOf = (q) => Math.atan2(q.z, q.x), arcOf = (q) => { const m = Math.atan2(q.rim[1], q.rim[0]); return [m, m + turnTo(Math.atan2(q.lane[1], q.lane[0]), m)]; };
   const gap = (name, r0, r1, y1, [p, q]) => { const a0 = angleOf(q); ring(name, r0, r1, DOWN, y1, a0, wrap(angleOf(p) - a0)); };   // a kerb on the loop, open between the two corners of a mouth
   gap('kerb', loop.r1, loop.r1 + kerb, KERB_H, [c[0], c[1]]); gap('band', loop.r0 - kerb, loop.r0, FLUSH, [c[2], c[3]]);
-  const end = G.r1 + FALL.over - K.pathKerb.end, runOut = (r) => pathY(r) - K.pathKerb.sunk + (KERB_H + K.pathKerb.sunk) * smooth((end - K.pathKerb.stop - r) / K.pathKerb.over);
   const inRise = (r) => FLUSH + (KERB_H - FLUSH) * smooth((loop.r0 - K.rise.in - r) / K.rise.over);
   c.forEach((q, i) => { const [a0, a1] = arcOf(q); bend('kerb', q.x, q.z, q.R - kerb, q.R, a0, a1, i < 2 ? () => KERB_H : inRise, i < 2 ? 0.6 : 0.35); });
   const alongOf = (q, a) => q.x * Math.cos(a) + q.z * Math.sin(a);
   for (const s of [-1, 1]) { const v = (half) => (s > 0 ? [half, half + kerb] : [-half - kerb, -half]);
-    slab('kerb', G.a, alongOf(c[0], G.a), falls, ...v(h), DOWN, KERB_H);
-    for (let d = falls; d < Math.min(flatR, end - K.pathKerb.stop) - 0.5; d++) slab('kerb', G.a, d, d + 1, ...v(h), DOWN, runOut(d + 0.5));
+    slab('kerb', G.a, alongOf(c[0], G.a), G.r1 - PIER_FOOT, ...v(h), DOWN, KERB_H);
     // the way in: the straight, then the bend on to the spiral's circle
     const from = alongOf(c[2], wayIn.a), to = wayIn.straight[1], n = Math.ceil((from - to) / 0.6), w = wayIn.path[2], r = w.r - s * wayIn.half;
     for (let i = 0; i < n; i++) { const u0 = to + (from - to) * i / n, u1 = to + (from - to) * (i + 1) / n; slab('kerb', wayIn.a, u0, u1, ...v(wayIn.half), DOWN, inRise((u0 + u1) / 2)); }

@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The track builder draws a small map of the desert under your road, all of it at once** (`app/preview/smallview.js`, `src/export/smallmap.js`): the land, every place, the roads, the power lines with their wires and the large
+  trees, in plain colours. It stands four seconds after it is asked for, the same whether the builder was opened from the hub or by itself, and nothing comes in while you fly. It is made out of the very shapes a car hits in Assetto
+  Corsa, by the same program that writes that world, so a road laid clear of a thing here is clear of it there. Things shorter than a metre (bushes, stones, insulators, a letterbox) are not in it. Before, the builder drew the hub's
+  own world, which was built up piece by piece while you flew.
 - **The hub's world for Assetto Corsa is written in one command, by several programs at once** (`tools/world-make.cjs`): the land painted, the world written, the moving water and the lamps laid in, the pits tried, and the
   folder weighed and packed by Windows. As many programs write as there is memory for, and what they write is the same, byte for byte, as when one writes it alone. After a change in one place only that place is written again,
   with the few files that hold something of every place. The command ends at the first error, says both what the folder's bytes are for and what it takes on the drive, and calls a packed map over 5 GB too heavy. The write was one
@@ -47,6 +51,16 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The aqueduct has its roof of panels, near and far.** They were tipped away from the hub and from the sun, so from the hub each was seen edge on and the sand between them; further off a closed sheet stood for them, and one saw where it began. They lean to the noon sun now, and the far shape has the same panels.
+- **The blue car in the ring is blue again.** Its maker has given its paint another name, and it had come out black.
+- **The track builder opens again.** A file it shares with the program that writes the game's models asked for a module only node has, and the builder stopped before it was up (`src/export/kn5write.js`). A test now starts what the
+  page starts (`app/test/page-starts.test.js`).
+- **The hub no longer stops for up to an eighth of a second as it reads a car's skin for the first time.** The small pictures the intro keeps of it were made on the page's own thread, halved from 4096 a side; the worker that reads the car makes and
+  keeps them now. `app/home/world/parse-worker.js`.
+- **A car's own pictures that every one of its skins covers are not read into the hub any more.** Nobody ever saw them, they never went to the card, and they were the largest there are: up to 67 MB each, held for as long as the hub was open. A
+  skin made since without one of them has it read then.
+- **A car keeps its reflection in its turntable while its pictures change.** Its full pictures come with materials of their own, and each waited in one line with the places outside before the mirror took it. A material whose shader the mirror has already is taken at
+  once. `app/home/world/themes/og.js`, `shaderKey`.
 - **Leaves stop no car in the world written for Assetto Corsa.** The crowns in the hub's garden and on its ring, the crops of the farms and the weeds between the solar panels were hit like a wall, some 1.7 million faces of them, for only leaves made in one of three ways were known as such. What moves in the wind now gives way; trunks and stems stay solid (`src/export/worldhit.js` `standing`). The balls and green shapes that stand for plants from afar are no walls either, which floated over the streets of the town as solid crowns; under them the tree's own trunk is hit.
 - **What grows near the road is drawn in Assetto Corsa again.** Bushes, crops and leaves within 60 m or so wore the game's grass shader so that they would move in the wind, and the Shaders Patch hides
   whatever wears it on a track without grass settings: they were not there at all. They wear the still leaf now, as the far ones do, and stand still. `src/export/look/wind.js`.
@@ -473,6 +487,16 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The three tables of what shows from the hub and in each idle shot are measured anew** (`areas/shows.json`, `outside/shotsees.json`, `outside/seen_from.json`), for the shots there are now. No shot asks for a place any more that the hub does not load for its own view.
+- **The hub no longer lends its world to the track builder.** The builder has a small map of its own now, so the loan and what stood ready for it are gone (`app/home/world/lend.js`).
+- **The three cars in the ring over the drive drive on it.** All four tyres of each touch the road and nothing else holds them; they hung before it on black blocks, leaning. A straight car on a round road would have its nose and tail in the
+  stone, so what comes too near the road beyond the axles is laid along it. From afar they are the same shape as from close by: the far one of 450 triangles had holes. In the world written for Assetto Corsa the blocks go with the next writing.
+- **The hub loads a place kilometres off only as it shows from there.** Every place that can be seen from the hub was made with all that somebody standing in it would need: close versions, near pieces, and shadow pictures up to 3072 dots wide for a yard three kilometres away. What no eye by the hub can see is now never sent to the graphics card, and what can be seen is as it was. The Track Builder still gets every place whole. `app/home/world/areas/byhub.js`.
+- **The free camera (F7) and the walk stay by the hub.** They come to a soft stop round the building, its drive and the round place at its end. Out in the land everything would have had to be loaded; to fly over all of it, open the Track Builder.
+- **One road through the hub's gate.** The lane inside was half as wide as the drive outside, so its kerbs and white lines turned the corner and stopped at a straight cut where dark tar began. Now the lane opens to the drive's full width: kerb and line run on round the corners and along the piers' feet into the drive's own, and the tar has the lane's lighter shade and comes in over some metres.
+- **Twenty-six new idle shots of the cars and the hub, and none from far away.** The camera stood still in every car shot, so none could stay on a wheel or a lamp while the car turned. It can ride the turntable now: the part
+  stays in the picture and the hall slides past behind it. In two shots the lens changes as the camera moves, so the car keeps its size while the hall swells or shrinks behind it. The thirty-three shots from out on the map are
+  gone: each needed places loaded that nobody sees from the hub. `ride` and `lensTo` in `app/home/world/idleshots.js`.
 - **The files the moving water stands in for wait beside the track's folder, not in it.** They were 2.4 GB of the world's folder that the game never reads. Taking the water out again still gives every file back as it was; a folder laid before is understood, and a copy that has not got them is refused before anything in it is changed (`world-fx.cjs --take --spares` says where they are).
 - **The world written for Assetto is the same world each time.** What blows, turns or swings went on by the clock while it was written, and the well was read before all its ground stood, so a place came out another way depending on what was written before it. Now it stands still, and a place is read once nothing in it changes any more (`src/export/worldwhole.js`). A mirror of the solar tower's field that went missing in the same way is there again. Files as large as the ground go to the disk as they are made (`writeKn5To`), with 3 GB less memory.
 - **The land of the world written for Assetto Corsa has the same shape with four tenths less to store and to draw.** Each of its copies was cut in right triangles halved, which kept up to five times the points its bound asked for and still lay up to one

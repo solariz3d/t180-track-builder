@@ -3,13 +3,13 @@
 // A car as a bay holds it has a seat, an engine and a floor, and five to fourteen times the triangles a statue may cost. Here it loses what is named as no part of the
 // standing car, then what no look from beside or above can reach, then most of its triangles. What is left is told which stone it is and how much sky it sees.
 //
-//   cutCar(shape, { key, kinds, tris, far, cell }) -> { near: A, far: A, wheels: [[x, z] x 4], size: { long, wide, high }, info }
+//   cutCar(shape, { key, kinds, tris, cell }) -> { near: A, wheels: [[x, z] x 4], size: { long, wide, high }, info }
 //     shape   { groups: [{ name, shader, blend, positions, normals, indices, parts: [{ name, path, i0, ni }] }], corners }: a material's meshes in one, as the world hands a
 //             car out (world.js W.carShape); corners: its wheels, in the order left front, right front, left rear, right rear (kn5car.js assemblyOf), or none
 //     key     which of the three it is: its paint, below. Any other: white, with glass and tyres black
-//     kinds   the stones' numbers (marble.js KIND). tris, far: the most triangles near and far. cell: metres, the block model's grain
+//     kinds   the stones' numbers (marble.js KIND). tris: the most triangles. cell: metres, the block model's grain
 //     A       { position, normal, extra: [kind, sky] a point, index }: life size, x to its left, y up from the tyres' feet, z forward from midway between the axles
-//     info    { all, named, seen, kept, near, far, ms }: triangles as it came, after the names, reached by a look, kept with their neighbours, and as it leaves
+//     info    { all, named, seen, kept, near, ms }: triangles as it came, after the names, reached by a look, kept with their neighbours, and as it leaves
 //   stoneOf(key, material) -> a stone's name     SKIP: the parts left out by name     PAINT: each car's stones by its own names for its materials
 import { lighter } from '../../areas/cliffs/lighter.js';
 
@@ -19,7 +19,7 @@ const DARK = /tire|tyre|glass|windscreen|windshield/;
 export const PAINT = {
   mach6: { rules: [[/bodypaint/, 'white'], [/decal|suspensionpaint|red/, 'red'], [/copper/, 'gold'], [/carbon|dark|black|fabric/, 'black']], rest: 'cut' },
   grx: { rules: [[/gold/, 'gold'], [/^(chrome|light)$/, 'cut'], [/rear_light/, 'red']], rest: 'black' },
-  typea: { rules: [[/bodypaint/, 'blue'], [/^(placeholder_)?metal$/, 'cut'], [/brake/, 'red'], [/white|zinc/, 'cut']], rest: 'black' },
+  typea: { rules: [[/bodypaint|^body_/, 'blue'], [/^(placeholder_)?metal(_[a-z]+)?$/, 'cut'], [/brake/, 'red'], [/white|zinc/, 'cut']], rest: 'black' },
 };
 export function stoneOf(key, { name = '', shader = '', blend = false } = {}) {
   const m = String(name).toLowerCase(); if (blend || shader === 'ksTyres' || /windscreen/i.test(shader) || DARK.test(m)) return 'black';
@@ -77,21 +77,7 @@ function fit(A, most) {
   return o;
 }
 
-// every point of one stone in one block of space becomes one point, in their middle; a triangle that loses a corner by it goes, and so does one that lies on another
-function blocked(A, block) {
-  const at = new Map(), to = new Int32Array(A.position.length / 3), sum = [];
-  for (let v = 0; v < to.length; v++) { const k = `${Math.floor(A.position[3 * v] / block)},${Math.floor(A.position[3 * v + 1] / block)},${Math.floor(A.position[3 * v + 2] / block)},${A.extra[2 * v]}`; let c = at.get(k); if (c === undefined) { c = sum.length; at.set(k, c); sum.push([0, 0, 0, 0, 0, 0, 0, 0, A.extra[2 * v]]); }
-    to[v] = c; const s = sum[c]; for (let a = 0; a < 3; a++) { s[a] += A.position[3 * v + a]; s[3 + a] += A.normal[3 * v + a]; } s[6] += A.extra[2 * v + 1]; s[7]++; }
-  const had = new Set(), use = new Int32Array(sum.length).fill(-1), ix = []; let n = 0;
-  for (let t = 0; t < A.index.length; t += 3) { const a = to[A.index[t]], b = to[A.index[t + 1]], c = to[A.index[t + 2]]; if (a === b || b === c || a === c) continue;
-    const m = Math.min(a, b, c), k = m === a ? `${a},${b},${c}` : m === b ? `${b},${c},${a}` : `${c},${a},${b}`; if (had.has(k)) continue; had.add(k);   // the same three the same way round: one facing the other way is its other side, and stays
-    for (const v of [a, b, c]) { if (use[v] < 0) use[v] = n++; ix.push(use[v]); } }
-  const o = { position: new Float32Array(n * 3), normal: new Float32Array(n * 3), extra: new Float32Array(n * 2), index: new Uint32Array(ix) };
-  for (let c = 0; c < sum.length; c++) { const w = use[c]; if (w < 0) continue; const s = sum[c], l = Math.hypot(s[3], s[4], s[5]); for (let a = 0; a < 3; a++) { o.position[3 * w + a] = s[a] / s[7]; o.normal[3 * w + a] = l ? s[3 + a] / l : +(a === 1); } o.extra[2 * w] = s[8]; o.extra[2 * w + 1] = s[6] / s[7]; }
-  return o;
-}
-
-export function cutCar(shape, { key = null, kinds, tris = 11000, far = 450, cell = 0.04 } = {}) {
+export function cutCar(shape, { key = null, kinds, tris = 11000, cell = 0.04 } = {}) {
   if (!shape || !Array.isArray(shape.groups)) throw new TypeError('cars: a car\'s shape is { groups, corners }');
   if (!kinds || !['white', 'cut', 'black', 'red', 'gold', 'blue'].every((k) => Number.isFinite(kinds[k]))) throw new TypeError('cars: the stones\' numbers are needed (marble.js KIND)');
   const t0 = performance.now();
@@ -152,8 +138,6 @@ export function cutCar(shape, { key = null, kinds, tris = 11000, far = 450, cell
   const whole0 = { position: P, normal: N, sky: S, index: T }, stones = [...new Set(K.filter((_, t) => keep[t]))], pieces = stones.map((kind) => { const mine = new Uint8Array(nt); let n = 0, size = 0; for (let t = 0; t < nt; t++) if (keep[t] && K[t] === kind) { mine[t] = 1; n++; size += area[t]; } return { kind, n, w: Math.sqrt(n * size), g: tidy(whole0, mine) }; });
   const weight = pieces.reduce((s, p) => s + p.w, 0) || 1, share = (most, p, least) => Math.max(Math.min(p.n, least), Math.round(most * p.w / weight));
   const cut = pieces.map((p) => ({ ...p, g: lighten(p.g, share(tris, p, 24), { look: LOOK, rim: 4 }) })), near = fit(gather(cut), tris);
-  // far away it is the near one with its points gathered into blocks, the smallest blocks that bring it under the count: no part is lost whole, as the smallest would be
-  let away = near; for (let block = 0.05; away.index.length / 3 > far; block *= 1.05) away = blocked(near, block);
-  const info = { all, named: nt, seen: seen.reduce((n, k) => n + k, 0), kept, near: near.index.length / 3, far: away.index.length / 3, ms: Math.round(performance.now() - t0) };
-  return { near, far: away, wheels, size, info };
+  const info = { all, named: nt, seen: seen.reduce((n, k) => n + k, 0), kept, near: near.index.length / 3, ms: Math.round(performance.now() - t0) };
+  return { near, wheels, size, info };
 }

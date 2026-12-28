@@ -19,7 +19,7 @@
 // Strings are an int32 BYTE length and UTF-8 bytes.
 // A mesh with 0 triangles is refused by validateScene: the format could encode it, but it has no bounding sphere to
 // write and nothing says AC loads one.
-const fs = require('node:fs'), { validateScene } = require('./scene.js');
+const { validateScene } = require('./scene.js'), disk = () => require('node:fs');   // asked for only by what writes to a disk: the page loads this file too, and has no such module
 
 class Out {
   constructor() { this.parts = []; }
@@ -36,7 +36,7 @@ const HELD = 1 << 24;
 class FileOut extends Out {
   constructor(fd) { super(); this.fd = fd; this.held = 0; }
   raw(b) { this.parts.push(b); this.held += b.length; if (this.held > HELD) this.flush(); }
-  flush() { const b = Buffer.concat(this.parts); this.parts = []; this.held = 0; for (let at = 0; at < b.length;) at += fs.writeSync(this.fd, b, at, b.length - at); }
+  flush() { const b = Buffer.concat(this.parts); this.parts = []; this.held = 0; for (let at = 0; at < b.length;) at += disk().writeSync(this.fd, b, at, b.length - at); }
 }
 
 function tangents(P, N, UV, I) {
@@ -136,6 +136,6 @@ function writeAll(out, scene) {
   return out;
 }
 const writeKn5 = (scene) => writeAll(new Out(), scene).done();
-function writeKn5To(scene, file) { const fd = fs.openSync(file, 'w'); try { writeAll(new FileOut(fd), scene).flush(); } finally { fs.closeSync(fd); } }
+function writeKn5To(scene, file) { const fs = disk(), fd = fs.openSync(file, 'w'); try { writeAll(new FileOut(fd), scene).flush(); } finally { fs.closeSync(fd); } }
 
 module.exports = { writeKn5, writeKn5To, tangents };

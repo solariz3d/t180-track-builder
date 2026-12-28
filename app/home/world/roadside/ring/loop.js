@@ -98,11 +98,9 @@ export function flowLook(light, cast = () => TSL.float(1)) {
 }
 
 // ---- the three cars, seen coming from the bridge or from the hub: one at the top, one low on each side. angle: at the loop's middle; scale: times life size ----
-// Which stands where is as seen from the drive, looking to the hub: the second is then on the left, the third on the right. lean: radians each is tipped toward the drive's
-// far end, so that from the drive its top is seen and not its flank. nose -1: against the way the angle grows, so the right one climbs and the left one comes down. The
+// Which stands where is as seen from the drive, looking to the hub: the second is then on the left, the third on the right. nose -1: against the way the angle grows, so the right one climbs and the left one comes down. The
 // sizes bring the three to about one length (cars.js stands them)
-const LEAN = 0.21;
-export const CARS = [{ name: 'mach6', angle: Math.PI / 2, scale: 2.3, lean: LEAN, nose: -1 }, { name: 'typea', angle: 0.34, scale: 2.05, lean: LEAN, nose: -1 }, { name: 'grx', angle: Math.PI - 0.34, scale: 2.3, lean: LEAN, nose: -1 }];
+export const CARS = [{ name: 'mach6', angle: Math.PI / 2, scale: 2.3, nose: -1 }, { name: 'typea', angle: 0.34, scale: 2.05, nose: -1 }, { name: 'grx', angle: Math.PI - 0.34, scale: 2.3, nose: -1 }];
 /** size: { long, wide, high, base (between the axles), under (its floor's height) } of the car itself. Gives where its wheels stand and its axes, and the air it has, all in metres */
 export function carRoom(car, { long, wide, high, base, under }, frame = frameOf()) {
   const k = car.scale, R = RING.r, a = car.angle, drop = (x) => R - Math.sqrt(R * R - (x * k / 2) ** 2), up = [0, -Math.sin(a), -Math.cos(a)], fw = [0, Math.cos(a), -Math.sin(a)], sit = R - drop(base), tip = [-1, 1].flatMap((s) => [0, high].map((h) => { const r = sit - h * k, x = s * long * k / 2; return [RING.up + r * Math.sin(a) + x * Math.cos(a), r * Math.cos(a) - x * Math.sin(a)]; }));
@@ -154,7 +152,7 @@ export function makeRing({ light, land, hubEdge = 0, arrays: A = ringArrays({ la
   const SLICE = 2 /* ms of a frame a car may take for its shade */, stood = solids({ land, frame: A.frame }), flows = [byLoop, byHub, far].map((to) => { const a = to.children.find((o) => o.name === 'ring-flow').geometry.attributes.aFlow; return { a, P: to.children.find((o) => o.name === 'ring-flow').geometry.attributes.position.array, was: a.array.slice(), cars: new Map() }; });   // cars: for each car that stands, the share it leaves each point; one that comes changes none of the others'
   const setCar = async (name, placed, breathe = async () => {}) => { const rest = pace(breathe, SLICE);
     // all that is to be worked out first, a little in each frame; the car, its shadow and its shade on the water then come together, as they are ready
-    if (!placed.shaded) { placed.shaded = true; for (const c of [placed.near, placed.far]) for (const _ of openTo(stood, c, { times: true, every: 60 })) { await rest(); if (dead) return; } }
+    if (!placed.shaded) { placed.shaded = true; for (const c of new Set([placed.near, placed.far])) for (const _ of openTo(stood, c, { times: true, every: 60 })) { await rest(); if (dead) return; } }
     const steps = underCarSteps(placed.near, A.frame); let under; while (!(under = steps.next()).done) { await rest(); if (dead) return; }
     const left = []; for (const { a, P } of flows) { const share = new Float64Array(a.count); left.push(share); for (let i = 0; i < a.count; i++) { share[i] = under.value(P, 3 * i); if (i % 60 === 59) { await rest(); if (dead) return; } } }
     await breathe(); if (dead) return; stands.set(name, placed); throws(new THREE.Mesh(geometryOf(placed.near, 'aStone')));

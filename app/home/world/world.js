@@ -37,7 +37,6 @@
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { uniform, materialReference, mix, vec3, vec4 } from '../../vendor/three/build/three.tsl.js';
 import { makeScenePass } from './scenepass.js';   // the pass the world is drawn in, and its attachments
-import { createLend } from './lend.js';   // the same world drawn for the track builder, from its camera
 import { createReplay } from './replay.js';  // what has not changed is not worked out again to be drawn
 import { createHeld } from './held.js';   // the standing world painted once and held while the eye is still
 import { time as shaderTime, lights as lightsOf } from '../../vendor/three/build/three.tsl.js';   // L338: the empty lights node every material but the lit slot's takes
@@ -312,7 +311,7 @@ class T180World extends HTMLElement {
     worker.onmessage = (e) => { const a = asks.get(e.data.id); if (!a) return; asks.delete(e.data.id); if (e.data.ok) a.res(e.data); else a.rej(new Error(e.data.message)); };
     worker.onerror = (e) => { const err = new Error(`the world's worker failed: ${e.message || 'no message'}`); for (const a of asks.values()) a.rej(err); asks.clear(); };
     this._cleanup.push(() => worker.terminate());
-    const parse = (kind, buf, keep = null) => new Promise((res, rej) => { const id = ++askId; asks.set(id, { res, rej }); worker.postMessage({ id, kind, bytes: buf, bc, keep }, [buf]); });
+    const parse = (kind, buf, more = {}) => new Promise((res, rej) => { const id = ++askId; asks.set(id, { res, rej }); worker.postMessage({ ...more, id, kind, bytes: buf, bc }, buf ? [buf] : []); });
     // the intro shows one of these cars at the next opening: what it keeps of them (intro/keep.js) is laid by as they are read here, once a car, so no file is read for it
     const Light = window.T180IntroKeep || null, lightKnown = Light ? Light.known().catch(() => null) : Promise.resolve(null);
     // a big file, asked for a piece at a time, each after the one before has come (world.rs read_piece: 8 fixed bytes, the file's whole length, the
@@ -337,20 +336,28 @@ class T180World extends HTMLElement {
     const skinTex = async (path, srgb, small, seen = null) => {
       const buf = await (small ? this.invoke('world_read', { path, maxSide: SMALL_SIDE }) : wholeFile(path)), b = new Uint8Array(buf);
       if (this._record) this._record.event('file', 0, b.length / 1e6);
-      if (!isDds(b)) { if (seen) seen(Light.pictureOf({ bytes: b })); return texFromImage(b, srgb, count); }
-      const plan = (await parse('tex', buf)).plan; if (seen) seen(Light.pictureOf(plan)); return texFromPlan(plan, srgb, count);
+      // the intro's small picture of it is made in the worker, beside the reading: halved here from 4096 a side it held the page for up to 130 ms (seen: told it, or the promise of it)
+      if (!isDds(b)) { if (seen) seen(parse('image', b.slice().buffer).then((a) => a.light, (e) => { console.warn(`the intro keeps no small picture of one: ${e && e.message}`); return null; })); return texFromImage(b, srgb, count); }
+      const read = await parse('tex', buf, { light: !!seen }); if (seen) seen(read.light); return texFromPlan(read.plan, srgb, count);
     };
+    // THE CAR'S OWN PICTURES THAT EVERY ONE OF ITS SKINS COVERS are never seen, and the largest of all (4096 a side, 32-bit): the worker leaves them behind. A skin made since
+    // without one of them asks for it (model.bring), and the file is read again for that
+    const inEverySkin = (listing) => { const lists = Object.values((listing && listing.skins) || {}).map((l) => new Set(l.map((p) => p.split(/[\\/]/).pop().toLowerCase()))); return lists.length ? [...lists[0]].filter((n) => lists.every((l) => l.has(n))) : []; };
+    const bringer = (model, listing) => { let line = Promise.resolve(); return (names) => { const run = line.then(async () => { const only = names.filter((n) => model.spared.has(n)); if (!only.length) return;
+      await model.take((await parse('car', await wholeFile(listing.kn5), { only })).car.textures); for (const n of only) model.spared.delete(n); }); line = run.catch(() => {}); return run; }; };
     const carReads = {   // by name, so an idle shot's car can be read and let go apart from the cache (the idle shots' stage, below)
       read: async (kind, id, skin) => {
         if (kind === 'model') {
           const listing = await this.invoke('world_car', { path: carDir(id) }); files.set(id, listing);
           const buf = await wholeFile(listing.kn5);
           const light = await lightKnown, has = light && light.get(id);
-          return buildModel((await parse('car', buf, light && !(has && has.size === buf.byteLength) ? id : null)).car);
+          const model = await buildModel((await parse('car', buf, { keep: light && !(has && has.size === buf.byteLength) ? id : null, spare: inEverySkin(listing) })).car);
+          model.bring = bringer(model, listing); return model;
         }
         const small = skin.endsWith(SMALL), skinId = small ? skin.slice(0, -SMALL.length) : skin;
         const model = await cache.model(id), listing = files.get(id), list = (listing && listing.skins[skinId]) || [];
         const over = skinOverrides(list, model.used);   // the skin's pictures whose name a material uses (case as AC ignores it)
+        if (model.spared.size) await model.bring([...model.spared].filter((n) => !over.has(n)));   // a skin that came since, without a picture all the others have
         const local = new Map(), pending = [], light = await lightKnown, wasSkin = light && light.get(id), forIntro = light && !(wasSkin && wasSkin.skin === skinId) ? {} : null;
         const tex = (name, srgb) => {
           const key = name.toLowerCase() + (srgb ? '|s' : '|l');
@@ -365,7 +372,8 @@ class T180World extends HTMLElement {
         const worn = new Set(); model.materials.forEach((m) => { for (const s of shownPictures(m)) { tex(s.texture, s.srgb); worn.add(s.texture.toLowerCase()); } });
         for (const m of model.materials) for (const s of m.samplers) if (/^tx(Diffuse|Detail)$/.test(s.name) && over.has(s.texture.toLowerCase()) && !worn.has(s.texture.toLowerCase())) console.warn(`a colour picture of a skin is worn by nothing: ${s.texture} (${m.name})`);
         await Promise.all(pending);
-        if (forIntro) Light.putSkin(id, skinId, forIntro).then(() => { const k = light.get(id); if (k) k.skin = skinId; });
+        if (forIntro) (async () => { const pics = {}; for (const n in forIntro) { const p = await forIntro[n]; if (p) pics[n] = p; }
+          await parse('skin', null, { car: id, skin: skinId, pics }); const k = light.get(id); if (k) k.skin = skinId; })().catch((e) => console.warn(`the intro's small pictures of a skin were not kept: ${e && e.message}`));
         return { materials: model.materials.map((m) => pbrFor(m, tex)), textures: [...local.values()] };
       },
       onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of v.materials || []) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); } },   // (L338: and each material's unlit copy)
@@ -382,7 +390,7 @@ class T180World extends HTMLElement {
     function buildModel(car) {   // the worker's answer: materials, meshes merged by material, their bounds, each texture planned
       const used = new Set(car.materials.flatMap((m) => m.samplers.map((s) => s.texture.toLowerCase())));
       const byName = new Map(car.textures.map((x) => [x.name.toLowerCase(), x]));
-      const mine = new Map(), waits = [];
+      const mine = new Map(); let waits = [];
       const kn5Tex = (name, srgb) => {
         const key = name.toLowerCase() + (srgb ? '|s' : '|l'); if (mine.has(key)) return;
         const x = byName.get(name.toLowerCase()); if (!x) return;
@@ -391,8 +399,8 @@ class T180World extends HTMLElement {
         else waits.push(texFromImage(x.bytes, srgb, count).then((tx) => { mine.set(key, tx); }, (e) => console.error(`a texture of the car did not load (${name}): ${e.message}`)));
       };
       // every texture the materials show is made now, so a skin made later finds them ready
-      for (const m of car.materials) for (const s of shownPictures(m)) kn5Tex(s.texture, s.srgb);
-      byName.clear(); car.textures.length = 0;   // the pictures are their textures' now: a second hold on the bytes would keep them after those let go (letgo.js)
+      const makeAll = () => { for (const m of car.materials) for (const s of shownPictures(m)) kn5Tex(s.texture, s.srgb); byName.clear(); };
+      makeAll(); car.textures.length = 0;   // the pictures are their textures' now: a second hold on the bytes would keep them after those let go (letgo.js)
       const group = new THREE.Group(), geos = [];
       for (const g of car.groups) {
         const geo = new THREE.BufferGeometry();
@@ -407,7 +415,7 @@ class T180World extends HTMLElement {
       group.position.set(-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2);
       // which end the nose is: the front wheels' side (as themes/mirror.js cornersOf reads the corners: LF, RF, LR, RR), +z where the car has no wheels to tell by
       const axle = (ks) => { const w = ks.map((k) => Array.isArray(car.assembly) && car.assembly[k] && car.assembly[k].wheel).filter(Boolean); return w.length ? w.reduce((a, x) => a + x.o[2], 0) / w.length : null; }, zf = axle([0, 1]), zr = axle([2, 3]);
-      const model = { group, used, materials: car.materials, half: [(hi[0] - lo[0]) / 2, (hi[2] - lo[2]) / 2], high: hi[1] - lo[1], fwd: zf === null || zr === null || zf >= zr ? 1 : -1, tris: geos.reduce((n, g) => n + g.index.count / 3, 0),
+      const model = { group, used, spared: new Set(car.spared), take: async (textures) => { waits = []; for (const x of textures) byName.set(x.name.toLowerCase(), x); makeAll(); await Promise.all(waits); }, materials: car.materials, half: [(hi[0] - lo[0]) / 2, (hi[2] - lo[2]) / 2], high: hi[1] - lo[1], fwd: zf === null || zr === null || zf >= zr ? 1 : -1, tris: geos.reduce((n, g) => n + g.index.count / 3, 0),
         kn5Tex: (name, srgb) => mine.get(name.toLowerCase() + (srgb ? '|s' : '|l')) || null,
         dispose() { for (const g of geos) g.dispose(); for (const x of mine.values()) if (x) x.dispose(); } };
       return Promise.all(waits).then(() => model);
@@ -683,7 +691,6 @@ class T180World extends HTMLElement {
       inPassQ = run.catch(() => null); return run;
     };
     W.inPass = inPass;
-    W.lend = createLend({ renderer, scene, camera, W, pass: scenePass, render, clock, size, resize: theme.resize });
     const compileInPass = (obj) => inPass(() => renderer.compileAsync(obj, camera, scene));   // one object, compiled for the scene pass's target and attachments (as scenePass.compileAsync does for the scene)
 
     // a world that dresses the cars its own way (theme.wear) keeps them whole
