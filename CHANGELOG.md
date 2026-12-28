@@ -27,6 +27,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **In Assetto Corsa the four stores stand on their own pale paving, not under the road.** The written road is raised a little, or it would flicker with the land, and the tar of a yard is raised with it where it nears the road. The stores' paving comes nearer to the road than any before it, so the tar came up through it in dark patches, and from 200 m on would have covered it. A store now says where its courts lie, and the tar takes no lift there. Nothing changes in the hub, nor in what a car drives on.
 - **In Assetto Corsa the walls and tyres beside the two tracks are no longer drawn from kilometres away.** The hub stops drawing them at 1.2 to 1.6 km, where a metre is less than a dot; the writer drew their far copies out to 20 km, and made in Blender they were up to 3.6 million triangles for an eye that could see none of them. What the hub gives a `reach` says so on the thing itself now, and the writer ends it there (`worldwrite.js` `ended`).
 - **The rock the airfield lies in is rock in Assetto Corsa;** it wore the pattern of painted sheet iron.
 
