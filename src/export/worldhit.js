@@ -7,7 +7,7 @@
 //                                  walls: every steep face within TALL over such a floor. spots: points of those floors over which the land itself does not lie: nothing of the coarse land that is hit may stand there
 //   sided(levels, walls, far)      -> [piece]: what a car runs into there: the far version's steep faces, few and large, but for those that stand in the way where its floor is not the near one's: there and within SIDE
 //                                  of it the near version's own, so that a ramp has its two sides and nothing across it
-//   standing(pieces)               -> those a car can run into. What grows or is blown there gives way, as in the hub: the grass, leaves and paper made in Blender, by the shape's own name, and the leaves a place cuts by hand
+//   standing(pieces)               -> those a car can run into. What grows or is blown there gives way, as in the hub: the grass, leaves and paper made in Blender, by the shape's own name, the leaves a place cuts by hand, and whatever moves in the wind (look/wind.js grows): crowns, crops and weeds, never their wood
 //   levelsOf(points)               -> a look-up of the heights in [x, y, z, x, y, z, ...], a square of CELL each
 //   parted(levels, pieces)         -> { squares, most, at }: over how many squares of those floors other pieces' floors lie elsewhere by more than PART, and the worst of them
 //   lost(levels, far, { at, roads }) -> { squares, most, at }: over how many squares a car could stand on the far version and has nothing under it now but land more than ON lower: there it would fall. A ramp is no such place
@@ -15,11 +15,13 @@
 // How it is found: the floors are laid out in squares, each with the heights that lie over one another in it. One starts where a floor lies by the land or by a road, and goes on to every height next to it that is no
 // more than STEP higher or lower, and all the way along one slope, for a hillside rises more than that in a metre: a ramp, a kerb and a rock's back are gone over, a stand's rows, a stair and a roof are not. Walls do not stop the search, so a room is held to be reached when its floor is.
 'use strict';
+const { grows } = require('./look/wind.js');
 const CELL = 1, STEP = 0.3, BY = 1.5, ON = 0.6, TALL = 2.4, UP = 0.7, SIDE = 2, SAME = 0.05, PART = 0.05, DUG = 0.3;   // m. BY, ON: so near the land, or a road, a floor can be driven on to. UP: as worldwrite.js has it. DUG: so far the land may stand over a floor and still be open there
 const keyOf = (x, z) => (Math.floor(x / CELL) + 32768) * 65536 + Math.floor(z / CELL) + 32768;
 
 const GIVES = /-(tuft|litter|bush|melonleaf|herb|reed|rosette|blooms|fruits|sunflower|climber)(-\d+)?$/, LEAVES = /-plain-leaf(-\d+)?$/;   // (a small tree is not among them: its trunk is one shape with its crown)
-const standing = (pieces) => pieces.filter((p) => !(LEAVES.test(p.what || '') || (/^baked-/.test(p.is || '') && GIVES.test(p.what || ''))));
+const sways = (p) => !p.wood && (p.leafCut !== undefined || grows(String(p.is || p.materialKey || '').replace(/\+.*/, '')));   // (a trunk is a piece of its own: worldplace.js woodOf)
+const standing = (pieces) => pieces.filter((p) => !(sways(p) || LEAVES.test(p.what || '') || (/^baked-/.test(p.is || '') && GIVES.test(p.what || ''))));
 
 function levelsOf(points) {
   const cells = new Map(); for (let i = 0; i < points.length; i += 3) { const k = keyOf(points[i], points[i + 2]), y = points[i + 1], l = cells.get(k); if (!l) cells.set(k, [y]); else if (!l.some((v) => Math.abs(v - y) < SAME)) l.push(y); } return cells;

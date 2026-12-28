@@ -36,4 +36,7 @@ test('what grows or is blown there gives way to a car: grass, leaves and paper s
   const hard = [of('garden: garden-bed-bed', 'baked-between'), of('garden: garden-pot-pot', 'baked-between'), of('garden: garden-tree-tree', 'baked-between'), of('breakers: breakers-gate_leaf-gate_leaf', 'baked-yard'), of('mine: mine-plain-timber', 'timber-927e6b')];
   assert.deepEqual(shapes([...soft, ...hard]), hard.map((p) => p.what)); assert.deepEqual(standing([]), []);
 });
+test('a crown, a crop and weeds that move in the wind stop no car, and a trunk does', () => {
+  const of = (materialKey, more) => ({ ...PAD, what: materialKey, materialKey, ...more }); assert.deepEqual(standing([of('plant'), of('farm-leaf+both'), of('solarfarm-weeds'), of('hub-green-3', { leafCut: 2 }), of('x', { is: 'farms:crops' })]), []);
+  const hard = [of('plant', { wood: true }), of('farm-leaf', { wood: true }), of('hub-green-3', { leafCut: 2, wood: true }), of('green-paint'), of('dam-beard')]; assert.deepEqual(standing(hard), hard); });
 test('a thing of a soft one\'s name that is not from the props\' sheets stays solid', () => assert.equal(standing([{ ...PAD, what: 'a place: a-bush-bush', is: 'concrete-aabbcc' }]).length, 1));
