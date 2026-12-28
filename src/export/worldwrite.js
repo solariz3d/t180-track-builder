@@ -57,8 +57,8 @@ function stepped(name, asked, { palette, bothSides, wear = null, same = undefine
 // what the reader says of a key; else the middle colour of its kind in the look's table; else null
 function colourOf(k, table) { const t = table[k] || table[`${k}+clear`]; if (t && Array.isArray(t.colour)) return t; const kind = kindOf(k); return kind && kind.colour ? { colour: kind.colour, from: `src/export/look/table.js ${kind.id}` } : null; }
 
-// what the shapes that stand many times ask of this file (worldshapes.js scene), and of what a copy would not look as the thing does: what takes the colour or the beds of the very ground it stands in
-const shapeTools = (table) => ({ stepped, colourOf: (k) => (colourOf(k, table) || { colour: GREY }).colour }), ofItsGround = (p) => { const is = (p.is || p.materialKey).replace(/\+(both|clear)/g, ''), { style } = styleOf(is); return style === 'scan:sand' || (style === 'scan:cliff' && !/^wild-stone/.test(is)) || style === 'NOT WRITTEN'; };
+// of what a copy would not look as the thing does: what takes the colour or the beds of the very ground it stands in
+const ofItsGround = (p) => { const is = (p.is || p.materialKey).replace(/\+(both|clear)/g, ''), { style } = styleOf(is); return style === 'scan:sand' || (style === 'scan:cliff' && !/^wild-stone/.test(is)) || style === 'NOT WRITTEN'; };
 
 // the store of the shapes for one world: how much sky a copy's place sees (look/light.js open), and what a car hits (groundOf, which goes on taking it from the places themselves)
 async function openShapes(w, worth) {
@@ -122,8 +122,7 @@ function ended({ near, middles = [], far, high }, from) {
 
 async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new Map(), only = null, dress = null, shapes = null }) {
   const table = { 'heliostat-mirror': { colour: [0.45, 0.52, 0.6], from: 'the sky it mirrors, by day' } }, tools = { sceneOf, bothSides, dress }, wants = (f) => !only || only.some((o) => f.startsWith(o)), pieces = (o, opt) => PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }), { stands: !!shapes }), whole = shapes ? shapes.whole : (l, cut) => cut(l);
-  if (shapes && dress) { const own = dress.open('shapes'); shapes.painted((p) => { const q = own.wear({ ...p, uvs: new Float32Array(2), indices: new Uint32Array(0) }, () => GREY)[0]; return { name: q.materialKey, at: [q.uvs[0], q.uvs[1]] }; }); }
-  const done = (file, groups, own = table) => { for (const g of groups) for (const s of g.steps) for (const p of s.pieces) { const k = p.materialKey, t = own[k]; if (k !== 'road' && !colourOf(k.replace('+clear', ''), own)) unknown.set(k, t ? t.from : 'no table'); } if (shapes) groups = groups.map((g) => shapes.take(file, g)); return fileOf(file, groups.filter((g) => g.steps.some((s) => s.pieces.length)), own, tools); };
+  const done = (file, groups, own = table) => { for (const g of groups) for (const s of g.steps) for (const p of s.pieces) { const k = p.materialKey, t = own[k]; if (k !== 'road' && !colourOf(k.replace('+clear', ''), own)) unknown.set(k, t ? t.from : 'no table'); } if (shapes) groups = groups.map((g) => shapes.take(file, g, (k) => colourOf(k.replace('+clear', ''), own))); return fileOf(file, groups.filter((g) => g.steps.some((s) => s.pieces.length)), own, tools); };
   // a floor that goes on under a road ends at the road's edge
   const floors = (list) => JOINS.clearOfTar(list, roadsOf(w), { over: (p) => liftOf(p, LIFT.near), lift: ROAD[0].lift });
   const drop = (what, why, triangles = 0) => { if (!leftOut.some((q) => q.what === what && q.why === why)) leftOut.push({ what, why, triangles }); };
@@ -148,7 +147,7 @@ async function* sceneSteps(w, { sceneOf, bothSides, leftOut = [], unknown = new 
     yield done('rock_and_water', [{ name: 'ROCK', steps: [{ pieces: flat(list.filter((o) => !dress || !RIVER.meshesOf(o).length).map((o) => pieces(o))), cell: BIG * 4, from: 0, to: FAR_END }] }, { name: 'RIVER', steps: [{ pieces: river.map((r) => r.water), cell: BIG, from: 0, to: FAR_END }] }, { name: 'BANK', steps: RIVER.DAMP.map(({ lift, ...s }) => ({ ...s, pieces: river.map((r) => raised(r.damp, lift)) })) }]); }
   if (wants('other') && rest.has('other')) yield done('other', rest.get('other').map((o, i) => ({ name: `OTHER_${i}`, steps: [{ pieces: pieces(o), from: 0, to: FAR_END }] })));
   const made = dress && dress.madeScene(MADE, sceneOf); if (made) yield { file: MADE, scene: made };   // last: all the places have been through
-  if (shapes && shapes.size) { const scene = shapes.scene('shapes', { ...shapeTools(table), dress, sceneOf, bothSides }); yield { file: 'shapes', scene, shapes: shapes.lists({ colourOf: (k) => colourOf(k, table) }) }; }
+  if (shapes && shapes.size) { const scene = shapes.scene('shapes', { stepped, grey: GREY, dress, sceneOf, bothSides }); yield { file: 'shapes', scene, shapes: shapes.lists() }; }
 }
 
 // WHAT IS PAINTED ON A ROAD, by its place in the town and not by its name: whatever looks up and lies no more than ON over a paved road. The road is laid higher from ROAD's second step on, and would cover it: this is
@@ -225,4 +224,4 @@ async function groundOf(w, { leftOut = [] } = {}) {
   return { hits, spots, pits: pits.length, at: onDrive(w, 330), under, heavy };
 }
 
-module.exports = { openShapes, shapeTools, ofItsGround, bared, ended, MIDDLE, middlesOf, placeSteps, GARDEN, gardenSteps, LIFT, farther, allOf, onRoads, offPaint, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, drivenRoads, goesTo, WHERE, ROAD, SIDE, PLANT };
+module.exports = { openShapes, GREY, ofItsGround, bared, ended, MIDDLE, middlesOf, placeSteps, GARDEN, gardenSteps, LIFT, farther, allOf, onRoads, offPaint, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, drivenRoads, goesTo, WHERE, ROAD, SIDE, PLANT };
