@@ -49,11 +49,22 @@ All notable changes to this project are recorded here. The format follows
 - **The drive-in cinema is made in Blender, and can be walked up to.** The snack hut has cracked plaster with its paint flaking off, an open hatch with a counter, shelves, a corn machine and an urn behind it, shutters, a cooler, a ladder and gas bottles. The screen stands on seven trestles raked back, with a walk under the painting and lamps over it. The sign is a steel frame with a letter board, its name painted on the far side. The speakers hang on their cords, the fence is boards and rails with fallen bays, and there is oil where cars stood, grass and paper at the walls. It was flat boxes, with rust growing on plaster. `tools/blender/props_cinema/`, `areas/cinema/index.js`.
 - **What stands at a filling stop, and the long lorries that call there, are made in Blender.** Pumps of the seventies and an old one with its glass, an ice box, a roof of any size with its edge, ceiling, lamps and posts, sign boxes, a yard's lamp, bench, bin, pallet, packing case, bollard and bucket; two tractors by the desert's own maker, with closed, cold, tank, log and stock trailers. They were boxes in flat paint. This is the one family every stop, the motel and the race circuit take from. Each has a light shape that keeps its picture. `app/home/world/props/stop.js`, `rigs.js`; `put(w, 'pump', ...)`, and `standing()` in `props/index.js` for a place that is not made by `raise()`. 24.8 MB of files, 176 of 256 in all.
 
+### Changed
+
+- **The hub no longer holds what stands beside every road before you go there.** Rails, walls, signs and loose stones near by lay in the hub's memory for all of its roads, over 400 MB, though the eye never comes near most of
+  them. They are kept on this PC already; now a square of them is read as the eye comes within 150 m of needing it, and let go once it has been well away for ten seconds. Until it is there the square is drawn as from afar. Where
+  nothing can be kept, or the copy turns out spoiled, all of it is worked out and held as before. The land's heights take half the room, to the same number, and shapes and pictures that nobody reads again go once the
+  graphics card has them. The track builder and the writing of the world for Assetto Corsa hold everything as they did. The first opening after this works the roadsides out anew, once. (`outside/made_ask.js`, `made_worker.js`,
+  `roadside/index.js`, `letgo.js` `mayGo`)
+
 ### Fixed
 
 - **The hub opens with its world every time.** About one opening in eight, counted with no window on the screen, stood on a still picture and stayed so. The browser that draws the hub lost the graphics card in its first half second, while its window took its size, and as the drawing
   is done inside the browser's own process it had no way to get it back: every page of it was refused the card until it was closed. The page now sees that before the window is shown, and the program starts itself again by itself (`src-tauri/src/store.rs`
   `open_again`, `app/home/card.js`). Where two such starts do not help either, the page says that the graphics card did not answer and has a button to try again.
+- **On one strip of the hub's roof two of the stores and the sand fence were not there until you had been elsewhere.** Over the way to the round place the roof counted as that way, and what shows from the roof was not asked for
+  (`areas/need.js`).
+- **A shape whose numbers the page had let go of was drawn even where rock hides it,** because the table of what is hidden knew it by its points. A few of them are kept with it now (`outside/points.js`).
 - **The aqueduct has its roof of panels, near and far.** They were tipped away from the hub and from the sun, so from the hub each was seen edge on and the sand between them; further off a closed sheet stood for them, and one saw where it began. They lean to the noon sun now, and the far shape has the same panels.
 - **The blue car in the ring is blue again.** Its maker has given its paint another name, and it had come out black.
 - **The track builder opens again.** A file it shares with the program that writes the game's models asked for a module only node has, and the builder stopped before it was up (`src/export/kn5write.js`). A test now starts what the

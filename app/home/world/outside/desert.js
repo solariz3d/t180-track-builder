@@ -95,7 +95,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const asked = landBuf ? null : made || askMade({ seed, keep }), given = asked && asked.first.catch((e) => { console.error(`the desert is worked out on the page: ${e && e.message || e}`); return null; });
   const [told, pics, stones] = await Promise.all([given, openPictures(), openStones().catch((e) => { console.error(`the desert makes its own stones: ${e && e.message}`); return null; })]);
   const buf = told ? told.land.buffer : landBuf || await Promise.all(HALVES.map(async (n) => { const r = await fetch(new URL(`./${n}`, import.meta.url)); if (!r.ok) throw new Error(`desert: ${n} answered ${r.status}`); return r; })).then(openLand);
-  const mouths = mouthsHere(), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [], { river, list, tiles: shapes, roads: strips } = told || firstOf({ land, seed, keep, mouths }).kept;
+  const mouths = mouthsHere(), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [], { river, list, tiles: shapes, roads: strips } = told || firstOf({ land, seed, keep, mouths }).kept; if (told) told.land = told.tiles = told.roads = null;   // (the asking is remembered for as long as the desert stands, and its answer with it)
   // nothing wild grows on a road, on ground that was levelled for something, or in a mouth in the rock
   const { taken } = groundOf({ river });
   const yAt = (x, z) => land.at(x, z);
@@ -381,7 +381,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     const unseen = arrive ? (ball, show) => new Promise((yes) => { arrive.wait({ ...ball, show: () => { if (!gone) show(); yes(); } }); }) : undefined;
     // the roads' sides, and the Ring, whose green takes their lamps: before the places, or beside them. The Ring's loop is what the hub's own camera shows and needs nothing of the roads, so it is made beside them
     const besideRoads = async () => {
-    try { await beside.build({ breathe: frame, compile: compileFirst, tar: roads.children, unseen, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(() => (rushing() ? nextFrame() : turns.next())) } : {}) }); group.add(beside.group); street.fill(beside.heads); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
+    try { await beside.build({ breathe: frame, compile: compileFirst, tar: roads.children, unseen, ...(kit ? { send: kit.send } : {}), ...(asked ? { gathered: asked.sides(() => (rushing() ? nextFrame() : turns.next()), { kept: !!(W && W.camera) }) } : {}) }); group.add(beside.group); street.fill(beside.heads); } catch (e) { if (!gone) console.error(`the roads stay bare: ${e && e.stack || e}`); }
     // from here on nothing is written on the roads, so they go in a few pieces
     try { if (!gone) { afar = joinRoads(roads.children); for (const _ of afar.steps()) { await frame(); if (gone) return; } } } catch (e) { if (!gone) console.error(`the roads stay in their lengths: ${e && e.stack || e}`); }
     return beside.heads; };

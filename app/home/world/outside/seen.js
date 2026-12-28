@@ -1,4 +1,5 @@
-// app/home/world/outside/seen.js: WHAT THE LAND HIDES FROM EACH PART OF THE HUB, as the card itself saw it. behind.js works out by sums what no eye in the hub can see; this is a table made once, ahead of
+// app/home/world/outside/seen.js: WHAT THE LAND HIDES FROM EACH PART OF THE HUB, as the card itself saw it. behind.js works out by sums what no eye in the hub can see; this is a table made once, ahead ofimport { POINTS, pointsOf } from './points.js';
+
 // time, of what cannot be seen from one small cell of the hub's room: more of it, and it knows the pieces no sum has a size for. No three.js and no DOM.
 // Beside it stands what behind.js's sums find for the whole room, so that an opening need not do them again: some 3 s of work, minutes beside a game.
 //
@@ -29,13 +30,12 @@ export function* markOf(at) { const h = mixed(); for (let x = -REACH; x <= REACH
 // and WHATEVER IS NOT KNOWN TO BE BROAD: a lamp far smaller than a point of those pictures falls between their samples, and at night it is seen all the same; many have no name that says so. The sums
 // may hide such a thing, by its place and its size
 const NEVER = /^(wild-|desert-ring|desert-beyond|desert-road-|desert-land-run)/, FLAT = /shade|shadow|river|ground|worked|ways/, BROAD = /^desert-(land|river|lake)|shade|shadow|ground|worked|ways|gravel|kerbs|floor|sand$|^tracker-|^canopy-|solarfarm-roadside/, SHINES = /glow|neon|lamp|light|lantern|lens|halo|bulb|flame|film|window|glass/i, CLOSE = 100, AWAY = 300;
-const POINTS = 16;   // of a shape's own points, one looked at in so many
 export function wordOf(o) {
   const g = o.geometry, h = mixed(), e = o.matrixWorld.elements, near = (v) => h.add(Math.round(v * 4)), said = (s) => { for (let i = 0; i < s.length; i++) h.add(s.charCodeAt(i)); };
   if (o.userData.lies) { said('land'); for (const v of o.userData.lies) near(v); return h.word(); }
-  const p = g && g.attributes.position; if (!p || !p.count) return ''; if (!(p.isInterleavedBufferAttribute ? p.data.array : p.array).length) return '';   // its numbers were let go of
+  const p = g && g.attributes.position; if (!p || !p.count) return ''; const own = g.userData.points || pointsOf(p); if (!own) return '';   // (kept with a shape whose numbers were let go of)
   for (let q = o; q && q.name !== 'desert'; q = q.parent) said(q.name + '<');
-  for (const v of e) h.add(Math.round(v * 100)); for (let i = 0; i < POINTS; i++) { const n = Math.floor(i * (p.count - 1) / (POINTS - 1)); for (let k = 0; k < 3; k++) h.add(Math.round(p.getComponent(n, k) * 100)); }
+  for (const v of e) h.add(Math.round(v * 100)); for (const v of own) h.add(Math.round(v * 100));
   h.add(g.index ? g.index.count : 0); h.add(p.count); h.add(Number.isFinite(g.drawRange.count) ? g.drawRange.count : -1); h.add(g.drawRange.start); h.add(o.isInstancedMesh ? o.count : 0); h.add(Number.isFinite(g.instanceCount) ? g.instanceCount : 0);
   if (o.isInstancedMesh && o.count) for (let i = 0; i < POINTS; i++) { const n = Math.floor(i * (o.count - 1) / (POINTS - 1)); for (let k = 12; k < 15; k++) near(o.instanceMatrix.array[16 * n + k]); }
   if (g.isInstancedBufferGeometry) for (const k in g.attributes) { const l = g.attributes[k]; if (l.isInstancedBufferAttribute) for (const n of [0, Math.min(l.count, g.instanceCount) - 1]) for (let q = 0; q < Math.min(3, l.itemSize); q++) near(l.array[n * l.itemSize + q] || 0); }

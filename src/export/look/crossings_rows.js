@@ -112,7 +112,7 @@ module.exports = [
 {"file":"kit/index.js","how":"stands in","hub":"ten scans with dirt low, streaks, dust on tops, worn edges","game":"the ten scans, tinted. The wear is missing: large","mark":"9c0f563f4e80"},
 {"file":"kit/light.js","how":"stands in","hub":"one sun, sky, bounce, haze","game":"game's sun; bounced light painted into the land (look/light); haze by the style","mark":"681ebab96d60"},
 {"file":"kit/pack.js","how":"stands in","hub":"plants that thin with distance without a jump","game":"four fixed steps, worldwrite PLANT","mark":"26be198fef61"},
-{"file":"kit/shadow.js","how":"stands in","hub":"the building's and places' own sun shadow, lamps on walls","game":"game's shadows; patch's lamps","mark":"99185123e90d"},
+{"file":"kit/shadow.js","how":"stands in","hub":"the building's and places' own sun shadow, lamps on walls","game":"game's shadows; patch's lamps","mark":"2927357325f6"},
 {"file":"kit/surface.js","how":"stands in","hub":"ten scans with dirt low, streaks, dust on tops, worn edges","game":"the ten scans, tinted. The wear is missing: large","mark":"5f1b460b25b6"},
 {"file":"kit/thin.js","how":"stands in","hub":"plants that thin with distance without a jump","game":"four fixed steps, worldwrite PLANT","mark":"69362bd6c06c"},
 {"file":"kit/wind.js","how":"stands in","hub":"plants bend as gusts cross the land","game":"nothing that grows moves: the shader the Shaders Patch moves is hidden by it on a track without grass settings (look/wind)","mark":"d0b462a3a395"},

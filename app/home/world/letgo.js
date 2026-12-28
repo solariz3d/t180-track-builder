@@ -10,25 +10,41 @@
 //
 // ONLY A GROUP WHOSE SHAPES NOBODY READS AGAIN: not one that is written to, merged, measured or hit by a ray later (the kit's shapes are, when an area's
 // full version is built), and not one that is disposed and then shown again, for it would go up empty. What the card has not got yet stays.
+//
+// A SHAPE ITS MAKER GIVES FREE. mayGo(geometry): whoever makes a shape that nobody reads or writes again says so there and then, and the next rounds let go of it like the rest, wherever it stands.
+// { instanced: true }: the numbers it has for each copy too. Only the hub has such rounds: for the track builder, and for whoever writes the world for another program, the word changes nothing
+import { pointsOf } from './outside/points.js';
 const LEAST = 4096;   // bytes: under this an array is not worth the look
+let free = [];
+export function mayGo(g, { instanced = false } = {}) { free.push({ ref: new WeakRef(g), instanced }); return g; }
+//   mayGoAll(object)   the same for every mesh in it
+export function mayGoAll(o) { o.traverse((q) => { if (q.isMesh) mayGo(q.geometry); }); return o; }
 
 export function createLetGo({ renderer, roots }) {
   if (!renderer || !renderer.backend || typeof renderer.backend.get !== 'function') throw new Error('WORLD_LETGO: needs a renderer');
   if (typeof roots !== 'function') throw new Error('WORLD_LETGO: needs roots()');
   let queue = [], total = 0;
   const backend = renderer.backend;
-  const letGo = (a) => {
-    if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.isStorageBufferAttribute || !a.array || a.array.byteLength < LEAST) return 0;
+  const letGo = (a, given = null) => {
+    if (given && a && a.isInterleavedBufferAttribute) a = a.data;   // (many rows in one buffer: it is the buffer that the card has)
+    if (!a || a.isInterleavedBufferAttribute || ((a.isInstancedBufferAttribute || a.isInstancedInterleavedBuffer) && !(given && given.instanced)) || a.isStorageBufferAttribute || !a.array || a.array.byteLength < LEAST) return 0;
     if (a.usage !== undefined && a.usage !== 35044) return 0;   // three's StaticDrawUsage: any other says it will be written to
     if (!backend.has(a)) return 0; const d = backend.get(a);
     if (!d.buffer) return 0;   // not on the card yet (or a WebGL page, which keeps its arrays)
     const n = a.array.byteLength; a.array = new a.array.constructor(0); return n;
   };
+  // true once there is nothing left of it to let go
+  const freed = (g, given) => { let left = false, n = 0;
+    for (const a of [...Object.values(g.attributes), g.index]) { if (!a) continue; n += letGo(a, given); const { array } = a.isInterleavedBufferAttribute ? a.data : a; if (array.byteLength >= LEAST && !((a.isInstancedBufferAttribute || (a.data && a.data.isInstancedInterleavedBuffer)) && !given.instanced)) left = true; }
+    total += n; return !left; };
   return {
     sweep(most = 64) {
+      const before = total, there = free.map((f) => [f, f.ref.deref()]).filter(([, g]) => g);
+      for (const [, g] of there) if (!g.userData.points) { const own = pointsOf(g.attributes.position); if (own) g.userData.points = own; }   // of all of them first: several shapes may have their numbers in one buffer
+      free = there.filter(([f, g]) => !freed(g, f)).map(([f]) => f); const given = total - before;
       if (!queue.length) for (const r of roots()) if (r) r.traverse((o) => { if (o.isMesh && o.geometry) queue.push(o.geometry); });
       let n = 0; for (const g of queue.splice(0, most)) { for (const k in g.attributes) n += letGo(g.attributes[k]); n += letGo(g.index); }
-      total += n; return n;
+      total += n; return n + given;
     },
     bytes: () => total,
   };

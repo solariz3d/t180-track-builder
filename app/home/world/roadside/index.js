@@ -19,6 +19,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { BRIDGES, RIVER } from '../outside/network.js';
 import { LAND_ORDER, dressMeet } from '../outside/landdraw.js';
 import { freeze } from '../still.js';
+import { mayGo } from '../letgo.js';
 import { laying, tarOf, whole } from './lay.js';
 import { placing, dressing } from './place.js';
 import * as Rail from './rail.js';
@@ -117,15 +118,27 @@ const held = (m) => { const { turn, ...out } = m; if (out.index === null) out.in
 // a mesh's box and the ball round it, as three works them out: [the box's six, the ball's radius about its middle]
 export function ballOf(p) { const a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) { const v = p[i + k]; if (v < a[k]) a[k] = v; if (v > b[k]) b[k] = v; }
   const c = a.map((v, k) => (v + b[k]) * 0.5); let r = 0; for (let i = 0; i < p.length; i += 3) { const x = c[0] - p[i], y = c[1] - p[i + 1], z = c[2] - p[i + 2]; r = Math.max(r, x * x + y * y + z * z); } return [...a, ...b, Math.sqrt(r)]; }
-function* geometry({ ball = null, ...m }) { const g = new THREE.BufferGeometry(); for (const k in m) if (k !== 'index') g.setAttribute(k, new THREE.BufferAttribute(m[k], WIDTH[k] || 1, !!SMALL[k])); g.setIndex(new THREE.BufferAttribute(m.index, 1)); if (ball) { g.boundingBox = new THREE.Box3(new THREE.Vector3(...ball.slice(0, 3)), new THREE.Vector3(...ball.slice(3, 6))); g.boundingSphere = new THREE.Sphere(g.boundingBox.getCenter(new THREE.Vector3()), ball[6]); return g; } const long = count(m) > 8000; if (long) yield 'a mesh'; g.computeBoundingBox(); if (long) yield 'a mesh\'s box'; g.computeBoundingSphere(); yield 'a mesh\'s ball'; return g; }
+function* geometry({ ball = null, ...m }) { const g = new THREE.BufferGeometry(); for (const k in m) if (k !== 'index') g.setAttribute(k, new THREE.BufferAttribute(m[k], WIDTH[k] || 1, !!SMALL[k])); g.setIndex(new THREE.BufferAttribute(m.index, 1)); if (ball) { setBall(g, ball); return g; } const long = count(m) > 8000; if (long) yield 'a mesh'; g.computeBoundingBox(); if (long) yield 'a mesh\'s box'; g.computeBoundingSphere(); yield 'a mesh\'s ball'; return g; }
+// ONE THAT IS NOT READ YET: the shape as it will be, with its bounds, how many points it has and the few it is known by (outside/points.js), and no numbers. It stays the same shape for as long as the hub stands, for
+// whoever keeps lists of what is hidden (outside/behind.js) knows it by that; only its numbers come (wake) and go (sleep)
+const KINDS = { Float32Array, Int8Array, Uint8Array }, setBall = (g, ball) => { g.boundingBox = new THREE.Box3(new THREE.Vector3(...ball.slice(0, 3)), new THREE.Vector3(...ball.slice(3, 6))); g.boundingSphere = new THREE.Sphere(g.boundingBox.getCenter(new THREE.Vector3()), ball[6]); };
+export function asleep(l) { const g = new THREE.BufferGeometry(), none = (K, size, small, n) => { const a = new THREE.BufferAttribute(new K(0), size, small); a.count = n; return a; };
+  for (const k in l.kinds) g.setAttribute(k, none(KINDS[l.kinds[k]], WIDTH[k] || 1, !!SMALL[k], l.count)); g.setIndex(none(l.wide ? Uint32Array : Uint16Array, 1, false, l.index)); setBall(g, l.ball); g.userData.points = l.points; return g; }
+export function wake(g, piece) { const { ball, ...m } = held(piece); if (count(m) !== g.attributes.position.count || m.index.length !== g.index.count) throw new Error('roadside: a piece that is not the one it was said to be'); for (const k in g.attributes) g.attributes[k].array = m[k]; g.index.array = m.index; }
+export function sleep(g) { g.dispose(); for (const a of [...Object.values(g.attributes), g.index]) a.array = new a.array.constructor(0); }
 export function stand(got, mats) { const it = whole(standing(got, mats)); it.look(new THREE.Vector3(0, 2, 0)); return it; }
-export function* standing({ bags, halos }, mats) {
+// later: { list, read(i) } (outside/made_ask.js): pieces seen from close by that are read when the eye is AHEAD m from needing them, and let go once it has been twice that away for REST ms. Until one is there its square is
+// drawn as from afar, and whole() says that something is still to come
+const AHEAD = 150, READS = 4, REST = 10000;   // READS: at a time, the nearest first
+export function* standing({ bags: here, halos, later = null }, mats) {
+  const bags = later ? [...here, ...later.list.map((l, i) => ({ mat: l.mat, level: l.level, key: l.key, told: l, piece: i }))] : here;
   const group = new THREE.Group(), squares = new Map(), sectors = new Map(), geos = []; group.name = 'desert-roadside';
   const mesh = (g, mat, name) => { if (!mats[mat]) throw new Error(`roadside: no material for ${mat}`); const o = new THREE.Mesh(g, mats[mat]); o.renderOrder = ORDER[mat] || 0; o.name = `roadside-${name}`; geos.push(g); group.add(o); return o; };
   for (const b of [...bags].sort((p, q) => p.key - q.key)) {
-    const close = b.level === 'close', k = `${b.mat} ${close ? 'close ' : ''}${b.key}`, m = b.joined ? b.list[0] : yield* joining(b.list); if (!squares.has(k)) squares.set(k, { mat: b.mat, most: close ? (b.mat === 'land' ? STREWN : CLOSE) : NEAR[b.mat], box: new THREE.Box3(), near: null, far: null, at: '' }); const q = squares.get(k);
+    const close = b.level === 'close', k = `${b.mat} ${close ? 'close ' : ''}${b.key}`, m = b.told ? null : b.joined ? b.list[0] : yield* joining(b.list); if (!squares.has(k)) squares.set(k, { mat: b.mat, most: close ? (b.mat === 'land' ? STREWN : CLOSE) : NEAR[b.mat], box: new THREE.Box3(), near: null, far: null, at: '', deep: null }); const q = squares.get(k);
     yield 'a square';   // (one that came joined has no rest of its own on the way: some twenty of them were one go of 20 ms)
-    if (b.level !== 'far') { const thin = held(b.slim ? m : slimmed(m)); yield 'a square slimmed'; q.near = mesh(yield* geometry(thin), b.mat, `${k} near`); q.near.visible = false; q.box.union(q.near.geometry.boundingBox); }
+    if (b.told) { q.near = mesh(asleep(b.told), b.mat, `${k} near`); q.near.visible = false; q.deep = { piece: b.piece, state: 'out', since: 0 }; q.box.union(q.near.geometry.boundingBox); }
+    else if (b.level !== 'far') { const thin = held(b.slim ? m : slimmed(m)); yield 'a square slimmed'; q.near = mesh(yield* geometry(thin), b.mat, `${k} near`); q.near.visible = false; q.box.union(q.near.geometry.boundingBox); }
     else { const side = SECTOR / TILE, at = [Math.floor((Math.floor(b.key / 1024) - 512) / side + 0.5), Math.floor((b.key % 1024 - 512) / side + 0.5)], s = `${b.mat} ${at.join(' ')}`; if (!sectors.has(s)) sectors.set(s, { mat: b.mat, name: s, at, size: 0, list: [], squares: [] }); const S = sectors.get(s); S.size += m.index.length / 3; S.list.push(m); S.squares.push(q); q.box.union(new THREE.Box3().setFromArray(m.position)); }
   }
   // a draw for a handful of triangles costs as much as one for thousands: a sector with few is joined to the largest beside it that has more
@@ -143,15 +156,22 @@ export function* standing({ bags, halos }, mats) {
   const hold = (wait) => { const by = new Map(); for (const q of squares.values()) { const c = q.box.getCenter(new THREE.Vector3()), k = `${Math.floor(c.x / TILE)} ${Math.floor(c.z / TILE)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(q); q.held = true; }
     for (const list of by.values()) { const box = new THREE.Box3(); for (const q of list) box.union(q.box); const { center: { x, y, z }, radius: r } = box.getBoundingSphere(new THREE.Sphere()); wait({ x, y, z, r, near: r + CLOSE, box }, () => { for (const q of list) q.held = false; }); } };
   const holds = (eye, m) => { for (const q of squares.values()) if (q.held && q.box.distanceToPoint(eye) < m) return true; return false; };
-  let owed = 0; const look = (eye, budget = Infinity) => { left = most = budget; owed = 0; for (const o of fresh.splice(0)) o.frustumCulled = true;
-    for (const q of squares.values()) { const d = q.box.distanceToPoint(eye), slack = (is) => (q.at === is ? 1.04 : 1), at = q.held ? 'none' : q.near && d < q.most * slack('near') ? 'near' : q.far && d < (GONE[q.mat] || Infinity) * slack('far') ? 'far' : 'none';
+  let reading = 0, closed = false; const read = async (q) => { const D = q.deep, g = q.near.geometry; D.state = 'coming'; reading++;
+    try { const piece = await later.read(D.piece); if (closed) return; wake(g, piece); D.state = 'in'; D.since = 0; mayGo(g); } catch (e) { if (closed) return; D.state = 'lost'; console.error(`${q.near.name} is seen from afar only: ${e && e.message || e}`); } finally { reading--; } };
+  const readNear = (eye) => { const want = []; for (const q of squares.values()) { const D = q.deep; if (!D) continue; const d = q.box.distanceToPoint(eye);
+      if (D.state === 'out' && d < q.most + AHEAD) want.push([d - q.most, q]);
+      else if (D.state === 'in') { if (q.at === 'near' || d < q.most + 2 * AHEAD) D.since = 0; else { const now = performance.now(); if (!D.since) D.since = now; else if (now - D.since > REST) { sleep(q.near.geometry); sent.delete(q.near); D.state = 'out'; } } } }
+    if (want.length && reading < READS) for (const [, q] of want.sort((a, b) => a[0] - b[0]).slice(0, READS - reading)) read(q); };
+  let owed = 0; const look = (eye, budget = Infinity) => { left = most = budget; owed = 0; for (const o of fresh.splice(0)) o.frustumCulled = true; if (later) readNear(eye);
+    for (const q of squares.values()) { const d = q.box.distanceToPoint(eye), slack = (is) => (q.at === is ? 1.04 : 1); let at = q.held ? 'none' : q.near && d < q.most * slack('near') ? 'near' : q.far && d < (GONE[q.mat] || Infinity) * slack('far') ? 'far' : 'none';
+      if (at === 'near' && q.deep && q.deep.state !== 'in') { if (q.deep.state !== 'lost') owed++; at = q.far && d < (GONE[q.mat] || Infinity) * slack('far') ? 'far' : 'none'; }
       if (at === q.at) continue; if (!(at === 'near' ? send(q.near) : at === 'none' || send(q.far.of.mesh))) owed++; else { if (q.far && (at === 'far' || q.at === 'far')) q.far.of.stale = true; q.at = at; show(q); } }
     // a sector's list is written, and sent, only from the first square that changed
     for (const S of sectors.values()) if (S.stale) { S.stale = false; const g = S.mesh.geometry, ix = g.index; let o = 0, from = -1; for (const q of S.squares) { const on = q.at === 'far'; if (from < 0 && on !== q.listed) from = o; q.listed = on; if (on) { if (from >= 0) ix.array.set(q.far.index, o); o += q.far.index.length; } }
       if (from >= 0 && from < o) { let to = o; for (const r of ix.updateRanges) { from = Math.min(from, r.start); to = Math.max(to, r.start + r.count); } ix.clearUpdateRanges(); ix.addUpdateRange(from, to - from); ix.needsUpdate = true; } g.setDrawRange(0, o); S.mesh.visible = o > 0; } };
   const night = (yes) => { if (glow) glow.visible = yes; };
   if (glow) glow.visible = false;
-  return { group, look, hold, holds, night, whole: () => owed === 0, dispose: () => geos.forEach((g) => g.dispose()) };
+  return { group, look, hold, holds, night, whole: () => owed === 0, deep: () => { const n = { out: 0, coming: 0, in: 0, lost: 0 }; for (const q of squares.values()) if (q.deep) n[q.deep.state]++; return n; }, dispose: () => { closed = true; geos.forEach((g) => g.dispose()); } };
 }
 
 // ---- in the hub ----
@@ -189,10 +209,10 @@ export function openRoadside({ land, roads, basic, light, landMat, pics = null, 
     const made = await go(standing(got, mats)); it = made; await rest('the last mesh');
     thrown.fill(got.casts); await rest('the shadows');
     // one of each kind through the shaders before any is shown, or the first of its kind to come near would hold up a frame: the smallest, for the card is sent it whole
-    const one = new THREE.Group(), kinds = new Map(), size = (o) => o.geometry.attributes.position.count; for (const o of made.group.children) if (!kinds.has(o.material) || size(o) < size(kinds.get(o.material))) kinds.set(o.material, o); for (const o of kinds.values()) { const c = new THREE.Mesh(o.geometry, o.material); c.renderOrder = o.renderOrder; one.add(c); }
+    const one = new THREE.Group(), kinds = new Map(), size = (o) => o.geometry.attributes.position.count; for (const o of made.group.children) if (o.geometry.index.array.length && (!kinds.has(o.material) || size(o) < size(kinds.get(o.material)))) kinds.set(o.material, o); for (const o of kinds.values()) { const c = new THREE.Mesh(o.geometry, o.material); c.renderOrder = o.renderOrder; one.add(c); }
     one.updateMatrixWorld(true); await compile(one); await breathe(); halfway(); from = performance.now(); await go(dressTar(tar, got.dress)); await rest('the last road\'s lamps'); if (unseen) made.hold(unseen); group.add(made.group); group.updateMatrixWorld(true); freeze(group);
     api.info = { meshes: made.group.children.length, ms: Math.round(performance.now() - t0), longest: Math.round(longest.ms), at: longest.at, lamps: got.halos.length }; api.heads = got.halos.map((h) => ({ ...h, power: h.power * POWER })); };
-  const api = { group, build, info: null, heads: [], look: (eye) => { if (it && group.children.length) { it.look(eye, SEND); it.night(U.night.value > 0.35); if (!stood) stood = !it.holds(eye, SEEN); } }, get stood() { return stood; }, whole: () => !it || it.whole(),
+  const api = { group, build, info: null, heads: [], look: (eye) => { if (it && group.children.length) { it.look(eye, SEND); it.night(U.night.value > 0.35); if (!stood) stood = !it.holds(eye, SEEN); } }, get stood() { return stood; }, whole: () => !it || it.whole(), deep: () => it && it.deep(),
     dispose: () => { if (closed) return; closed = gone = true; if (it) it.dispose(); if (coat && coat.dispose) coat.dispose(); group.removeFromParent(); } };
   return api;
 }

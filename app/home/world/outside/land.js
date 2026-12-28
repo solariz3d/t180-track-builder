@@ -50,6 +50,9 @@ export function packLand(tiles, sky) {
   new Uint8Array(buf, c).set(sky); return buf;
 }
 
+// every height the file can say, in metres, as 32 bits hold it
+let metres = null; const METRES = () => metres || (metres = Float32Array.from({ length: 65536 }, (_, n) => H_LO + n * H_STEP));
+
 // places, for floorAt: [{ inside(x, z) -> true on the floor of a mouth in the rock, y }] (desert.js and the checks give it the plan's; without it floorAt is at)
 export function parseLand(buf, mouths = []) {
   if (!(buf instanceof ArrayBuffer)) throw new Error('land: needs an ArrayBuffer');
@@ -58,14 +61,15 @@ export function parseLand(buf, mouths = []) {
   const n = v.getUint32(4, true), nc = v.getUint32(12, true), want = HEAD + n * (ROW + 2 * VV) + nc * VV * COVER + SKY_N * SKY_N;
   if (v.getUint32(8, true) !== TILE_N || buf.byteLength !== want) throw new Error(`land: ${buf.byteLength} bytes, not ${want}: made for another grid? run tools/hub-land.cjs`);
   // copied out, the cover and the sky: a view of the file would keep the whole of it (35 MB) for as long as the land stands, its heights a second time with it
-  const tiles = [], map = new Int16Array(MAP_N * MAP_N).fill(-1), covers = new Uint8Array(buf, HEAD + n * (ROW + 2 * VV), nc * VV * COVER).slice(); let c = HEAD + n * (ROW + 2 * VV), from = 0;
+  // The heights stay as the file has them, two bytes each, and are read through a list of all there can be (METRES)
+  const tiles = [], heights = new Uint16Array(buf, HEAD + n * ROW, n * VV).slice(), Y = METRES(), map = new Int16Array(MAP_N * MAP_N).fill(-1), covers = new Uint8Array(buf, HEAD + n * (ROW + 2 * VV), nc * VV * COVER).slice(); let c = HEAD + n * (ROW + 2 * VV), from = 0;
   for (let k = 0; k < n; k++) {
-    const r = HEAD + k * ROW, x0 = v.getFloat32(r, true), z0 = v.getFloat32(r + 4, true), step = v.getFloat32(r + 8, true), raw = new Uint16Array(buf, HEAD + n * ROW + k * 2 * VV, VV), h = new Float32Array(VV);
-    let lo = Infinity, hi = -Infinity; for (let i = 0; i < VV; i++) { const y = H_LO + raw[i] * H_STEP; h[i] = y; if (y < lo) lo = y; if (y > hi) hi = y; }
+    const r = HEAD + k * ROW, x0 = v.getFloat32(r, true), z0 = v.getFloat32(r + 4, true), step = v.getFloat32(r + 8, true), raw = heights.subarray(k * VV, (k + 1) * VV);
+    let lo = Infinity, hi = -Infinity; for (let i = 0; i < VV; i++) { const y = H_LO + raw[i] * H_STEP; if (y < lo) lo = y; if (y > hi) hi = y; }
     let cover = null; if (v.getUint32(r + 12, true)) { cover = covers.subarray(from, from += VV * COVER); c += VV * COVER; }
     const i0 = Math.round((x0 + HALF) / MIN_TILE), j0 = Math.round((z0 + HALF) / MIN_TILE), m = Math.round(step * TILE_N / MIN_TILE);
     for (let j = j0; j < j0 + m; j++) for (let i = i0; i < i0 + m; i++) map[j * MAP_N + i] = k;
-    tiles.push({ x0, z0, step, size: step * TILE_N, h, cover, lo, hi });
+    let own = null; tiles.push({ x0, z0, step, size: step * TILE_N, raw, get h() { return own || (own = Float32Array.from(raw, (v) => Y[v])); }, cover, lo, hi });   // h: in metres, made for whoever asks and kept; the hub's page never does
   }
   if (map.includes(-1)) throw new Error('land: the tiles leave a hole');
   const sky = new Uint8Array(buf, c, SKY_N * SKY_N).slice();
@@ -74,8 +78,8 @@ export function parseLand(buf, mouths = []) {
   const at = (x, z) => {
     if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error('land: needs a finite x and z');
     const X = Math.min(HALF - 1e-6, Math.max(-HALF, x)), Z = Math.min(HALF - 1e-6, Math.max(-HALF, z)), t = tiles[map[Math.floor((Z + HALF) / MIN_TILE) * MAP_N + Math.floor((X + HALF) / MIN_TILE)]];
-    const px = (X - t.x0) / t.step, pz = (Z - t.z0) / t.step, i = Math.min(TILE_N - 1, Math.max(0, Math.floor(px))), j = Math.min(TILE_N - 1, Math.max(0, Math.floor(pz))), u = px - i, w = pz - j, k = j * V + i, h = t.h, b = h[k + 1], d = h[k + V];
-    return u + w <= 1 ? h[k] + (b - h[k]) * u + (d - h[k]) * w : h[k + V + 1] + (d - h[k + V + 1]) * (1 - u) + (b - h[k + V + 1]) * (1 - w);
+    const px = (X - t.x0) / t.step, pz = (Z - t.z0) / t.step, i = Math.min(TILE_N - 1, Math.max(0, Math.floor(px))), j = Math.min(TILE_N - 1, Math.max(0, Math.floor(pz))), u = px - i, w = pz - j, k = j * V + i, r = t.raw, b = Y[r[k + 1]], d = Y[r[k + V]];
+    if (u + w <= 1) { const a = Y[r[k]]; return a + (b - a) * u + (d - a) * w; } const c = Y[r[k + V + 1]]; return c + (d - c) * (1 - u) + (b - c) * (1 - w);
   };
   const normalAt = (x, z, e = 3) => { const gx = (at(x + e, z) - at(x - e, z)) / (2 * e), gz = (at(x, z + e) - at(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz); return [-gx / l, 1 / l, -gz / l]; };
   const floorAt = (x, z) => { for (const m of mouths) if (m.inside(x, z)) return m.y; return at(x, z); };
@@ -83,7 +87,7 @@ export function parseLand(buf, mouths = []) {
   // one tile as it is drawn, in its own metres (its corner at 0): V x V points, then a skirt, the edge again lower, that hides the gap between two tiles drawn at
   // different detail. On a cliff it hangs down to the lowest point near by: a neighbour drawn with every fourth point runs straight past all that lies between them
   const meshOf = (t) => {
-    const total = VV + 4 * V, position = new Float32Array(total * 3), normal = new Int8Array(total * 4), cover = new Uint8Array(total * 4), { h, step } = t;
+    const total = VV + 4 * V, position = new Float32Array(total * 3), normal = new Int8Array(total * 4), cover = new Uint8Array(total * 4), { step, raw } = t, h = new Float32Array(VV); for (let i = 0; i < VV; i++) h[i] = Y[raw[i]];
     for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) {
       const x = t.x0 + i * step, z = t.z0 + j * step, y = h[k];
       const gx = i > 0 && i < TILE_N ? h[k + 1] - h[k - 1] : at(x + step, z) - at(x - step, z), gz = j > 0 && j < TILE_N ? h[k + V] - h[k - V] : at(x, z + step) - at(x, z - step), l = 127 / Math.hypot(gx, 2 * step, gz);
@@ -100,8 +104,8 @@ export function parseLand(buf, mouths = []) {
   // the heights on one square grid, `cell` m apart (10 by default), for shadowField
   const grid = (cell = 10) => { const N = 2 * HALF / cell + 1, H = new Float32Array(N * N);
     for (const t of tiles) { const i0 = Math.round((t.x0 + HALF) / cell), j0 = Math.round((t.z0 + HALF) / cell), m = Math.round(t.size / cell), k = cell / t.step;
-      for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const px = i * k, pz = j * k, a = Math.min(TILE_N - 1, Math.floor(px)), b = Math.min(TILE_N - 1, Math.floor(pz)), u = px - a, w = pz - b, q = b * V + a;
-        H[(j0 + j) * N + i0 + i] = k >= 1 ? t.h[pz * V + px] : (t.h[q] * (1 - u) + t.h[q + 1] * u) * (1 - w) + (t.h[q + V] * (1 - u) + t.h[q + V + 1] * u) * w; } }
+      for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const px = i * k, pz = j * k, a = Math.min(TILE_N - 1, Math.floor(px)), b = Math.min(TILE_N - 1, Math.floor(pz)), u = px - a, w = pz - b, q = b * V + a, r = t.raw;
+        H[(j0 + j) * N + i0 + i] = k >= 1 ? Y[r[pz * V + px]] : (Y[r[q]] * (1 - u) + Y[r[q + 1]] * u) * (1 - w) + (Y[r[q + V]] * (1 - u) + Y[r[q + V + 1]] * u) * w; } }
     return { H, N, cell }; };
   return { at, normalAt, floorAt, tiles, meshOf, sky, grid };
 }

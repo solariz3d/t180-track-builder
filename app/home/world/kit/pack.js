@@ -21,6 +21,7 @@ import { listLeafed } from './green.js';
 import { Lod } from './place.js';
 import { bound, rowsOf } from './reads.js';
 import { chosenFrom } from '../choosing.js';
+import { mayGo } from '../letgo.js';
 
 const V = new THREE.Vector3(), N3 = new THREE.Matrix3();
 export const matrix4Of = (row) => new THREE.Matrix4().fromArray(matrixOf(row));
@@ -68,7 +69,7 @@ export function* joining(rows, masters, { name = 'joined' } = {}) {
         if (D) { a = D.from + i * D.step; x = D.a[a]; y = D.a[a + 1]; z = D.a[a + 2]; o += 4; f[o] = e[0] * x + e[4] * y + e[8] * z; f[o + 1] = e[1] * x + e[5] * y + e[9] * z; f[o + 2] = e[2] * x + e[6] * y + e[10] * z; f[o + 3] = D.a[a + 3]; } }
       const c = g.index ? g.index.count : p.count; for (let i = 0; i < c; i++) ix[k++] = v + (g.index ? g.index.getX(i) : i); v += p.count; yield; }
     const data = new THREE.InterleavedBuffer(f, S), g = new THREE.BufferGeometry(); let at = 0; for (const [a, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 4], ['aTone', W], ['aOwnY', 1], ['aHome', 4], ...(sides ? [['aSide', 4]] : [])]) { g.setAttribute(a, new THREE.InterleavedBufferAttribute(data, n, at)); at += n; }
-    g.setIndex(new THREE.BufferAttribute(ix, 1)); bound(g); root.userData.shapes.push(g); g.userData.copies = all.map(({ g: of, M }) => ({ of, M })); const m = new THREE.Mesh(g, mat);   // (copies: what was joined, in its order, for one who writes the world for another program)
+    g.setIndex(new THREE.BufferAttribute(ix, 1)); mayGo(bound(g)); root.userData.shapes.push(g); g.userData.copies = all.map(({ g: of, M }) => ({ of, M })); const m = new THREE.Mesh(g, mat);   // (copies: what was joined, in its order, for one who writes the world for another program)
       m.name = `${name}-${mat.name}`; root.add(m); yield; }
   return root;
 }

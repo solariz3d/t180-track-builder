@@ -8,6 +8,7 @@
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { partOf } from '../../kit/index.js';
 import { leafedSoon } from '../../kit/green.js';
+import { mayGoAll } from '../../letgo.js';
 import { heightsAhead } from '../../kit/shadow.js';
 import { pace } from '../aqueduct/mesh.js';
 import { stand, clump, feet, hung } from '../../roadside/ring/beds.js';
@@ -92,7 +93,7 @@ export async function build(ctx, _, kit) {
   if (cars.names.length) { const B = nameBoards(P, cars.names, ctx.light.U.night); own.push(B); B.mesh.geometry.applyMatrix4(out).applyMatrix4(turn); group.add(B.mesh); }
   // ---- what grows on it, an eighth of the way round to a piece, and round its foot ----
   for (const rows of await through(green(P))) { const mid = [0, 1, 2].map((k) => rows.reduce((q, l) => q + l[k], 0) / rows.length); for (const l of rows) for (let k = 0; k < 3; k++) l[k] -= mid[k]; const G = await through(greens(rows)); tris += rows.length * 2;
-    for (const g of Object.values(G)) { own.push(g); g.applyMatrix4(turn); await rest(); } const [mx, mz] = inWorld(P, mid[0], mid[2]); const part = partOf('protos-green', Object.entries(G).map(([surface, geometry]) => ({ surface, geometry }))); for (const { geometry } of part.prims) await leafedSoon(geometry, rest); group.add(kit.many(part, [{ x: mx, y: mid[1], z: mz, yaw: 0, scale: 1 }], { thin: true, shadow: S, wear: WEAR })); await ctx.breathe(); }
+    for (const g of Object.values(G)) { own.push(g); g.applyMatrix4(turn); await rest(); } const [mx, mz] = inWorld(P, mid[0], mid[2]); const part = partOf('protos-green', Object.entries(G).map(([surface, geometry]) => ({ surface, geometry }))); for (const { geometry } of part.prims) await leafedSoon(geometry, rest); group.add(mayGoAll(kit.many(part, [{ x: mx, y: mid[1], z: mz, yaw: 0, scale: 1 }], { thin: true, shadow: S, wear: WEAR }))); await ctx.breathe(); }
   const plants = await stand(foot(P, ctx.land), { kit, TSL: ctx.TSL, land: ctx.land, breathe: ctx.breathe, shadow: S }, { name: 'protos-foot' }); group.add(plants.group);
   const cell = 1, heightAt = await heightsAhead((x, z) => ctx.land.at(x, z), S.center.x, S.center.z, S.radius, cell, rest); await ctx.breathe(); const l0 = P.bridge.from, l1 = P.c - R;
   group.add(S.ground(heightAt, kit.light, { step: cell, feet: [{ x: mid[0] + 9 * Math.cos(P.a), z: mid[2] + 9 * Math.sin(P.a), r: R }] }));

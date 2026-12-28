@@ -86,5 +86,7 @@ test('walls hold him, straight and round; nobody stands on a car; the lost are p
   assert.ok(far > 7.6 && far < 7.65, `${far}`);
   let step = 0, was = null; const down = run(await spawned([FLOOR, car], [0.2, 6, 0.1]), 480, STILL, (s) => { if (was) step = Math.max(step, Math.hypot(s.x - was.x, s.z - was.z)); was = s; });
   assert.ok(down.mode === 'ground' && down.y === 0 && step <= 0.05 + 1e-9, `${JSON.stringify(down)}, ${step} m in a tick`);
-  const gone = run(await spawned([FLOOR], [0, 0, 0], { back: { x: 1, y: 0, z: 2 }, bound: 5 }), 300, JOG, (s) => assert.ok(Math.hypot(s.x, s.z) <= 5)); assert.ok(gone.x === 1);
+  // at the edge of what he may walk he comes to stand and is not put back; one who falls off the world is
+  const edge = run(await spawned([FLOOR], [0, 0, 0], { back: { x: 1, y: 0, z: 2 }, bound: 30 }), 2400, JOG, (s) => assert.ok(Math.hypot(s.x, s.z) <= 30 && s.x !== 1)); assert.ok(Math.hypot(edge.x, edge.z) > 25 && fast(edge) < 0.2, JSON.stringify(edge));
+  let back = false; run(await spawned([box([-3, -1, -3, 3, 0, 3])], [0, 0, 0], { back: { x: 1, y: 0, z: 2 } }), 2400, JOG, (s) => { back = back || (s.x === 1 && Math.abs(s.z - 2) < 0.1); }); assert.ok(back);
 });

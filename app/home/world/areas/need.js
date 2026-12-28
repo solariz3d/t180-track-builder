@@ -22,7 +22,7 @@
 //     by.pick(names)                  the one to make next: by the road, before the eye, where the flight is heading, the near and the large first; then the rest
 //     by.close(name)                  is its close version to be ready: from the eye, from where the flight will be in LEAD s, or from the road
 export const LEAD = 6, ASIDE = 3, BY_ROAD = 0.5, SIGHT = Math.cos(50 * Math.PI / 180);   // s; how much further off a place counts that is not before the eye; how much nearer one by the road; half of what he sees to either side
-export const IN = { r: 62, y: 8.6 }, THERE = { r: 30, half: 8, y: 16 };   // shots looked ahead; m: the hub under its roof, a standing man on which is higher; round the middle of the place behind it, to either side of the way there, and over the sand
+export const IN = { r: 62, y: 8.6 } /* (over the slab and higher than that is the roof, on whichever side of it) */, THERE = { r: 30, half: 8, y: 16 };   // shots looked ahead; m: the hub under its roof, a standing man on which is higher; round the middle of the place behind it, to either side of the way there, and over the sand
 const rowIs = (r) => Array.isArray(r) && r.every((n) => typeof n === 'string');
 import { nearest } from './byhub.js';
 export function createNeed({ table = null, mark = '', all, back = null, coming = () => [] }) {
@@ -30,7 +30,7 @@ export function createNeed({ table = null, mark = '', all, back = null, coming =
   const T = table && table.land === mark && [table.hub, table.protos].every(rowIs) && table.shots && Object.values(table.shots).every(rowIs) ? table : null;
   const of = (shot) => (T ? T.shots[shot] || T.hub : null);
   const out = (p) => (nearest(p) > 1 ? 'out' : 'by');
-  const where = ({ x, y, z }) => { if (Math.hypot(x, z) < IN.r && y < IN.y) return 'hub'; if (!back || y > THERE.y) return out({ x, y, z });
+  const where = ({ x, y, z }) => { const over = Math.hypot(x, z) < IN.r; if (over && y < IN.y) return 'hub'; if (over || !back || y > THERE.y) return out({ x, y, z });
     const on = x * Math.cos(back.a) + z * Math.sin(back.a), off = Math.abs(z * Math.cos(back.a) - x * Math.sin(back.a)); return Math.hypot(on - back.r, off) < THERE.r || (on > 0 && on < back.r && off < THERE.half) ? 'protos' : out({ x, y, z }); };
   const groups = ({ at = 'hub', shot = null } = {}) => { if (!T || at === 'out') return all; const first = at === 'protos' ? [T.protos, T.hub] : at === 'by' ? [T.hub, T.roof || [], T.protos, ...Object.values(T.shots)] : [T.hub];
     return [...first, ...(shot ? [of(shot)] : []), ...coming(Infinity).map(of)]; };

@@ -172,6 +172,7 @@ export function drawTiles({ land, mat, mouthMat, mouths, shapes = tileShapes({ l
     next = choose(eye, next, Math.min(list.length, next + SOME), 1); if (next === list.length) next = 0; };
   // BEFORE A FAR EYE'S FIRST PICTURE: the same choice, MADE of them a call, while nothing is drawn; true once all are there. look() then goes over all of them again and finds them made
   let ahead = 0; const nearing = (eye) => { lens = null; cut = -1; ahead = choose(eye, ahead, list.length, MADE); if (ahead < list.length) return false; ahead = 0; return true; };
+  shapes = null;   // (what is kept below for later would keep all of these numbers too, long after the card has them)
   choose(begun, 0, list.length);
   return { group, look, nearing, whole: () => !shot.on || (cut === shot.n && to >= list.length), dispose: () => geos.forEach((g) => g.dispose()), tris: () => list.reduce((s, l) => s + idx[l.at].count / 3, 0) };
 }

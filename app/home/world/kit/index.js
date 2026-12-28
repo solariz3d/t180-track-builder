@@ -20,6 +20,7 @@ import { sideOf } from '../depth.js';
 import { shot } from '../shotnow.js';
 import { makeSurfaces, noiseInSteps, NAMES } from './surface.js';
 import { createSender } from '../upload.js';
+import { createPicturesGo, mayGo } from '../letgo.js';
 import { readShapes, geo, partOf, makeOne, makeFar, makeMany } from './place.js';
 import { FULL, joined } from './green.js';
 import { checked, listOf, parts } from './list.js';
@@ -75,7 +76,7 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
       for (const [given, prims] of sets) { const skins = [], skin = new Map(), W = wear || {};
         if (!given) for (const { surface } of prims) { const { as = surface, colour, ...o } = W[surface] || {}, key = JSON.stringify([as, Object.entries(o).sort(), !!colour]); let k = skins.findIndex((s) => s.key === key); if (k < 0) k = skins.push({ key, name: as, opts: { ...o, ...(colour ? { colour } : {}) }, base: colour }) - 1; skin.set(surface, [...(colour ? colour.map((v, i) => v / skins[k].base[i]) : [1, 1, 1]), k]); }
         const shape = joined(prims.map((p) => ({ geometry: p.geometry, leaf: isLeaf(p.surface), skin: skin.get(p.surface) || [1, 1, 1, 0] }))), mat = given || sheets.surfaces(skins, { shadow, thin: thin ? FULL : null }); ground.push(shape);
-        for (const some of parts(mine, lists)) { const o = standRows(some, shape, mat, { name: `${part.name}-list`, full: FULL }); ground.push(o.geometry); root.add(throwOn(o, shadow, cast)); } } }
+        for (const some of parts(mine, lists)) { const o = standRows(some, shape, mat, { name: `${part.name}-list`, full: FULL }); ground.push(mayGo(o.geometry)); root.add(throwOn(o, shadow, cast)); } } }
     return root; };
   // joined by surface: one piece for each material, whatever stands in the list. at: metres past which it is this, and nearer than which each square of `tile` metres is drawn as
   // `part` close to; none: this at every distance. far: the shape to join (else the part). dress(surface, isFar): a material of your own, null to leave that part out
@@ -115,8 +116,11 @@ export async function openKit({ renderer, toSun, uniforms = null, shadeOf = null
   // pictures sent to the card before any shader asks for them, SEND bytes a frame over all that is asked: three's compile sends every picture a material wears whole and in the one
   // frame, and a megabyte alone can hold that up for 60 ms while the card is busy. Nothing may wear one before it is whole, so wait for it
   let sender = null; const sending = () => (sender ||= createSender({ renderer, frame: (f) => nextFrame().then(f), budget: SEND }));   // made for the first picture there is to send: shapes and lists need no card
-  const send = async (pics) => { const all = pics.filter(Boolean); if (!all.length || closed) return; await sending().send(all).done.catch((e) => { if (closed) return; console.warn(`the kit's pictures go to the card whole: ${e && e.message || e}`); for (const t of all) t.needsUpdate = true; }); };
-  const ready = async () => { await sheets.ready(); await send(sheets.arrived()); if (closed) return;
+  // letGo: nobody reads them in the page after this, so what it holds of them goes once they are whole on the card (letgo.js)
+  let going = null; const onCard = !!(renderer.backend && renderer.backend.isWebGPUBackend);
+  const send = async (pics, { letGo = false } = {}) => { const all = pics.filter(Boolean); if (!all.length || closed) return; let whole = true; await sending().send(all).done.catch((e) => { whole = false; if (closed) return; console.warn(`the kit's pictures go to the card whole: ${e && e.message || e}`); for (const t of all) t.needsUpdate = true; });
+    if (letGo && whole && onCard && !closed) { going ||= createPicturesGo({ renderer }); for (const t of all) going.watch(t); going.sweep(); } };
+  const ready = async () => { await sheets.ready(); await send(sheets.arrived(), { letGo: true }); if (closed) return;
     // a shadow on hold belongs to a place still being put together: its pieces do not stand where they will yet, and any other place's ready() would draw them where they are now
     const rest = pace(); for (const s of shadows) { const later = s.hold ? [] : s.later || []; if (!s.hold) s.later = []; for (const o of later) { s.add(o); await rest(); if (closed) return; } s.asked = true; }   // (a place of hundreds of pieces is not entered in one frame)
     while (!closed && shadows.some((s) => stale(s) || (s.asked && waiting(s)))) await drawShadows(); };

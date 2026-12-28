@@ -59,7 +59,7 @@ export async function build(ctx, place, kit) {
   const pale = { concrete: { streak: 0.3, dust: 0.3, stain: 'water', tint: [1.02, 0.97, 0.90], low: [3, 0.5] } }, CLEAN = [1.25, 1.24, 1.21];
   const faced = own(faceOf({ THREE, TSL, light: kit.light, grain: cast.grain, marks, half: HALF, high: H, joint: BLOCK, lift: LIFT, shadow: S })), upper = cast.concrete({ tint: CLEAN, shadow: S }), high1 = (o) => dressIn(o, 'concrete', upper), glazed = own(panes({ THREE, TSL, light: kit.light }, { shadow: S }));
   // the face's picture is 25 MB: it goes to the card in bands, a few rows a frame, while the rest is built. Nothing may wear it before it is whole, so the build ends by waiting for it
-  const sent = kit.send([faced.userData.marks]);
+  const sent = kit.send([faced.userData.marks], { letGo: true }).then(() => { if (!faced.userData.marks.image.data.length) marks.data = null; });   // (24 MB)
   // a kilometre off a step of the depth picture is most of a metre, and what lies closer than that on the wall comes and goes in rags: so glass, gates and falling water win over what is right behind them
   const leans = (m) => { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4; return m; }, gated = (o) => { o.traverse((m) => { if (m.isMesh && m.name.endsWith('-gate')) leans(m.material); }); return o; }; leans(glazed);
   const concrete = cast.concrete({ tint: pale.concrete.tint, shadow: S, wet }), sandLies = cast.sand({ shadow: S });
