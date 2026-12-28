@@ -4,15 +4,18 @@
 //
 // A PROP. No car we know has a light version in its folder; one that has (a name with lod_b in it) is read instead of the whole. Of a car's pieces those are kept that rays from all round it meet, the most met first, so what is
 // inside, under or behind is never drawn: LEVELS says how much of that view is kept at which distance. The wheels stay at all of them. One piece throws the shadow, and on a table only near by. Past the last level our plain car stands there.
+// IN THE RING THE ROAD IS ROUND AND A CAR IS STRAIGHT. As the hub does it (app/home/world/roadside/ring/cars.js): the lowest tyre of each axle touches the road, and what comes nearer it than `soft` beyond the axles is laid
+// along it. The points are read out of the player's own car, a mesh a frame, and what has to be laid is made once more: the game keeps one copy of a car's shape for all that show it, so that one is never changed.
 // THE WAY BACK is the plain car: it is in the file and seen until the player's own stands ready, and again if anything here fails. Then the script stops for good, so no error comes twice.
 'use strict';
 const SCRIPT = 'hall_cars.lua', SPIN = 0.36;   // rad/s: the hub's own slow turn (app/home/world/turn.js BASE)
 const LEVELS = [[45, 0.97], [90, 0.9], [160, 0.8]], SHADE = 20;   // m from the eye, told at life size; the share of the view of it that is kept. At 0.8 a wing hangs free and the wheels' covers are gone, which shows at 40 m: so the whole hall has the first. SHADE: m, nearer than this a car on a table throws a shadow
 const RAYS = { round: 12, wide: 10, high: 5, frame: 6 }, WAKE = 400;   // rays about a car, and how many in one frame; m: nearer than this the cars are fetched, one at a time
+const FOOT = { wide: 0.25, long: 0.5, step: 0.005 };   // m: where a tyre's points are looked for round its hub, and of how much of its length the lowest one is taken
 const node = (i) => `FX_CAR_${i}`, plain = (i) => `PLAINCAR_${i}`;
 const word = (w) => { if (!/^[a-z0-9]+$/.test(w)) throw new Error(`hallcars: "${w}" is no word to look for`); return `'${w}'`; }, num = (v) => { if (!Number.isFinite(v)) throw new Error(`hallcars: ${v} is not a number`); return +v.toFixed(4); };
 function scriptOf(stands) {
-  const row = (s, i) => `  { name = '${node(i)}', plain = 'FX_${plain(i)}_?', at = vec3(${s.at.map(num).join(', ')}), scale = ${num(s.scale)}, ${s.want ? `want = { ${s.want.map(word).join(', ')} }, stone = rgbm(${s.stone.map(num).join(', ')}, 1), raise = ${num(s.raise || 0)}` : `spin = ${SPIN}`} },`;
+  const row = (s, i) => `  { name = '${node(i)}', plain = 'FX_${plain(i)}_?', at = vec3(${s.at.map(num).join(', ')}), scale = ${num(s.scale)}, ${s.want ? `want = { ${s.want.map(word).join(', ')} }, stone = rgbm(${s.stone.map(num).join(', ')}, 1), road = { ${['r', 'y', 'z', 'soft', 'ease'].map((k) => `${k} = ${num(s.road[k])}`).join(', ')} }` : `spin = ${SPIN}`} },`;
   return `-- written by the track builder: the player's own cars as props, read out of the player's own game. Without them, or if anything here fails, the plain cars stand
 local SIZE = 1          -- 1: life size; 0.9: a tenth smaller. The cost is the same
 local LEVELS = { ${LEVELS.map(([d, s]) => `{ ${d}, ${s} }`).join(', ')} }
@@ -60,7 +63,7 @@ local function show(s, level)
   for i, m in ipairs(s.meshes) do m:setVisible(level ~= nil and (s.first == nil or s.keep[i] == true or s.first[i] <= LEVELS[level][2])) end
   s.plainly:setVisible(level == nil)
 end
-local function fail(s, own) if own then own:dispose() end; s.plainly:setVisible(true); s.car, s.meshes, busy = nil, nil, nil end
+local function fail(s, own) if own then own:dispose() end; s.plainly:setVisible(true); s.car, s.meshes, s.lay, busy = nil, nil, nil, nil end
 
 local function stand(s, own)
   local lo, hi = own:getLocalAABB()
@@ -68,7 +71,7 @@ local function stand(s, own)
   if #all == 0 or size.z < 3 or size.z > 9 or size.x < 1 or size.x > 4 or size.y < 0.4 or size.y > 3 then return fail(s, own) end
   lo.y = 0   -- a car's model stands on its own ground; the box may leave out its wheels, which hang in nodes of their own
   s.lo, s.hi, s.own, s.meshes = lo, hi, own, {}
-  own:getTransformationRaw():set(mat4x4(vec4(SIZE, 0, 0, 0), vec4(0, SIZE, 0, 0), vec4(0, 0, SIZE, 0), vec4(-(lo.x + hi.x) / 2 * SIZE, s.raise or 0, -(lo.z + hi.z) / 2 * SIZE, 1)))
+  own:getTransformationRaw():set(mat4x4(vec4(SIZE, 0, 0, 0), vec4(0, SIZE, 0, 0), vec4(0, 0, SIZE, 0), vec4(-(lo.x + hi.x) / 2 * SIZE, 0, -(lo.z + hi.z) / 2 * SIZE, 1)))
   all:setShadows(false):excludeFromCubemap(true)
   if s.stone then all:ensureUniqueMaterials()
   else
@@ -79,7 +82,92 @@ local function stand(s, own)
     local m = all:at(i); s.meshes[i] = m
     if s.stone then m:setMaterialTexture('txDiffuse', all:isTransparent(i) and rgbm(0.02, 0.02, 0.02, 1) or s.stone) end
   end
-  show(s, 1); s.wait = 3
+  s.wait = 3
+  if s.road then all:setVisible(false); s.lay = { k = 0, box = {}, feet = {} } else show(s, 1) end   -- the plain one is seen until it lies on the road
+end
+
+-- ---- a car on the round road ----
+-- a mesh's points as the car has them: the twelve numbers of the way from its node to the car's
+local function within(s, node)
+  local w = node:getWorldTransformationRaw():mul(s.lay.back)
+  local a, b, c, d = w.row1, w.row2, w.row3, w.row4
+  return a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z
+end
+-- the four wheels by the names the game itself wants of a car
+local function wheels(s)
+  local l, x = s.lay, 0
+  l.back = s.own:getWorldTransformationRaw():inverse()
+  for i, name in ipairs({ 'WHEEL_LF', 'WHEEL_RF', 'WHEEL_LR', 'WHEEL_RR' }) do
+    local n = s.own:findNodes(name); if #n == 0 then error('it has no ' .. name) end
+    local _, _, _, _, _, _, _, _, _, wx, wy, wz = within(s, n)
+    l.feet[i] = { x = wx, y = wy, z = wz, low = {} }; x = x + wx / 4
+  end
+  local f = l.feet
+  l.x, l.front, l.rear = x, (f[1].z + f[2].z) / 2, (f[3].z + f[4].z) / 2
+  if l.front - l.rear < 1.5 or l.front - l.rear > 6 or math.abs(f[1].x - f[2].x) < 0.8 then error('its wheels stand in no place a car has them') end
+end
+-- how far a mesh reaches, and of what is by a wheel and under its hub the lowest points
+local function feel(s, k)
+  local V = s.meshes[k]:getVertices(); if not V then return end
+  local ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz = within(s, s.meshes[k]:getParent())
+  local raw, feet, floor, abs, huge = V.raw, s.lay.feet, math.floor, math.abs, math.huge
+  local low, from, to = huge, huge, -huge
+  for q = 0, V:size() - 1 do
+    local p = raw[q].pos; local px, py, pz = p.x, p.y, p.z
+    local x, y, z = px * ax + py * bx + pz * cx + dx, px * ay + py * by + pz * cy + dy, px * az + py * bz + pz * cz + dz
+    if y < low then low = y end; if z < from then from = z end; if z > to then to = z end
+    for i = 1, 4 do local f = feet[i]
+      if y < f.y and abs(x - f.x) < ${FOOT.wide} and abs(z - f.z) < ${FOOT.long} then local b = floor(z / ${FOOT.step}); local o = f.low[b]; if not o or y < o[1] then f.low[b] = { y, z } end end
+    end
+  end
+  s.lay.box[k] = { low, from, to }
+end
+-- where the road's middle is, seen from the car, so that the lowest tyre of each axle just touches it
+local function settle(s)
+  local l, r = s.lay, s.road.r / SIZE; local y, z, base = r * 0.98, (l.front + l.rear) / 2, l.front - l.rear
+  local far = function(a, b) local m = 0; for _, i in ipairs({ a, b }) do for _, p in pairs(l.feet[i].low) do m = math.max(m, math.sqrt((y - p[1]) ^ 2 + (z - p[2]) ^ 2)) end end; if m == 0 then error('no tyre where its wheel is') end; return m - r end
+  for _ = 1, 60 do
+    local f, b = far(1, 2), far(3, 4)
+    y, z = y - (f + b) / 2, z + (f - b) / 2 * r / base
+    if math.abs(f) + math.abs(b) < 1e-5 then l.r, l.y, l.z, l.soft, l.ease = r, y, z, s.road.soft / SIZE, s.road.ease / SIZE; return end
+  end
+  error('no place in the ring where both its axles touch the road')
+end
+-- a mesh whose points come too near the road is made again with them laid along it
+local function bend(s, k)
+  local l, b = s.lay, s.lay.box[k]; if not b then return end
+  local far = math.sqrt((l.y - b[1]) ^ 2 + math.max(math.abs(b[2] - l.z), math.abs(b[3] - l.z)) ^ 2)
+  if far <= l.r - ((b[3] > l.front or b[2] < l.rear) and l.soft or 0) then return end
+  local was = s.meshes[k]; local V, I = was:getVertices(), was:getIndices(); if not V or not I then error('a piece of it cannot be read') end
+  local ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz = within(s, was:getParent())
+  local raw, r, Y, Z, front, rear, soft0, ease = V.raw, l.r, l.y, l.z, l.front, l.rear, l.soft, l.ease
+  local sqrt, exp, min, max = math.sqrt, math.exp, math.min, math.max
+  for q = 0, V:size() - 1 do
+    local g = raw[q]; local p, n = g.pos, g.normal; local px, py, pz, nx, ny, nz = p.x, p.y, p.z, n.x, n.y, n.z
+    local x, y, z = px * ax + py * bx + pz * cx + dx, px * ay + py * by + pz * cy + dy, px * az + py * bz + pz * cz + dz
+    local out, v = Y - y, z - Z; local d = sqrt(out * out + v * v)
+    local gap, soft = r - d, soft0 * min(1, max(z - front, rear - z, 0) / ease)
+    local to = gap; if gap < soft then to = soft > 1e-6 and soft * exp((gap - soft) / soft) or max(0, gap) end
+    local m = (r - to) / d
+    p:set(x, Y - out * m, Z + v * m)
+    local mx, my, mz = nx * ax + ny * bx + nz * cx, nx * ay + ny * by + nz * cy, nx * az + ny * bz + nz * cz; local len = max(1e-9, sqrt(mx * mx + my * my + mz * mz))
+    n:set(mx / len, my / len, mz / len)
+  end
+  if ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx) < 0 then local i = I.raw; for q = 0, I:size() - 3, 3 do i[q + 1], i[q + 2] = i[q + 2], i[q + 1] end end   -- a mirrored piece: its faces would look inward
+  -- the paint's own name first, and then the paint: given in any other way it stays black
+  local mesh = s.own:createMesh(s.name .. '_LAID_' .. k, was:materialName(1), V, I, false, true); if not mesh then error('no mesh came back') end
+  mesh:setMaterialsFrom(was); mesh:setMaterialTexture('txDiffuse', was:isTransparent(1) and rgbm(0.02, 0.02, 0.02, 1) or s.stone); mesh:setShadows(false):excludeFromCubemap(true); mesh:setVisible(false)
+  s.meshes[k], s.made = mesh, s.made or {}; s.made[k] = true
+end
+local function layDown(s)
+  if s.wait > 0 then s.wait = s.wait - 1; return end
+  local l, n = s.lay, #s.meshes; if l.k == 0 then wheels(s) end
+  l.k = l.k + 1
+  if l.k <= n then return feel(s, l.k) end
+  if l.k == n + 1 then return settle(s) end
+  if l.k <= 2 * n + 1 then return bend(s, l.k - n - 1) end
+  s.own:getTransformationRaw():set(mat4x4(vec4(SIZE, 0, 0, 0), vec4(0, SIZE, 0, 0), vec4(0, 0, SIZE, 0), vec4(-l.x * SIZE, s.road.y - l.y * SIZE, s.road.z - l.z * SIZE, 1)))
+  s.lay, s.wait = nil, 3; show(s, 1)
 end
 local function fetch(s)
   busy = s
@@ -122,6 +210,10 @@ local function look(s)
   if s.ray < ${RAYS.round * RAYS.wide * RAYS.high} then return end
   local order, sum, run = {}, 0, 0
   s.first, s.keep = {}, {}
+  if s.made then   -- if no ray met any piece that was made here, rays go through those: then all of them are drawn
+    local met = false; for k in pairs(s.made) do if s.hits[k] then met = true end end
+    if not met then for k in pairs(s.made) do s.keep[k] = true end end
+  end
   for k, m in ipairs(s.meshes) do order[k], s.first[k] = k, 2; sum = sum + (s.hits[k] or 0) end
   if sum < 50 then   -- the rays met nothing: then by size, the largest first
     sum = 0; for k, m in ipairs(s.meshes) do local _, r = m:boundingSphere(); s.hits[k] = (r or 0) ^ 2; sum = sum + s.hits[k] end
@@ -141,14 +233,18 @@ local function step()
   for _, s in ipairs(spots) do
     local far = sim.cameraPosition:distance(s.at); local d, level = far / s.scale, nil
     if s.spin and d < 2 * LEVELS[#LEVELS][1] then s.turn:setRotation(vec3(0, 1, 0), (sim.gameTime * s.spin) % (2 * math.pi)) end
-    if s.meshes then
+    if s.meshes and s.lay then level = nil   -- not on its road yet
+    elseif s.meshes then
       for i = #LEVELS, 1, -1 do if d < LEVELS[i][1] * ((s.level and s.level <= i) and 1.1 or 1) then level = i end end
       show(s, level)
       local shade = s.stone ~= nil or d < ${SHADE}
       if s.body and s.shade ~= shade then s.shade = shade; s.body:setShadows(shade) end
     elseif s.car and not s.asked and far < nearest then next, nearest = s, far end
   end
-  if busy then if busy.meshes then look(busy) end elseif next then next.asked = true; fetch(next) end
+  if busy then
+    if busy.lay then local s = busy; local ok, why = pcall(layDown, s); if not ok then ac.log('a car stays plain: ' .. tostring(why)); fail(s, s.own); s.own = nil end
+    elseif busy.meshes then look(busy) end
+  elseif next then next.asked = true; fetch(next) end
 end
 local function giveUp(why)
   dead = true; ac.log('the plain cars stand: ' .. tostring(why))

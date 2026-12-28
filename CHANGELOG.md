@@ -51,6 +51,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **In Assetto Corsa too the three cars drive on the ring over the hub's drive**, all four tyres on its road and nothing in the stone, the plain ones and the player's own. The game's cars were straight ones lifted a little, so
+  nose and tail would have stood up to a metre in the wall. The track's script now finds each installed car its place by its own wheels and lays what would go through the wall along it, on copies of those pieces: the game keeps one
+  shape for all that show a car, so changing that one could have bent the car somebody drives. A car that cannot be read so stays our plain one. `src/export/look/hallcars.js`, `src/export/worldhall.js`,
+  `app/home/world/roadside/ring/cars.js` (`road`).
 - **The aqueduct has its roof of panels, near and far.** They were tipped away from the hub and from the sun, so from the hub each was seen edge on and the sand between them; further off a closed sheet stood for them, and one saw where it began. They lean to the noon sun now, and the far shape has the same panels.
 - **The blue car in the ring is blue again.** Its maker has given its paint another name, and it had come out black.
 - **The track builder opens again.** A file it shares with the program that writes the game's models asked for a module only node has, and the builder stopped before it was up (`src/export/kn5write.js`). A test now starts what the

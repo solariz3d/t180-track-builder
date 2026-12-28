@@ -3,11 +3,12 @@
 // bays read them and cut for stone off the page's thread (cars_cut.js in cars_worker.js); nothing of a car is written anywhere, and each is cut again at every opening. A car
 // that is not installed, or that cannot be cut, is our plain one (cars_plain.js). A place is empty until its car is cut, so no car is ever seen to change into another.
 //
-//   placeCar(spot, car) -> { near, far, rigid, sit, room }
+//   placeCar(spot, car) -> { near, far, rigid, sit, road, room }
 //     spot    one of loop.js CARS: { name, angle, scale, nose }. car: what cutCar or plainCar gives
 //     near, far   the loop's own kind of arrays, in the world's metres. They are one shape: a car is whole from any distance, and there is no place where it changes
 //     rigid   the same points before the ends were laid along the road: the car only turned, scaled and moved
 //     sit     m from the loop's middle to the plane its tyres stand on
+//     road    the road as the car has it, in its own metres at life size: { r, y, z } its radius and its middle, over the tyres' plane and along the car; soft, ease: SOFT and EASE. The game's script lays a car by them too (src/export/look/hallcars.js)
 //     room    { name, reach, far, side, lowest, from, to, tyres }: its furthest point from the loop's middle and which end that is, its widest from the road's middle,
 //             its lowest over the drive, the angles it spans at the loop's middle, the air under each tyre. All metres and radians
 //   carFaults(rooms) -> [what is wrong]      every tyre on the road, nothing through it, inside the kerbs, apart from the next, high over the drive
@@ -52,7 +53,7 @@ export function placeCar(spot, car, { frame = frameOf() } = {}) {
   let reach = 0, end = 'nose', side = 0, lowest = Infinity, from = Infinity, to = -Infinity;
   for (let i = 0; i < n; i++) { const out = laid[3 * i + 1], v = laid[3 * i + 2], r = Math.hypot(out, v), t = a + Math.atan2(v, out); if (r > reach) { reach = r; end = P[3 * i + 2] >= 0 ? 'nose' : 'tail'; } side = Math.max(side, Math.abs(laid[3 * i])); lowest = Math.min(lowest, RING.up + r * Math.sin(t) - LEVEL.road); from = Math.min(from, t); to = Math.max(to, t); }
   const tyres = feet.map((f) => RING.r - f.points.reduce((m, [y, z]) => Math.max(m, Math.hypot(sit - y, z - zo)), 0));
-  return { near, far: near, rigid: world(stiff), sit, room: { name: spot.name, reach, far: end, side, lowest, from, to, tyres } };
+  return { near, far: near, rigid: world(stiff), sit, road: { r: RING.r / k, y: sit / k, z: zo / k, soft: SOFT / k, ease: EASE / k }, room: { name: spot.name, reach, far: end, side, lowest, from, to, tyres } };
 }
 
 export function carFaults(rooms) {
