@@ -36,8 +36,8 @@ function painter(colour, s, metres, seed, cast) {
     return c; };
 }
 // what is left of the runs' dark over the last band, as one colour: nothing, for they fade there
-// A rubbed edge's and a dusty top's colour go in steps of STEP of 255, 2 off at most: with one of each for every tint a place asked for more than the 1,024 colours its picture holds
-const STEP = 5, stepped = (c) => c.map((v) => linear(Math.min(255, Math.round(srgb(v) / STEP) * STEP))), edgeOf = (colour, s) => stepped(mix(colour, s.wearCol, Math.min(1, s.wear))), topOf = (colour, s) => stepped(mix(colour, DUST, Math.min(1, s.dust * SETTLED)));
+// A rubbed edge's and a dusty top's colour go in steps of STEP of 255, 6 off at most: with one of each for every tint a place asked for more than the 1,024 colours its picture holds
+const STEP = 12, stepped = (c) => c.map((v) => linear(Math.min(255, Math.round(srgb(v) / STEP) * STEP))), edgeOf = (colour, s) => stepped(mix(colour, s.wearCol, Math.min(1, s.wear))), topOf = (colour, s) => stepped(mix(colour, DUST, Math.min(1, s.dust * SETTLED)));
 
 // THE HALL'S OWN CONCRETE has no row in the kit's list. Its walls and columns: a joint to every pour, lime under it, faint runs, no desert dirt, for it is looked after (hub/cast.js)
 const CAST = { vary: 0, wear: 0, streak: 0.22, rust: 0, wearCol: [0.55, 0.52, 0.47], low: [0, 0], dust: 0, base: 0 }, HALL = { hub: CAST, 'lower ring': CAST, 'ribs and columns': CAST, pillars: CAST, gate: CAST };
