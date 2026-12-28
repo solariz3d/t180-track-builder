@@ -276,7 +276,7 @@ class T180World extends HTMLElement {
     const pulse = createStep(), room = W.room = createRoom({ now: () => performance.now(), step: pulse.ms }), waits = () => !!W.carFirst || !!(W.asked && W.asked()); let compileMs = COMPILE_OPENING_MS;
     const shares = () => compileMs === COMPILE_SHOWN_MS && room.live() && !waits();
     // three asks for its slice at each step: while the allowance is in force, all of it that is left, or nothing
-    Object.defineProperty(renderer, 'compileYieldInterval', { configurable: true, enumerable: true, get: () => (!shares() ? compileMs : room.has() ? Infinity : 0), set: (v) => { compileMs = v; } });
+    Object.defineProperty(renderer, 'compileYieldInterval', { configurable: true, enumerable: true, get: () => (!shares() ? compileMs : room.has('shaders') ? Infinity : 0), set: (v) => { compileMs = v; } });
     const device = renderer.backend && renderer.backend.device;   // heard at the device itself too: three passes over one that was destroyed
     if (device) { device.lost.then((info) => this._lost(info.reason, info.message)); device.addEventListener('uncapturederror', (e) => { this._gpuError = String((e.error && e.error.message) || e.error).slice(0, 300); }); }
     if (renderer.backend && renderer.backend.isWebGPUBackend) whileOpen(device, () => !!(this._disposed || this._gone));
@@ -511,7 +511,7 @@ class T180World extends HTMLElement {
     // THE FRAME RECORD (walk/record.js), kept while the hub is drawn, its lines in the app's own log (append_input_log: off the main thread, the file's size
     // capped). A car is its slot's number there, never its name
     const record = this._record = createRecord({ write: (text) => this.invoke('append_input_log', { text }), now: () => performance.now() });
-    const sender = createSender({ renderer, frame: (f) => { const go = () => { const t = performance.now(); f(); record.event('sent', performance.now() - t); }, look = () => { if (!shares() || room.has()) go(); else ask(); }, ask = () => requestAnimationFrame(() => { if (shares()) afterThis(look); else go(); }); ask(); } });   // (after the drawing, and where the frame has room)
+    const sender = createSender({ renderer, frame: (f) => { const go = () => { const t = performance.now(); f(); record.event('sent', performance.now() - t); }, look = () => { if (!shares() || room.has('pictures')) go(); else ask(); }, ask = () => requestAnimationFrame(() => { if (shares()) afterThis(look); else go(); }); ask(); } });   // (after the drawing, and where the frame has room)
     this._cleanup.push(() => sender.dispose());
     const mbOf = (pics) => pics.reduce((n, p) => { const im = p.image || {}; return n + (p.isCompressedTexture ? p.mipmaps.reduce((k, m) => k + m.data.byteLength, 0) : (im.width || 0) * (im.height || 0) * 4); }, 0) / 1e6;
     const holdCar = (i) => {

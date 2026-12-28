@@ -505,8 +505,8 @@ All notable changes to this project are recorded here. The format follows
 
 - **The hub's first minute is steadier: one allowance a frame for everything but the drawing** (`app/home/world/room.js`). While the places come in, their pieces, the shaders, the pictures on their way to the graphics card and the held picture of the
   standing world each took a slice of their own, and at 360 pictures a second the drawing leaves room for hardly any of them: every second frame or more was late by one short piece. Now what is left of a frame is shared, a frame with nothing left is
-  let go by untouched, and every fifth is given up whole, so the same work costs far fewer late frames. What is waited for, a car asked for or about to be painted, does not queue.
-- **A skin's png or jpg goes to the graphics card in bands, as the other pictures do** (`app/home/world/upload.js`). It went in one call, up to 67 MB, and that was the longest stop of the first minute.
+  let go by untouched, and every fourth is given up whole. The places take a little longer to come for it. What is waited for, a car asked for or about to be painted, does not queue.
+- **A skin's png or jpg goes to the graphics card in bands, as the other pictures do** (`app/home/world/upload.js`). It went in one call, up to 67 MB.
 - **The three tables of what shows from the hub and in each idle shot are measured anew** (`areas/shows.json`, `outside/shotsees.json`, `outside/seen_from.json`), for the shots there are now. No shot asks for a place any more that the hub does not load for its own view.
 - **The hub no longer lends its world to the track builder.** The builder has a small map of its own now, so the loan and what stood ready for it are gone (`app/home/world/lend.js`).
 - **The three cars in the ring over the drive drive on it.** All four tyres of each touch the road and nothing else holds them; they hung before it on black blocks, leaning. A straight car on a round road would have its nose and tail in the
