@@ -8,6 +8,7 @@ body[data-mode="paint"] .page[data-tab="drive"] .dm > :nth-child(2) { transition
 body[data-mode="paint"] .page[data-tab="drive"] .dm > :nth-child(3) { transition-delay: 90ms, 90ms, 620ms; }
 body[data-mode="paint"] .page[data-tab="drive"] .dm > :nth-child(n+4) { transition-delay: 135ms, 135ms, 620ms; }
 body[data-mode="paint"] header :is(.tabs, #status, h1, .drag) { display: none; }   /* (the bar's own gap is what the window is moved by then) */
+body[data-mode="paint"] header #winctl { order: 1; }   /* the window's own buttons stay at the right, after Save, as on every page of the hub */
 
 #paint-bar { flex: 1 1 auto; display: flex; gap: 8px; align-items: center; min-width: 0; }
 #paint-bar[hidden] { display: none; }

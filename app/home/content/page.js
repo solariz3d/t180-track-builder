@@ -145,7 +145,7 @@ function mount(el, { invoke, home, store = null, drive, paint, build } = {}) {
     };
     const runs = d.skins.length > 0 && !/3D model|driving data|folder/.test((d.trouble || '').replace(/by its folder's name/g, ''));
     return [h('div', { class: 'ct-title' }, h('span', { class: 'disp ct-h' }, d.name || d.id), h('div', { class: 'ct-acts' }, driveButton(d, runs),
-      c.hub(d.id) ? h('button', { type: 'button', class: 'ct-paint', onclick: () => { const k = chosenSkin(d); paint({ car: d.id, skin: k ? k.id : null }); }, title: 'Opens Paint with this car and this skin.' }, 'Paint') : null)),
+      /* the pick is the hub's from here, so the skin that Paint saves is the one shown on coming back */ c.hub(d.id) ? h('button', { type: 'button', class: 'ct-paint', onclick: () => { const k = chosenSkin(d); paint({ car: d.id, skin: k ? k.id : null }); c.pickSkin(null); }, title: 'Opens Paint with this car and this skin.' }, 'Paint') : null)),
     kindLine([d.brand, d.class, d.year, d.country, d.id]), note = h('p', { class: 'message', role: 'status', hidden: true }), fault(d.trouble),
     h('div', { class: 'ct-two' }, h('div', { class: 'ct-pics' }, big, line),
       h('div', { class: 'ct-text' }, d.skins.length ? h('div', { class: 'lab' }, `Skins · ${d.skins.length}`) : null, h('div', { class: 'ct-swatches' }, swatches), facts(d.figures), words(d.description), kindLine([d.author && `by ${d.author}`, d.version && `version ${d.version}`])))];
