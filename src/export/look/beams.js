@@ -6,7 +6,7 @@
 //   litWay({ eye, to, sun, hall })  -> metres of lit air between two points: the shader's own sum in plain numbers, for a test to hold the shader to
 //
 // NOT KEPT: the shafts between leaves and round the spiral, for which the shadow itself would have to be asked at every step.
-// HOW BRIGHT: the hub's own number, AIR for each metre, times its fall round the sun. A white wall in the sun is as bright as gLightColor, as it is there.
+// HOW BRIGHT: the hub's own number, AIR for each metre, times its fall round the sun. A white wall in the sun is as bright as the game's own lightColor, as it is there.
 'use strict';
 const SCRIPT = 'beams.lua', AIR = 0.025, NEAR = 220;   // AIR: hub/sun.js SUN_AIR. NEAR: m from the hall's edge; from further off it is less than can be seen under the roof
 const f = (v) => { if (!Number.isFinite(v)) throw new Error(`beams: ${v} is not a number`); const s = String(+v.toFixed(4)); return /[.e]/.test(s) ? s : `${s}.0`; };
@@ -33,14 +33,14 @@ float4 main(PS_IN pin) {
   float2 room = both(both(float2(0, way), float2(min(y0, y1), max(y0, y1))), within(gEye.xz, d.xz, ${f(H.edge)}));
   if (room.y <= room.x) discard;
   float2 b = d.xz - gLean * d.y;
-  #define DISC(y, r) within(gEye.xz + gLean * ((y) - gEye.y), b, r)
+  #define DISC(high, wide) within(gEye.xz + gLean * ((high) - gEye.y), b, wide)
   float2 hole = both(both(room, DISC(${f(H.ceil)}, ${f(H.open)})), DISC(${f(H.deck)}, ${f(H.open)}));
   float lit = len(hole) - max(0.0, len(both(hole, DISC(${f(H.ring[2])}, ${f(H.ring[1])}))) - len(both(hole, DISC(${f(H.ring[2])}, ${f(H.ring[0])})))) + len(room) - len(both(room, DISC(${f(H.ceil)}, ${f(H.band)})));
   if (lit <= 0.02) discard;
   float c = max(dot(d, gSun), 0.0);
-  return float4(gLightColor.rgb * (lit * gPower * (0.35 + 0.6 * c + 1.6 * pow(c, 6.0))), 1); }`;
+  return float4(gLight * (lit * gPower * (0.35 + 0.6 * c + 1.6 * pow(c, 6.0))), 1); }`;
 const scriptOf = (H) => `-- written by the track builder: the sun in the air of the hub's hall
-local values = { gSun = vec3(0, 1, 0), gEye = vec3(), gLean = vec2(), gPower = 0 }
+local values = { gSun = vec3(0, 1, 0), gEye = vec3(), gLean = vec2(), gLight = rgb(), gPower = 0 }
 local pass = { blendMode = render.BlendMode.BlendAdd, depthMode = render.DepthMode.Off, async = true, cacheKey = 1, values = values, shader = [[
 ${shaderOf(H)}
 ]] }
@@ -65,6 +65,7 @@ render.on('main.track.transparent', function ()
   -- behind the eye there is nothing to draw
   if off > ${f(H.edge + 5)} and (middle - eye):dot(sim.cameraLook) < -${f(H.edge)} then return end
   values.gEye:set(eye)
+  values.gLight:set(sim.lightColor)
   render.fullscreenPass(pass)
 end)
 `;
