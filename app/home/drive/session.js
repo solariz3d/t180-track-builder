@@ -27,8 +27,9 @@
 //   d.spec()                   home.spec() with extra() over it, or null
 //   d.grid()                   home.grid() with each AI's level as launch.rs spreads the range
 //   d.setOpponent(at, { car } | { skin } | { level }), d.clearOpponents()   one opponent of its own, by its place in the grid from 0; all as his own car again. Kept in opts.opponents
-//   d.loadLook()               the track looked at by raceline.rs: state.look { ok, why, notes }; d.noRace() -> why opponents cannot race here, or null
-//   d.drive()                  home.drive(extra()); nothing where noRace() says why
+//   d.loadLook()               the track looked at by raceline.rs: state.look { ok, why, notes }; d.noRace(over) -> why no race can start, or null: a car in the grid without a driver (the scan's
+//                              `driver`, src-tauri/src/driver.rs), or the track's line. d.noDriver(over) -> the first of the two alone; d.racers() -> the cars a grid can be picked from
+//   d.drive(over)              home.drive(extra()), with a car or a track of its own laid over it where one is given
 //   d.loadStats()              home_stats for the current choice (an answer for an older choice is dropped)
 //   d.seedFromCm()             his CM's air and road temperature as the defaults, only when the hub has none saved
 //   d.preset(name) / d.applyPreset(obj) / d.savePreset(name) / d.deletePreset(name) / d.presetFile(name) / d.readPresetText(text)
@@ -80,6 +81,7 @@ const FIELDS = Object.freeze({
   aiLevelMin: { def: 85, range: AI_LEVEL, step: 1 },  // the weakest; the strongest is the Home's aiLevel
 });
 const OPPONENTS_MAX = 31;   // launch.rs MAX_AI
+const NO_DRIVER = 'There are no T-180 opponents to race.';   // launch.rs says the same (driver.rs)
 const CONDITIONS = ['airTemp', 'roadTempCustom', 'roadTemp'];
 
 function ruled(name, v) {
@@ -157,15 +159,17 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
   }
   const setAiLevelMin = (n) => set('aiLevelMin', n);
 
-  function extra() {
+  function extra(over = null) {
     const o = state.opts, r = home.state.race, out = {};
     for (const k of Object.keys(FIELDS)) if (k !== 'untimed') out[k] = o[k];
     out.aiLevel = r.aiLevel;
     if (r.mode === 'practice' && o.untimed) out.minutes = 0;
     // with one opponent picked the whole grid goes as it is shown, car by car; with none launch.rs spreads it as Content Manager does
-    if (r.mode === 'race' && o.opponents.length) { const ai = grid().filter((x) => !x.you); out.opponents = ai.map((x) => ({ car: x.carId, skin: x.skinId || '', level: x.level })); out.aiCount = ai.length; }
+    if (r.mode === 'race' && o.opponents.length) { out.opponents = entries(over); out.aiCount = out.opponents.length; }
     return out;
   }
+  /** The opponents as they go out, one by one. A place with no car picked drives the player's: with `over.car` that is a car the hub may not know, and launch.rs gives it its skins. */
+  const entries = (over = null) => grid().filter((x) => !x.you).map((x) => (over && over.car && !(x.own && !x.gone) ? { car: over.car, skin: '', level: x.level } : { car: x.carId, skin: x.skinId || '', level: x.level }));
   function spec() { const s = home.spec(); return s ? { ...s, ...extra() } : null; }
 
   // ---- the opponents: each its own car, skin and strength where one was picked, else his car, its skins in turn, and the range spread over them ----
@@ -176,7 +180,7 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
     return g.map((x) => {
       if (x.you) return x;
       const at = i++, p = state.opts.opponents[at] || {}, own = p.car ? carOf(p.car) : null, c = own || mine;
-      const row = { ...x, at, picked: !!state.opts.opponents[at], level: p.level == null ? lv[at] : p.level, carId: c.id, car: c.name, skinId: null, skin: null, gone: null };
+      const row = { ...x, at, picked: !!state.opts.opponents[at], own: !!p.car, level: p.level == null ? lv[at] : p.level, carId: c.id, car: c.name, skinId: null, skin: null, gone: null };
       if (p.car && !own) row.gone = p.car;   // it was picked and is no longer installed: his own car takes its place, and the row says so
       const skins = c.skins.map((s) => s.id).sort(); let skin = p.skin && !row.gone && skins.includes(p.skin) ? p.skin : null;
       if (!skin && skins.length) { const t = turns.get(c.id) || 0; turns.set(c.id, t + 1); skin = skins[t % skins.length]; }
@@ -204,9 +208,13 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
     catch (e) { look = { status: 'error', key, ok: null, why: null, notes: [`This track could not be looked at: ${e && e.message ? e.message : e}`] }; }
     return state.look.key === key ? put({ look }, false) : state;   // another track was picked meanwhile
   }
-  /** Why a race cannot be started here, in words, or null. Any other session goes on any track. */
-  const noRace = () => (home.state.race.mode === 'race' && state.look.ok === false ? state.look.why : null);
-  const drive = () => (noRace() ? Promise.resolve(home.state.launch) : home.drive(extra()));
+  // ---- who has a driver (driver.rs, through the scan): the scan lists every car of the T-180 family, so one it does not list has the game's own ----
+  const hasDriver = (id) => { const c = carOf(id); return !c || c.driver; };
+  const racers = () => [...home.state.cars, ...home.state.protos].filter((c) => c.driver);
+  const noDriver = (over = null) => (home.state.race.mode === 'race' && home.driven().car && entries(over).some((x) => !hasDriver(x.car)) ? NO_DRIVER : null);
+  /** Why a race cannot be started, in words, or null. `over`: a car or a track of its own in the place of the chosen one; the look is the chosen track's. Any other session goes. */
+  const noRace = (over = null) => noDriver(over) || (home.state.race.mode === 'race' && state.look.ok === false && !(over && over.track) ? state.look.why : null);
+  const drive = (over = null) => (noRace(over) ? Promise.resolve(home.state.launch) : home.drive({ ...extra(over), ...over }));
 
   // ---- the four stats (E's home_stats): a courtesy, so a failure is said, never thrown ----
   const choiceKey = () => { const c = { ...home.state.choice, ...home.driven() }; return c.car && c.track ? JSON.stringify([c.car, c.track, c.layout || '']) : null; };
@@ -314,7 +322,7 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
   return {
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('DRIVE_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
-    set, setAiLevel, setAiLevelMin, setOpponent, clearOpponents, loadLook, noRace, extra, spec, grid, drive, loadStats, seedFromCm,
+    set, setAiLevel, setAiLevelMin, setOpponent, clearOpponents, loadLook, noRace, noDriver, racers, extra, spec, grid, drive, loadStats, seedFromCm,
     preset, applyPreset, readPresetText, savePreset, deletePreset, presetFile,
   };
 }

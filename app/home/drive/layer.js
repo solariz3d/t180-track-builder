@@ -19,7 +19,7 @@
 //     active        () -> bool, whether Drive is the page shown (Ctrl+G presses DRIVE only then); by default body[data-tab="drive"]
 //     backdrop      optional (look) -> picture URL or null: the placeholder's full-bleed picture for the look worn (<html data-theme>, 'sigil' when none),
 //                   asked again when the look changes; the pictures are the world's (A's), so this folder ships none
-//   mode.session    the session (session.js); mode.drive() presses DRIVE; mode.unmount() takes the mode out and stops its timers
+//   mode.session    the session (session.js); mode.drive() presses DRIVE, drive(over) with a car or a track of its own in the place of the chosen one; mode.unmount() takes the mode out and stops its timers
 // THE ROUND-2 STATES (L320; brief t180_home_launcher.md, "draw the missing states (CM or AC not found, first run)"): Content Manager not found is drawn
 // as a state BEFORE DRIVE (home_scan's cm_found), with a field for the path to Content Manager.exe (launch.rs set_cm_path, remembered); the first run
 // (home.state.firstRun: nothing saved yet) is a welcome in the result's place, off the centre, until "Got it".
@@ -45,6 +45,7 @@ const ERR = {   // launch.rs's kinds, each in words (moved from page.js, L315)
   ac_running: { title: 'Assetto Corsa is already running', text: 'Close the session that is open, then press DRIVE again.' },
   not_installed: { title: 'That car or track is not installed', text: 'Rescan: the list may be older than your install.' },
   no_line: { title: 'No race with opponents here', text: 'Every other session goes on this track.' },
+  no_driver: { title: 'No race', text: 'Every other session goes with this car.' },
   bad_spec: { title: 'The race could not be set up', text: 'Its settings were refused.' },
   no_documents: { title: 'Your Documents folder was not found', text: 'Assetto Corsa keeps its settings and results there.' },
   write_failed: { title: 'The race file could not be written', text: 'The hub writes it in its own data folder.' },
@@ -286,14 +287,15 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     $('grid-head').textContent = g.length ? `The grid, ${g.length} cars ▾` : 'The grid ▾';
     $('grid-same').hidden = !o.opponents.length;
     // drawn anew only when it changed: the list must not close under a hand that is picking from it
-    const cars = [...st.cars, ...st.protos], key = JSON.stringify([g, cars.map((c) => [c.id, c.name])]);
+    const cars = session.racers(), key = JSON.stringify([g, cars.map((c) => [c.id, c.name])]);
     if (list.dataset.key !== key) {
       const held = list.contains(doc.activeElement) ? doc.activeElement.dataset.is : null;
       list.dataset.key = key; list.replaceChildren(...g.map((row) => gridRow(row, cars)));
       if (held) { const back = list.querySelector(`[data-is="${held}"]`); if (back) back.focus(); }
     }
-    const look = ds.look, no = session.noRace(), box = $('race-say');
-    box.replaceChildren(...(no ? [el('div', 'bad', 'No race with opponents here'), el('div', null, no)] : [el('div', 'dim', 'The opponents are the car maker\'s own, and experimental. They do not see other cars.'), ...look.notes.map((t) => el('div', 'warn', t))]));
+    const alone = session.noDriver(), no = session.noRace(), box = $('race-say');
+    box.replaceChildren(...(alone ? [el('div', 'bad', alone)] : no ? [el('div', 'bad', 'No race with opponents here'), el('div', null, no)] : ds.look.notes.map((t) => el('div', 'warn', t))));
+    if (alone) $('grid-fold').hidden = !cars.length && !o.opponents.length;   // nothing to pick from: the grid comes back with the first car that can be raced, and stays while one kept in it can be taken out
   }
   // one car of the grid: his own is told, an opponent's car, skin and strength are picked in its row
   function gridRow(row, cars) {
@@ -438,12 +440,12 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     if (home.state.launch.status !== 'waiting') return;
     pollTimer = setInterval(async () => { const s = await home.poll(); if (s.status !== 'waiting') { clearInterval(pollTimer); pollTimer = null; } }, POLL_MS);
   }
-  async function drive() {
-    if (driving || home.blocked() || session.noRace()) return;
+  async function drive(over = null) {
+    if (driving || home.blocked() || session.noRace(over)) return;
     driving = true; paintDrive(); if (walker && walker.engineOff) walker.engineOff();
     try {
-      if (!fxOn() || typeof fx.lights !== 'function') { await session.drive(); return; }
-      const handed = session.drive();
+      if (!fxOn() || typeof fx.lights !== 'function') { await session.drive(over); return; }
+      const handed = session.drive(over);
       await fx.lights();
       const s = await handed;
       watchResult();
@@ -451,7 +453,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       else if (typeof fx.lightsOff === 'function') fx.lightsOff();
     } finally { driving = false; paint(); watchResult(); }
   }
-  $('drive').onclick = drive;
+  $('drive').onclick = () => drive();
   const onKey = (e) => { if (e.ctrlKey && (e.key === 'g' || e.key === 'G') && isActive()) { e.preventDefault(); drive(); } };
   doc.addEventListener('keydown', onKey);
 

@@ -42,6 +42,7 @@ mod store;
 mod card;
 mod skin;
 mod raceline;
+mod driver;
 
 const TRACK_EXT: &str = "t180track";
 const LIBRARY_FILE: &str = "library.t180lib";

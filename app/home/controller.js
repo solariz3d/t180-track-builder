@@ -107,7 +107,7 @@ function normSkins(list) {
 function normCar(c) {
   const id = c && str(c.id);
   if (!id) return null;
-  return { id, name: str(c.name) || id, brand: str(c.brand), skins: normSkins(c.skins), preview: still(c.preview), previewPath: pathOf(c.preview) };
+  return { id, name: str(c.name) || id, brand: str(c.brand), skins: normSkins(c.skins), preview: still(c.preview), previewPath: pathOf(c.preview), driver: c.driver === true };   // driver: it has one we stand behind (src-tauri/src/driver.rs); not said is no
 }
 function normLayouts(t) {
   const list = Array.isArray(t.layouts) ? t.layouts : [];

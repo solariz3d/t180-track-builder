@@ -1,11 +1,9 @@
 // raceline.rs: A TRACK LOOKED AT BEFORE OPPONENTS ARE SENT ONTO IT. Reads one file, the driving line (ai/fast_lane.ai of the track or of its layout), and says in plain words
-// whether they can start, and what they will not manage. Nothing is written.
+// whether there is anything to follow, and what is out of the ordinary on it. Nothing is written. Who drives is not asked here: driver.rs.
 //
-//   race_look(track, layout) -> { ok, why, notes }     ok false: they would stand at the start for ever, or the line does not read; launch.rs refuses the race with `why`
-//                                                       notes: it can be raced, and this is what may go wrong
+//   race_look(track, layout) -> { ok, why, notes }     ok false: there is no line, or it does not read; launch.rs refuses the race with `why`
+//                                                       notes: it can be raced, and this is what the road has
 //
-// WHAT IS KNOWN OF THEM, by reading the car maker's published opponent script (v0.13.0), none of it seen driving: with no line the car holds its brake for ever; it steers for the middle between the line's two side
-// distances (never less than 1 m from it); it takes its speed from the line's bends alone, so it does not see a gap or a crest coming; it does not see other cars.
 // THE FILE (src/export/ailine.js has the layout): version 7, n, two more; n points of 20 bytes; n once more; n rows of 18 floats, of which 5 and 6 are the sides and 10 the road's up; then a grid, or none.
 use std::fs;
 use std::path::Path;
@@ -19,7 +17,7 @@ const ROW: usize = 72;
 #[derive(serde::Serialize, Debug, PartialEq, Clone)]
 pub struct Look { pub ok: bool, pub why: Option<String>, pub notes: Vec<String> }
 
-const STILL: &str = "opponents would stand still at the start for ever";
+const STILL: &str = "opponents would have nothing to follow";
 
 /// What the bytes of a line say: the notes, or why it cannot be driven by.
 fn read(b: &[u8]) -> Result<Vec<String>, String> {
@@ -46,10 +44,10 @@ fn read(b: &[u8]) -> Result<Vec<String>, String> {
     if usual <= 0.0 { return Err("does not lead anywhere".into()); }
     let gap = steps.iter().any(|d| *d > (6.0 * usual).max(40.0));
     let mut notes = Vec::new();
-    if gap { notes.push("There is a gap in the road here. They do not know it is coming, so they may fall.".to_string()); }
-    if upright { notes.push("This road goes up a wall or overhead. They may fall off there.".to_string()); }
-    if far(at(n - 1), at(0)) > 200.0 { notes.push("The road does not close into a lap, so they may stop or turn round at its end.".to_string()); }
-    if bare * 10 > n { notes.push("The line does not say how wide the road is, so they will follow one another in a single file.".to_string()); }
+    if gap { notes.push("There is a gap in the road here.".to_string()); }
+    if upright { notes.push("This road goes up a wall or overhead.".to_string()); }
+    if far(at(n - 1), at(0)) > 200.0 { notes.push("The road does not close into a lap.".to_string()); }
+    if bare * 10 > n { notes.push("The line does not say how wide the road is.".to_string()); }
     Ok(notes)
 }
 
@@ -106,7 +104,7 @@ pub mod tests {
     fn a_plain_lap_has_nothing_said_about_it() { assert!(notes(&line(&ring(), 5.0, 1.0)).is_empty()); }
 
     #[test]
-    fn each_thing_they_do_not_manage_is_said_alone() {
+    fn each_thing_out_of_the_ordinary_is_said_alone() {
         let one = |b: Vec<u8>, says: &str| { let l = notes(&b); assert!(l.len() == 1 && l[0].contains(says), "{says}: {l:?}"); };
         let mut gap = ring(); gap.drain(10..17); one(line(&gap, 5.0, 1.0), "gap");
         let mut wall = ring(); for (i, y) in [(20, 40.0), (21, 80.0), (22, 40.0)] { wall[i][1] = y; } let l = notes(&line(&wall, 5.0, 1.0)); assert!(l.iter().any(|t| t.contains("up a wall")), "{l:?}");
@@ -126,7 +124,7 @@ pub mod tests {
     fn the_tracks_own_reason_is_said_and_a_layout_has_its_own_line() {
         let ac = std::env::temp_dir().join(format!("t180-raceline-{}", std::process::id())); let _ = fs::remove_dir_all(&ac);
         let t = ac.join("content").join("tracks").join("t"); fs::create_dir_all(t.join("ai")).unwrap(); fs::create_dir_all(t.join("long").join("ai")).unwrap(); fs::create_dir_all(t.join("ui").join("long")).unwrap();
-        assert!(look(&ac, "t", "").why.unwrap().contains("stand still"));
+        assert!(look(&ac, "t", "").why.unwrap().contains("nothing to follow"));
         fs::write(t.join("ai").join(NO_LINE), "They brake too late here.\r\nmore").unwrap();
         assert_eq!(look(&ac, "t", ""), Look { ok: false, why: Some("They brake too late here.".into()), notes: vec![] });
         fs::write(t.join("long").join("ai").join("fast_lane.ai"), line(&ring(), 5.0, 1.0)).unwrap();

@@ -6,7 +6,7 @@ const { createHomeController } = require('../home/controller.js'), D = require('
 
 const SCAN = {
   ac_root: 'C:\\AC',
-  cars: [{ id: 't180_a', name: 'Car A', skins: ['red', 'blue'] }, { id: 't180_b', name: 'Car B', skins: ['s1'] }],
+  cars: [{ id: 't180_a', name: 'Car A', driver: true, skins: ['red', 'blue'] }, { id: 't180_b', name: 'Car B', driver: true, skins: ['s1'] }],
   tracks: [{ id: 'ts1', name: 'L-S1', layouts: [{ id: null, name: 'L-S1', pitboxes: 4 }] }, { id: 'ts2', name: 'L-S2', layouts: [{ id: 'full', name: 'Full', pitboxes: 8 }] }],
 };
 function memStore() { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; }
@@ -52,4 +52,21 @@ test('each track is looked at once, the last one picked is the one that counts, 
 });
 test('a look that fails is said and stops nothing: the native side looks once more at Go', async () => {
   for (const look of [async () => { throw new Error('no drive'); }, async () => null, async () => ({})]) { const { d } = await setup({ look }); await d.loadLook(); assert.equal(d.noRace(), null); assert.match(d.state.look.notes[0], /could not be looked at/); }
+});
+
+// ---- a car whose driver is not ours (the scan's `driver`, src-tauri/src/driver.rs) ----
+const NOT_LISTED = 'a_gt';   // a car the hub does not list is none of the family: the game's own driver has it
+const NONE = { ...SCAN, cars: SCAN.cars.map((c) => ({ ...c, driver: false })) };
+test('a grid or a preset kept with a T-180 in it starts nothing and says why; every other session goes', async () => {
+  const store = memStore(); store.setItem(D.STORE_KEY, JSON.stringify({ opponents: [{ car: 't180_b', skin: 's1', level: 80 }] })); const { d, home, sent } = await setup({ store, scan: NONE });
+  await d.drive(); assert.equal(sent.length, 0, 'the kept grid started'); assert.match(d.noRace(), /no T-180 opponents to race/); d.savePreset('kept'); d.clearOpponents(); await d.drive(); assert.equal(sent.length, 0, 'nor with all in his own car');
+  assert.ok(d.applyPreset(d.state.presets[0]).ok); assert.equal(d.grid()[0].carId, 't180_b', 'the grid itself is kept'); await d.drive(); assert.equal(sent.length, 0); home.setMode('practice'); assert.equal(d.noRace(), null); await d.drive(); assert.equal(sent.length, 1);
+});
+test('one car without a driver in a grid of others is enough, and a scan that does not say counts as none', async () => {
+  const mixed = { ...SCAN, cars: [SCAN.cars[0], { ...SCAN.cars[1], driver: undefined }] }, { d, sent } = await setup({ scan: mixed }); assert.equal(d.noRace(), null); assert.deepEqual(d.racers().map((c) => c.id), ['t180_a']); d.setOpponent(2, { car: 't180_b' }); assert.match(d.noRace(), /no T-180 opponents/); await d.drive(); assert.equal(sent.length, 0);
+});
+test('a car of its own sent from elsewhere in the hub races others like it, unless a T-180 was picked; a track of its own is not held to the look at the chosen one', async () => {
+  const { d, home, sent } = await setup({ scan: NONE, look: async () => ({ ok: false, why: 'No line here.', notes: [] }) }), over = { car: NOT_LISTED, skin: '' }; assert.equal(d.noRace(over), null); await d.drive(over); assert.deepEqual([sent[0].car, sent[0].aiCount, 'opponents' in sent[0]], [NOT_LISTED, 3, false]);
+  home.stopWaiting(); d.setOpponent(1, { level: 75 }); await d.drive(over); home.stopWaiting(); assert.deepEqual(sent[1].opponents.map((o) => [o.car, o.skin, o.level]), [[NOT_LISTED, '', 95], [NOT_LISTED, '', 75], [NOT_LISTED, '', 85]]); d.setOpponent(0, { car: 't180_b' }); await d.drive(over); assert.equal(sent.length, 2); assert.match(d.noRace(over), /no T-180 opponents/);
+  const ours = await setup({ look: async () => ({ ok: false, why: 'No line here.', notes: [] }) }); await ours.d.loadLook(); assert.equal(ours.d.noRace(), 'No line here.'); assert.equal(ours.d.noRace({ track: 'other', layout: '' }), null);
 });

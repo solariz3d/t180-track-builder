@@ -8,6 +8,7 @@
 //             in Content Manager.exe (any other is refused in launch.rs's words)
 //   noac      home_scan finds no Assetto Corsa
 //   notracks  Assetto Corsa found, T-180 cars, no T-180 track
+//   drivers   as ok, and every car has a driver of ours, so a race can be set up: the grid as it is then (noline and rough too)
 //   nonative  every command missing, as in a build before the native side lands
 // home_stats answers in every scenario but nonative (placeholder laps and distances). And a stand-in WORLD (L319), for the intro's pictures and checks:
 // &world=<ms> is ready after that long, &world=never never is, &world=fail fails; it draws nothing (the slot shows its placeholder either way).
@@ -84,7 +85,7 @@ window.T180HomeDemo = function demo(scenario) {
       if (scenario === 'nonative') return missing(cmd);
       if (cmd === 'home_scan') {
         if (scenario === 'noac') return later({ ac_root: null, cars: [], tracks: [] }, 900);
-        const d = scanData();
+        const d = scanData(); if (['drivers', 'noline', 'rough'].includes(scenario)) for (const c of d.cars) c.driver = true;   // as if each had a driver of ours: the grid as it is then
         if (scenario === 'nocm' && !cmGiven) return later({ ...d, cm_found: false }, 900);
         return later(scenario === 'notracks' ? { ...d, tracks: [] } : d, 900);
       }
@@ -93,7 +94,7 @@ window.T180HomeDemo = function demo(scenario) {
         return draw ? later(draw(), 120) : Promise.reject(new Error('no such picture'));
       }
       if (cmd === 'home_stats') return later({ best: { ms: 96911, car: args && args.car, source: 'Content Manager' }, track_best: { ms: 95002, car: 't180_car_b', source: 'Assetto Corsa' }, driven_car_m: 412300, driven_track_m: 96100, notes: [] });
-      if (cmd === 'race_look') return later(scenario === 'noline' ? { ok: false, why: 'This track has no driving line, so opponents would stand still at the start for ever.', notes: [] } : { ok: true, why: null, notes: scenario === 'rough' ? ['There is a gap in the road here. They do not know it is coming, so they may fall.', 'This road goes up a wall or overhead. They may fall off there.'] : [] }, 60);
+      if (cmd === 'race_look') return later(scenario === 'noline' ? { ok: false, why: 'This track has no driving line, so opponents would have nothing to follow.', notes: [] } : { ok: true, why: null, notes: scenario === 'rough' ? ['There is a gap in the road here.', 'This road goes up a wall or overhead.'] : [] }, 60);
       if (cmd === 'music_folder' || cmd === 'music_pick') return later({ folder: 'D:\\Music\\Mine', base: '', files: ['First light.flac', 'Long way round.mp3', 'Salt.wav'], skipped: [], why: null });
       if (cmd === 'home_media') return later({ replays: new Array(7).fill({ name: 'r' }), screenshots: new Array(10).fill({ name: 's' }) });
       if (cmd === 'replays_list') return later(replays.map((r) => ({ ...r })), 200);

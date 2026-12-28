@@ -99,7 +99,7 @@ fn default_road_temp() -> f64 { 36.0 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Kind { NoLine, BadSpec, CmNotFound, AcNotFound, NotInstalled, AcRunning, NoDocuments, WriteFailed, StartFailed }
+pub enum Kind { NoDriver, NoLine, BadSpec, CmNotFound, AcNotFound, NotInstalled, AcRunning, NoDocuments, WriteFailed, StartFailed }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fail { pub kind: Kind, pub message: String }
@@ -289,6 +289,7 @@ pub fn resolve(spec: &RaceSpec, ac: &Path) -> Result<Resolved, Fail> {
     for (i, o) in ai.into_iter().enumerate() {
         let skins = skins_of(ac, &o.car);
         if skins.is_empty() || !content.join("cars").join(&o.car).is_dir() { return missing(format!("the car {} of opponent {} is not installed", o.car, i + 1)); }
+        if !super::driver::stands(ac, &o.car) { return Err(fail(Kind::NoDriver, super::driver::NONE)); }   // whatever the page said
         let skin = if o.skin.is_empty() { let t = turns.entry(o.car.clone()).or_insert(0); *t += 1; skins[(*t - 1) % skins.len()].clone() }
             else if skins.contains(&o.skin) { o.skin } else { return missing(format!("the car {} of opponent {} has no skin {}", o.car, i + 1, o.skin)); };
         grid.push(Opponent { car: o.car, skin, level: o.level });
@@ -522,7 +523,7 @@ pub fn launch_with(spec: &RaceSpec, env: &Env, starter: &dyn Starter) -> Result<
     let cm = env.cm.ok_or_else(|| fail(Kind::CmNotFound, format!("Content Manager was not found: point the hub at {CM_EXE}")))?;
     let ac = env.ac.ok_or_else(|| fail(Kind::AcNotFound, "the Assetto Corsa folder was not found"))?;
     let r = resolve(spec, ac)?;
-    if !r.ai.is_empty() { if let Some(why) = super::raceline::look(ac, &r.track, &r.layout).why { return Err(fail(Kind::NoLine, why)); } }   // whatever the page said: without a line they never start
+    if !r.ai.is_empty() { if let Some(why) = super::raceline::look(ac, &r.track, &r.layout).why { return Err(fail(Kind::NoLine, why)); } }   // whatever the page said: without a line there is nothing to follow
     let docs = env.docs.ok_or_else(|| fail(Kind::NoDocuments, "no Documents folder, where Assetto Corsa keeps its results"))?;
     if env.ac_running { return Err(fail(Kind::AcRunning, "Assetto Corsa is already running")); }
     let player = player_from(fs::read_to_string(docs.join("cfg").join("race.ini")).ok().as_deref());
@@ -629,6 +630,7 @@ mod tests {
         let ac = d.join("ac");
         for s in ["blue", "red"] { fs::create_dir_all(ac.join("content").join("cars").join("t180_x").join("skins").join(s)).unwrap(); }
         fs::create_dir_all(ac.join("content").join("cars").join("t180_y").join("skins").join("only")).unwrap();
+        for (car, skin) in [("gt_x", "blue"), ("gt_x", "red"), ("gt_y", "only")] { fs::create_dir_all(ac.join("content").join("cars").join(car).join("skins").join(skin)).unwrap(); }   // outside the family: opponents
         fs::create_dir_all(ac.join("content").join("tracks").join("some_track").join("long")).unwrap();
         let ai = ac.join("content").join("tracks").join("some_track").join("long").join("ai"); fs::create_dir_all(&ai).unwrap();
         fs::write(ai.join("fast_lane.ai"), crate::raceline::tests::line(&crate::raceline::tests::ring(), 5.0, 1.0)).unwrap();   // (a race with opponents needs a driving line now)
@@ -650,7 +652,7 @@ mod tests {
     /// The test race with `extra` laid over it, through serde as the page sends it.
     fn spec_with(extra: serde_json::Value) -> RaceSpec {
         let mut j = serde_json::json!({ "car": "t180_x", "track": "some_track", "layout": "long", "session": "race",
-            "laps": 3, "aiCount": 2, "aiLevel": 95, "aiCar": "t180_y", "hour": 15.5, "weather": "3_clear" });
+            "laps": 3, "aiCount": 2, "aiLevel": 95, "aiCar": "gt_y", "hour": 15.5, "weather": "3_clear" });
         for (k, v) in extra.as_object().unwrap() { j[k] = v.clone(); }
         serde_json::from_value(j).unwrap()
     }
@@ -707,7 +709,7 @@ mod tests {
         assert_eq!(key(&ini, "CAR_0", "DRIVER_NAME"), Some("Test Driver"), "the player as the user's own race.ini names them");
         assert_eq!(key(&ini, "CAR_0", "NATIONALITY"), Some("JPN"));
         for i in ["CAR_1", "CAR_2"] {
-            assert_eq!(key(&ini, i, "MODEL"), Some("t180_y"));
+            assert_eq!(key(&ini, i, "MODEL"), Some("gt_y"));
             assert_eq!(key(&ini, i, "SKIN"), Some("only"));
         }
         // amended, the same rule: the default range 85-95 over two cars is 95 then 85
@@ -1159,21 +1161,21 @@ mod tests {
 
     #[test]
     fn each_opponent_has_its_own_car_skin_and_strength_in_the_file() {
-        let ask = serde_json::json!({ "aiCount": 9, "aiCar": "not_there", "opponents": [{ "car": "t180_y", "skin": "only", "level": 71 }, { "car": "t180_x", "skin": "red", "level": 100 }, { "car": "t180_x", "level": 88 }, { "car": "t180_y" }, { "car": "t180_x", "level": 80 }] });
-        assert_eq!(grid_of(ask.clone()), [row("t180_y", "only", "71"), row("t180_x", "red", "100"), row("t180_x", "blue", "88"), row("t180_y", "only", "95"), row("t180_x", "red", "80")]);
+        let ask = serde_json::json!({ "aiCount": 9, "aiCar": "not_there", "opponents": [{ "car": "gt_y", "skin": "only", "level": 71 }, { "car": "gt_x", "skin": "red", "level": 100 }, { "car": "gt_x", "level": 88 }, { "car": "gt_y" }, { "car": "gt_x", "level": 80 }] });
+        assert_eq!(grid_of(ask.clone()), [row("gt_y", "only", "71"), row("gt_x", "red", "100"), row("gt_x", "blue", "88"), row("gt_y", "only", "95"), row("gt_x", "red", "80")]);
         assert_eq!(key(&ini_for(ask), "RACE", "AI_LEVEL"), Some("100"), "each has its own, so the race's says nothing");
-        assert_eq!(grid_of(serde_json::json!({ "opponents": [{ "car": "t180_x", "skin": "red", "level": 70 }] })), [row("t180_x", "red", "70")]);
+        assert_eq!(grid_of(serde_json::json!({ "opponents": [{ "car": "gt_x", "skin": "red", "level": 70 }] })), [row("gt_x", "red", "70")]);
         assert_eq!(grid_of(serde_json::json!({ "aiCount": 0, "opponents": [] })), []);
     }
 
     #[test]
     fn an_opponent_that_cannot_be_is_refused_by_its_place_in_the_grid() {
-        let with = |o: serde_json::Value| serde_json::json!({ "opponents": [{ "car": "t180_x" }, o] });
-        for (o, kind) in [(serde_json::json!({ "car": "gone" }), Kind::NotInstalled), (serde_json::json!({ "car": "t180_x", "skin": "gone" }), Kind::NotInstalled), (serde_json::json!({ "car": "../x" }), Kind::BadSpec), (serde_json::json!({ "car": "t180_x", "skin": "a\r\nb" }), Kind::BadSpec), (serde_json::json!({ "car": "t180_x", "level": 69 }), Kind::BadSpec), (serde_json::json!({ "car": "t180_x", "level": 101 }), Kind::BadSpec)] {
+        let with = |o: serde_json::Value| serde_json::json!({ "opponents": [{ "car": "gt_x" }, o] });
+        for (o, kind) in [(serde_json::json!({ "car": "gone" }), Kind::NotInstalled), (serde_json::json!({ "car": "gt_x", "skin": "gone" }), Kind::NotInstalled), (serde_json::json!({ "car": "../x" }), Kind::BadSpec), (serde_json::json!({ "car": "gt_x", "skin": "a\r\nb" }), Kind::BadSpec), (serde_json::json!({ "car": "gt_x", "level": 69 }), Kind::BadSpec), (serde_json::json!({ "car": "gt_x", "level": 101 }), Kind::BadSpec)] {
             let (d, ac, _, _) = fake(&format!("o{}", next())); let e = resolve(&spec_with(with(o.clone())), &ac).unwrap_err(); assert_eq!(e.kind, kind, "{o}"); assert!(e.message.contains("opponent 2"), "{}", e.message); let _ = fs::remove_dir_all(&d);
         }
-        let many: Vec<_> = (0..=MAX_AI).map(|_| serde_json::json!({ "car": "t180_x" })).collect(); assert_eq!(refused(serde_json::json!({ "opponents": many })), Kind::BadSpec);
-        assert_eq!(refused(serde_json::json!({ "session": "hotlap", "aiCount": 0, "opponents": [{ "car": "t180_x" }] })), Kind::BadSpec);
+        let many: Vec<_> = (0..=MAX_AI).map(|_| serde_json::json!({ "car": "gt_x" })).collect(); assert_eq!(refused(serde_json::json!({ "opponents": many })), Kind::BadSpec);
+        assert_eq!(refused(serde_json::json!({ "session": "hotlap", "aiCount": 0, "opponents": [{ "car": "gt_x" }] })), Kind::BadSpec);
     }
 
     #[test]
@@ -1188,10 +1190,25 @@ mod tests {
     fn go_with_opponents_and_no_line_starts_nothing_and_says_why_and_alone_it_goes() {
         let (d, ac, data, docs) = fake("noline"); let cm = cm_in(&d); fs::remove_file(ac.join("content").join("tracks").join("some_track").join("long").join("ai").join("fast_lane.ai")).unwrap();
         let env = Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: Some(&cm), ac_running: false, send_assists: false }; let m = mock();
-        let e = launch_with(&spec(), &env, &m).unwrap_err(); assert_eq!(e.kind, Kind::NoLine); assert!(e.message.contains("stand still"), "{}", e.message);
+        let e = launch_with(&spec(), &env, &m).unwrap_err(); assert_eq!(e.kind, Kind::NoLine); assert!(e.message.contains("nothing to follow"), "{}", e.message);
         assert!(m.seen.borrow().is_empty()); assert!(!data.join(LAUNCH_DIR).exists());
         launch_with(&spec_with(serde_json::json!({ "session": "practice", "minutes": 5, "laps": 0, "aiCount": 0 })), &env, &m).unwrap(); assert_eq!(m.seen.borrow().len(), 1);
         fs::remove_dir_all(&d).unwrap();
     }
 
+    #[test]
+    fn a_race_never_starts_with_a_car_in_an_opponents_place_that_has_no_driver_of_ours() {
+        let (d, ac, data, docs) = fake("nodriver"); let cm = cm_in(&d); let env = Env { data: &data, ac: Some(&ac), docs: Some(&docs), cm: Some(&cm), ac_running: false, send_assists: false };
+        let cars = ac.join("content").join("cars"); let put = |id: &str, ui: &str| { fs::create_dir_all(cars.join(id).join("skins").join("only")).unwrap(); fs::create_dir_all(cars.join(id).join("ui")).unwrap(); fs::write(cars.join(id).join("ui").join("ui_car.json"), ui).unwrap(); };
+        put("gt_z", r#"{"name":"A GT"}"#); put("by_tag", r#"{"name":"One","tags":["T180"]}"#); put("by_name", r#"{"name":"A T-180"}"#); put("x_proto_y", r#"{"name":"Two","tags":["WRL"]}"#); put("x_s125", r#"{"name":"Three","tags":["WRL"]}"#);
+        let with = |car: &str| serde_json::json!({ "opponents": [{ "car": "gt_z" }, { "car": car }] });
+        let mut went = Vec::new();
+        for (what, ask) in [("one named for all", serde_json::json!({ "aiCar": "t180_y" })), ("the player's own", serde_json::json!({ "aiCar": "" })), ("one in a saved grid", with("t180_x")), ("by its tag", with("by_tag")), ("by its name", with("by_name")), ("in other letters", with("T180_X")), ("a proto", with("x_proto_y")), ("the beginners' car", with("x_s125")),
+            ("in a practice", serde_json::json!({ "session": "practice", "minutes": 5, "laps": 0, "aiCount": 1, "aiCar": "t180_y" }))] {
+            let m = mock(); match launch_with(&spec_with(ask), &env, &m) { Ok(_) => went.push(what), Err(e) => { assert_eq!(serde_json::to_value(e.kind).unwrap(), "no_driver", "{what}: {}", e.message); assert!(e.message.contains("no T-180 opponents to race"), "{what}: {}", e.message); assert!(m.seen.borrow().is_empty()); } }
+        }
+        assert!(went.is_empty(), "these started: {went:?}"); assert!(!data.join(LAUNCH_DIR).exists(), "nothing was written");
+        let m = mock(); launch_with(&spec_with(with("gt_z")), &env, &m).unwrap(); assert_eq!(m.seen.borrow().len(), 1, "cars with the game's own driver are raced as before, from a T-180 too");
+        fs::remove_dir_all(&d).unwrap();
+    }
 }
