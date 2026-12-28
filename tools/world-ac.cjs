@@ -19,7 +19,7 @@
 // Every number it prints about a file is read back out of that file, not remembered from writing it. It writes only into --out, and no file that is there already
 // unless --again is said.
 const fs = require('node:fs'), path = require('node:path'), v8 = require('node:v8'), { spawn } = require('node:child_process');
-const { writeKn5 } = require('../src/export/kn5write.js'), { encodeDds } = require('../src/texture/dds.js'), { packDds } = require('../src/export/worldpictures.js'), POINTS = require('../src/export/worldpoints.js'), { readKn5 } = require('./kn5.cjs'), { checkMarkers } = require('../src/export/markers.js'), { modelsIni, surfacesIni } = require('../src/export/trackfiles.js'), { withDesert } = require('../src/export/desertground.js'), { withDirt } = require('../src/export/dirtroad.js');
+const { writeKn5, writeKn5To } = require('../src/export/kn5write.js'), { encodeDds } = require('../src/texture/dds.js'), { packDds } = require('../src/export/worldpictures.js'), POINTS = require('../src/export/worldpoints.js'), { readKn5 } = require('./kn5.cjs'), { checkMarkers } = require('../src/export/markers.js'), { modelsIni, surfacesIni } = require('../src/export/trackfiles.js'), { withDesert } = require('../src/export/desertground.js'), { withDirt } = require('../src/export/dirtroad.js');
 const LAND = require('../src/export/worldland.js'), SKIN = require('../src/export/worldskin.js'), PLACE = require('../src/export/worldplace.js'), WHOLE = require('../src/export/worldwhole.js'), WRITE = require('../src/export/worldwrite.js'), DRESS = require('../src/export/worldlook.js'), HIDE = require('../src/export/worldhide.js'), { openLight } = require('../src/export/look/light.js'), PITS = require('../src/export/worldpits.js'), AIR = require('../src/export/air/style.js'), HAZE = require('../src/export/air/haze.js'), SCRIPT = require('../src/export/worldscript.js'), PARTS = require('../src/export/worldparts.js'), JOINS = require('../src/export/worldjoins.js'), { openLook } = require('../src/export/look/index.js');
 const HOME = path.join(__dirname, '../app/home/world/outside'), I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], LIMIT = 32768, FAR_END = 20000, GREY = [0.35, 0.33, 0.31];
 const PLAIN_AT = [1500, 1500], BUTTE = 1;   // where the plain tile is taken, m; which of land.js BUTTES
@@ -91,7 +91,7 @@ function pad() {
   return { mesh, spots: [at('AC_START_0', 3, 0), at('AC_START_1', -3, -8), at('AC_PIT_0', 14, -30), at('AC_PIT_1', 14, -20), at('AC_HOTLAP_START_0', 0, -50), at('AC_TIME_0_L', 10, 12), at('AC_TIME_0_R', -10, 12)] };
 }
 
-function writeOnce(out, name, again, scene) { const file = path.join(out, name); if (fs.existsSync(file) && !again) throw new Error(`world-ac: ${file} is already there; --again writes over it`); fs.writeFileSync(`${file}.part`, writeKn5(scene)); fs.renameSync(`${file}.part`, file); return tell(file); }   // (a file has its name once it is whole)
+function writeOnce(out, name, again, scene) { const file = path.join(out, name); if (fs.existsSync(file) && !again) throw new Error(`world-ac: ${file} is already there; --again writes over it`); writeKn5To(scene, `${file}.part`); fs.renameSync(`${file}.part`, file); return tell(file); }   // (a file has its name once it is whole)
 // all that is drawn of the land, its far versions joined, each copy told when the next one is there
 function drawnLand(list, cell) {
   const joined = new Map(); if (cell > 0) { for (const { mesh: q, from } of LAND.joinFar(list)) for (const m of from) joined.set(m, q); }
