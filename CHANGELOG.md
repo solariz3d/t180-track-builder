@@ -70,6 +70,8 @@ All notable changes to this project are recorded here. The format follows
   skin made since without one of them has it read then.
 - **A car keeps its reflection in its turntable while its pictures change.** Its full pictures come with materials of their own, and each waited in one line with the places outside before the mirror took it. A material whose shader the mirror has already is taken at
   once. `app/home/world/themes/og.js`, `shaderKey`.
+- The rods of the lamp over the beginners' car came up through the ramp above it. They end inside its slab now.
+- The hub starts with its music at 30 and its cars at 50. It kept the volumes of an earlier version for anyone who had opened it before, though they had never set them; the new starting levels now reach them, and a level that was set stays.
 - **Leaves stop no car in the world written for Assetto Corsa.** The crowns in the hub's garden and on its ring, the crops of the farms and the weeds between the solar panels were hit like a wall, some 1.7 million faces of them, for only leaves made in one of three ways were known as such. What moves in the wind now gives way; trunks and stems stay solid (`src/export/worldhit.js` `standing`). The balls and green shapes that stand for plants from afar are no walls either, which floated over the streets of the town as solid crowns; under them the tree's own trunk is hit.
 - **What grows near the road is drawn in Assetto Corsa again.** Bushes, crops and leaves within 60 m or so wore the game's grass shader so that they would move in the wind, and the Shaders Patch hides
   whatever wears it on a track without grass settings: they were not there at all. They wear the still leaf now, as the far ones do, and stand still. `src/export/look/wind.js`.
