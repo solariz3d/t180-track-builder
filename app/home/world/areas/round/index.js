@@ -4,6 +4,7 @@
 import * as THREE from '../../../../vendor/three/build/three.webgpu.js';
 import { partOf, geo } from '../../kit/index.js';
 import { leafedSoon } from '../../kit/green.js';
+import { mayGoAll } from '../../letgo.js';
 import { heightsAhead } from '../../kit/shadow.js';
 import { pace } from '../aqueduct/mesh.js';
 import { stand } from '../../roadside/ring/beds.js';
@@ -62,7 +63,7 @@ export async function build(ctx, place, kit) {
   if (P.half) for (const T of TRAYS) { const g = ringOf([[T.r + 2.45, T.y - 0.015], [T.r + 2.58, T.y - 0.015]], 54, -Math.PI / 2 - P.half, -Math.PI / 2 + P.half), m = new THREE.Mesh(g, kit.glow(WARM, { power: 3.2, night: true })); own.push(g); m.userData.noShadow = true; m.name = 'round-line'; group.add(m); await rest(); }
 
   if (P.half) for (const rows of await through(trays(P))) { const mid = [0, 1, 2].map((k) => rows.reduce((q, l) => q + l[k], 0) / rows.length); for (const l of rows) for (let k = 0; k < 3; k++) l[k] -= mid[k]; const G = await through(greens(rows)); tris += rows.length * 2; own.push(...Object.values(G));
-    const part = partOf('round-green', Object.entries(G).map(([surface, geometry]) => ({ surface, geometry }))); for (const { geometry } of part.prims) await leafedSoon(geometry, rest); group.add(kit.many(part, [{ x: mid[0], y: mid[1], z: mid[2], yaw: 0, scale: 1 }], { thin: true, shadow: S, wear: LEAVES })); await ctx.breathe(); }
+    const part = partOf('round-green', Object.entries(G).map(([surface, geometry]) => ({ surface, geometry }))); for (const { geometry } of part.prims) await leafedSoon(geometry, rest); group.add(mayGoAll(kit.many(part, [{ x: mid[0], y: mid[1], z: mid[2], yaw: 0, scale: 1 }], { thin: true, shadow: S, wear: LEAVES }))); await ctx.breathe(); }
   const plants = await stand(ground(P, { name, land: ctx.land, y0: place.y, toWorld: (x, z) => toWorld(place, x, z) }), { kit, TSL: ctx.TSL, land: ctx.land, breathe: ctx.breathe, shadow: S }, { name: `${name}-foot` }); world.add(plants.group);
 
   const heightAt = await heightsAhead((x, z) => ctx.land.at(x, z), S.center.x, S.center.z, S.radius, 1.25, rest), feet = [{ x: place.x, z: place.z, r: P.walk.r }, ...(P.half ? [-0.6, -0.3, 0, 0.3, 0.6].map((a) => { const [x, z] = toWorld(place, -40 * Math.sin(a), -40 * Math.cos(a)); return { x, z, r: 8 }; }) : P.vaults.map((v) => { const [x, z] = toWorld(place, v.x, v.z); return { x, z, w: 17 * v.k, d: 11 * v.k, yaw: yaw }; }))];

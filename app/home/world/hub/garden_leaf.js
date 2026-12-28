@@ -17,6 +17,7 @@ import { SUN_I, fallTo } from './sun.js';
 import { FULL, LEAST, thinned, thinDraws } from '../kit/thin.js';
 import { sway, flutter, blows } from '../kit/wind.js';
 import { whole } from '../roadside/lay.js';
+import { mayGo } from '../letgo.js';
 import { from } from '../kit/wood.js';
 import { scan, wears } from './scans.js';
 const { Fn, If, Discard, dFdx, dFdy, floor, cross, sqrt, sign, float, vec2, vec3, vec4, uv, positionWorld, positionLocal, normalLocal, modelWorldMatrix, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, normalize, dot, abs, fract, sin, length, smoothstep, mix, pow, hash, max, min, select, attribute, varying, step, fwidth, atan } = TSL;
@@ -162,6 +163,6 @@ export function* leafSteps(groups, mat, r) {
     const n = rows.length, geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), im = new THREE.InstancedMesh(geo, mat, n), at = new Float32Array(n * 4), seat = new Float32Array(n * 4), root = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) { if (i % 4000 === 3999) yield; const l = rows[i]; Z.set(l[3], l[4], l[5]); Y.set(l[6], l[7], l[8]); Y.addScaledVector(Z, -Y.dot(Z)); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0).cross(Z); Y.normalize();
       X.crossVectors(Y, Z).normalize(); im.setMatrixAt(i, M.makeBasis(X.multiplyScalar(l[9]), Y.multiplyScalar(l[10]), Z).setPosition(P.set(l[0], l[1], l[2]).sub(C))); at.set([l[11], l[12], Math.min(1, l[13]), r()], i * 4); P.addScaledVector(Y, 0.5); seat.set([P.x, P.y, P.z, (i + 0.5) / n], i * 4); root.set(l[14], i * 4); }
-    geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4)); geo.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seat, 4)); geo.setAttribute('aRoot', new THREE.InstancedBufferAttribute(root, 4)); { const own = Float32Array.from([...new Set(rows.map((l) => l[14]))].flat()); im.userData.blows = blows(() => own); } im.computeBoundingSphere(); im.userData.shadowCut = shadowCut; im.name = `hub-green-${name}`; im.position.copy(C); out.push(thinDraws(im, wholeFor)); yield; }
+    geo.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(at, 4)); geo.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seat, 4)); geo.setAttribute('aRoot', new THREE.InstancedBufferAttribute(root, 4)); { const own = Float32Array.from([...new Set(rows.map((l) => l[14]))].flat()); im.userData.blows = blows(() => own); } mayGo(geo, { instanced: true }); im.computeBoundingSphere(); im.userData.shadowCut = shadowCut; im.name = `hub-green-${name}`; im.position.copy(C); out.push(thinDraws(im, wholeFor)); yield; }
   return out;
 }

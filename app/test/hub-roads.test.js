@@ -46,7 +46,8 @@ function faults(S, m) {
   let run = 0, y0 = S.sand;
   for (const off of [0, -half + 0.01, half - 0.01]) { run = 0; let py = null, px = null; y0 = S.sand;
     way.forEach(([x, z, h, want], i) => { const X = x - Math.sin(h) * off, Z1 = z + Math.cos(h) * off; if (y0 > 7 && Math.hypot(X, Z1) > S.openR - 0.005) return;   // past the opening's edge it is the roof
-      const y = H(X, Z1, want === null ? y0 : want); const where = `${i} (${X.toFixed(2)}, ${Z1.toFixed(2)})`;
+      const w = want === null ? y0 : want, y = H(X, Z1, w) ?? H(X * (1 - 1e-5), Z1 * (1 - 1e-5), w);   // (a millimetre further in: the way's last point lies on the surface's own edge, where a rounding decides)
+      const where = `${i} (${X.toFixed(2)}, ${Z1.toFixed(2)})`;
       if (y === null) { say('gap', 'nothing under ' + where); py = null; return; }
       const d = px ? Math.hypot(X - px[0], Z1 - px[1]) : 0; run += d; if (py !== null && Math.abs(y - py) > 0.004 + 0.13 * d) say('step', `${(1000 * (y - py)).toFixed(1)} mm in ${d.toFixed(2)} m at ${where}`);
       if (want !== null && Math.abs(y - want) > 0.003 + (off ? 0.002 : 0)) say('height', `${(1000 * (y - want)).toFixed(1)} mm off at ${where}`);

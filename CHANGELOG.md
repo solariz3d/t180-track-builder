@@ -51,6 +51,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **On one strip of the hub's roof two of the stores and the sand fence were not there until you had been elsewhere.** Over the way to the round place the roof counted as that way, and what shows from the roof was not asked for
+  (`areas/need.js`).
+- **A shape whose numbers the page had let go of was drawn even where rock hides it,** because the table of what is hidden knew it by its points. A few of them are kept with it now (`outside/points.js`).
 - **The aqueduct has its roof of panels, near and far.** They were tipped away from the hub and from the sun, so from the hub each was seen edge on and the sand between them; further off a closed sheet stood for them, and one saw where it began. They lean to the noon sun now, and the far shape has the same panels.
 - **The blue car in the ring is blue again.** Its maker has given its paint another name, and it had come out black.
 - **The track builder opens again.** A file it shares with the program that writes the game's models asked for a module only node has, and the builder stopped before it was up (`src/export/kn5write.js`). A test now starts what the
@@ -500,6 +503,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub no longer holds what stands beside every road before you go there.** Rails, walls, signs and loose stones near by lay in the hub's memory for all of its roads, over 400 MB, though the eye never comes near most of
+  them. They are kept on this PC already; now a square of them is read as the eye comes within 150 m of needing it, and let go once it has been well away for ten seconds. Until it is there the square is drawn as from afar. Where
+  nothing can be kept, or the copy turns out spoiled, all of it is worked out and held as before. The land's heights take half the room, to the same number, and shapes and pictures that nobody reads again go once the
+  graphics card has them. The track builder and the writing of the world for Assetto Corsa hold everything as they did. The first opening after this works the roadsides out anew, once. (`outside/made_ask.js`, `made_worker.js`,
+  `roadside/index.js`, `letgo.js` `mayGo`)
 - **The three tables of what shows from the hub and in each idle shot are measured anew** (`areas/shows.json`, `outside/shotsees.json`, `outside/seen_from.json`), for the shots there are now. No shot asks for a place any more that the hub does not load for its own view.
 - **The hub no longer lends its world to the track builder.** The builder has a small map of its own now, so the loan and what stood ready for it are gone (`app/home/world/lend.js`).
 - **The three cars in the ring over the drive drive on it.** All four tyres of each touch the road and nothing else holds them; they hung before it on black blocks, leaning. A straight car on a round road would have its nose and tail in the

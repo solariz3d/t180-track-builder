@@ -20,6 +20,7 @@ import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { bound } from './reads.js';
 import { shadowDepth, sideOf } from '../depth.js';
 import { ROW } from './worn.js';
+import { mayGo } from '../letgo.js';
 const { Fn, If, Loop, float, uint, vec2, vec3, uniform, texture, positionWorld, normalWorld, normalize, dot, smoothstep, mix, step, length, floor, fract } = TSL;
 
 // ONE READING of a depth picture at uv: 0..1, how much of the four texels round it lies no nearer the light than z. three writes textureSampleCompare, which WGSL allows only
@@ -156,12 +157,12 @@ export function makeShadow({ center, radius, size = 2048, lamps = [], back = 0 }
   const clearing = (skip) => { const each = listOf(skip, () => [0, 0]); return (P) => { const k = float(1).toVar(); each(P, (q, e) => { k.mulAssign(smoothstep(-0.02, 0, e.x.max(e.y))); }); return k; }; };
   let given = false; const pools = (heightAt, light, { step: cell = Math.max(0.5, radius / 48), skip = [] } = {}) => {
     if (light.yard) { const none = new THREE.Group(); none.name = 'kit-lamps-on-land'; if (!given && lamps.length) { given = true; owned.push({ dispose: light.yard.add(lamps.map((l) => ({ ...l, power: (l.power || 1) * (l.land ?? 1) }))) }); } return none; }   // the land takes them itself
-    const g = landPatch(heightAt, c.x, c.z, radius, cell, 0.05), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, blending: THREE.AdditiveBlending });
+    const g = mayGo(landPatch(heightAt, c.x, c.z, radius, cell, 0.05)), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, blending: THREE.AdditiveBlending });
     const clearOf = clearing(skip); m.setupEnvironment = () => null; m.colorNode = Fn(() => { const on = lampsOn(positionWorld, normalize(normalWorld), light.U, true).mul(smoothstep(0.6, 0.85, normalize(normalWorld).y)).mul(vec3(0.6, 0.33, 0.19)).mul(float(1).sub(light.haze(positionWorld))); return on.mul(clearOf(positionWorld)); })();
     const mesh = new THREE.Mesh(g, m); mesh.name = 'kit-lamps-on-land'; mesh.renderOrder = 2; mesh.userData.noShadow = true; owned.push(g, m); return mesh; };
 
   const ground = (heightAt, light, { step: cell = Math.max(0.5, radius / 48), lift = 0.04, fade = 0.8, feet = [], afar = false, skip = [] } = {}) => {
-    const g = landPatch(heightAt, c.x, c.z, radius, cell, lift);
+    const g = mayGo(landPatch(heightAt, c.x, c.z, radius, cell, lift));
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, blending: THREE.MultiplyBlending, premultipliedAlpha: true });
     // feet: a round one by its radius, a box by its half sides (radius 0)
     const clearOf = clearing(skip), standing = listOf(feet, (f) => [f.r || 0, 1 / (f.reach || 0.7)]), own = TSL.uniform(new THREE.Vector4(c.x, c.z, radius, radius * fade));

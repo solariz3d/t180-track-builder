@@ -73,8 +73,8 @@ test('no sand lies inside a pier of the gate or a pillar', () => { for (const n 
   for (const t of tris) { const [x, , z] = middle(t), along = x * c + z * s, across = Math.abs(-x * s + z * c), r = Math.hypot(x, z);
     assert.ok(!(across > g.pierAt - g.pierW / 2 + 0.07 && across < g.pierAt + g.pierW / 2 - 0.07 && along > g.r0 && along < g.r1 - 1.5), `${n}: in a pier at ${along}, ${across}`);
     if (Math.abs(r - R.pillarR + 0.25) < 0.55) { const a = Math.atan2(z, x), near = R.pillars.reduce((m, p) => Math.min(m, Math.abs(Math.atan2(Math.sin(a - p), Math.cos(a - p)))), 9); assert.ok(near * r > 0.12, `${n}: in a pillar`); } } } });
-test('the sand reaches every pier\'s face: no gap between the two', () => { const { S, tris, c, s } = sandOf(14), g = S.gate;
-  for (const side of [-1, 1]) for (const face of [g.pierAt - g.pierW / 2, g.pierAt + g.pierW / 2]) { const at = []; for (const t of tris) for (const [x, , z] of t) { const along = x * c + z * s, across = side * (-x * s + z * c); if (Math.abs(across - face) < 0.006 && along > S.edge + 2.6 && along < g.r1 - 1.7) at.push(along); }
+test('the sand reaches the outer face of either pier: no gap between the two (a kerb stands along the inner ones)', () => { const { S, tris, c, s } = sandOf(14), g = S.gate;
+  for (const side of [-1, 1]) for (const face of [g.pierAt + g.pierW / 2]) { const at = []; for (const t of tris) for (const [x, , z] of t) { const along = x * c + z * s, across = side * (-x * s + z * c); if (Math.abs(across - face) < 0.006 && along > S.edge + 2.6 && along < g.r1 - 1.7) at.push(along); }
     at.sort((a, b) => a - b); assert.ok(at.length > 8 && at.every((v, i) => !i || v - at[i - 1] < 0.7), `${side} ${face}: ${at.length} points on the face`); } });
 test('in the gate\'s opening the sand runs out before its sheet ends', () => { for (const n of NS) { const { S, tris, c, s } = sandOf(n), w = S.edge + 0.41;
   for (const t of tris) for (const [x, , z, q] of t) if (x * c + z * s > 0 && Math.abs(-x * s + z * c) < 6.9 && Math.hypot(x, z) < w) assert.ok(q <= SHOWS, `${n}: ${q} m of it at the open end`); } });
