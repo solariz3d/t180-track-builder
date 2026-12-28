@@ -96,10 +96,13 @@ function lost(levels, far, { at, roads }) {
   return r;
 }
 
+// the crowns of a far version: balls and ribbons in the kit's paint for leaves (app/home/world/areas/stops/parts.js PAINT leaf), where the near version has leaves, which stop no car
+const CROWN = /^tinted-546c3c(\+|$)/, bare = (far) => far && far.filter((p) => !(p.is === 'painted' && CROWN.test(p.materialKey || '')));
 const count = (l) => l.reduce((s, p) => s + p.indices.length / 3, 0);
-function metOf(near, far, { at, roads, most }) {
+function metOf(near, whole, { at, roads, most }) {
+  const far = bare(whole);
   const { floors, walls, spots, levels } = walked(near, { at, roads }); if (!far || count(near) <= most) return { met: near, spots, said: null };
   const met = [...floors, ...sided(levels, walls, far)]; return { met, spots, said: { triangles: count(near), floors: count(floors), kept: count(met), parted: parted(levels, far), lost: lost(levels, far, { at, roads }) } };
 }
 
-module.exports = { metOf, standing, walked, sided, levelsOf, parted, lost, STEP, TALL };
+module.exports = { CROWN, metOf, standing, walked, sided, levelsOf, parted, lost, STEP, TALL };
