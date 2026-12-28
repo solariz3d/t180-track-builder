@@ -4,12 +4,14 @@
 //   IS                 the materials that are a yard. A mesh that wears one is no piece of its place any more (worldplace.js drawsOf)
 //   yardsOf(places, land)    [{ name, group }], and the land they lie on (none: as they are) -> [{ name, earth, length }]: every yard that hangs in a place, as worldjoins.js wants a length: tar over the road, trodden earth up to its edge.
 //                      Its aLift says how much of a road's lift a point has: all of it by the road, none within, where the place's own things stand on it
+//                      A place says where its courts lie (group.userData.courts, [{ x, z, w, d }] in its own metres): the tar under one, and OUT m round it, takes no lift, or the raised tar would lie over the paving
 //                      The written land cuts a square along either diagonal (worldland.js thinned), the hub's always along the same: a yard is laid over the higher of the two
 //   skinOf(yard)       { colour, mask }: the yard from above, DOTS to a metre, in the colours of hub/roads_surface.js, and the sand of the ground it lies in; mask: red its own grain, green the sand's
 //   uvAt(yard, x, z)   where a point of the world lies on that picture
 'use strict';
 const IS = /^yard-(tar|earth)$/, DOTS = 8, MOST = 2048, LAST = 1e6, BLEED = 6;   // LAST: painted after every road; BLEED: dots
 const DOWN = 1.4, RAISE = 0.045;   // m: roads_yards.js SPILL and RAISE: past its outline a yard goes down to the land over so far, or a wheel would meet its edge
+const OUT = 0.9, BACK = 3;         // m: round a court its concrete runs out to the tar (areas/stores/places.js); over so far the lift comes back
 const KEPT = 0.59;                 // how well kept a road with lines is (worldroads.js tarOf, `fresh`): a yard is so where it leaves the road
 
 const clamp = (t) => Math.min(1, Math.max(0, t)), ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), srgb = (v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
@@ -17,17 +19,18 @@ const clamp = (t) => Math.min(1, Math.max(0, t)), ss = (a, b, x) => { const t = 
 // the height of the land at a place, whichever way its square is cut in two
 function highest({ tiles }) { let t = null; return (x, z) => { const on = (q) => x >= q.x0 && x <= q.x0 + q.size && z >= q.z0 && z <= q.z0 + q.size; if (!t || !on(t)) t = tiles.find(on); if (!t) return -Infinity; const n = Math.round(t.size / t.step), px = (x - t.x0) / t.step, pz = (z - t.z0) / t.step, i = Math.min(n - 1, Math.floor(px)), j = Math.min(n - 1, Math.floor(pz)), u = px - i, v = pz - j, k = j * (n + 1) + i, a = t.h[k], b = t.h[k + 1], c = t.h[k + n + 1], d = t.h[k + n + 2];
   return Math.max(u + v < 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d), u > v ? a + u * (b - a) + v * (d - b) : a + v * (c - a) + u * (d - c)); }; }
-function yardOf(place, o, top) {
+const offCourt = (courts, x, z) => courts.reduce((k, c) => Math.min(k, ss(OUT, OUT + BACK, Math.max(Math.abs(x - c.x) - c.w / 2, Math.abs(z - c.z) - c.d / 2))), 1);
+function yardOf(place, o, top, courts = []) {
   const g = o.geometry, a = g.attributes, n = a.position.count, e = o.matrixWorld.elements, P = new Float32Array(3 * n), flat = new Float32Array(2 * n), read = (k, w) => { if (!a[k] || a[k].itemSize !== w) throw new Error(`worldyard: the yard of ${place} no longer says its ${k}`); return Float32Array.from(a[k].array); };
   const road = read('aRoad', 4), wear = read('aWear', 2), lift = read('aLift', 1), normal = read('normal', 3), box = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = 0; i < n; i++) { const x = a.position.getX(i), y = a.position.getY(i), z = a.position.getZ(i), past = Math.abs(road[4 * i]) - road[4 * i + 2]; for (let k = 0; k < 3; k++) P[3 * i + k] = e[k] * x + e[4 + k] * y + e[8 + k] * z + e[12 + k];
-    P[3 * i + 1] = Math.max(P[3 * i + 1], top(P[3 * i], P[3 * i + 2]) + RAISE); if (past > 0) P[3 * i + 1] -= RAISE * clamp(past / DOWN); flat.set([x, z], 2 * i); box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z); }
+    P[3 * i + 1] = Math.max(P[3 * i + 1], top(P[3 * i], P[3 * i + 2]) + RAISE); if (past > 0) P[3 * i + 1] -= RAISE * clamp(past / DOWN); flat.set([x, z], 2 * i); lift[i] *= offCourt(courts, x, z); box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z); }
   const width = 4 * Math.ceil((box[2] - box[0]) * DOTS / 4), height = 4 * Math.ceil((box[3] - box[1]) * DOTS / 4); if (!(width <= MOST && height <= MOST)) throw new Error(`worldyard: the yard of ${place} is too wide for one picture`);
   // from the world back to the place's own metres: it is turned about the upright and moved, no more
   const yard = { name: place, earth: o.material.name === 'yard-earth', box, width, height, flat, road, wear, index: Uint32Array.from(g.index.array), back: [e[0], e[2], e[8], e[10], e[12], e[14]] }; let pic = null; yard.skin = () => pic || (pic = skinOf(yard));
   yard.length = { name: `yard ${place}`, order: LAST, data: { road: `the yard of ${place}`, yard }, attributes: { position: [P, 3], normal: [normal, 3], aRoad: [road, 4], aLift: [lift, 1] }, index: yard.index }; return yard;
 }
-function yardsOf(places, land = null) { const out = [], top = land ? highest(land) : () => -Infinity; for (const { name, group } of places) { group.updateMatrixWorld(true); group.traverse((o) => { if (o.isMesh && IS.test(o.material.name || '')) out.push(yardOf(name, o, top)); }); } return out; }
+function yardsOf(places, land = null) { const out = [], top = land ? highest(land) : () => -Infinity; for (const { name, group } of places) { group.updateMatrixWorld(true); group.traverse((o) => { if (o.isMesh && IS.test(o.material.name || '')) out.push(yardOf(name, o, top, group.userData.courts)); }); } return out; }
 const uvAt = ({ box, width, height, back: [a, b, c, d, x0, z0] }, x, z) => { const u = x - x0, v = z - z0; return [((a * u + b * v) - box[0]) * DOTS / width, 1 - ((c * u + d * v) - box[1]) * DOTS / height]; };
 
 // the sand of the land there (worldskin.js sandAt), asked every GRID metres and drawn between
