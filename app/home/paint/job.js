@@ -146,7 +146,7 @@ function createJob() {
     for (const p of got.patches) { const s = sheets.find((q) => q.picture === p.picture), rect = { x0: p.x, y0: p.y + s.y, x1: p.x + p.w, y1: p.y + s.y + p.h }; let px = p.data;
       if (keep) { const was = E.pixelsOf({ ...d, layers: [{ ...E.layerOf(d, id), visible: true, opacity: 1 }] }, rect); px = joined(was, p.data); }
       d = E.setPixels(d, id, px, { rect }); }
-    return { doc: E.change(d, id, { data }), twice: got.twice, area: got.area };
+    return { doc: E.change(d, id, { data }), twice: got.twice, area: got.area, sides: got.sides };
   }
   function joined(under, over) {   // a second stroke over the first, neither multiplied by its alpha
     const out = new Uint8Array(under.length);
@@ -155,10 +155,10 @@ function createJob() {
   }
   function put({ design, spec, name = 'Design', placement, view: eye, hit: at, w, h, turn = 0, flat = false, reach, mirror = false, reads = false, id = null, onto = null, key = null }) {
     if (!sheets.length) throw new Error('this car has no layout for a design');
-    const p = placement || P.place(L, eye, at, { w, h, turn, flat, ...(reach ? { reach } : {}) }), data = { ...spec, placement: p, mirror, reads }; let twice = 0, area = 0, mine = id || onto;
-    const step = (doc) => { let d = doc; if (!mine) { mine = `L${d.next}`; d = E.add(d, { type: 'pixels', name }); } const g = laid(d, mine, { design, placement: p, mirror, reads }, data, !!onto); twice = g.twice; area = g.area; if (!(area > 0) && !id) { mine = onto; return doc; } return g.doc; };   // nothing of it on the paint: no layer, and no step back
+    const p = placement || P.place(L, eye, at, { w, h, turn, flat, ...(reach ? { reach } : {}) }), data = { ...spec, placement: p, mirror, reads }; let twice = 0, area = 0, sides = 1, mine = id || onto;
+    const step = (doc) => { let d = doc; if (!mine) { mine = `L${d.next}`; d = E.add(d, { type: 'pixels', name }); } const g = laid(d, mine, { design, placement: p, mirror, reads }, data, !!onto); twice = g.twice; area = g.area; sides = g.sides; if (!(area > 0) && !id) { mine = onto; return doc; } return g.doc; };   // nothing of it on the paint: no layer, and no step back
     hidden = null; if (key) ed.joined(key, step, name); else ed.edit(name, step);
-    return shown({ id: mine, twice, area });
+    return shown({ id: mine, twice, area, sides });
   }
   const PLACES = { moved: (p, a) => P.moved(L, p, a.view, a.hit), sized: (p, a) => P.sized(p, a.w, a.h), turned: (p, a) => P.turned(p, a.by), flat: (p, a) => P.place(L, a.view, a.hit, { w: p.w, h: p.h, flat: a.flat }) };
   /** The same design somewhere else: its placement alone. */
