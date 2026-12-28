@@ -56,11 +56,12 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm-shot img + img { object-fit: contain; }
 .dm-shot img.none { visibility: hidden; }
 .dm-obj > .dm-shot { aspect-ratio: 16 / 9; max-height: max(0px, calc(100vh - 480px)); }
+.dm [data-k="track-rows"] .menu-row { display: flex; gap: 10px; align-items: center; flex: none; }
 .dm .menu-row .dm-shot { flex: none; width: 112px; height: 63px; }
 /* the tracks' list stands beside the panel from its top: under its button there is no room left for it */
 .dm-pick .chooser[data-k="track-choose"] { position: static; }
 .dm-pick .chooser[data-k="track-choose"] > .more-menu { top: 0; left: calc(100% + 4px); }
-.dm-pick [data-k="track-rows"] { max-height: calc(100vh - 170px); }
+.dm-pick [data-k="track-rows"] { max-height: max(200px, calc(100vh - 360px)); }
 .dm-section > .lab { padding: 4px 8px; }
 .dm-section + .dm-section { margin-top: 8px; }
 .dm-pick [data-k="car-rows"] { max-height: calc(100vh - 290px); }   /* down to the row of the hour and the weather: the last section is seen without scrolling */
