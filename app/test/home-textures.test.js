@@ -141,7 +141,7 @@ test('mounting refuses what it needs and was not given, by name', () => {
 
 test('the page: the Textures tab enters the mode as Build opens the builder, no Textures panel is left, and the X is given the mode\'s question', () => {
   const html = read(HOME, 'index.html'), page = read(HOME, 'page.js');
-  assert.match(page, /const OPENS = \{ build: \(\) => openBuilder\(\), textures: \(\) => openTextures\(\) \};/);
+  assert.match(page, /const OPENS = \{ build: \(\) => openBuilder\(\), textures: \(\) => openTextures\(\)[,} ]/);   // AMENDED: Paint is such a mode too now and stands after them
   assert.doesNotMatch(page, /const ORDER = \[[^\]]*'textures'/, 'textures is no page, so an address ending #textures opens Drive');
   assert.doesNotMatch(html, /<section class="page" data-tab="textures"/);
   assert.match(html, /<button class="tab" role="tab" data-tab="textures">Textures<\/button>/);
