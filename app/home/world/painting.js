@@ -11,16 +11,12 @@
 // asks not what stands before it: seen from where it is held, what is hidden cannot be seen. Once it is put down it is points in the picture, laid by src/paint/lay.js
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { materialReference, uniform, uniformTexture, positionGeometry, normalGeometry, mix, vec2, vec3, vec4, float, dot, step, smoothstep, abs, max, min, uv, sRGBTransferOETF, sRGBTransferEOTF } from '../../vendor/three/build/three.tsl.js';
+import { FINISH } from './skinfinish.js';   // what a kind of finish is here, the same for the hub's cars
 
 const STEEP = 0.12, FULLY = 0.22, NEAR = 0.01;   // src/paint/lay.js's: how far a surface may lean away
 const RAD = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** The camera round the car: metres, degrees, milliseconds. */
 export const EYE = Object.freeze({ target: 0.42, dist: 8.9, pitch: 18, turned: 38, near: 3.2, far: 11, up: 78, down: 2, glide: 700, back: 600, follow: 40, wheel: 1.08, radPerPx: 0.008, degPerPx: 0.25 });
-/** What a kind of finish is here, as near as this material comes to the game's (src/paint/skin/finish.js KINDS). */
-export const FINISH = Object.freeze({
-  gloss: { roughness: 0.38, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04 }, matte: { roughness: 0.85, metalness: 0, clearcoat: 0.0001, clearcoatRoughness: 1 },
-  metallic: { roughness: 0.34, metalness: 0.7, clearcoat: 1, clearcoatRoughness: 0.04 }, pearl: { roughness: 0.22, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.02 }, chrome: { roughness: 0.03, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.02 },
-});
 
 // ---- the one graph every painted material shares: three knows a shader again by its graph ----
 // THREE WRITES THE SHADER FOR THE KIND OF PICTURE IT FINDS (its filters, its edges): one made on a stand-in of another kind reads the real picture wrongly ever after, and on
@@ -56,20 +52,26 @@ class DressedMaterial extends THREE.MeshPhysicalNodeMaterial {
     super(); this.base = null; this.designs = BLANK; this.tint = new THREE.Vector4(1, 1, 1, 0); this.full = 1; this.takes = 0;
     for (const k of ['name', 'roughness', 'metalness', 'clearcoat', 'clearcoatRoughness', 'side', 'transparent', 'depthWrite', 'alphaTest', 'normalMap', 'map', 'opacity']) if (from[k] !== undefined) this[k] = from[k];
     this.color.copy(from.color); if (from.base) this.base = from.base; if (!this.map) this.map = WHITE;
-    this.colorNode = this.base ? graph.over : graph.plain; this.was = { roughness: this.roughness, metalness: this.metalness, clearcoat: this.clearcoat, clearcoatRoughness: this.clearcoatRoughness };
+    this.colorNode = this.base ? graph.over : graph.plain; this.was = { roughness: this.roughness, metalness: this.metalness, clearcoat: this.clearcoat, clearcoatRoughness: this.clearcoatRoughness }; this.plain = from.userData.plain || this.was;
   }
 }
+/** Every material of a car in the dress it is painted in: a number -> its material. */
+const dressesOf = (meshes, pictureOf = () => null) => { const byMat = new Map(); for (const m of meshes) { const k = m.userData.mat; if (!byMat.has(k)) { const d = new DressedMaterial(m.userData.lit || m.material); d.picture = (pictureOf(k) || '').toLowerCase(); byMat.set(k, d); } } return byMat; };
+/** Dresses that nobody wears any more, kept for their shaders alone: three lets a shader go with the last material that has it, and the next opening would make them all again. Their pictures go. */
+function undress(mats) { for (const m of mats) { m.map = WHITE; if (m.base) m.base = WHITE; if (m.normalMap) m.normalMap = BLANK; m.designs = BLANK; } return mats; }
+/** The shaders of a painted car made before anyone paints: -> the materials, for whoever keeps them. */
+export async function readyDresses(placed, compile) { const meshes = placed.children.filter((m) => m.isMesh), byMat = dressesOf(meshes); await compile(meshes.map((m) => [m.geometry, byMat.get(m.userData.mat)])); return undress([...byMat.values()]); }
 const WHITE = (() => { const t = dot1(KIND.designs, 255); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 
 /**
  * createPainting(hooks) -> what the Paint mode holds while it is open.
- *   hooks: { renderer, camera, slot, stand, pictureOf(k) -> the kn5 name of material k's paint, reach(slot), compile(pairs), canvas, reduced(), dressAgain(), forget(name) }
+ *   hooks: { renderer, camera, slot, stand, pictureOf(k) -> the kn5 name of material k's paint, reach(slot), compile(pairs), canvas, reduced(), keep(materials): takes what was worn here, for its shaders }
  */
-export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, reach, compile, canvas, reduced = () => false, ended }) {
+export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, reach, compile, canvas, reduced = () => false, keep = (mats) => { for (const m of mats) m.dispose(); }, ended }) {
   const device = renderer.backend && renderer.backend.device; if (!device) throw new Error('Paint needs the graphics card in a way this machine did not give (WebGPU)');
-  const mats = [], sheets = new Map(), stands = new Map(), own = []; let open = true, off = null;
+  const sheets = new Map(), stands = new Map(), own = []; let open = true, off = null;
   const meshes = sl.placed.children.filter((m) => m.isMesh);
-  const byMat = new Map(); for (const m of meshes) { const b = m.userData.lit || m.material, k = m.userData.mat; if (!byMat.has(k)) { const d = new DressedMaterial(b); d.picture = (pictureOf(k) || '').toLowerCase(); byMat.set(k, d); mats.push(d); } }
+  const byMat = dressesOf(meshes, pictureOf), mats = [...byMat.values()];
   const of = (name) => mats.filter((m) => m.picture === name.toLowerCase());
 
   // ---- the designs' pictures: made empty on the card, and written a square at a time ----
@@ -125,7 +127,8 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
     ground({ name, width, height, rgba }) { const t = KIND.designs(new THREE.DataTexture(rgba, width, height, THREE.RGBAFormat, THREE.UnsignedByteType)); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; own.push(t); for (const m of of(name)) m.map = t; },
     /** A colour on a part, or null for its own. whole: the colour as it is, without the part's own light and dark. */
     tint(name, colour, { whole = false, full = 255 } = {}) { for (const m of of(name)) { m.full = full / 255; if (!colour) m.tint.set(1, 1, 1, 0); else m.tint.set(...[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255), whole ? 1 : 2); } },
-    finish(name, kind) { for (const m of of(name)) Object.assign(m, kind && FINISH[kind] ? FINISH[kind] : m.was); },
+    /** A finish, or null for none: then as the car came in, or (own: its finishes are this skin's own, and he has taken this one off) as the model alone has it. */
+    finish(name, kind, own = false) { for (const m of of(name)) Object.assign(m, kind && FINISH[kind] ? FINISH[kind] : own ? m.plain : m.was); },
     /** Brighter under the pointer, for the parts. */
     glow(name) { for (const m of mats) { const on = !!name && m.picture === name; m.emissive.setScalar(on ? 0.03 : 0); } },
     /** The design in hand: its picture is a canvas, sent once for each `key`; `win` the part of it that is the design (0..1). */
@@ -172,7 +175,7 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
       const home = new Promise((res) => { off = res; }), worn = after ? Promise.resolve().then(after) : null; await home; ended('camera');
       try { await worn; } finally {
         for (const [m, was] of stands) if (mats.includes(m.material) || mats.includes(m.userData.lit)) m.material = was; reach(sl); ended('dress'); heldTex.value = NO_HAND;
-        setTimeout(() => { for (const m of mats) m.dispose(); for (const t of own) t.dispose(); }, 200); }
+        setTimeout(() => { keep(undress(mats)); for (const t of own) t.dispose(); }, 200); }
     },
     /** At once, whatever is under way: the world is let go. */
     cut() { open = false; way = 'done'; heldTex.value = NO_HAND; if (off) { const f = off; off = null; f(); } if (due) { const f = due; due = null; f(); } for (const m of mats) m.dispose(); for (const t of own) t.dispose(); },

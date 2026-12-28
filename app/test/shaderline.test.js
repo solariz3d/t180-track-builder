@@ -1,7 +1,7 @@
 // app/home/world/shaderline.js: how many shaders are built at once. No GPU: the device here is a list of what was asked of it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shaderLine } from '../home/world/shaderline.js';
+import { shaderLine, whileOpen } from '../home/world/shaderline.js';
 
 const card = () => { const asked = []; return { asked, own: null, createRenderPipelineAsync(d) { return new Promise((yes, no) => asked.push({ d: { ...d }, yes: () => yes(`made ${d.label}`), no })); } }; };
 const rest = () => new Promise((r) => setTimeout(r, 0));
@@ -46,4 +46,16 @@ test('it says what it needs', () => {
 test('with none allowed just now all wait, and go() lets them go once some are', () => {
   const device = card(); let most = 0; const line = shaderLine(device, () => most); ask(device, 3); line.go();
   assert.equal(device.asked.length, 0); most = 2; line.go(); assert.equal(device.asked.length, 2);
+});
+
+test('while the world stands a shader that fails is told; once it is let go it is no fault, and none is begun', async () => {
+  const device = card(); let gone = false; whileOpen(device, () => gone); const [bad, late] = ask(device, 2);
+  device.asked[0].no(new Error('no such look')); await assert.rejects(bad, /no such look/);
+  gone = true; device.asked[1].no(new Error('the device was destroyed')); assert.equal(await late, null);
+  assert.equal(await ask(device, 1)[0], null); assert.equal(device.asked.length, 2);
+});
+
+test('let go, what waited in the line is answered and not built', async () => {
+  const device = card(); let gone = false; whileOpen(device, () => gone); const line = shaderLine(device, () => 1), made = ask(device, 3); gone = true; line.close(); device.asked[0].no(new Error('destroyed'));
+  assert.deepEqual(await Promise.all(made), [null, null, null]); assert.equal(device.asked.length, 1);
 });

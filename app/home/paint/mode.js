@@ -68,7 +68,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   /** The newest wish of a kind alone is done: a slider and a colour field ask faster than they can be answered. */
   const wishes = new Map(); async function wish(kind, f) { const had = wishes.has(kind); wishes.set(kind, f); if (had) return; while (wishes.get(kind)) { const g = wishes.get(kind); wishes.set(kind, null); try { await g(); } catch (e) { failed(e); } } wishes.delete(kind); }
   function looks() {   // the colours and finishes: a number each for the card
-    for (const p of S.parts) { const w = S.state.parts[p.name] || {}, c = p.body ? S.state.base || w.colour : w.colour; P.tint(p.name, c || null, { whole: p.body && S.takes, full: p.full }); P.finish(p.name, w.finish || null); } }
+    for (const p of S.parts) { const w = S.state.parts[p.name] || {}, c = p.body ? S.state.base || w.colour : w.colour; P.tint(p.name, c || null, { whole: p.body && S.takes, full: p.full }); P.finish(p.name, w.finish || null, S.kept); } }
 
   // ---- in ----
   async function enter() {
@@ -84,10 +84,10 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
         S.car = P.car; S.from = P.skin || ''; const names = c ? c.skins.map((s) => s.name.toLowerCase()) : []; let k = 1; while (names.includes(`my skin ${k}`)) k++; name.value = `My skin ${k}`; sayIt('Reading the car…'); refresh();
         if (!worker) begin(); const list = await P.listing(), own = [], mine = (list.skins && list.skins[S.from]) || [];
         for (const f of mine) if (/\.(dds|png|jpe?g)$/i.test(f)) own.push(f);
-        const kept = await keptOf(), kn5 = new Uint8Array(await P.read(list.kn5)), skin = []; for (const f of own) skin.push({ name: f.split(/[\\/]/).pop(), bytes: new Uint8Array(await P.read(f)) });
+        const read = async (f) => new Uint8Array(await P.read(f)), [kept, kn5, ...skin] = await Promise.all([keptOf(), read(list.kn5), ...own.map(async (f) => ({ name: f.split(/[\\/]/).pop(), bytes: await read(f) }))]);   // side by side: each piece of a file waits for the page's turn
         let r = await run('open', [{ kn5, own: skin, ...(kept ? { layers: kept } : {}) }], [kn5.buffer, ...new Set(skin.map((s) => s.bytes.buffer))]);
         if (r.need) { const decoded = []; for (const n of r.need) decoded.push(await P.points(n)); r = await run('open', [{ decoded }], decoded.map((d) => d.rgba.buffer)); }
-        if (!open) return; S.takes = r.takes; S.parts = r.parts; S.pictures = r.pictures; S.base = r.base; for (const p of S.parts) p.words = partWords(p);
+        if (!open) return; S.takes = r.takes; S.kept = !!kept; S.parts = r.parts; S.pictures = r.pictures; S.base = r.base; for (const p of S.parts) p.words = partWords(p);
         P.sheets(r.pictures); for (const b of r.base) P.ground(b); const slow = win.setTimeout(() => sayIt('Making the paint ready. This can take a few seconds more.'), 1500); try { await P.ready; } finally { win.clearTimeout(slow); } await toCard(r.pieces); for (const l of r.state.layers) if (l.data && l.data.src) await D.imageOf(l.data.src).catch(() => null);
         took(r); if (S.tool === null && !S.takes) S.tool = 'parts'; refresh(); sayIt(S.takes ? kept ? 'This skin opens with its layers. Pick a tool, or click a design on the car.' : 'Pick a tool. Drag to turn the car.' : 'Click a part of the car.');
       } catch (e) { const m = String((e && e.message) || e); failed(e); if (!P) { await wait(1800); if (open) { exit(); const t = doc.querySelector('#scan-words'); if (t) { t.textContent = `Paint did not open: ${m}`; t.title = m; } } } }

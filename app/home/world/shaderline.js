@@ -9,6 +9,14 @@
 //   line.go()        looks again, for when most() has grown and nothing is about to finish
 //   line.info()      { building, waiting, built }
 //   line.close()     gives the device its own call back and lets everything that waits go
+//
+// whileOpen(device, closed): under that, for a world that is let go while shaders of its own are still being built (a race takes the card): what the browser then refuses is no fault, and what is asked
+// for after is not built. Both are answered with null, so whoever waits goes on to its own end. closed() -> whether the world is let go
+export function whileOpen(device, closed) {
+  if (!device || typeof device.createRenderPipelineAsync !== 'function') throw new Error('WORLD_SHADERLINE: needs a GPUDevice');
+  const own = device.createRenderPipelineAsync;
+  device.createRenderPipelineAsync = async function (d) { if (closed()) return null; try { return await own.call(device, d); } catch (e) { if (closed()) return null; throw e; } };
+}
 export function shaderLine(device, most) {
   if (!device || typeof device.createRenderPipelineAsync !== 'function') throw new Error('WORLD_SHADERLINE: needs a GPUDevice');
   if (typeof most !== 'function') throw new Error('WORLD_SHADERLINE: needs most()');

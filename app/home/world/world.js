@@ -29,7 +29,7 @@
 //              or 'reflection' (the Reflection Point, themes/reflection.js); 'og_ring' is og's own ring look, kept and not offered (entry.js);
 //              a name with no world throws WORLD_CONNECT
 //   events     'world-progress' { loaded, total }, 'world-ready' { ms, cars }, 'world-failed' { message } (no WebGPU or WebGL 2, or the world could not
-//              start: the page keeps its placeholder), 'world-car-failed' { car, message } (that slot stays empty; the rest are drawn)
+//              start: the page keeps its placeholder), 'world-car-failed' { car, skin, message, paint } (that slot stays empty; the rest are drawn. paint: only a picture of that skin is missing, and the car wears its own there)
 //   world.ready  a Promise: resolves at the first frame, every car in its bay, rejects as world-failed
 //   world.away(on)  a race has the card and the world is kept through it: paused, and nothing more of it is made; the event 'world-lost' says that its graphics device is gone
 //   world.show(on)  the page's word on whether the world shows: false while a mode covers it (L322: the loop asks for no frame until true; loop.js)
@@ -79,7 +79,9 @@ import { MIRROR, topsTall, GLIDE } from './themes/og.js';
 import { H as TOP_Y, R as TOP_R } from './ringlayout.js';
 import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
-import { createPainting } from './painting.js';   // the chosen car while it is painted (app/home/paint/)
+import { finishesOf, finished } from './skinfinish.js';   // how a skin's paint shines, from its own file
+import { whileOpen } from './shaderline.js';   // shaders asked for as the world is let go
+import { createPainting, readyDresses } from './painting.js';   // the chosen car while it is painted (app/home/paint/)
 import { createRest } from './rest.js';   // and the largest groups of them, with a watch that nothing in them moves
 
 const { skinOverrides, shownPictures } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, ratioFor, watchRatio, whenStill } = window.T180WorldPixels;
@@ -108,6 +110,7 @@ const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole b
 // should be quick, and with three's own 8 ms a 60 Hz screen's compile stood still half of its time: longer ones there. Once the world is shown, a slice has to fit
 // beside the frame's own work inside one refresh (4.2 ms at 240 Hz), or every frame of a compile is a late one: the stutter at a car change and after the lift
 const COMPILE_OPENING_MS = 24;   // ms a compile works per frame until then, as the builder's desert does while nobody needs its frames (app/preview/worldview.js)
+const COMPILE_PAINT_MS = 8;   // and while he waits for the car he is about to paint
 const COMPILE_SHOWN_MS = 1.5;   // ms a compile works per frame once the world is shown (W.drawnWhole)
 const SIZE_STILL_MS = 150;   // ms the window's edge must rest before the world is drawn at its new size
 const WHOLE_CAP_MS = 15000;   // ms, the longest the loop waits for the whole load before it draws (intro.js CAP_MS, the intro's own cap)
@@ -154,6 +157,8 @@ function pbrFor(m, tex) {
   const n = sampler(m, 'txNormal'), nrm = n && !/7F7FFF/i.test(n) && tex(n, false); if (nrm) p.normalMap = nrm;
   if (/MultiMap/.test(m.shader)) Object.assign(p, { roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.04 });
   else if (/Reflection/.test(m.shader) && propA(m, 'fresnelMaxLevel') >= 1) Object.assign(p, { metalness: propA(m, 'ksSpecular') >= 0.9 ? 1 : 0.85, roughness: Math.min(rough, 0.3) });
+  // chrome, gold and bare metal in the plain shader: what mirrors a fifth of the light seen straight on is no paint. (Dark glass has such numbers too, and as metal it would mirror nothing)
+  else if (m.shader === 'ksPerPixelNM' && propA(m, 'fresnelMaxLevel') >= 1 && propA(m, 'fresnelC') >= 0.2 && !/glass|light|lamp/i.test(m.name)) Object.assign(p, { metalness: propA(m, 'ksSpecular') >= 0.9 ? 1 : 0.85, roughness: Math.min(rough, 0.3) });
   if (m.shader === 'ksTyres') p.roughness = 0.88;
   if (m.name === 'mirror') Object.assign(p, { metalness: 1, roughness: 0.02, map: null });
   if (m.alphaBlend) Object.assign(p, { transparent: true, depthWrite: false, roughness: 0.05 });
@@ -265,6 +270,7 @@ class T180World extends HTMLElement {
     await this._step('renderer.init', () => renderer.init()); offsetsFor(renderer); renderer.compileYieldInterval = COMPILE_OPENING_MS;
     const device = renderer.backend && renderer.backend.device;   // heard at the device itself too: three passes over one that was destroyed
     if (device) { device.lost.then((info) => this._lost(info.reason, info.message)); device.addEventListener('uncapturederror', (e) => { this._gpuError = String((e.error && e.error.message) || e.error).slice(0, 300); }); }
+    if (renderer.backend && renderer.backend.isWebGPUBackend) whileOpen(device, () => !!(this._disposed || this._gone));
     if (this._disposed || this._gone) { renderer.dispose(); throw new Error('the world was let go while its renderer opened'); }
     const pool = renderer.backend && renderer.backend.isWebGPUBackend ? poolSmall(renderer.backend.device) : null;   // before the first buffer is made (cardpool.js)
     const bc = (() => { try { return renderer.hasFeature('texture-compression-bc'); } catch (e) { return false; } })();
@@ -317,11 +323,11 @@ class T180World extends HTMLElement {
     // a big file, asked for a piece at a time, each after the one before has come (world.rs read_piece: 8 fixed bytes, the file's whole length, the
     // piece's bytes). An answer that does not begin with those 8 is the whole file, from a reader that knows no pieces
     const PIECE_MAGIC = [0, 0x54, 0x31, 0x38, 0x30, 0x70, 0x63, 0];   // "\0T180pc\0", as world.rs has it
-    const wholeFile = async (path) => {
+    const wholeFile = async (path, piece = 0) => {
       const bad = (why) => new Error(`${path.split(/[\\/]/).pop()} did not come whole: ${why}`);
       let out = null, at = 0;
       do {
-        const answer = await this.invoke('world_read', { path, from: at, len: this._loop ? PIECE : PIECE_OPENING }), b = new Uint8Array(answer), isPiece = PIECE_MAGIC.every((v, i) => b[i] === v);
+        const answer = await this.invoke('world_read', { path, from: at, len: piece || (this._loop ? PIECE : PIECE_OPENING) }), b = new Uint8Array(answer), isPiece = PIECE_MAGIC.every((v, i) => b[i] === v);
         if (!isPiece && !out) return answer;
         if (!isPiece || b.length < 16) throw bad(`the answer at byte ${at} is not a piece`);
         const total = Number(new DataView(b.buffer, 8, 8).getBigUint64(0, true)), n = b.length - 16;
@@ -345,6 +351,9 @@ class T180World extends HTMLElement {
     const inEverySkin = (listing) => { const lists = Object.values((listing && listing.skins) || {}).map((l) => new Set(l.map((p) => p.split(/[\\/]/).pop().toLowerCase()))); return lists.length ? [...lists[0]].filter((n) => lists.every((l) => l.has(n))) : []; };
     const bringer = (model, listing) => { let line = Promise.resolve(); return (names) => { const run = line.then(async () => { const only = names.filter((n) => model.spared.has(n)); if (!only.length) return;
       await model.take((await parse('car', await wholeFile(listing.kn5), { only })).car.textures); for (const n of only) model.spared.delete(n); }); line = run.catch(() => {}); return run; }; };
+    // what of a car could not be read is said on the page, too, by the car's name (drive/layer.js): told once
+    const toldOf = new Set(), carUnread = (car, skin, message, paint = false) => this.dispatchEvent(new CustomEvent('world-car-failed', { bubbles: true, detail: { car, skin, message, paint } }));
+    const paintMissed = (car, skin, name, e) => { const k = `${car}|${skin}|${name}`; if (toldOf.has(k) || this._disposed) return; toldOf.add(k); const message = `${name}: ${(e && e.message) || e}`; console.error(`a picture of a skin was not read, and the car wears its own there (${car}, ${skin}): ${message}`); carUnread(car, skin, message, true); };
     const carReads = {   // by name, so an idle shot's car can be read and let go apart from the cache (the idle shots' stage, below)
       read: async (kind, id, skin) => {
         if (kind === 'model') {
@@ -358,13 +367,15 @@ class T180World extends HTMLElement {
         const model = await cache.model(id), listing = files.get(id), list = (listing && listing.skins[skinId]) || [];
         const over = skinOverrides(list, model.used);   // the skin's pictures whose name a material uses (case as AC ignores it)
         if (model.spared.size) await model.bring([...model.spared].filter((n) => !over.has(n)));   // a skin that came since, without a picture all the others have
-        const local = new Map(), pending = [], light = await lightKnown, wasSkin = light && light.get(id), forIntro = light && !(wasSkin && wasSkin.skin === skinId) ? {} : null;
+        const local = new Map(), lent = new Map(), pending = [], light = await lightKnown, wasSkin = light && light.get(id), forIntro = light && !(wasSkin && wasSkin.skin === skinId) ? {} : null;
         const tex = (name, srgb) => {
           const key = name.toLowerCase() + (srgb ? '|s' : '|l');
           if (!over.has(name.toLowerCase())) return model.kn5Tex(name, srgb);
+          if (lent.has(key)) return lent.get(key);   // the car's own, where the skin's could not be read
           if (!local.has(key)) {
             const tx = new THREE.Texture(); local.set(key, tx);
-            pending.push(skinTex(over.get(name.toLowerCase()), srgb, small, forIntro && ((p) => { forIntro[name.toLowerCase()] = p; })).then((real) => { local.set(key, real); }));
+            pending.push(skinTex(over.get(name.toLowerCase()), srgb, small, forIntro && ((p) => { forIntro[name.toLowerCase()] = p; })).then((real) => { local.set(key, real); }, async (e) => {
+              paintMissed(id, skinId, name, e); const n = name.toLowerCase(); if (model.spared.has(n)) await model.bring([n]); local.delete(key); lent.set(key, model.kn5Tex(name, srgb)); }));
           }
           return local.get(key);
         };
@@ -374,7 +385,9 @@ class T180World extends HTMLElement {
         await Promise.all(pending);
         if (forIntro) (async () => { const pics = {}; for (const n in forIntro) { const p = await forIntro[n]; if (p) pics[n] = p; }
           await parse('skin', null, { car: id, skin: skinId, pics }); const k = light.get(id); if (k) k.skin = skinId; })().catch((e) => console.warn(`the intro's small pictures of a skin were not kept: ${e && e.message}`));
-        return { materials: model.materials.map((m) => pbrFor(m, tex)), textures: [...local.values()] };
+        // how it shines, from the skin's own file: without it a chrome part stands pale and dull. One that cannot be read costs the car its shine and no more
+        const ini = list.find((p) => /[\\/]ext_config\.ini$/i.test(p)); let shine = new Map(); if (ini) try { shine = finishesOf(new TextDecoder().decode(await wholeFile(ini))); } catch (e) { console.error(`the finish of a skin was not read (${id}, ${skinId}): ${(e && e.message) || e}`); }
+        return { materials: finished(model.materials.map((m) => pbrFor(m, tex)), shine, model.materials.map((m) => m.name)), textures: [...local.values()] };
       },
       onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of v.materials || []) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); } },   // (L338: and each material's unlit copy)
     };
@@ -424,7 +437,7 @@ class T180World extends HTMLElement {
     // a slot's car, measured as it is placed: its footprint for the deck, and its size and nose end for a camera that stands by it (the idle shots)
     const sized = (sl, model) => { sl.half.value.set(model.half[0], model.half[1]); sl.size = { len: 2 * model.half[1], wid: 2 * model.half[0], hgt: model.high, fwd: model.fwd }; };
     const skinFor = (sl) => { const st = home.state; return sl.car.id === st.choice.car && st.choice.skin ? st.choice.skin : sl.car.skins[0] || null; };
-    const failedCar = (sl, e) => { const message = (e && e.message) || String(e); console.error(`the world could not show ${sl.car.id}: ${message}`); this.dispatchEvent(new CustomEvent('world-car-failed', { detail: { car: sl.car.id, message } })); };
+    const failedCar = (sl, e) => { const message = (e && e.message) || String(e); console.error(`the world could not show ${sl.car.id}: ${message}`); carUnread(sl.car.id, null, message); };
     // wear a skin: its material set from the cache; with no skin folder, the kn5's own textures
     // a material set's textures sent to the GPU before any frame draws them (else the first frame that does uploads them, a hitch in a glide)
     const upload = (materials) => { for (const m of materials) for (const p of picturesOf(m)) renderer.initTexture(p); };
@@ -604,10 +617,11 @@ class T180World extends HTMLElement {
       theme.place();
       if (flying || padMoved() || (hand && hand.revving())) idle.input();   // flying is input, and so is a foot held down: no idle shot starts under either
       if (trip && !isAway()) { camera.getWorldDirection(fwd); trip.saw(camera.position.toArray(), fwd.toArray(), camera.fov, dt); }
+      if (startTo !== null && missedAt(startTo)) { const c = [...protos, ...novices][startTo]; startTo = null; carUnread(c.id, null, 'it could not be read'); sayProtos(); }
       if (startTo !== null && readyAt(startTo)) { const k = startTo; startTo = null; if (k < protos.length && theme.bring) theme.bring('protos'); trip.to(chosen, k); sayProtos(); }   // from wherever the camera is, in one movement; never to a plate whose car, in its full pictures, is not there yet: the panel says so meanwhile, and the camera goes on with what it does
       const ap = trip && trip.frame(dt);
       if (ap) { idle.input(); camera.position.set(...ap.pos); camera.lookAt(...ap.target); if (camera.fov !== ap.fov) { camera.fov = ap.fov; camera.updateProjectionMatrix(); } }
-      if (trip) { const at = trip.state().at; if (at !== awayAt) sayProtos(); inFlight(at === 'out' || at === 'back'); carFirst(makesReady()); }
+      if (trip) { const at = trip.state().at; if (at !== awayAt) sayProtos(); inFlight(at === 'out' || at === 'back'); carFirst(makesReady() || paintWaits); }
       if (viewDue && idle.state().state === 'wait') { viewDue = false; view.open(renderer.toneMappingExposure); }   // (a run that is on its way back gets there first)
       const ip = view.on() ? view.frame(dt) : idle.frame(dt, hubPose(), renderer.toneMappingExposure);   // the idle cameras, over the place the world just gave the camera
       shot = !!ip; if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
@@ -711,12 +725,12 @@ class T180World extends HTMLElement {
     // world-protos says it: { n: how many there are, ready: they all stand, waiting: one is asked for and the camera is not off yet, at: 'hub' | 'out' | 'there' | 'back', k: the plate }
     let awayAt = 'hub'; const sayProtos = () => { const s = trip ? trip.state() : { at: 'hub', k: 0 }; awayAt = s.at; this.dispatchEvent(new CustomEvent('world-protos', { bubbles: true, detail: { n: trip ? protos.length : 0, ready: !!trip && protoCars.state().done, waiting: startTo !== null, at: s.at, k: s.k } })); };
     // the plates are counted through: the protos', and after them the beginners'
-    const plateOf = (k) => (k < protos.length ? k : k - protos.length), readyAt = (k) => (k < protos.length ? !!plates && protoCars.ready(k) : noviceCars.ready(plateOf(k)));
+    const plateOf = (k) => (k < protos.length ? k : k - protos.length), readyAt = (k) => (k < protos.length ? !!plates && protoCars.ready(k) : noviceCars.ready(plateOf(k))), missedAt = (k) => (k < protos.length ? protoCars : noviceCars).missed(plateOf(k));
     // W.flight: null, or while the camera flies to a car or back a promise that is done when it is there. What is made in the background waits for it
     let landed = null; const inFlight = (yes) => { if (yes === !!W.flight) return; if (yes) W.flight = new Promise((r) => { landed = r; }); else { W.flight = null; landed(); } }; W.flight = null; this._cleanup.push(() => inFlight(false));
-    let readied = null; const carFirst = (yes) => { if (yes === !!W.carFirst) return; if (yes) W.carFirst = new Promise((r) => { readied = r; }); else { W.carFirst = null; readied(); } }; W.carFirst = null; this._cleanup.push(() => carFirst(false));   // the same, while the car asked for is made ready and its place stands. Not once all cars are in and it is not among them: it will not come
+    let paintWaits = false, readied = null; const carFirst = (yes) => { if (yes === !!W.carFirst) return; if (yes) W.carFirst = new Promise((r) => { readied = r; }); else { W.carFirst = null; readied(); } }; W.carFirst = null; this._cleanup.push(() => carFirst(false));   // the same, while the car asked for is made ready and its place stands. Not once all cars are in and it is not among them: it will not come
     const makesReady = () => startTo !== null && startTo < protos.length && !!plates && !readyAt(startTo) && (protoCars.stands(startTo) || !protoCars.state().done);
-    W.asked = () => startTo !== null;   // a car behind the hub or the beginners' is asked for and still made ready
+    W.asked = () => startTo !== null || paintWaits;   // a car behind the hub or the beginners' is asked for and still made ready, or the one he is about to paint
     if (W.solar && (protos.length || noviceCars)) { const S = hubSizes(N); trip = createFlight({ S, P: [...(protos.length ? [protosPlan({ edge: S.gate.r1, back: S.back.a, cars: protos.length })] : []), ...(noviceCars ? [beginners(S)] : [])], fov: mod.lens.fov, reduced: () => this.reduce.matches, glide: GLIDE });
       W.trip = { state: () => { const s = trip.state(); return s.novice ? { ...s, at: 'hub' } : s; } };   // whether he is on his way to the place behind the hub: the beginners' car stands in the hub
       if (protos.length) { protoCars.near(Math.floor((protos.length - 1) / 2)); protoCars.whole.then(() => { if (!this._disposed) sayProtos(); }); } }
@@ -879,6 +893,13 @@ class T180World extends HTMLElement {
     };
     // ---- THE CHOSEN CAR PAINTED (painting.js; the mode over it is app/home/paint/). A car chosen from behind the hub is painted here too: it stands in the chosen bay meanwhile ----
     // paint() -> what the mode holds: painting.js's own, and { car, skin, listing(), read(path), leave(skin) }: leave lets the car go in that skin, or in the one it came in
+    // HE WAITS FOR IT, so its shaders are made before all else: nothing of the land is begun meanwhile (W.carFirst) and a compile has more of each frame. And they are kept: from the last time he painted, or
+    // from a quiet moment after the land stands, when they are made for the car that is chosen (paintAhead), so that Paint finds them there
+    const paintPairs = (sl) => async (pairs) => { const g = new THREE.Group(); for (const [geo, mat] of pairs) { const q = new THREE.Mesh(geo, mat); q.frustumCulled = false; g.add(q); } g.position.copy(sl.sg.position); g.updateMatrixWorld(true); if (theme.mirror && theme.mirror.make) await theme.mirror.make(pairs); await compileInPass(g); };
+    const paintHurry = (yes) => { paintWaits = yes; carFirst(yes || makesReady()); renderer.compileYieldInterval = yes ? COMPILE_PAINT_MS : COMPILE_SHOWN_MS; };
+    let dresses = []; const keepDresses = (mats) => { const was = dresses; dresses = this._disposed ? [] : mats; for (const m of [...was, ...(this._disposed ? mats : [])]) m.dispose(); }; this._cleanup.push(() => keepDresses([]));
+    let aheadDone = false; const paintAhead = () => { if (aheadDone || painter || dresses.length || theme.wear || W.backend !== 'webgpu' || !slots[chosen].placed || theme.moving()) return; aheadDone = true; const sl = slots[chosen];
+      readyDresses(sl.placed, paintPairs(sl)).then((mats) => { if (dresses.length) for (const m of mats) m.dispose(); else keepDresses(mats); }, (e) => { if (!this._disposed) console.error(`the shaders of a painted car were not made ahead: ${e && e.message}`); }); };
     this.paint = async () => {
       if (painter) throw new Error('the car is being painted already'); if (this._disposed || W.backend !== 'webgpu') throw new Error('Paint needs the graphics card in a way this machine did not give (WebGPU)');
       if (theme.wear) throw new Error('Paint opens in the Showroom. Choose it in Settings, The hub, World');
@@ -886,15 +907,15 @@ class T180World extends HTMLElement {
       const st = home.state, sl = slots[chosen], p = st.proto, was = { car: sl.car, skin: sl.skin || skinFor(sl) }, own = p ? [...st.protos, ...st.novices].find((x) => x.id === p.car) : null;
       if (own) { if (trip) trip.cut(); sl.car = version(own); }
       const id = sl.car.id, skin = own ? p.skin : st.choice.skin || was.skin, back = async (to) => { sl.car = was.car; skinShown = own ? skinShown : to; await wear(sl, to, true); if (own) { protoWas = null; followProto(home.state, -1); } };
+      paintHurry(true);
       try {
         await wear(sl, skin, true); const model = await cache.model(id);
         const nameOf = (k) => { const m = model.materials[k]; if (!m) return null; const w = shownPictures(m), q = w.find((x) => x.slot === 'txDetail') || w.find((x) => x.slot === 'txDiffuse'); return q ? q.texture : null; };
-        const compile = async (pairs) => { const g = new THREE.Group(); for (const [geo, mat] of pairs) { const q = new THREE.Mesh(geo, mat); q.frustumCulled = false; g.add(q); } g.position.copy(sl.sg.position); g.updateMatrixWorld(true); if (theme.mirror && theme.mirror.make) await theme.mirror.make(pairs); await compileInPass(g); };
-        const mine = painter = createPainting({ renderer, camera, slot: sl, stand: theme.standHeight, pictureOf: nameOf, reach: (x) => slotReach(x, x.i === theme.lit()), compile, canvas, reduced: () => this.reduce.matches, ended: (what) => { if (what === 'camera' && painter === mine) painter = null; } });
-        mine.cutNow = () => { if (painter === mine) painter = null; mine.cut(); }; painting = mine;
-        return Object.assign(mine, { car: id, skin, dir: carDir(id), listing: async () => { const l = await this.invoke('world_car', { path: carDir(id) }); files.set(id, l); return l; }, read: wholeFile,
+        const mine = painter = createPainting({ renderer, camera, slot: sl, stand: theme.standHeight, pictureOf: nameOf, reach: (x) => slotReach(x, x.i === theme.lit()), compile: paintPairs(sl), keep: keepDresses, canvas, reduced: () => this.reduce.matches, ended: (what) => { if (what === 'camera' && painter === mine) painter = null; } });
+        mine.cutNow = () => { if (painter === mine) painter = null; mine.cut(); }; painting = mine; mine.ready.catch(() => {}).then(() => paintHurry(false));
+        return Object.assign(mine, { car: id, skin, dir: carDir(id), listing: async () => { const l = await this.invoke('world_car', { path: carDir(id) }); files.set(id, l); return l; }, read: (path) => wholeFile(path, PIECE_OPENING),
           leave: (to = null) => { if (to && !own) skinShown = to; return mine.end({ after: () => back(own ? was.skin : to || was.skin).catch((e) => failedCar(sl, e)) }).finally(() => { if (painting === mine) painting = null; }); } });   // (skinShown at once: the hub's own word of the new skin comes next, and dresses the car no second time)
-      } catch (e) { painter = null; await back(was.skin).catch(() => null); throw e; }
+      } catch (e) { paintHurry(false); painter = null; await back(was.skin).catch(() => null); throw e; }
     };
     let painting = null; this._cleanup.push(() => { if (painting) painting.cutNow(); });
     const cap = { capture: true }, passive = { passive: true }, nonPassive = { passive: false };
@@ -956,7 +977,7 @@ class T180World extends HTMLElement {
     const tellFrame = () => {
       const p = camera.position, q = renderer._pipelines; const r = renderer.info.render; fr.shot = shot; fr.name = shotName; fr.draws = r.drawCalls; fr.tris = r.triangles; fr.x = p.x; fr.y = p.y; fr.z = p.z; fr.shaders = q ? q.caches.size : 0;
       if (lamp) { const c = lamp.color, k = c.r + c.g * 3 + c.b * 7 + lamp.position.x + lamp.intensity; if (k !== lampWas) { lampWas = k; record.event('sun'); } }
-      if (drawn % 64 === 0) { whereNow(); if (!lamp) scene.traverse((o) => { if (!lamp && o.isDirectionalLight) lamp = o; }); placesIn = !theme.landIn || theme.landIn(); }
+      if (drawn % 64 === 0) { whereNow(); if (!lamp) scene.traverse((o) => { if (!lamp && o.isDirectionalLight) lamp = o; }); placesIn = !theme.landIn || theme.landIn(); if (placesIn) paintAhead(); }
       fr.places = placesIn; fr.making = W.making || ''; record.drawn(fr); };
     const onFront = () => record.front(document.hasFocus()), onHidden = () => { if (document.hidden) record.pause(); }, onWalk = (e) => record.foot(e.detail.on);
     window.addEventListener('focus', onFront); window.addEventListener('blur', onFront); document.addEventListener('visibilitychange', onHidden); this.addEventListener('world-walk', onWalk); onFront(); whereNow();

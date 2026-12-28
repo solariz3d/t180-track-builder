@@ -55,6 +55,15 @@ All notable changes to this project are recorded here. The format follows
 - **The blue car in the ring is blue again.** Its maker has given its paint another name, and it had come out black.
 - **The track builder opens again.** A file it shares with the program that writes the game's models asked for a module only node has, and the builder stopped before it was up (`src/export/kn5write.js`). A test now starts what the
   page starts (`app/test/page-starts.test.js`).
+- **Paint opens sooner.** The car's shaders for it waited in one line behind every place still being made outside, with 1.5 ms of each frame to be made in. They go first now, with 8 ms of a frame and nothing of the land begun beside them; they are made ahead for the chosen car once the land stands, and kept when Paint is left, so the next opening finds them.
+- **A car that cannot be read no longer keeps the camera waiting.** Picked behind the hub, it was waited for without end and nothing was said. The camera stays where it is now, and the panel says "This car could not be read" under its name.
+- **Gold, chrome and bare metal mirror on every car.** Cars whose maker gave such parts the game's plain shader, with a mirror's numbers, had them flat and pale as paint. The hub goes by the numbers now.
+- **No empty plate behind the hub with less motion asked for.** A car there comes to be shown while nobody looks; brought to it in a cut, one looked at an empty plate. The car one came to is shown at once.
+- **One picture of a skin that cannot be read costs that picture, not the car.** The whole car stayed away, with a line in the log alone. It stands in its own picture there now, and the panel says that part of this paint could not be read.
+- **No graphics error in the log when the hub is let go for a race.** Shaders still being built then were refused by the card and told as faults; they are let go with it (`shaderline.js` `whileOpen`).
+- **A car keeps its chrome, matte, metallic or pearl in the hub after Paint is left, and at every start.** Paint saved a finish for the game only, and the hub never read it, so a chrome part stood pale and dull beside the tables. The hub reads it from the skin now, with the same numbers as Paint
+  (`app/home/world/skinfinish.js`), and so do skins by other makers that use these finishes. A finish that is taken off a saved skin is gone from the new one too: it came back out of the old skin's file. And the small black dashes along the edges of a metallic, pearl or chrome body are gone, in Paint and in the hub.
+
 - **The hub no longer stops for up to an eighth of a second as it reads a car's skin for the first time.** The small pictures the intro keeps of it were made on the page's own thread, halved from 4096 a side; the worker that reads the car makes and
   keeps them now. `app/home/world/parse-worker.js`.
 - **A car's own pictures that every one of its skins covers are not read into the hub any more.** Nobody ever saw them, they never went to the card, and they were the largest there are: up to 67 MB each, held for as long as the hub was open. A
