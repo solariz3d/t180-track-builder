@@ -56,6 +56,10 @@ test('the finish of the skin it was made from stays, but for the parts that got 
   const both = iniFor({ body: 'pearl', wing: 'pearl' }, base); assert.ok(!both.includes('FlakesK')); assert.match(both, /FilmIOR = 2\.2/);
 });
 
+test('a finish that was taken off is gone from the file too', () => {
+  const was = iniFor({ body: 'pearl', wing: 'chrome' }), now = iniFor({ wing: null }, was); assert.ok(!/wing/i.test(now)); assert.match(now, /Pearl\]\nCarPaintMaterial = body/);
+});
+
 const JPG = encodeJpeg(image(PREVIEW.width, PREVIEW.height, (x) => (x > 250 && x < 770 ? [200, 30, 30, 255] : [20, 20, 200, 255])), { quality: 90 });
 const JOB = { car: 'C:/ac/content/cars/a', from: 'plain', title: 'Red "7"', driver: 'He', number: 7, pictures: [{ name: 'body.dds', ...image(16, 16, () => [200, 30, 30, 0]) }], finish: { body: 'matte' }, preview: JPG, layers: Uint8Array.of(1, 2, 3) };
 const read = (files, p) => files.find((f) => f.path === p).bytes;

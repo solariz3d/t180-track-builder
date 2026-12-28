@@ -2,13 +2,15 @@
 // and for the room's reflection (hub/room.js), so that both ask the card for the same shaders: a shader is written for the attachments it fills.
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { DEPTH } from './depth.js';
-import { pass, mrt, output, normalView, metalness, roughness, packNormalToRGB, materialClearcoat, positionViewDirection, dot, pow, abs, vec2, float }
+import { pass, mrt, output, normalView, metalness, roughness, packNormalToRGB, vec2 }
   from '../../vendor/three/build/three.tsl.js';
 
 // ONE LIST FOR ALL OF THEM. three keeps what it has made ready for a drawing by the list's own number: with a list each, the six faces of the reflection and then the frame made every thing of the room
 // ready anew, seven times, for shaders that were the same word for word, and that was seconds of the opening
+// refl: how much of the traced reflection a thing takes, and how much of its own light it keeps. Nothing takes any but what says so with an mrtNode of its own: the tables' tops (themes/og.js, hub/bays.js). A car's
+// paint of a metallic, pearl or chrome finish took it too, and where the trace found nothing it was dotted black along its edges
 let list = null; const written = () => (list = list || mrt({ output, normal: packNormalToRGB(normalView), metalrough: vec2(metalness, roughness),
-  refl: vec2(materialClearcoat.mul(float(0.04).add(float(0.96).mul(pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 5)))), 1) }));
+  refl: vec2(0, 1) }));
 
 export function makeScenePass(scene, camera, samples = 0) {
   const p = pass(scene, camera, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples });   // L365: a world may ask for MSAA (the car park's leaves: alpha-to-coverage)

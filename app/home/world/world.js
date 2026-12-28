@@ -80,6 +80,7 @@ import { MIRROR, topsTall, GLIDE } from './themes/og.js';
 import { H as TOP_Y, R as TOP_R } from './ringlayout.js';
 import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
+import { finishesOf, finished } from './skinfinish.js';   // how a skin's paint shines, from its own file
 import { createPainting } from './painting.js';   // the chosen car while it is painted (app/home/paint/)
 import { createRest } from './rest.js';   // and the largest groups of them, with a watch that nothing in them moves
 
@@ -375,7 +376,9 @@ class T180World extends HTMLElement {
         await Promise.all(pending);
         if (forIntro) (async () => { const pics = {}; for (const n in forIntro) { const p = await forIntro[n]; if (p) pics[n] = p; }
           await parse('skin', null, { car: id, skin: skinId, pics }); const k = light.get(id); if (k) k.skin = skinId; })().catch((e) => console.warn(`the intro's small pictures of a skin were not kept: ${e && e.message}`));
-        return { materials: model.materials.map((m) => pbrFor(m, tex)), textures: [...local.values()] };
+        // how it shines, from the skin's own file: without it a chrome part stands pale and dull. One that cannot be read costs the car its shine and no more
+        const ini = list.find((p) => /[\\/]ext_config\.ini$/i.test(p)); let shine = new Map(); if (ini) try { shine = finishesOf(new TextDecoder().decode(await wholeFile(ini))); } catch (e) { console.error(`the finish of a skin was not read (${id}, ${skinId}): ${(e && e.message) || e}`); }
+        return { materials: finished(model.materials.map((m) => pbrFor(m, tex)), shine, model.materials.map((m) => m.name)), textures: [...local.values()] };
       },
       onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of v.materials || []) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); } },   // (L338: and each material's unlit copy)
     };

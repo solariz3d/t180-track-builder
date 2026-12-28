@@ -2,7 +2,8 @@
 //
 //   iniFor(finish, base)   finish: { <material of the model>: <kind> }; base: the ext_config.ini of the skin this one was made from, or ''. The file's
 //                          text, '' where there is nothing to say. A material that gets a kind here is taken out of the base's own lists of car paints and
-//                          inside materials, so it is not dressed twice; everything else in the base stays letter for letter
+//                          inside materials, so it is not dressed twice; everything else in the base stays letter for letter. A kind of null: the
+//                          material had one in the base and has none now, so it is only taken out
 //   KINDS                  our word for a kind -> the patch's template (extension/config/cars/common/materials_carpaint.ini, "Material_CarPaint_…")
 //
 // The paint's COLOUR is not here: it goes by the picture (a small flat one will do).
@@ -36,13 +37,14 @@ function without(text, names) {
 }
 
 function iniFor(finish = {}, base = '') {
-  const by = new Map();
+  const by = new Map(), off = [];
   for (const [name, kind] of Object.entries(finish || {})) {
+    if (kind === null) { off.push(item(name)); continue; }
     if (!Object.hasOwn(KINDS, kind)) throw new Error(`${JSON.stringify(kind)} is no finish: ${Object.keys(KINDS).join(', ')}`);
     by.set(kind, [...(by.get(kind) || []), item(name)]);
   }
-  if (!by.size) return base;
-  const old = without(base.replace(/^\uFEFF/, ''), [...by.values()].flat()).trimEnd(), out = old ? [old, ''] : [];
+  if (!by.size) return off.length ? without(base, off) : base;
+  const old = without(base.replace(/^\uFEFF/, ''), [...off, ...[...by.values()].flat()]).trimEnd(), out = old ? [old, ''] : [];
   if (!new RegExp(`^\\s*\\[\\s*INCLUDE\\s*:[^\\]]*${PAINTS.replace('.', '\\.')}`, 'im').test(old)) out.push(`[INCLUDE: ${PAINTS}]`);
   for (const [kind, names] of by) out.push(`[Material_CarPaint_${KINDS[kind]}]`, `CarPaintMaterial = ${names.join(', ')}`, '');
   return out.join('\n').trimEnd() + '\n';
