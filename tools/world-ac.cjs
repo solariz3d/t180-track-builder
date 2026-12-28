@@ -243,15 +243,21 @@ function readPits(folder) {
 }
 
 // what a file says of itself: { bytes, textures: [{ name, bytes }], materials: [{ name, shader }], meshes: [{ name, points, triangles, lodIn, lodOut, drawn, material }] }
-function readBack(file) {
-  const b = fs.readFileSync(file); let o = 6; const i32 = () => { const v = b.readInt32LE(o); o += 4; return v; }, f32 = () => { const v = b.readFloatLE(o); o += 4; return v; }, str = () => { const n = i32(), s = b.toString('utf8', o, o + n); o += n; return s; };
-  if (b.toString('latin1', 0, 6) !== 'sc6969') throw new Error(`${file}: not a kn5`); if (i32() > 5) i32(); const textures = [], materials = [], meshes = [];
+// (only what says how much there is comes into memory: the ground alone is 1.6 GB. tools/kn5.cjs, which reads all of it, is asked too up to BOTH bytes)
+const BOTH = 512e6;
+function readBack(file) { const fd = fs.openSync(file, 'r'); try { return walkBack(file, fd); } finally { fs.closeSync(fd); } }
+function walkBack(file, fd) {
+  const size = fs.fstatSync(fd).size, held = Buffer.alloc(1 << 16); let o = 0, from = 0, to = 0;
+  // where in `held` the next n bytes lie
+  const take = (n) => { if (o < from || o + n > to) { if (o + n > size || n > held.length) throw new Error(`${file}: ends too soon`); from = o; to = o + fs.readSync(fd, held, 0, Math.min(held.length, size - o), o); if (o + n > to) throw new Error(`${file}: could not be read`); } o += n; return o - n - from; };
+  const i32 = () => held.readInt32LE(take(4)), f32 = () => held.readFloatLE(take(4)), str = () => { const n = i32(), at = take(n); return held.toString('utf8', at, at + n); }, u8 = () => held[take(1)], magic = take(6);
+  if (held.toString('latin1', magic, magic + 6) !== 'sc6969') throw new Error(`${file}: not a kn5`); if (i32() > 5) i32(); const textures = [], materials = [], meshes = [];
   for (let k = i32(); k > 0; k--) { i32(); const name = str(), bytes = i32(); textures.push({ name, bytes }); o += bytes; }
   for (let k = i32(); k > 0; k--) { const name = str(), shader = str(); o += 6; for (let p = i32(); p > 0; p--) { str(); o += 40; } for (let s = i32(); s > 0; s--) { str(); i32(); str(); } materials.push({ name, shader }); }
-  const node = () => { const cls = i32(), name = str(), kids = i32(); o += 1; if (cls === 1) o += 64; else if (cls === 2) { o += 2; const see = b[o - 1]; o += 1; const points = i32(); o += points * 44; const n = i32(); o += n * 2; const material = materials[i32()].name; o += 4; const lodIn = f32(), lodOut = f32(), ball = [f32(), f32(), f32(), f32()]; const drawn = b[o++] === 1; meshes.push({ name, points, triangles: n / 3, material, lodIn, lodOut, ball, see, drawn }); } else throw new Error(`${file}: node class ${cls}`); for (let k = 0; k < kids; k++) node(); };
-  node(); if (o !== b.length) throw new Error(`${file}: ${b.length - o} bytes left over`);
-  const other = readKn5(file); if (other.meshes.length !== meshes.length || other.meshes.some((m, i) => m.idx.length / 3 !== meshes[i].triangles || m.pos.length / 3 !== meshes[i].points)) throw new Error(`${file}: tools/kn5.cjs reads it differently`);
-  return { bytes: b.length, textures, materials, meshes };
+  const node = () => { const cls = i32(), name = str(), kids = i32(); o += 1; if (cls === 1) o += 64; else if (cls === 2) { o += 1; const see = u8(); o += 1; const points = i32(); o += points * 44; const n = i32(); o += n * 2; const material = materials[i32()].name; o += 4; const lodIn = f32(), lodOut = f32(), ball = [f32(), f32(), f32(), f32()]; const drawn = u8() === 1; meshes.push({ name, points, triangles: n / 3, material, lodIn, lodOut, ball, see, drawn }); } else throw new Error(`${file}: node class ${cls}`); for (let k = 0; k < kids; k++) node(); };
+  node(); if (o !== size) throw new Error(`${file}: ${size - o} bytes left over`);
+  const other = size <= BOTH ? readKn5(file) : null; if (other && (other.meshes.length !== meshes.length || other.meshes.some((m, i) => m.idx.length / 3 !== meshes[i].triangles || m.pos.length / 3 !== meshes[i].points))) throw new Error(`${file}: tools/kn5.cjs reads it differently`);
+  return { bytes: size, textures, materials, meshes };
 }
 function tell(file) {
   const r = readBack(file), over = r.meshes.filter((m) => m.points > LIMIT), row = (what, l) => `   ${what.padEnd(7)} ${String(l.length).padStart(3)} meshes ${String(l.reduce((s, m) => s + m.triangles, 0)).padStart(8)} triangles, ${l.length ? `${Math.min(...l.map((m) => m.lodIn))} to ${Math.max(...l.map((m) => m.lodOut))} m` : ''}`;
