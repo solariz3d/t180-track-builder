@@ -95,7 +95,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const asked = landBuf ? null : made || askMade({ seed, keep }), given = asked && asked.first.catch((e) => { console.error(`the desert is worked out on the page: ${e && e.message || e}`); return null; });
   const [told, pics, stones] = await Promise.all([given, openPictures(), openStones().catch((e) => { console.error(`the desert makes its own stones: ${e && e.message}`); return null; })]);
   const buf = told ? told.land.buffer : landBuf || await Promise.all(HALVES.map(async (n) => { const r = await fetch(new URL(`./${n}`, import.meta.url)); if (!r.ok) throw new Error(`desert: ${n} answered ${r.status}`); return r; })).then(openLand);
-  const mouths = mouthsHere(), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [], { river, list, tiles: shapes, roads: strips } = told || firstOf({ land, seed, keep, mouths }).kept;
+  const mouths = mouthsHere(), land = LAND.parseLand(buf, mouths), plant = plantAt(), owned = [], { river, list, tiles: shapes, roads: strips } = told || firstOf({ land, seed, keep, mouths }).kept; if (told) told.land = told.tiles = told.roads = null;   // (the asking is remembered for as long as the desert stands, and its answer with it)
   // nothing wild grows on a road, on ground that was levelled for something, or in a mouth in the rock
   const { taken } = groundOf({ river });
   const yAt = (x, z) => land.at(x, z);

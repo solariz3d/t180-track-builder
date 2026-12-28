@@ -65,3 +65,11 @@ test('what a first opening kept, the page reads a piece at a time, and never ask
 test('nothing could be written, or an older hub left its own: all of it comes from the worker, in the page as before', async () => { for (const disk of ['full', 'old']) { const [{ got, said }] = await asked(disk); assert.equal(got.later, null, disk); assert.deepEqual(said, ['now', 'later'], disk); assert.deepEqual(got.bags.map((b) => b.key), [undefined, 1, 2], disk); } });
 test('a copy that went bad after the opening: the pieces come all the same', async () => { const [{ pieces, said }] = await asked('spoiled'); assert.deepEqual(pieces, [2, 1]); assert.deepEqual(said, ['now', 'now', 'later']); });
 test('the track builder, which does not ask for it, has all of it at once', async () => { const [{ got }] = await asked('unasked'); assert.equal(got.later, null); assert.equal(got.bags.length, 3); });
+// ---- who else holds them ----
+test('the land\'s shapes are held by the meshes that wear them and by nobody else', async () => {
+  const THREE = await at('vendor/three/build/three.webgpu.js'), D = await at('home/world/outside/landdraw.js'), land = require('./landfile.js').openedLand(), some = { tiles: land.tiles.filter((t) => t.step <= 5).slice(0, 40), meshOf: (t) => land.meshOf(t), at: land.at }, mat = new THREE.MeshBasicMaterial();
+  require('v8').setFlagsFromString('--expose-gc'); const gc = require('vm').runInNewContext('gc'), refs = [];
+  const drawn = (() => { const shapes = D.tileShapes({ land: some, mouths: [] }); for (const b of shapes.blocks) refs.push(new WeakRef(b.P.buffer)); for (const t of shapes.tiles) if (t.shape) refs.push(new WeakRef(t.shape.position.buffer)); return D.drawTiles({ land: some, mat, mouthMat: mat, mouths: [], shapes }); })();
+  assert.ok(refs.length > 0); for (const o of drawn.group.children) for (const a of Object.values(o.geometry.attributes)) a.array = new a.array.constructor(0);
+  for (let i = 0; i < 5; i++) { await turn(); gc(); } assert.equal(refs.filter((r) => r.deref()).length, 0); drawn.look(new THREE.Vector3(0, 2, 0));
+});
