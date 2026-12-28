@@ -13,6 +13,7 @@
 //     state()              { x, y, z, vx, vy, vz, mode: 'ground' | 'air' | 'slide', height, crouched, topSpeed, jumps, landings, slides }, y at the feet
 //     setSolids(list)
 //   }
+// Over the last EDGE metres before `bound` the way out grows slow, and he comes to stand there.
 // Lost (y under LOST_Y, not a number, or further from the middle than `bound`): put at `back`, or where he was last spawned.
 //
 // THE ORDER INSIDE A TICK IS PART OF THE FEEL: a jump pressed just before landing goes off before friction has touched the speed; do not reorder.
@@ -40,6 +41,7 @@ const R = N.bodyRadius + PAD, CORE = R - RIM;             // how near a wall his
 const STEEP = N.maxSlopeDeg * Math.PI / 180, GLIDE = RIM * (1 - Math.cos(STEEP)), FOOT = CORE + RIM * Math.sin(STEEP);
 const SLACK = 1e-4, STEP_ON = 0.02, TOUCH = 0.001, PUSH = 0.05, FIT = 0.01;   // an overlap not worth a push; least way onto a step; near enough to stand; most a tick pushes out beyond its own way; overlap allowed when standing up
 export const LOST_Y = -3;
+const EDGE = 8;   // m
 
 const TAU = 2 * Math.PI, turn = (a) => a - TAU * Math.floor(a / TAU), num = (v, t) => (typeof v === 'function' ? v(t) : v);
 const sag = (d) => (d <= CORE ? 0 : RIM - Math.sqrt(Math.max(0, RIM * RIM - (d - CORE) ** 2)));       // how far the foot sinks round an edge d from his middle
@@ -304,6 +306,7 @@ export function createWalker(solids, { back = null, bound = Infinity } = {}) {
     const v = speed();
     if (v > N.softCapSpeed) scale(Math.min(v - (v - N.softCapSpeed) * N.softCapDrag * DT, N.hardCapSpeed) / v);
 
+    if (bound < Infinity) { const l = Math.hypot(x, z), out = l > 0 ? (vx * x + vz * z) / l : 0, most = Math.max(0, bound - 1 - l) * N.softCapSpeed / EDGE; if (out > most) { vx -= x / l * (out - most); vz -= z / l * (out - most); } }
     if (mode === 'air') moveInAir(my); else moveOnGround();
   }
 

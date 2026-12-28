@@ -11,7 +11,7 @@ import { strewn } from '../../props/index.js';
 import { nuclear as leavings, FLOORS } from '../leavings.js';
 import { special, meshMaterial, windowMaterial, panelMaterial, cabMaterial, WEAR } from '../lines/index.js';
 import { PIPE } from '../links.js';
-import { makeFar, sideOf, levelled } from './far.js';
+import { makeFar, sideOf, levelled, CLOSE_UP } from './far.js';
 import { listOf, handedOver } from '../../kit/index.js';
 import { pace } from '../aqueduct/mesh.js';
 import { freeze } from '../../still.js';
@@ -128,7 +128,7 @@ export async function build(ctx, place, kit) {
 
   let tris = 0, draws = 0; group.traverse((o) => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); draws++; } });
   const b = (x, z, w, d) => ({ x, z, w, d });
-  return { group, far: far.group, footprints: [b(0, -100, 1420, 660), ...L.BASINS.map((q) => b(q.x, q.z, q.w + 44, q.d + 44)), b(-30, 390, 80, 480), b(612, 380, 60, 440), b(480, 596, 260, 20)], tick,
+  return { group, far: far.group, closeUp: [{ of: near, within: CLOSE_UP }], footprints: [b(0, -100, 1420, 660), ...L.BASINS.map((q) => b(q.x, q.z, q.w + 44, q.d + 44)), b(-30, 390, 80, 480), b(612, 380, 60, 440), b(480, 596, 260, 20)], tick,
     dispose() { owned.forEach((o) => o.dispose()); }, stats: { get side() { return side; }, near: true, tris: Math.round(tris), draws, bytes: S.bytes } };
 }
 

@@ -29,7 +29,8 @@
 //   built()       once, when the area is ready and may still wait, hidden, for the eye to look away (arrive.js)
 //   shown()       once, in the moment the area is put in the world: what stood in for it goes now. Dropped in build() it would leave a hole for as long as the shaders take
 //   setSun(sun)   when the clock moves the sun (about once a minute): trackers, mirrors, lamps
-//   dispose()   frees what it made
+//   dispose()   frees what it made. The place may be built once more after it (whole(), below)
+//   closeUp     what stands in `group` and is shown, by the place's own choosing, only to an eye near by: [{ of: Object3D, within: m to the place's middle }]
 //   stats       { tris, draws, bytes } and whatever else its builder wants to read
 //
 // FAR AND NEAR. Leave `near` and `far` out and `group` is always shown. Otherwise put in `group` what every distance needs, and
@@ -42,6 +43,7 @@
 // AN AREA THAT FAILS (its file, its build or its compile) is left out with one console error that names it; the others and the hub carry on.
 import { AREAS, BESIDE, NAMES, yawOf } from './plan.js';
 import { STAND as RIM_BRIDGES, PLACES as RIM_PLACES } from './rim_bridges/way.js';
+import { closeFor, kitFor, retire, thin } from './byhub.js';
 import { freeze, freezeBut, sleeps, stand } from '../still.js';
 export { NAMES };
 
@@ -89,7 +91,7 @@ export const ORDER = ['protos', 'dam', 'farms', 'solartower', 'grandstand', 'cli
 // near, far or neither, for a distance: `was` is what is shown now ('near' or 'far')
 export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap * HYST : swap) ? 'near' : 'far'; }
 
-// loadAreas({ ctx, parent, compile, order, modules, kit, onArea }) -> { done, areas, settled(), near(name, ask), nearAt(eye, ask), tick(dt, camera, seen), setSun(sun, soon), turning(), dispose(), info() }
+// loadAreas({ ctx, parent, compile, order, modules, kit, onArea }) -> { done, areas, settled(), whole(), near(name, ask), nearAt(eye, ask), tick(dt, camera, seen), setSun(sun, soon), turning(), dispose(), info() }
 //   compile(object, name)  makes an object's pipelines off-frame before it is shown, name: the place it is of; done resolves when every area is in or left out
 //   setSun(sun, soon)   turns the areas that follow the sun: now, or with soon one a frame, in tick. turning(): is any still to be turned
 //   arrive           arrive.js createArrivals: a place that is ready stands hidden until the eye does not see it come; left out, it is shown at once
@@ -98,8 +100,10 @@ export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap
 //   onRest()         is called; wake() has it look again. done resolves once EVERY place is in, so with wanted() perhaps never
 //   stands(name)     the place is in, or was left out: nothing more of it is to come but its close version. resting(): nothing that is needed is still to be made
 //   close(name)      is its close version to be ready, though the eye is not near it yet (need.js createByView); left out, only the eye asks
+//   byHub()          do all eyes stay by the hub (byhub.js)? Asked as each place is made: then it is made without what only a nearer eye would see. whole(): somebody goes out into the land after all, and
+//                    every place made so is made again, whole; the one that stands is there until the new one is
 //   onArea(rec)      awaited when an area is ready, just before it is shown: the desert clears its plants from under it
-export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES, arrive = null, next = null, wanted = null, onRest = null, close = null }) {
+export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES, arrive = null, next = null, wanted = null, onRest = null, close = null, byHub = () => false }) {
   const areas = {}, failed = {}, pending = new Set();
   let closed = false;
   const fail = (name, e) => { if (closed) return; failed[name] = String(e && e.message || e); console.error(`the area "${name}" is left out: ${e && e.stack || e}`); };
@@ -116,20 +120,25 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     const place = plan[name]; if (!place) throw new Error(`no such place in the plan`);
     const mod = await modules[name](); await ctx.breathe(); if (closed) return;
     if (typeof mod.build !== 'function') throw new Error('its index.js exports no build()');
-    const r = await mod.build(ctx, place, kit);
+    const few = byHub(), shades = [], r = await mod.build(ctx, place, few && kit ? kitFor(kit, shades) : kit);
     if (!r || !r.group || !r.group.isObject3D) throw new Error('build() returned no group');
     const shut = () => { if (closed && r.dispose) r.dispose(); return closed; };   // asked after every wait: the hub was closed meanwhile, and the area is freed
     await ctx.breathe(); if (shut()) return;
-    const rec = { name, place, r, side: null, near: null, asked: false, swap: r.swap || place.swap };
+    const rec = { name, place, r, side: null, near: null, asked: false, swap: r.swap || place.swap, few, only: false, shades };
     const g = r.group; g.name = g.name || `area-${name}`; g.position.set(place.x, place.y, place.z); g.rotation.set(0, yawOf(place), 0); g.updateMatrixWorld(true);
+    if (few) { rec.only = !!rec.swap && !closeFor(middleOf(rec), rec.swap);   // its close version is never shown
+      // out of the group, so that no shader of it is made, but it knows its place: its shadow is thrown by it
+      if (rec.only) for (const { of, within } of r.closeUp || []) if (!closeFor(middleOf(rec), within)) { const at = of.parent; at.remove(of); of.parent = at; }
+      thin(g); if (r.far) { r.far.updateMatrixWorld(true); thin(r.far); } }
     if (kit && kit.ready) { await kit.ready(); if (shut()) return; }   // standing where it belongs: its pictures in and its shadows drawn, before anything of it is seen
+    if (rec.only) { thin(g, { empty: true }); if (r.far) thin(r.far, { empty: true }); }
     return { rec, g, shut }; };
   const finish = async ({ rec, g, shut }) => { const { name, r } = rec;
     if (shut()) return;
     try {
       await ready(rec, g);
       if (r.far) { g.add(r.far); await ready(rec, r.far); rec.side = 'far'; }
-      if (r.near && typeof r.near !== 'function') { g.add(r.near); await ready(rec, r.near); rec.near = r.near; r.near.visible = !r.far; rec.side = r.far ? 'far' : 'near'; }
+      if (r.near && typeof r.near !== 'function' && !(rec.only && r.far)) { g.add(r.near); await ready(rec, r.near); rec.near = r.near; r.near.visible = !r.far; rec.side = r.far ? 'far' : 'near'; }
     } catch (e) { if (r.dispose) r.dispose(); throw e; }
     await ctx.breathe(); if (shut()) return;
     if (onArea) { await onArea(rec); if (shut()) return; await ctx.breathe(); if (shut()) return; }
@@ -137,8 +146,11 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     const seen = () => { if (r.shown) r.shown(); };   // (the solar tower's: the plain one goes as it comes)
     // (hidden itself and not put into a group of its own: what the land hides is looked up by a piece's names all the way up, ../outside/seen.js)
     if (r.built) r.built();
-    parent.add(g); if (arrive) { rec.hidden = true; g.visible = false; rec.show = () => { if (!rec.hidden) return; rec.hidden = false; if (closed) return; g.visible = true; seen(); }; arrive.wait({ ...ballOf(rec, ctx.THREE), near: rec.swap || 0, show: rec.show }); } else seen();
-    areas[name] = rec; if (ctx.others) ctx.others[name] = r; settle(rec, g);
+    const old = areas[name];   // the same place, made for eyes by the hub: it goes in the moment this one is there
+    parent.add(g); if (arrive && !old) { rec.hidden = true; g.visible = false; rec.show = () => { if (!rec.hidden) return; rec.hidden = false; if (closed) return; g.visible = true; seen(); }; arrive.wait({ ...ballOf(rec, ctx.THREE), near: rec.swap || 0, show: rec.show }); } else seen();
+    areas[name] = rec; if (old) { old.r.group.removeFromParent(); if (old.r.dispose) try { old.r.dispose(); } catch (e) { console.error(`the area "${name}" was not freed: ${e && e.stack || e}`); } retire(old.shades); }
+    if (rec.few && !byHub()) left.push(name);   // (somebody went out while it was made)
+    if (ctx.others) ctx.others[name] = r; settle(rec, g);
     if (wish.delete(name) && typeof r.near === 'function' && !rec.asked) askNear(rec); if (wishAt) nearAt(wishAt, true);
   };
   // a ball round all of a place: the ground it stands on, and every shape whose own ball is known; or the one it gives itself (ball, in the world's metres), where its row stands elsewhere than it does
@@ -157,27 +169,28 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // how an area's full version stands. null: no such area in the world; true: it is in, or the area has one version only; false: not in yet, and with
   // `ask` it is asked for now, wherever the eye stands (a camera about to cut there). It is still shown only inside `swap`
   const wish = new Set(); let wishAt = null;   // asked for before the place itself stood: made as soon as it does. The last eye asked for alone: a camera cuts to one place at a time
-  const near = (name, ask = false) => { const rec = areas[name]; if (!rec) { if (failed[name] || !order.includes(name)) return null; if (ask) wish.add(name); return false; } if (typeof rec.r.near !== 'function' || rec.near) return true; if (ask && !rec.asked) askNear(rec); return false; };
+  const near = (name, ask = false) => { const rec = areas[name]; if (!rec) { if (failed[name] || !order.includes(name)) return null; if (ask) wish.add(name); return false; } if (rec.only || typeof rec.r.near !== 'function' || rec.near) return true; if (ask && !rec.asked) askNear(rec); return false; };
 
   // a place he has asked to be taken to does not wait for him to look away
   const bring = (name) => { const rec = areas[name]; if (rec && rec.show) rec.show(); return !!rec; };
   // are the close versions in of every place an eye at [x, y, z] would see one of? ask: those that are not are asked for now. One that could not be made is not waited for
-  const nearAt = ([x, y, z], ask = false) => { let all = true; if (ask) wishAt = [x, y, z]; for (const name in areas) { const rec = areas[name]; if (typeof rec.r.near !== 'function' || rec.near || rec.lost || eye.set(x, y, z).distanceTo(middleOf(rec)) >= rec.swap) continue; all = false; if (ask && !rec.asked) askNear(rec); } return all; };
+  const nearAt = ([x, y, z], ask = false) => { let all = true; if (ask) wishAt = [x, y, z]; for (const name in areas) { const rec = areas[name]; if (rec.only || typeof rec.r.near !== 'function' || rec.near || rec.lost || eye.set(x, y, z).distanceTo(middleOf(rec)) >= rec.swap) continue; all = false; if (ask && !rec.asked) askNear(rec); } return all; };
 
   const left = [...order]; let rested = null, isIn = false;
   const pick = () => { for (const g of wanted ? wanted() : [left]) { const l = left.filter((n) => g.includes(n)); if (l.length) return next ? next(l) : l[0]; } return null; };
   const wake = () => { if (!rested || (!closed && pick() === null)) return; const go = rested; rested = null; isIn = false; go(); };
-  const done = (async () => { const waiting = new Set(), all = () => Promise.all([...waiting]); while (left.length) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await all();
+  let ended = false; const run = async () => { ended = false; const waiting = new Set(), all = () => Promise.all([...waiting]); while (left.length) { if (closed) break; if (ctx.ahead && !ctx.ahead()) await all();
     let name = pick(); if (name === null) { await all(); if (closed) break; name = pick(); }
     if (name === null) { isIn = true; await new Promise((r) => { rested = r; if (onRest) onRest(); }); continue; }
-    left.splice(Math.max(0, left.indexOf(name)), 1); let made = null; try { made = await make(name); } catch (e) { fail(name, e); } while (!(ctx.together && ctx.together()) && waiting.size >= (ctx.side ? ctx.side() : 1)) await Promise.race(waiting); if (made) { const f = finish(made).catch((e) => fail(name, e)).then(() => { waiting.delete(f); }); waiting.add(f); } await ctx.breathe(); if (left.length && ctx.ahead && !ctx.ahead()) { await all(); if (ctx.between && !closed) await ctx.between(); } } await all(); isIn = true; if (onRest && !closed) onRest(); })();
+    left.splice(Math.max(0, left.indexOf(name)), 1); let made = null; try { made = await make(name); } catch (e) { fail(name, e); } while (!(ctx.together && ctx.together()) && waiting.size >= (ctx.side ? ctx.side() : 1)) await Promise.race(waiting); if (made) { const f = finish(made).catch((e) => fail(name, e)).then(() => { waiting.delete(f); }); waiting.add(f); } await ctx.breathe(); if (left.length && ctx.ahead && !ctx.ahead()) { await all(); if (ctx.between && !closed) await ctx.between(); } } await all(); isIn = true; ended = true; if (onRest && !closed) onRest(); };
+  const whole = () => { const again = Object.keys(areas).filter((n) => areas[n].few && !left.includes(n)); if (!again.length || closed) return; left.push(...again); if (ended) { isIn = false; done = run(); } else wake(); };
   const mid = new ctx.THREE.Vector3(), eye = new ctx.THREE.Vector3(), middleOf = ({ r, place: { footprint: f } }) => mid.set(f.cx || 0, 0, f.cz || 0).applyMatrix4(r.group.matrixWorld);
   // in an idle shot no close version is asked for on the way: the shot had its own asked for before it began, and one more would appear in the middle of it
   const tick = (dt, camera, seen = camera) => {
     if (closed) return; if (toTurn.length) turn(toTurn.shift(), turnTo); eye.setFromMatrixPosition(camera.matrixWorld); const sun = ctx.sun();
     for (const name in areas) { const rec = areas[name], { r } = rec;
       const dist = eye.distanceTo(middleOf(rec)); rec.dist = dist;
-      if (typeof r.near === 'function' && !rec.asked && seen === camera && (dist < rec.swap * AHEAD || (close && close(name)))) askNear(rec);
+      if (typeof r.near === 'function' && !rec.only && !rec.asked && seen === camera && (dist < rec.swap * AHEAD || (close && close(name)))) askNear(rec);
       if (r.far || r.near) { let side = pickSide(dist, rec.swap, rec.side); if (side === 'near' && !rec.near) side = 'far'; if (side === 'far' && !r.far) side = rec.near ? 'near' : 'far';
         rec.side = side; if (r.far) r.far.visible = side === 'far'; if (rec.near) rec.near.visible = side === 'near'; }
       if (rec.hidden) r.group.visible = true;   // (its tick finds it as it knows it, and may put it away itself)
@@ -189,6 +202,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   const setSun = (sun, soon = false) => { const all = Object.keys(areas).filter((n) => areas[n].r.setSun); toTurn = soon ? all : []; turnTo = sun; if (!soon) for (const name of all) turn(name, sun); };
   const turning = () => toTurn.length > 0;
   const dispose = () => { closed = true; wake(); for (const name in areas) { const { r } = areas[name]; r.group.removeFromParent(); if (r.dispose) try { r.dispose(); } catch (e) { console.error(`the area "${name}" was not freed: ${e && e.stack || e}`); } delete areas[name]; } };
-  const info = () => ({ failed: { ...failed }, areas: Object.fromEntries(Object.entries(areas).map(([n, a]) => [n, { side: a.side, near: !!a.near, dist: a.dist && Math.round(a.dist), ...(a.r.stats || {}) }])) });
-  return { done, areas, settled, wake, resting: () => isIn, stands: (name) => !!areas[name] || name in failed, near, nearAt, bring, tick, setSun, turning, dispose, info };
+  const info = () => ({ failed: { ...failed }, areas: Object.fromEntries(Object.entries(areas).map(([n, a]) => [n, { side: a.side, near: !!a.near, ...(a.few ? { few: true } : {}), dist: a.dist && Math.round(a.dist), ...(a.r.stats || {}) }])) });
+  let done = run();
+  return { get done() { return done; }, areas, settled, whole, wake, resting: () => isIn, stands: (name) => !!areas[name] || name in failed, near, nearAt, bring, tick, setSun, turning, dispose, info };
 }

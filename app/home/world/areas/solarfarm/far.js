@@ -8,11 +8,13 @@
 // WHAT IS LEFT OUT is narrower than a third of a pixel from there: the fence's posts (its wire stays, ground.js), numbers, signs, robots, wires, what lies on the ground.
 // Every surface is asked of the kit by name, so whatever else reads this group can read its colours too.
 import { partOf, geo, listOf } from '../../kit/index.js';
+import { LONG } from '../byhub.js';
 import { PIERS, PLANTERS, HUTS, CELLS, SUB, TANK, GATEHOUSE, LAMPS, FENCE, CANOPY, TABLES, ROADSIDE } from './layout.js';
 import { PAINT, WALL, EARTH, GREY, lampYaws, trays, overAt, roofOf } from './things.js';
 
 export const SWITCH = 700, OUT = 1.06, LENS = Math.tan(45.7 / 2 * Math.PI / 180);   // m to the nearest edge; the view the metres are meant for
 const EDGE = { x: Math.max(FENCE.x, ...TABLES.map((t) => Math.abs(t.x) + 31)), z0: -FENCE.z, z1: Math.max(FENCE.z, ...ROADSIDE.map((t) => t.z + 8)) };
+export const CLOSE_UP = Math.hypot(EDGE.x, Math.max(-EDGE.z0, EDGE.z1)) + SWITCH * OUT * LENS / LONG;   // m from the farm's middle: past it no lens the hub has shows the near one (areas/byhub.js)
 export function sideOf(eye, fov, was) {
   const d = Math.hypot(Math.max(0, Math.abs(eye.x) - EDGE.x), Math.max(0, eye.y - 13, -eye.y), Math.max(0, EDGE.z0 - eye.z, eye.z - EDGE.z1)), seen = d * Math.min(1, Math.tan(fov / 2 * Math.PI / 180) / LENS);
   return seen > (was === 'far' ? SWITCH : SWITCH * OUT) ? 'far' : 'near';

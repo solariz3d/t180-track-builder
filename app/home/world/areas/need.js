@@ -3,12 +3,12 @@
 // Every place was loaded at every opening, whoever would see it. Which of them show from the hub, on the way to the protos and in each idle shot is known (shows.json), and so are the shots to come
 // (idlecam.js coming), so a place is made only once somebody is about to see it:
 //   1. what shows from the hub;   2. what the shot shows that is cut to next, or that somebody looks at;   3. the coming shots, one after the other, as far as their list goes
-// On the way to the round place behind the hub, what shows there goes first. What none of these shows is not loaded. AN EYE THAT GOES OUT INTO THE LAND by itself needs all there is, the nearest first (whatnext.js); back in the hub the rest waits again. A place that stands stays.
+// On the way to the round place behind the hub, what shows there goes first. What none of these shows is not loaded. ON THE ROOF and in the air round the hub all is needed that has a row anywhere. An eye out in the land (the builder's) needs all there is, the nearest first (whatnext.js); back in the hub the rest waits again. A place that stands stays.
 // A table of another land, or none: all of them, as they come in the list.
 //
 //   const need = createNeed({ table, mark, all, back, coming })      table: shows.json's; mark: the land's own (outside/seen.js); all: the lists of every place there is; back: { a, r } the bearing of the
 //                                                                    place behind the hub, and how far off its middle is, or null; coming(n) -> names of shots
-//     need.where({ x, y, z })         'hub', 'protos' or 'out': by where an eye stands that is not an idle camera's
+//     need.where({ x, y, z })         'hub', 'protos', 'by' or 'out' (by: on the roof, or flying round the hub: byhub.js): by where an eye stands that is not an idle camera's
 //     need.groups({ at, shot })       lists of names, the first needed first. at: where()'s; shot: the one cued, or null
 //     need.of(shot)                   the places a shot shows, or null where that is not known. One about a car has no row: it stands in the hub
 //     need.known                      whether the table is of this land
@@ -22,15 +22,17 @@
 //     by.pick(names)                  the one to make next: by the road, before the eye, where the flight is heading, the near and the large first; then the rest
 //     by.close(name)                  is its close version to be ready: from the eye, from where the flight will be in LEAD s, or from the road
 export const LEAD = 6, ASIDE = 3, BY_ROAD = 0.5, SIGHT = Math.cos(50 * Math.PI / 180);   // s; how much further off a place counts that is not before the eye; how much nearer one by the road; half of what he sees to either side
-export const IN = { r: 62, y: 12 }, THERE = { r: 30, half: 8, y: 16 };   // shots looked ahead; m: the hub and a camera over its roof (outside/behind.js ROOM); round the middle of the place behind it, to either side of the way there, and over the sand
+export const IN = { r: 62, y: 8.6 }, THERE = { r: 30, half: 8, y: 16 };   // shots looked ahead; m: the hub under its roof, a standing man on which is higher; round the middle of the place behind it, to either side of the way there, and over the sand
 const rowIs = (r) => Array.isArray(r) && r.every((n) => typeof n === 'string');
+import { nearest } from './byhub.js';
 export function createNeed({ table = null, mark = '', all, back = null, coming = () => [] }) {
   if (!Array.isArray(all) || !all.every(Array.isArray)) throw new Error('WORLD_NEED: needs the lists of all places');
   const T = table && table.land === mark && [table.hub, table.protos].every(rowIs) && table.shots && Object.values(table.shots).every(rowIs) ? table : null;
   const of = (shot) => (T ? T.shots[shot] || T.hub : null);
-  const where = ({ x, y, z }) => { if (Math.hypot(x, z) < IN.r && y < IN.y) return 'hub'; if (!back || y > THERE.y) return 'out';
-    const on = x * Math.cos(back.a) + z * Math.sin(back.a), off = Math.abs(z * Math.cos(back.a) - x * Math.sin(back.a)); return Math.hypot(on - back.r, off) < THERE.r || (on > 0 && on < back.r && off < THERE.half) ? 'protos' : 'out'; };
-  const groups = ({ at = 'hub', shot = null } = {}) => { if (!T || at === 'out') return all; const first = at === 'protos' ? [T.protos, T.hub] : [T.hub];
+  const out = (p) => (nearest(p) > 1 ? 'out' : 'by');
+  const where = ({ x, y, z }) => { if (Math.hypot(x, z) < IN.r && y < IN.y) return 'hub'; if (!back || y > THERE.y) return out({ x, y, z });
+    const on = x * Math.cos(back.a) + z * Math.sin(back.a), off = Math.abs(z * Math.cos(back.a) - x * Math.sin(back.a)); return Math.hypot(on - back.r, off) < THERE.r || (on > 0 && on < back.r && off < THERE.half) ? 'protos' : out({ x, y, z }); };
+  const groups = ({ at = 'hub', shot = null } = {}) => { if (!T || at === 'out') return all; const first = at === 'protos' ? [T.protos, T.hub] : at === 'by' ? [T.hub, T.roof || [], T.protos, ...Object.values(T.shots)] : [T.hub];
     return [...first, ...(shot ? [of(shot)] : []), ...coming(Infinity).map(of)]; };
   return { where, groups, of, known: !!T };
 }
