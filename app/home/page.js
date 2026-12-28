@@ -64,7 +64,7 @@ function syncTach(st = home.state) {
   if (!on && scanTach) { scanTach.cancel(); scanTach = null; }
 }
 
-// ---- THE TABS: seven; Drive, Build, Settings, Media and Textures live (Media is the replays, L320), the rest a plain "next" panel ----
+// ---- THE TABS: seven; Drive, Build, Settings, Media, Content and Textures live (Media is the replays, L320), Paint a plain "next" panel ----
 // Build is not a page: its tab opens the builder at once (addendum 10, his 06:41: "it should auto open the moment you click builder"). Textures is a mode
 // the same way (L321, textures/mode.js): its tab enters it, and its ‹ HUB slab comes back. Paint keeps its "next" panel until it exists
 const ORDER = ['drive', 'media', 'content', 'settings', 'paint'];
@@ -80,6 +80,7 @@ function go(next) {
   document.body.dataset.tab = next;
   showWorld();
   if (next === 'media' && from !== to) replays.refresh();
+  if (next === 'content' && from !== to) content.show();
   $$('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === next)));
   try { history.replaceState(null, '', `${location.search}#${next}`); } catch (e) { /* a host that refuses it */ }
   if (from === to) return;
@@ -95,9 +96,8 @@ $$('.tab').forEach((t) => { t.onclick = () => (OPENS[t.dataset.tab] ? OPENS[t.da
 
 // ---- drawing the state: the bar's scan and the next panels' counts. Drive is drive/layer.js's mode layer (L318), mounted below ----
 function paintCounts(st) {
-  const ok = st.scan.status === 'done' && st.scan.acRoot, m = st.media;
-  $('#media-next').textContent = m.status === 'done' ? `Found now: ${m.screenshots} screenshots.` : '';
-  $('#content-next').textContent = ok ? `Found now: ${st.cars.length} T-180 cars and ${st.tracks.length} T-180 tracks.` : '';
+  const m = st.media;
+  $('#media-next').textContent = m.status === 'done' ? `${m.screenshots} in Content.` : '';
 }
 function paintScan(st) {
   const s = st.scan.status;
@@ -115,9 +115,10 @@ function paint(st) {
 // Media ▸ Replays (L320, C): media/replays.js lists them and asks replays.rs to play, keep, rename, delete or show one; read again on each visit
 const replays = T180HubReplays.mount(document.getElementById('hub-replays'), { invoke });
 $('#rescan').onclick = () => home.scan();
+let builderTrack = null;   // the saved track the builder is to open with (Content), or null
 function openBuilder() {
   try { builder = builder || H.createBuilderFrame({ doc: document, src: H.BUILDER_FROM_HUB, world: () => $('t180-world', worldSlot), spoilt: () => { spoilt = letGoWorld() || spoilt; }, onOpen: showWorld,
-    onClose: () => { if (spoilt && !(race && race.released)) { if (back) { back.drop(); stoodWas = null; uncover(); } restoreWorld(); } else if (back) back.look(); spoilt = false; showWorld(); window.focus(); } }); builder.open(); showWorld(); } catch (e) { builderFailed(e); }   // ‹ HUB in it takes it away again, and the hub is as he left it
+    onClose: () => { if (spoilt && !(race && race.released)) { if (back) { back.drop(); stoodWas = null; uncover(); } restoreWorld(); } else if (back) back.look(); spoilt = false; showWorld(); window.focus(); } }); builder.open(builderTrack ? H.builderWith(builderTrack) : undefined); showWorld(); } catch (e) { builderFailed(e); }   // ‹ HUB in it takes it away again, and the hub is as he left it
 }
 function builderFailed(e) { const w = $('#scan-words'); w.textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; }
 // TEXTURES (L321, textures/mode.js): the texture maker as a mode in this window. The maker is CommonJS, loaded here by app/lib/cjs.js as the builder loads
@@ -361,6 +362,24 @@ function sweepChoice(st) {
   if (was === 'done' && st.scan.status === 'done') { const s = window.T180HubFx.swept(choiceWas, st.choice); if (s.car) sweep(cardClips.car); if (s.track) sweep(cardClips.track); }
   choiceWas = st.choice;
 }
+
+// CONTENT (content/page.js): the installed cars and tracks and the screenshots. A car or track the Drive page has is chosen there; any other goes out at once by the
+// same way as DRIVE, with the session, the time and the weather as Drive has them, and only itself in the place of the one chosen there
+function choose(what) {
+  if (what.car) { const mine = !!home.findCar(what.car); if (mine) home.selectCar(what.car); else home.selectProto(what.car); if (what.skin) { if (mine) home.selectSkin(what.skin); else home.selectProtoSkin(what.skin); } return home.driven().car === what.car; }
+  home.selectTrack(what.track); if (what.layout) home.selectLayout(what.layout); return home.state.choice.track === what.track;
+}
+const NOT_NOW = { scanning: 'Assetto Corsa is still being read. Try again in a moment.', cm_not_found: 'Content Manager was not found. Drive says where to name it.', busy: 'A race is out already.', no_cars: 'Drive has no car to go with it.', no_tracks: 'Drive has no track to go with it.' };
+const content = T180HubContent.mount(document.getElementById('hub-content'), { invoke, home, store,
+  drive: async (what) => {
+    if (choose(what)) { go('drive'); return null; }
+    const why = home.blocked(); if (why) return NOT_NOW[why] || 'Drive cannot start a race now. Its page says why.';
+    go('drive'); await driveMode.drive(what.car ? { car: what.car, skin: what.skin || '' } : { track: what.track, layout: what.layout || '' });
+    return null;   // what came of it is said on Drive, where he is now
+  },
+  paint: (what) => { choose(what); $('.tab[data-tab="paint"]').click(); },   // whatever its tab opens
+  build: (name) => { builderTrack = name; try { openBuilder(); } finally { builderTrack = null; } } });
+$('#media-shots').onclick = () => { content.controller.setPart('shots'); go('content'); };
 
 // ---- start ----
 home.subscribe((st) => { paint(st); sweepChoice(st); });

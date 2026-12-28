@@ -65,6 +65,24 @@ function replayFolder() {
   return [r('Autosave 1', 'temp', 0.2, 41.3), r('Autosave 2', 'temp', 3, 38.9), r('Autosave 3', 'temp', 26, 12.4),
     r('Best lap, L-S2', null, 50, 22.7), r('Race vs 7 AI, TH', null, 120, 96.1), r('Round 1', 'league', 400, 64.0)];
 }
+// the Content page's answers: the made-up cars and tracks above, others beside them, one of each with a fault, and a dozen screenshots
+const SCREENS = 'C:\\Users\\player\\Documents\\Assetto Corsa\\screens';
+function contentData() {
+  const d = scanData(), hues = ['#1557D9', '#FF2D87', '#FFC21A'], cars = new Map(), tracks = new Map();
+  const car = (id, name, kind, skins, trouble = null) => cars.set(id, { id, path: `${ROOT}\\cars\\${id}`, name, brand: kind === 't180' ? 'T-180' : 'Maker', class: 'race', year: '2020', country: null, author: 'an author', version: '1.0', description: 'A car made up for this picture.<br>It has two lines.',
+    figures: trouble ? [] : [['Power', '900 bhp'], ['Torque', '1200 Nm'], ['Weight', '980 kg'], ['Top speed', '640 km/h']], kind, trouble, skins });
+  d.cars.forEach((c, i) => car(c.id, c.name, 't180', c.skins.map((s, n) => ({ id: s.id, name: s.name, number: String(n + 1), driver: 'A driver', team: null, preview: s.preview || null, livery: pictureAt(`${ROOT}\\cars\\${c.id}\\skins\\${s.id}\\livery.png`, () => still(64, 64, '', hues[(i + n) % 3])) }))));
+  for (let i = 1; i <= 40; i++) car(`other_car_${i}`, `Another car ${i}`, 'other', [{ id: 'one', name: 'One', number: null, driver: null, team: null, preview: null, livery: null }]);
+  car('empty_folder', null, 'other', [], 'Its folder is empty.');
+  const track = (t, kind, ours, trouble = null) => tracks.set(t.id, { id: t.id, path: `${ROOT}\\tracks\\${t.id}`, name: t.name, country: null, author: 'an author', version: null, kind, ours, trouble,
+    layouts: (t.layouts || []).map((l) => ({ id: l.id || '', name: l.name, description: 'A track made up for this picture.', figures: [['Length', '4200'], ['Pit boxes', String(l.pitboxes || 4)]], preview: t.preview || null, outline: l.outline || null, trouble: null })) });
+  d.tracks.forEach((t) => track(t, 't180', false)); track({ id: 't180b_first_lap', name: 'First lap', layouts: [{ id: '', name: 'First lap', pitboxes: 8 }] }, 't180', true);
+  for (let i = 1; i <= 12; i++) track({ id: `other_track_${i}`, name: `Another track ${i}`, layouts: [{ id: '', name: `Another track ${i}` }] }, 'other', false);
+  track({ id: 'bare', name: null }, 'other', false, 'Its 3D model is missing.');
+  const row = (x) => ({ id: x.id, name: x.name, brand: x.brand, kind: x.kind, ours: x.ours, layouts: x.layouts && x.layouts.length, trouble: x.trouble });
+  const shots = Array.from({ length: 12 }, (_, i) => ({ name: `Screenshot_${i + 1}`, category: null, mtime: Date.now() - i * 864e5, size: 1.6e6, path: pictureAt(`${SCREENS}\\Screenshot_${i + 1}.jpg`, () => still(960, 540, `Screenshot ${i + 1}`, hues[i % 3])) }));
+  return { cars, tracks, shots, list: { cars: [...cars.values()].map(row), tracks: [...tracks.values()].map(row) } };
+}
 const RESULT = {
   track: 'l_s2-full', number_of_sessions: 1,
   players: [{ name: 'Driver', car: 't180_car_a', skin: 'skin_1' }],
@@ -75,7 +93,7 @@ const RESULT = {
 };
 let made = 0;   // the stand-in worlds made (L329)
 window.T180HomeDemo = function demo(scenario) {
-  let reads = 0, out = false, cmGiven = false;
+  let reads = 0, out = false, cmGiven = false, content = null;
   let replays = new URL(location.href).searchParams.get('replays') === 'none' ? [] : replayFolder();
   const replayAt = (p) => { const r = replays.find((x) => x.path === p); if (!r) throw new Error(`refused: ${p} is not in AC's replay folder or one folder inside it`); return r; };
   const missing = (cmd) => Promise.reject(new Error(`command ${cmd} not found`));
@@ -96,7 +114,14 @@ window.T180HomeDemo = function demo(scenario) {
       if (cmd === 'home_stats') return later({ best: { ms: 96911, car: args && args.car, source: 'Content Manager' }, track_best: { ms: 95002, car: 't180_car_b', source: 'Assetto Corsa' }, driven_car_m: 412300, driven_track_m: 96100, notes: [] });
       if (cmd === 'race_look') return later(scenario === 'noline' ? { ok: false, why: 'This track has no driving line, so opponents would have nothing to follow.', notes: [] } : { ok: true, why: null, notes: scenario === 'rough' ? ['There is a gap in the road here.', 'This road goes up a wall or overhead.'] : [] }, 60);
       if (cmd === 'music_folder' || cmd === 'music_pick') return later({ folder: 'D:\\Music\\Mine', base: '', files: ['First light.flac', 'Long way round.mp3', 'Salt.wav'], skipped: [], why: null });
-      if (cmd === 'home_media') return later({ replays: new Array(7).fill({ name: 'r' }), screenshots: new Array(10).fill({ name: 's' }) });
+      if (cmd === 'home_media') return later({ replays: new Array(7).fill({ name: 'r' }), screenshots: (content = content || contentData()).shots });
+      if (cmd.startsWith('content_')) {
+        content = content || contentData();
+        if (cmd === 'content_list') return later(content.list, 120);
+        if (cmd === 'content_picture') { const draw = PICTURES.get(args.path); return draw ? fetch(draw()).then((r) => r.arrayBuffer()) : Promise.reject(new Error('no such picture')); }
+        const one = (cmd === 'content_car' ? content.cars : content.tracks).get(args.id); return one ? later(one, 20) : Promise.reject(new Error(`${args.id} is no longer installed`));
+      }
+      if (cmd === 'list_tracks') return later(['eq-First lap', 'eq-Other']);
       if (cmd === 'replays_list') return later(replays.map((r) => ({ ...r })), 200);
       if (cmd.startsWith('replay_')) {
         try {
