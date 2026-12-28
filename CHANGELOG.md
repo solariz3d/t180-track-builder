@@ -7,6 +7,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hub lays the map into Assetto Corsa** (Settings ▸ Map and graphics; `src-tauri/src/mapin.rs`, `app/home/settings/mapin.js`). From one package, picked as a file or fetched from an address, which is empty as shipped. The package's sum and the
+  room on the drive are checked before anything is written; it is unpacked where the game does not look, packed on the drive by Windows, read back file by file against its sums, and only then moved into the tracks. How far it is is shown, and it can be
+  stopped. Never over a folder that is there: an older map of ours is kept until the player removes it, and can be put back; any other folder is refused. A laying that was cut off is cleared at the next look. Before, a player had to copy the map in by
+  hand, with nothing to say whether it had arrived whole. It uses the programs Windows has (tar, compact, curl), so it needs Windows 10 of 2018 or later, and no new dependency.
+- **Two graphics profiles made for the map, Base and Full, one click on and one click back** (same tab; `src-tauri/src/gfx.rs`). Base sets the game's own graphics, Full the Shaders Patch's effects as well. The player's files are kept first and come back
+  byte for byte; what he changes himself meanwhile stays. Only values on a fixed list can change, and no screen, headset, wheel, pad or camera is on it. What each holds is one file, `app/home/settings/graphics_profiles.json`; its first values are the
+  patch's own and are not yet timed on the map.
+- **`node tools/world-package.cjs`** makes a finished map folder into that one package, an ordinary .zip that carries its own sum, with the small description an address leads to.
 - **The track builder draws a small map of the desert under your road, all of it at once** (`app/preview/smallview.js`, `src/export/smallmap.js`): the land, every place, the roads, the power lines with their wires and the large
   trees, in plain colours. It stands four seconds after it is asked for, the same whether the builder was opened from the hub or by itself, and nothing comes in while you fly. It is made out of the very shapes a car hits in Assetto
   Corsa, by the same program that writes that world, so a road laid clear of a thing here is clear of it there. Things shorter than a metre (bushes, stones, insulators, a letterbox) are not in it. Before, the builder drew the hub's

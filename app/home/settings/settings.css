@@ -22,3 +22,9 @@
 .hs-prof-note { margin-top: 8px; }
 .hs-prof-note.bad { color: var(--bad-text, var(--bad)); }
 .hs-prof-read { margin-top: 8px; }
+/* the map laid in, and the graphics profiles (mapin.js) */
+.hs-mapin { display: flex; flex-direction: column; gap: 12px; }
+.hs-far { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr) max-content; gap: 10px; align-items: center; margin-top: 10px; }
+.hs-far progress { width: 100%; accent-color: var(--accent); }
+.hs-kept { margin-top: 14px; }
+.hs-gfx-row { grid-template-columns: 170px minmax(0, 1fr); }
