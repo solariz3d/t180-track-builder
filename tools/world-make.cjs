@@ -115,7 +115,7 @@ async function make({ out, look, only, again, jobs, packed, heap, once }) {
   if (fs.existsSync(path.join(whole, 'models.ini'))) { LAY().takeFolder(whole); say('what flows and shines is out'); }
   const lit = had('lit');   // (a run that was cut off before its lamps were laid leaves no such mark: they are laid by the next)
   const { written } = await writeWorld({ out: whole, parts, name: path.basename(dir), look, only, again, jobs, heap, once, fx, say }); if (process.exitCode) throw new Error('world-make: something was not built; it is named above');
-  if (once) { await run(process.execPath, ['--no-warnings', STANDS, whole]); say('what stands many times stands from its list'); }
+  if (once && !fs.existsSync(path.join(whole, 'shapes.json'))) say('nothing in it stands many times'); else if (once) { await run(process.execPath, ['--no-warnings', STANDS, whole]); say('what stands many times stands from its list'); }
   if (written.length || !lit) { const s = LIT.litInto(whole, fx, () => {}); say(`${s.lamps} lamps light what lies round them, ${s.triangles} triangles`); } set('lit'); LAY().layFolder(fx, whole); say('what flows and shines is in');
   if (apart && (written.length || !had('done') || !fs.existsSync(dir))) { fs.rmSync(flag('done'), { force: true }); set('ours'); fs.rmSync(dir, { recursive: true, force: true }); await run(process.execPath, ['--no-warnings', PICTURES, whole, '--to', dir, '--kept', beside(dir, 'kept')]); say('each picture is there once, and packed'); }
   if (fs.existsSync(path.join(dir, 'ground.kn5'))) { if (AC().readPits(dir).length) throw new Error('world-make: the pits'); say('the pits are tried'); }

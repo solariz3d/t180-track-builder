@@ -1,7 +1,7 @@
 // worldyard.js: A PLACE'S YARD, ONE SURFACE WITH THE ROAD IT LIES AT, IN THE GAME AS IN THE HUB. The hub lays a yard as a sheet of its own over the road's edge (app/home/world/hub/roads_yards.js); the game shows two sheets at one
 // height by turns, and a place's see-through sheet has no floor. So the yards are taken out of their places and handed over as lengths of road: worldjoins.js makes them one surface with the roads, and what is driven on is what is seen.
 //
-//   IS                 the materials that are a yard. A mesh that wears one is no piece of its place any more (worldplace.js drawsOf)
+//   IS, atRoad(mesh)   the materials that are a yard, and whether a mesh is one that lies at a road. Such a mesh is no piece of its place any more (worldplace.js drawsOf)
 //   yardsOf(places, land)    [{ name, group }], and the land they lie on (none: as they are) -> [{ name, earth, length }]: every yard that hangs in a place, as worldjoins.js wants a length: tar over the road, trodden earth up to its edge.
 //                      Its aLift says how much of a road's lift a point has: all of it by the road, none within, where the place's own things stand on it
 //                      A place says where its courts lie (group.userData.courts, [{ x, z, w, d }] in its own metres): the tar under one, and OUT m round it, takes no lift, or the raised tar would lie over the paving
@@ -30,7 +30,10 @@ function yardOf(place, o, top, courts = []) {
   const yard = { name: place, earth: o.material.name === 'yard-earth', box, width, height, flat, road, wear, index: Uint32Array.from(g.index.array), back: [e[0], e[2], e[8], e[10], e[12], e[14]] }; let pic = null; yard.skin = () => pic || (pic = skinOf(yard));
   yard.length = { name: `yard ${place}`, order: LAST, data: { road: `the yard of ${place}`, yard }, attributes: { position: [P, 3], normal: [normal, 3], aRoad: [road, 4], aLift: [lift, 1] }, index: yard.index }; return yard;
 }
-function yardsOf(places, land = null) { const out = [], top = land ? highest(land) : () => -Infinity; for (const { name, group } of places) { group.updateMatrixWorld(true); group.traverse((o) => { if (o.isMesh && IS.test(o.material.name || '')) out.push(yardOf(name, o, top, group.userData.courts)); }); } return out; }
+// a yard as large as life: the little land in the well has the same yards, a hand wide, and those are a part of the well
+const atRoad = (o) => o.isMesh && IS.test(o.material.name || '') && o.matrixWorld.getMaxScaleOnAxis() > 0.5;
+
+function yardsOf(places, land = null) { const out = [], top = land ? highest(land) : () => -Infinity; for (const { name, group } of places) { group.updateMatrixWorld(true); group.traverse((o) => { if (atRoad(o)) out.push(yardOf(name, o, top, group.userData.courts)); }); } return out; }
 const uvAt = ({ box, width, height, back: [a, b, c, d, x0, z0] }, x, z) => { const u = x - x0, v = z - z0; return [((a * u + b * v) - box[0]) * DOTS / width, 1 - ((c * u + d * v) - box[1]) * DOTS / height]; };
 
 // the sand of the land there (worldskin.js sandAt), asked every GRID metres and drawn between
@@ -61,4 +64,4 @@ function skinOf(yard) {
   return { colour: { width: W, height: H, rgba }, mask: { width: w, height: h, rgba: mask } };
 }
 
-module.exports = { IS, DOTS, yardsOf, skinOf, uvAt };
+module.exports = { IS, atRoad, DOTS, yardsOf, skinOf, uvAt };
