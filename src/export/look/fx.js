@@ -10,6 +10,7 @@
 //     fx.wires(name, spans, hang)             spans as areas/lines/wires.js has them
 //     fx.shaft(name, { from, to, r, colour, power })    a beam of sun in dust        fx.beam(name, { from, to, r0, r1, colour, power })   a lamp's, at night alone
 //     fx.air(name, { at, size, colour, power, night })  a glow about a point, by day or at night alone         fx.lampBeam({ at, dir, reach, spot, colour, power })  a beam as the patch draws it itself
+//     fx.beat(name, { at, size, colour, power }) -> { pieces, material, colour }   the same glow for a lamp that pulses: dark in the file and in the settings, the script brings it up (lamps.js)
 //     fx.foam(name, { at, size })             broken white on a pool, flat and still, where water is thrown into it         fx.froth(name, { at, size })    the same driven outward from there, to lie over it
 //     fx.rings(name, { at, size })            rings that run outward over a pool from there
 //     fx.hot(name, geo, { colour, power, off })    a surface that is there and glows by day, laid `off` metres off it
@@ -40,13 +41,13 @@ function mesher() {
 function both(geo, name, material, uvOf) { const uvs = new Float32Array(geo.uvs.length); for (let i = 0; i < uvs.length; i += 2) uvs.set(uvOf(geo.uvs[i], geo.uvs[i + 1]), i); const indices = new Uint32Array(geo.indices.length * 2); for (let t = 0; t < geo.indices.length; t += 3) { const [a, b, c] = [geo.indices[t], geo.indices[t + 1], geo.indices[t + 2]]; indices.set([a, b, c, a, c, b], 2 * t); } finite(name, [...geo.positions], [...uvs]); return { name, positions: Float32Array.from(geo.positions), normals: Float32Array.from(geo.normals), uvs, indices, material, clear: true }; }
 
 function openFx(look) {
-  const { make, say, need, file } = look.own, turning = [], clear = { alphaBlend: 1, depthMode: 1 };
+  const { make, say, need, file } = look.own, turning = [], told = new Map(), clear = { alphaBlend: 1, depthMode: 1 };
   // way: which of the picture's two ways runs: 'v' toward more v, 'u' toward more u
   const flowing = (what, { way = 'v', gain = WHITE } = {}) => { const name = `fx_${what}`, s = 1 / PERIOD[what], [du, dv] = { v: [0, s], u: [-s, 0] }[way]; const veil = need(VEIL[what]())[0], runs = `${+du.toFixed(6)}, ${+dv.toFixed(6)}`; make(name, 'ksPerPixelNM', lift(gain), {}, [['txDiffuse', need(PICTURE[what]())[0]], ['txNormal', veil]], clear);
     say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nSHADER = stPerPixelNM_UVflow\nRESOURCE_0 = txNormal\nRESOURCE_TEXTURE_0 = ${veil}\nFILL_MISSING_TEXTURES = 1\nPROP_... = offsetDSpeed, ${runs}\nPROP_... = offsetNMSpeed, ${runs}\nIS_TRANSPARENT = 1\nBLEND_MODE = ALPHA_BLEND\nCAST_SHADOWS = 0\n`); return name; };
   // light in the air: no light of its own colour falls on it, it only gives. A lamp's is dark in the file and lit by the settings after dark; the sun's shines in the file and is put out
-  const lit = (what, colour, power, night) => { finite('a light', colour, power); const c = colour.map((v) => +glowOf(v * power * 2 / PLANES, night ? GLOW.night : GLOW.day).toFixed(4)), name = `fx_${what}_${night ? 'night' : 'day'}_${c.join('_').replace(/\./g, 'p')}`; make(name, 'ksPerPixel', 0, { ksEmissive: night ? [0, 0, 0] : c }, [['txDiffuse', need(PICTURE[what]())[0]]], clear);
-    say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nBLEND_MODE = ADD\nIS_TRANSPARENT = 1\nCAST_SHADOWS = 0\n\n[MATERIAL_ADJUSTMENT_...]\nMATERIALS = ${name}\nKEY_0 = ksEmissive\nVALUE_0 = ${(night ? c : [0, 0, 0]).join(', ')}\nCONDITION = ${NIGHT}\n`); return name; };
+  const lit = (what, colour, power, night, own = '') => { finite('a light', colour, power); const c = colour.map((v) => +glowOf(v * power * 2 / PLANES, night ? GLOW.night : GLOW.day).toFixed(4)), name = `fx_${what}_${own || (night ? 'night' : 'day')}_${c.join('_').replace(/\./g, 'p')}`; if (own) told.set(name, c); make(name, 'ksPerPixel', 0, { ksEmissive: night ? [0, 0, 0] : c }, [['txDiffuse', need(PICTURE[what]())[0]]], clear);
+    say(name, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${name}\nBLEND_MODE = ADD\nIS_TRANSPARENT = 1\nCAST_SHADOWS = 0\n${own ? '' : `\n[MATERIAL_ADJUSTMENT_...]\nMATERIALS = ${name}\nKEY_0 = ksEmissive\nVALUE_0 = ${(night ? c : [0, 0, 0]).join(', ')}\nCONDITION = ${NIGHT}\n`}`); return name; };
 
   // cards through one line, turned evenly about it: from any side their widths add up to much the same, some PLANES / 2 of one card's, so each gives that much less
   const cards = (name, material, from, to, r0, r1) => { finite(name, from, to, r0, r1); const m = mesher(), way = unit(sub(to, from)), a = unit(cross(way, Math.abs(way[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), b = cross(way, a); for (let k = 0; k < PLANES; k++) { const t = Math.PI * k / PLANES, out = add(a.map((v) => v * Math.cos(t)), b, Math.sin(t)); m.ribbon([0, 1].map((v) => ({ mid: add(from, sub(to, from), v), half: out.map((q) => q * (v ? r1 : r0)), v }))); } return m.done(name, material); };
@@ -84,7 +85,8 @@ function openFx(look) {
 
   const shaft = (name, { from, to, r, colour, power }) => [cards(name, lit('shaft', colour, power, false), from, to, r, r)];
   const beam = (name, { from, to, r0, r1, colour, power }) => [cards(name, lit('beam', colour, power, true), from, to, r0 / 0.42, r1 / 0.42)];
-  const air = (name, { at, size, colour, power, night = false }) => { finite(name, at, size); const m = mesher(); for (const half of [[1, 0, 0], [0, 0, 1], [Math.SQRT1_2, 0, Math.SQRT1_2], [Math.SQRT1_2, 0, -Math.SQRT1_2]]) m.ribbon([0, 1].map((v) => ({ mid: [at[0], at[1] + (v - 0.5) * size, at[2]], half: half.map((q) => q * size / 2), v }))); return [m.done(name, lit('air', colour, power, night))]; };
+  const beat = (name, a) => { const pieces = air(name, { ...a, night: true, own: 'beat' }), { material } = pieces[0]; return { pieces, material, colour: told.get(material) }; };
+  const air = (name, { at, size, colour, power, night = false, own = '' }) => { finite(name, at, size); const m = mesher(); for (const half of [[1, 0, 0], [0, 0, 1], [Math.SQRT1_2, 0, Math.SQRT1_2], [Math.SQRT1_2, 0, -Math.SQRT1_2]]) m.ribbon([0, 1].map((v) => ({ mid: [at[0], at[1] + (v - 0.5) * size, at[2]], half: half.map((q) => q * size / 2), v }))); return [m.done(name, lit('air', colour, power, night, own))]; };
   const foam = (name, { at, size }) => { finite(name, at, size); const m = mesher(), what = 'fx_foam'; m.ribbon([0, 1].map((v) => ({ mid: [at[0], at[1], at[2] + (v - 0.5) * size], half: [size / 2, 0, 0], v }))); make(what, 'ksPerPixel', lift(WHITE), {}, [['txDiffuse', need(PICTURE.foam())[0]]], clear); say(what, `[SHADER_REPLACEMENT_...]\nMATERIALS = ${what}\nIS_TRANSPARENT = 1\nCAST_SHADOWS = 0\n`); return [m.done(name, what)]; };
   // the froth that runs outward over it: strips from the middle, each soft at its sides and of a length of its own, so that it thins toward the rim. It slows as it goes
   const froth = (name, { at, size }) => { finite(name, at, size); const m = mesher(), N = 14, R = size / 2; for (let k = 0; k < N; k++) { const a = k * Math.PI * 2 / N + (k % 3) * 0.13, way = [Math.cos(a), 0, Math.sin(a)], out = R * (0.45 + 0.5 * ((k * 5) % N) / (N - 1)); m.ribbon([0.04, 0.35, 0.7, 1].map((q) => ({ mid: add(at, way, out * q), half: [-way[2], 0, way[0]].map((v) => v * (0.05 * size + out * q * 0.42)), v: out * q * (1 + q) / 6 / PERIOD.churn + k * 0.37 }))); } return [m.done(name, flowing('churn'))]; };
@@ -95,7 +97,7 @@ function openFx(look) {
   const turn = (node, rate, sway = 0) => { if (!/^\w+$/.test(node) || !Number.isFinite(rate) || !Number.isFinite(sway)) throw new Error(`fx: "${node}" cannot turn at ${rate}, ${sway}`); turning.push(`  { node = ac.findNodes('${node}'), rate = ${rate}${sway ? `, sway = ${sway}` : ''} },`); script(); };
   const script = () => { say('script', `[SCRIPT_...]\nSCRIPT = ${SCRIPT}\n`); file({ name: SCRIPT, data: Buffer.from(scriptOf(turning)) }); };
   const clock = (name, at, half, tall = 4) => [['clock', 'v', 0], ['clockside', 'u', 1]].map(([what, way, k]) => { const m = mesher(); m.ribbon([0, 1].map((v) => ({ mid: [at[0] + half[0] * 2.4 * k, at[1] + tall * v, at[2] + half[2] * 2.4 * k], half, v }))); return m.done(`${name}_${what}`, flowing(what, { way, gain: 1 })); });
-  return { sheet, steps, run, jets, river, steamCards, steamSmoke, wires, shaft, beam, air, foam, froth, rings, hot, lampBeam, turn, clock };
+  return { sheet, steps, run, jets, river, steamCards, steamSmoke, wires, shaft, beam, air, beat, foam, froth, rings, hot, lampBeam, turn, clock };
 }
 // -- the script
 function scriptOf(turning) {

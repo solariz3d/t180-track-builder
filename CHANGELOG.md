@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hub's world wears its years in Assetto Corsa** (`src/export/look/worn.js`): dirt at the foot of walls, streaks, rust, dust on tops and rubbed edges, taken from the hub's own numbers for each thing, where every wall was as clean as its scan. The hall's floor lies in slabs with joints. One picture a kind of surface and place, no new shader.
+- **Sun in the air of the hall** (`src/export/look/beams.js`), **rooms behind the farms' doors that are lit by night** (`rooms.js`), **a camp fire that burns and tower lamps that pulse** (`lamps.js`), **and the ring's marble in blocks** in Assetto Corsa. The beams, the fire and the pulse need the Shaders Patch; without it they are not there, or stand still.
+- **`node src/export/look/there.js <track folder>`** says of a finished map which of these looks are really in it, and ends in an error when one was lost on the way.
 - **The track builder draws a small map of the desert under your road, all of it at once** (`app/preview/smallview.js`, `src/export/smallmap.js`): the land, every place, the roads, the power lines with their wires and the large
   trees, in plain colours. It stands four seconds after it is asked for, the same whether the builder was opened from the hub or by itself, and nothing comes in while you fly. It is made out of the very shapes a car hits in Assetto
   Corsa, by the same program that writes that world, so a road laid clear of a thing here is clear of it there. Things shorter than a metre (bushes, stones, insulators, a letterbox) are not in it. Before, the builder drew the hub's

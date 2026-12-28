@@ -12,7 +12,7 @@
 //     rest      [object]     all else that hangs in the desert or beside it, for the caller to say where each one goes
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
-const PLACE = require('./worldplace.js'), YARD = require('./worldyard.js'), UNDER = require('./worldland.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD);
+const { soiledOf } = require('./look/worn.js'), PLACE = require('./worldplace.js'), YARD = require('./worldyard.js'), UNDER = require('./worldland.js'), WORLD = '../../app/home/world', HOME = path.join(__dirname, WORLD);
 
 const CHANNELS = { on: false, open: [] };
 // what a page has and node has not. A drawing made on a canvas comes out empty: only shapes and colours are read here
@@ -64,9 +64,10 @@ const named = (place, o, m) => { const s = `${place}|${o.name}${o.name === 'base
 const ROW = 7 * 4, LIST = 1024 * ROW;
 function listen(THREE) {
   const seen = [], proto = THREE.BufferAttribute.prototype, was = proto.addUpdateRange;
-  proto.addUpdateRange = function (start, count) { if (count === ROW && this.array.length === LIST) { const a = this.array, colour = [0, 1, 2].map((k) => +(a[start + k] * a[start + 4 + k]).toFixed(4)); seen.push({ at: start / 4, before: new THREE.Material().id, colour }); } return was.call(this, start, count); };
-  // [colour of each of its skins], or null where it wears nothing of the kit's
-  return (m) => { const rows = m && m.worn && m.worn.rows; if (!rows) return null; const out = rows.map((at) => { let best = null; for (const r of seen) if (r.at === at && (!best || Math.abs(r.before - m.id) < Math.abs(best.before - m.id))) best = r; return best && best.colour; }); return out.length && out.every(Boolean) ? out : null; };
+  proto.addUpdateRange = function (start, count) { if (count === ROW && this.array.length === LIST) { const a = this.array, colour = [0, 1, 2].map((k) => +(a[start + k] * a[start + 4 + k]).toFixed(4)); seen.push({ at: start / 4, before: new THREE.Material().id, colour, soiled: soiledOf(a.slice(start, start + ROW)) }); } return was.call(this, start, count); };
+  // the colour of each of its skins, or null where it wears nothing of the kit's; soiled(m): how worn and dirty each is (look/worn.js)
+  const rowsOf = (m) => { const rows = m && m.worn && m.worn.rows; if (!rows) return null; const out = rows.map((at) => { let best = null; for (const r of seen) if (r.at === at && (!best || Math.abs(r.before - m.id) < Math.abs(best.before - m.id))) best = r; return best; }); return out.length && out.every(Boolean) ? out : null; }, all = (k) => (m) => { const l = rowsOf(m); return l && l.map((r) => r[k]); };
+  return Object.assign(all('colour'), { soiled: all('soiled') });
 }
 
 // THE WORLD STANDS STILL WHILE IT IS READ. What blows or turns in it goes by the time from one frame to the next, or by the calendar, so what was written depended on the moment: a windsock hung another way each time, and what a
@@ -107,7 +108,7 @@ async function openWhole({ say = () => {} } = {}) {
 
   const yards = YARD.yardsOf(places, land); UNDER.underYards(yards.flatMap(({ length: { attributes: { position: [P] } } }) => Array.from({ length: P.length / 3 * 2 }, (_, i) => P[3 * (i >> 1) + (i % 2 ? 2 : 0)]))); say(`${yards.length} yards lie at the roads: ${yards.map((y) => y.name).join(', ')}`);
   const kits = PLACE.looksOf(), told = (m) => { const names = (m.name || '').startsWith('kit-') ? m.name.slice(4).replace(/-far$/, '').split('-') : [m.name || 'kit'], c = coloursOf(m) || (names.every((n) => kits[n]) ? names.map((n) => kits[n]) : null); if (!c) return null;   // (a copy of a kit's material has no row of its own: then the surface's own colour)
-    return { name: names[0], as: names[0], o: { colour: c[0] }, skins: c, surfaces: c.map((_, i) => names[i] || names[0]) }; };
+    return { name: names[0], as: names[0], o: { colour: c[0] }, skins: c, surfaces: c.map((_, i) => names[i] || names[0]), soiled: coloursOf.soiled(m) }; };
   const W = { ...W0, told, named, yards: true, sun: () => ({ dir: toSun.clone(), el: DESERT.TODS.noon.el, night: 0 }) };
   const own = new Set(places.map((p) => p.group)), rest = [...group.children.filter((o) => !own.has(o)), ...scene.children.filter((o) => o !== group)];
   // everything the world still keeps going is let go, or node would never end
