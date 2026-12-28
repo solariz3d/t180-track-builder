@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The track builder draws a small map of the desert under your road, all of it at once** (`app/preview/smallview.js`, `src/export/smallmap.js`): the land, every place, the roads, the power lines with their wires and the large
+  trees, in plain colours. It stands four seconds after it is asked for, the same whether the builder was opened from the hub or by itself, and nothing comes in while you fly. It is made out of the very shapes a car hits in Assetto
+  Corsa, by the same program that writes that world, so a road laid clear of a thing here is clear of it there. Things shorter than a metre (bushes, stones, insulators, a letterbox) are not in it. Before, the builder drew the hub's
+  own world, which was built up piece by piece while you flew.
 - **The hub's world for Assetto Corsa is written in one command, by several programs at once** (`tools/world-make.cjs`): the land painted, the world written, the moving water and the lamps laid in, the pits tried, and the
   folder weighed and packed by Windows. As many programs write as there is memory for, and what they write is the same, byte for byte, as when one writes it alone. After a change in one place only that place is written again,
   with the few files that hold something of every place. The command ends at the first error, says both what the folder's bytes are for and what it takes on the drive, and calls a packed map over 5 GB too heavy. The write was one
@@ -47,6 +51,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The track builder opens again.** A file it shares with the program that writes the game's models asked for a module only node has, and the builder stopped before it was up (`src/export/kn5write.js`). A test now starts what the
+  page starts (`app/test/page-starts.test.js`).
 - **Leaves stop no car in the world written for Assetto Corsa.** The crowns in the hub's garden and on its ring, the crops of the farms and the weeds between the solar panels were hit like a wall, some 1.7 million faces of them, for only leaves made in one of three ways were known as such. What moves in the wind now gives way; trunks and stems stay solid (`src/export/worldhit.js` `standing`). The balls and green shapes that stand for plants from afar are no walls either, which floated over the streets of the town as solid crowns; under them the tree's own trunk is hit.
 - **What grows near the road is drawn in Assetto Corsa again.** Bushes, crops and leaves within 60 m or so wore the game's grass shader so that they would move in the wind, and the Shaders Patch hides
   whatever wears it on a track without grass settings: they were not there at all. They wear the still leaf now, as the far ones do, and stand still. `src/export/look/wind.js`.

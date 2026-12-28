@@ -1,8 +1,8 @@
 // worldhit.js: WHAT OF A PLACE A CAR CAN REACH, out of all its triangles. A heavy place cannot be hit in its full version, and its far one is no stand-in: it is made for the eye, and paves over the ramps and
 // cuttings that one is to drive down. So the ground is always the near version's own, and only what no car comes to is left out: seats, roofs, upper floors, what hangs high.
 //
-//   metOf(near, far, { at, roads, most }) -> { met: [piece], spots, said }    all that is hit of a place: its near version, and of one that has more than `most` triangles (and a far version) what the two below leave;
-//                                  said, for such a one: { triangles, floors, kept, parted, lost }
+//   metOf(near, far, { at, roads, most }) -> { met: [piece], spots, said, other }    all that is hit of a place: its near version, and of one that has more than `most` triangles (and a far version) what the two below leave;
+//                                  said, for such a one: { triangles, floors, kept, parted, lost }; other: of its near version, what no car comes to
 //   walked(pieces, { at, roads })  -> { floors: [piece], walls: [piece], spots: [x, y, z, ...], levels }     at(x, z): how high the land lies; roads: levelsOf's answer for the roads' points. floors: every floor a car can come to;
 //                                  walls: every steep face within TALL over such a floor. spots: points of those floors over which the land itself does not lie: nothing of the coarse land that is hit may stand there
 //   sided(levels, walls, far)      -> [piece]: what a car runs into there: the far version's steep faces, few and large, but for those that stand in the way where its floor is not the near one's: there and within SIDE
@@ -66,9 +66,9 @@ function walked(pieces, { at, roads = new Map() }) {
   while (todo.length) { const y = todo.pop(), k = todo.pop(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const n = k + 65536 * i + j, l = cells.get(n); if (l) for (const q of l) if (!q[1] && Math.abs(q[0] - y) <= STEP) reach(n, q); } }
   const on = (x, y, z) => { const l = cells.get(keyOf(x, z)); return !!l && l.some((q) => q[1] && Math.abs(q[0] - y) < 2 * SAME); };
   const beside = (x, y, z) => { const k = keyOf(x, z); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = cells.get(k + 65536 * i + j); if (l && l.some((q) => q[1] && y > q[0] - CELL && y < q[0] + TALL)) return true; } return false; };
-  const stay = pieces.map(() => []), side = pieces.map(() => []); for (const { q, p, t, v, up } of triangles(pieces)) { let is = false; for (const s of (up ? laid : strewn)(p.positions, ...v)) if ((up ? on : beside)(...s)) { is = true; break; } if (is) (up ? stay : side)[q].push(p.indices[t], p.indices[t + 1], p.indices[t + 2]); }
+  const stay = pieces.map(() => []), side = pieces.map(() => []), other = pieces.map(() => []); for (const { q, p, t, v, up } of triangles(pieces)) { let is = false; for (const s of (up ? laid : strewn)(p.positions, ...v)) if ((up ? on : beside)(...s)) { is = true; break; } (is ? up ? stay : side : other)[q].push(p.indices[t], p.indices[t + 1], p.indices[t + 2]); }
   const spots = []; for (const [k, l] of cells) { const [x, z] = midOf(k), land = at(x, z); for (const [y, is] of l) if (is && land <= y + DUG) spots.push(x, y, z); }
-  const only = (list) => pieces.map((p, i) => ({ ...p, indices: Uint32Array.from(list[i]) })).filter((p) => p.indices.length); return { floors: only(stay), walls: only(side), spots, levels: cells };
+  const only = (list) => pieces.map((p, i) => ({ ...p, indices: Uint32Array.from(list[i]) })).filter((p) => p.indices.length); return { floors: only(stay), walls: only(side), other: only(other), spots, levels: cells };
 }
 
 // a far version's plants, in the kit's paint for leaves (app/home/world/areas/stops/parts.js PAINT leaf): balls, ribbons and whole small trees. Leaves stop no car, and what does of them, a trunk, is the near version's
@@ -102,8 +102,8 @@ function lost(levels, far, { at, roads }) {
 
 const count = (l) => l.reduce((s, p) => s + p.indices.length / 3, 0);
 function metOf(near, far, { at, roads, most }) {
-  const { floors, walls, spots, levels } = walked(near, { at, roads }); if (!far || count(near) <= most) return { met: near, spots, said: null };
-  const met = [...floors, ...sided(levels, walls, far)], bare = far.filter((p) => !crown(p)); return { met, spots, said: { triangles: count(near), floors: count(floors), kept: count(met), parted: parted(levels, bare), lost: lost(levels, bare, { at, roads }) } };
+  const { floors, walls, other, spots, levels } = walked(near, { at, roads }); if (!far || count(near) <= most) return { met: near, spots, said: null, other: [] };
+  const met = [...floors, ...sided(levels, walls, far)], bare = far.filter((p) => !crown(p)); return { met, spots, other, said: { triangles: count(near), floors: count(floors), kept: count(met), parted: parted(levels, bare), lost: lost(levels, bare, { at, roads }) } };
 }
 
 module.exports = { LEAFY, metOf, standing, walked, sided, levelsOf, parted, lost, STEP, TALL };

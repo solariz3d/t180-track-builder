@@ -202,27 +202,37 @@ const ringAt = (w) => { const q = onDrive(w, 145); return [q.x, q.y, q.z]; };
 const LOW = 0.03;   // m: a steep face no higher is no wall: the rim of a thin sheet that lies on the ground would catch a wheel on a painted line
 // every point of the roads, and the middle of every triangle: where no ground may stand over them
 function tarPoints(w) { const out = []; for (const { lengths } of [...w.roads, ...w.joined || []]) for (const { attributes: { position: [P] }, index: I } of lengths) { for (const v of P) out.push(v); for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) out.push((P[3 * I[t] + k] + P[3 * I[t + 1] + k] + P[3 * I[t + 2] + k]) / 3); } return out; }
-function hitMeshes(name, pieces) {
+// the same as kinds of ground, each piece still in its own colours: hitMeshes and the builder's small map (smallmap.js) are both made of it
+function hitKinds(pieces) {
   const road = [], dirt = [], wall = []; for (const p of pieces) { const { positions: P, indices: I } = p, up = [], side = []; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], e = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], f = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n); if (!(l > 1e-9)) continue;
     const v = n[1] / l; if (v > UP) up.push(I[t], I[t + 1], I[t + 2]); else if (p.both && v < -UP) up.push(I[t], I[t + 2], I[t + 1]); else if (v < -UP || Math.max(P[a + 1], P[b + 1], P[c + 1]) - Math.min(P[a + 1], P[b + 1], P[c + 1]) > LOW) side.push(I[t], I[t + 1], I[t + 2]); }
-    const q = { ...p, materialKey: 'hit', both: false, clear: false }; if (up.length) (p.earth || (kindOf(p.materialKey) || {}).id === 'earth' ? dirt : road).push({ ...q, indices: Uint32Array.from(up) }); if (side.length) wall.push({ ...q, indices: Uint32Array.from(side) }); }
-  return THIN.thinned([['1ROAD', road], [`1${DIRT}`, dirt], ['1WALL', wall]], name).flatMap(([kind, l]) => PLACE.meshesOf(l, { limit: LIMIT, cell: BIG }).map((m, i) => ({ type: 'mesh', name: `${kind}_${name}_${i}`, skin: 'hit', positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, castShadows: false, visible: false, transparent: false, renderable: false })));
+    const q = { ...p, both: false, clear: false }; if (up.length) (p.earth || (kindOf(p.materialKey) || {}).id === 'earth' ? dirt : road).push({ ...q, indices: Uint32Array.from(up) }); if (side.length) wall.push({ ...q, indices: Uint32Array.from(side) }); }
+  return [['1ROAD', road], [`1${DIRT}`, dirt], ['1WALL', wall]];
+}
+function hitMeshes(name, pieces) {
+  return THIN.thinned(hitKinds(pieces), name).flatMap(([kind, l]) => PLACE.meshesOf(l.map((p) => ({ ...p, materialKey: 'hit' })), { limit: LIMIT, cell: BIG }).map((m, i) => ({ type: 'mesh', name: `${kind}_${name}_${i}`, skin: 'hit', positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, castShadows: false, visible: false, transparent: false, renderable: false })));
 }
 // the roads as they are driven: tar, and the earth of the others and of the strip of sand beside every road
-const drivenRoads = (all) => hitMeshes('ROADS', [all, all.verge].flatMap((both) => both.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1 }).map((p) => ({ ...p, earth: both === all.verge || i === 0 })))));
-async function groundOf(w, { leftOut = [] } = {}) {
-  const table = {}, solid = (l) => HIT.standing(l).filter((p) => !p.leafy && !/\+clear$/.test(p.materialKey) && p.materialKey !== 'water'), pieces = (o, opt) => solid(PLACE.piecesOf(w.read(o, { table, leftOut, ...opt }))), hits = [];
-  const all = roadsOf(w); hits.push(...drivenRoads(all));
-  for (const mat of ['stone', 'concrete', 'steel']) hits.push(...hitMeshes(`SIDE_${mat}`, ROADS.sidePieces(w.sides.bags.filter((b) => b.mat === mat), 'far').pieces));
+const drivenPieces = (all) => [all, all.verge].flatMap((both) => both.flatMap((kept, i) => ROADS.roadPieces(kept, { paved: i === 1 }).map((p) => ({ ...p, earth: both === all.verge || i === 0, ...(both === all.verge ? { verge: true } : {}) })))), drivenRoads = (all) => hitMeshes('ROADS', drivenPieces(all));
+// ALL THAT IS HIT BUT THE LAND, a thing at a time: { name, pieces, spots, said, other, soft }. spots, said, other: worldhit.js metOf's, of a place; soft: what was read of it near by and stops no car (leaves, water, what is seen through).
+// table takes every colour that is read
+async function* metOf(w, { leftOut = [], table = {} } = {}) {
+  let soft = []; const solid = (l) => HIT.standing(l).filter((p) => !p.leafy && !/\+clear$/.test(p.materialKey) && p.materialKey !== 'water'), pieces = (o, opt = {}) => { const all = PLACE.piecesOf(w.read(o, { table, leftOut, ...opt })), kept = solid(all); if (!opt.far) { const is = new Set(kept); soft.push(...all.filter((p) => !is.has(p))); } return kept; };
+  yield { name: 'ROADS', pieces: drivenPieces(roadsOf(w)) };
+  for (const mat of ['stone', 'concrete', 'steel']) { const r = ROADS.sidePieces(w.sides.bags.filter((b) => b.mat === mat), 'far'); Object.assign(table, r.materials); yield { name: `SIDE_${mat}`, pieces: r.pieces }; }
   // a place's far version is never driven on: it paves over ramps. A heavy one is hit where a car can come to it (worldhit.js); under: the floors no land may stand over
-  const under = [], heavy = [], roads = HIT.levelsOf(tarPoints(w)), at = (x, z) => w.land.at(x, z);
-  for (const p of w.places) { const { near, far, shared = [] } = await shapesOf(w, p, pieces); near.push(...shared); const { met, spots, said } = HIT.metOf(near, far, { at, roads, most: MOST_HIT }); for (const v of spots) under.push(v); hits.push(...hitMeshes(p.name, p.name === 'town_streets' ? offPaint(met, w) : met)); if (said) heavy.push({ name: p.name, ...said }); }
-  for (const o of w.rest) { const { to } = goesTo(o); if (to === 'ring') { const [x, y, z] = ringAt(w); await w.look(x, y + 2, z); } if (['hub', 'ring', 'rock_and_water', 'other'].includes(to)) hits.push(...hitMeshes((o.name || 'other').replace(/\W/g, '_'), pieces(o))); }
-  if (w.hall) hits.push(...hitMeshes('HALL', hallPieces(w.hall).far));
+  const roads = HIT.levelsOf(tarPoints(w)), at = (x, z) => w.land.at(x, z);
+  for (const p of w.places) { const { near, far, shared = [] } = await shapesOf(w, p, pieces); near.push(...shared); const { met, spots, said, other } = HIT.metOf(near, far, { at, roads, most: MOST_HIT }); yield { name: p.name, pieces: p.name === 'town_streets' ? offPaint(met, w) : met, spots, said, other, soft }; soft = []; }
+  for (const o of w.rest) { const { to } = goesTo(o); if (to === 'ring') { const [x, y, z] = ringAt(w); await w.look(x, y + 2, z); } if (['hub', 'ring', 'rock_and_water', 'other'].includes(to)) { const own = pieces(o); yield { name: (o.name || 'other').replace(/\W/g, '_'), pieces: own, soft }; soft = []; } }
+  if (w.hall) { const r = hallPieces(w.hall); Object.assign(table, r.materials); yield { name: 'HALL', pieces: r.far }; }
+}
+async function groundOf(w, { leftOut = [] } = {}) {
+  const hits = [], under = [], heavy = [], at = (x, z) => w.land.at(x, z);
+  for await (const { name, pieces, spots = [], said } of metOf(w, { leftOut })) { for (const v of spots) under.push(v); hits.push(...hitMeshes(name, pieces)); if (said) heavy.push({ name, ...said }); }
   // the pits: in clumps at the places of the hub's one table; the grid: on the drive, outside the loop and its water, looking out, with a start for every pit
   const spot = (name, far, side) => { const q = onDrive(w, far); return { type: 'dummy', name, matrix: [q.uz, 0, -q.ux, 0, 0, 1, 0, 0, q.ux, 0, q.uz, 0, q.x + side * q.uz, q.y + 1.5, q.z - side * q.ux, 1], children: [] }; };
   const { pitsOf } = await import('../../app/home/world/pits.js'), pits = PITS.placed(pitsOf(w.cars), { hits, at }), spots = [...PITS.gridOf((far) => onDrive(w, far), pits.length), ...pits, spot('AC_HOTLAP_START_0', 310, 0), spot('AC_TIME_0_L', 345, 3.4), spot('AC_TIME_0_R', 345, -3.4)];
   return { hits, spots, pits: pits.length, at: onDrive(w, 330), under, heavy };
 }
 
-module.exports = { openShapes, GREY, ofItsGround, bared, ended, MIDDLE, middlesOf, placeSteps, GARDEN, gardenSteps, LIFT, farther, allOf, onRoads, offPaint, sceneSteps, groundOf, tarPoints, stepped, hitMeshes, drivenRoads, goesTo, WHERE, ROAD, SIDE, PLANT };
+module.exports = { openShapes, GREY, ofItsGround, bared, ended, MIDDLE, middlesOf, placeSteps, GARDEN, gardenSteps, LIFT, farther, allOf, onRoads, offPaint, sceneSteps, groundOf, tarPoints, stepped, hitKinds, metOf, hitMeshes, colourOf, drivenRoads, goesTo, WHERE, ROAD, SIDE, PLANT };
