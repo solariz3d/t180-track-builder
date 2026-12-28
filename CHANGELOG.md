@@ -48,7 +48,7 @@ All notable changes to this project are recorded here. The format follows
 ### Fixed
 
 - **A car keeps its chrome, matte, metallic or pearl in the hub after Paint is left, and at every start.** Paint saved a finish for the game only, and the hub never read it, so a chrome part stood pale and dull beside the tables. The hub reads it from the skin now, with the same numbers as Paint
-  (`app/home/world/skinfinish.js`), and so do skins by other makers that use these finishes. A finish that is taken off a saved skin is gone from the new one too: it came back out of the old skin's file.
+  (`app/home/world/skinfinish.js`), and so do skins by other makers that use these finishes. A finish that is taken off a saved skin is gone from the new one too: it came back out of the old skin's file. And the small black dashes along the edges of a metallic, pearl or chrome body are gone, in Paint and in the hub.
 
 - **The hub no longer stops for up to an eighth of a second as it reads a car's skin for the first time.** The small pictures the intro keeps of it were made on the page's own thread, halved from 4096 a side; the worker that reads the car makes and
   keeps them now. `app/home/world/parse-worker.js`.
