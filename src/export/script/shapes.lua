@@ -1,7 +1,7 @@
 -- shapes.lua: WHAT STANDS MANY TIMES IS MADE HERE, while the track loads: each shape's points, laid where the list says and welded by square, wearing the shape's own paint. worldlaid.js works the list out and says how it lies.
 -- Near and far: a square is shown between its two distances; where small squares and a wide one hold the same things, the wide one's distance (its gate) decides for both at once.
 local PARTS = { --[[PARTS]] }
-local ROW, clock, sim = 13, os.preciseClock, ac.getSim()
+local ROW, clock, sim = 14, os.preciseClock, ac.getSim()
 local function say(text) ac.log('shapes: ' .. text) end
 local SLICE = 4   -- frames until every square was looked at again
 
@@ -27,11 +27,11 @@ local function stand()
     if nv == 0 then return nil end; if nv > 65535 then error(nv .. ' points in one mesh') end
     local vb, ib = ac.VertexBuffer(nv), ac.IndicesBuffer(ni); local dv, di, v, x = vb.raw, ib.raw, 0, 0
     for e = run, run + runs - 1 do local p = part[at(R + 2 * e)]; if p then
-      local r = rows + ROW * at(R + 2 * e + 1); local px, py, pz, a, b, c, d, sx, sy, sz, pu, pv = at(r), at(r + 1), at(r + 2), at(r + 3), at(r + 4), at(r + 5), at(r + 6), at(r + 7), at(r + 8), at(r + 9), at(r + 11), at(r + 12)
+      local r = rows + ROW * at(R + 2 * e + 1); local px, py, pz, a, b, c, d, sx, sy, sz, pu, pv, rise = at(r), at(r + 1), at(r + 2), at(r + 3), at(r + 4), at(r + 5), at(r + 6), at(r + 7), at(r + 8), at(r + 9), at(r + 11), at(r + 12), at(r + 13)   -- rise: metres up for a metre along the shape's own x
       local r0, r1, r2, r3, r4, r5, r6, r7, r8 = 1 - 2 * (b * b + c * c), 2 * (a * b - c * d), 2 * (a * c + b * d), 2 * (a * b + c * d), 1 - 2 * (a * a + c * c), 2 * (b * c - a * d), 2 * (a * c - b * d), 2 * (b * c + a * d), 1 - 2 * (a * a + b * b)
       local sv, si = p.sv, p.si
       for q = 0, p.nv - 1 do
-        local f, g = sv[q], dv[v + q]; local fp, fn = f.pos, f.normal; local x1, y1, z1, nx, ny, nz = fp.x * sx, fp.y * sy, fp.z * sz, fn.x / sx, fn.y / sy, fn.z / sz
+        local f, g = sv[q], dv[v + q]; local fp, fn = f.pos, f.normal; local x1, y1, z1, nx, ny, nz = fp.x * sx, fp.y * sy, fp.z * sz, fn.x / sx, fn.y / sy, fn.z / sz; y1, nx = y1 + rise * x1, nx - rise * ny
         g.pos:set(px + r0 * x1 + r1 * y1 + r2 * z1, py + r3 * x1 + r4 * y1 + r5 * z1, pz + r6 * x1 + r7 * y1 + r8 * z1)
         local mx, my, mz = r0 * nx + r1 * ny + r2 * nz, r3 * nx + r4 * ny + r5 * nz, r6 * nx + r7 * ny + r8 * nz; local len = math.max(1e-9, math.sqrt(mx * mx + my * my + mz * mz)); g.normal:set(mx / len, my / len, mz / len)
         g.uv:set(f.uv); g.uv.x, g.uv.y = g.uv.x + pu, g.uv.y - pv   -- (a file's v runs the other way than the list's)

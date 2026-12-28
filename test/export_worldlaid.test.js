@@ -7,7 +7,7 @@ const rnd = (seed) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 // a small world: every kind of span there is, and copies all over 1.2 km
 function world(spans = SPANS, each = 60, points = 3) {
   const r = rnd(5), parts = [], shapes = [], rows = []; let first = 0;
-  Object.values(spans).forEach((l, s) => { const name = `SHAPE_000${s}`, meshes = l.map(([from, to], k) => { parts.push({ name: `${name}_${k}_0`, paint: 'look_leaf', points, corners: 3, shade: k < 2, from, to }); return { name: `${name}_${k}_0` }; }); for (let i = 0; i < each; i++) rows.push(r() * 1200 - 600, r() * 20, r() * 1200 - 600, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0); shapes.push({ name, meshes, first, copies: each }); first += each; });
+  Object.values(spans).forEach((l, s) => { const name = `SHAPE_000${s}`, meshes = l.map(([from, to], k) => { parts.push({ name: `${name}_${k}_0`, paint: 'look_leaf', points, corners: 3, shade: k < 2, from, to }); return { name: `${name}_${k}_0` }; }); for (let i = 0; i < each; i++) rows.push(r() * 1200 - 600, r() * 20, r() * 1200 - 600, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0); shapes.push({ name, meshes, first, copies: each }); first += each; });
   return { parts, index: { shapes }, rows: Float32Array.from(rows) };
 }
 // what the script asks of every mesh
