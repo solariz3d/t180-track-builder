@@ -461,10 +461,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
-- **The land of the world written for Assetto Corsa takes about half the room, with the same shape.** Each of its copies was cut in right triangles halved, which kept up to five times the points its bound asked for and still lay up to one
+- **The land of the world written for Assetto Corsa has the same shape with four tenths less to store and to draw.** Each of its copies was cut in right triangles halved, which kept up to five times the points its bound asked for and still lay up to one
   and a half times as far off as it may. A new cut puts a point only where the land needs one and holds its bound everywhere: between the land's points, at a cliff's edge a side runs over, under the roads, in the yards, and for the soft dark as well as
-  for the shape. Two tiles of one size keep the same points where they meet. Writing the land takes some minutes longer. `src/export/worldcut.js`.
-- **The broken rock and the stones beside its roads weigh a good third less.** Faces that lie whole under the land are no longer written, and the halves of one flat break share their points; every edge stays an edge.
+  for the shape. Two tiles of one size keep the same points where they meet. Writing the land takes some three minutes longer. `src/export/worldcut.js`.
+- **The broken rock and the stones beside its roads weigh three tenths less.** Faces that lie whole under the land are no longer written, and the halves of one flat break share their points; every edge stays an edge.
   `src/export/worldrock.js`.
 
 - **The idle cameras stay inside the hub, and a shot from outside is a rare sight:** about one in a hundred, where it was more than half. The inside shots take turns as before. `RARE` in `app/home/world/idleshots.js` sets it.
