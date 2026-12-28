@@ -461,7 +461,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
-- **The land of the world written for Assetto Corsa has the same shape with four tenths less to store and to draw.** Each of its copies was cut in right triangles halved, which kept up to five times the points its bound asked for and still lay up to one
+- **The land of the world written for Assetto Corsa has the same shape with four tenths less to store and to draw.** Each of its copies was cut in right triangles halved, which kept up to five times the points its bound asked for and still lay up to one A tile that lies across the line between two of the land's pictures is cut at that line, in every copy: a long triangle over it took its colour from outside its own picture, sand from a cliff's part too.
   and a half times as far off as it may. A new cut puts a point only where the land needs one and holds its bound everywhere: between the land's points, at a cliff's edge a side runs over, under the roads, in the yards, and for the soft dark as well as
   for the shape. Two tiles of one size keep the same points where they meet. Writing the land takes some three minutes longer. `src/export/worldcut.js`.
 - **The broken rock and the stones beside its roads weigh three tenths less.** Faces that lie whole under the land are no longer written, and the halves of one flat break share their points; every edge stays an edge.

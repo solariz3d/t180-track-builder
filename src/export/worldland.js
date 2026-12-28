@@ -101,8 +101,18 @@ function groundOf(land, t) {
   const g = { T, step: s, h, nx, nz, sky, road: roadsUnder.get(t) || null, yard: yardsUnder.get(t) || null }; grounds.set(t, g); return g;
 }
 const boundOf = (off, road = off) => ({ off, road, level: LEVEL, sky: SKY });
+// A TILE ACROSS THE LINE BETWEEN TWO SHEETS is cut in quarters, and those again, till each ends at the line: a triangle goes to one sheet, and one that reached over the line took its colour there from outside that
+// sheet's ground, from a cliff's as well. Two quarters keep the same points where they meet, as two tiles do
+const between = (from, size, every) => { const k = (from + HALF) / every; return Math.floor(k) + 1 < k + size / every; };
+function cutBetween(g, bound, x0, z0) {
+  const { T, step } = g, V = T + 1, size = T * step; if (!between(x0, size, SPAN) && !between(z0, size, DEEP)) return freeCut(g, bound);
+  if (T % 2) throw new Error(`worldland: a line between two sheets lies inside a square of the tile at ${x0}, ${z0}`); const H = T / 2, W = H + 1, index = [], edges = [0, 1, 2, 3].map(() => new Set());
+  for (const j of [0, H]) for (const i of [0, H]) { const at = (p) => (j + Math.floor(p / W)) * V + i + p % W, part = (A) => A && A.constructor.from({ length: W * W }, (_, p) => A[at(p)]), own = { ...g, T: H }; for (const k of ['h', 'nx', 'nz', 'sky', 'road', 'yard']) own[k] = part(g[k]);
+    const c = cutBetween(own, bound, x0 + i * step, z0 + j * step); for (const p of c.index) index.push(at(p)); c.edges.forEach((l, n) => { if ([!j, j, !i, i][n]) for (const p of l) edges[n].add(at(p)); }); }
+  return { index: Uint16Array.from(index), edges: edges.map((l) => [...l].sort((a, b) => a - b)) };
+}
 function thinned(land, t, off, road = off) {
-  const { index, edges } = freeCut(groundOf(land, t), boundOf(off, road)), T = land.TILE_N, V = T + 1, out = [], of = [(p) => p, (p) => p - T * V, (p) => p / V, (p) => (p - T) / V];   // a skirt hangs from every point an edge keeps, from its own twin further down (land.js meshOf)
+  const { index, edges } = cutBetween(groundOf(land, t), boundOf(off, road), t.x0, t.z0), T = land.TILE_N, V = T + 1, out = [], of = [(p) => p, (p) => p - T * V, (p) => p / V, (p) => (p - T) / V];   // a skirt hangs from every point an edge keeps, from its own twin further down (land.js meshOf)
   edges.forEach((l, n) => { const s = V * V + n * V; for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], c = s + of[n](a), d = s + of[n](b); if (n === 0 || n === 3) out.push(a, b, c, b, d, c); else out.push(a, c, b, b, c, d); } });
   const all = new Uint16Array(index.length + out.length); all.set(index); all.set(out, index.length); return all;
 }
