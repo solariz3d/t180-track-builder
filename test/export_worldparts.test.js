@@ -32,3 +32,8 @@ test('a folder is weighed by what its bytes are for, and every byte is counted',
 test('the free memory is looked at while the one that writes is too busy to look', async () => {
   const free = leastFree(10); try { const until = (ms) => { const t = Date.now(); while (Date.now() - t < ms); }; for (let t = Date.now(); !free.looks && Date.now() - t < 20000;) await new Promise((yes) => setTimeout(yes, 20)); const before = free.looks; until(600); assert.ok(free.looks > before + 3); assert.ok(free.least > 0); } finally { await free.end(); }
 });
+
+test('a shape as three keeps it is summed by its points, and not by the number it was given in this program', async () => {
+  const { THREE } = await require('../src/export/worldplace.js').openWorld(), of = (y) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, y, 0], 3)); g.setIndex([0, 1, 2]); return g; }, a = of(1), b = of(1); assert.notEqual(a.uuid, b.uuid);
+  const sum = (g) => PARTS.digest({ copies: [{ of: g, M: new THREE.Matrix4() }] }), was = sum(a); a.computeBoundingSphere(); assert.deepEqual([sum(a), sum(b)], [was, was]); assert.notEqual(sum(of(2)), was);
+});

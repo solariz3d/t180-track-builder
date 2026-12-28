@@ -22,6 +22,8 @@ function digest(...values) {
     if (ArrayBuffer.isView(v)) return raw(v.constructor.name, v instanceof DataView ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : v); if (met.has(v)) return say(`@${met.get(v)}`); met.set(v, met.size);
     if (Array.isArray(v)) { say(`[${v.length}`); if (v.length && v.every((q) => typeof q === 'number')) return raw('n', Float64Array.from(v)); if (v.length && v.every((q) => q && q.isMatrix4)) { const a = new Float64Array(16 * v.length); v.forEach((q, i) => a.set(q.elements, 16 * i)); return raw('m', a); } for (const q of v) walk(q); return undefined; }
     if (v.isMatrix4) return raw('m', Float64Array.from(v.elements)); if (v instanceof Map) { say(`{${v.size}`); for (const [k, q] of v) { walk(k); walk(q); } return undefined; } if (v instanceof Set) return walk([...v]);
+    // (of a shape as three keeps it, its points: it has a number of its own as well, another in every program)
+    if (v.isBufferAttribute) { say(`a${v.itemSize}`); return walk(v.array); } if (v.isBufferGeometry) return walk([Object.keys(v.attributes).sort().map((k) => [k, v.attributes[k]]), v.index]);
     const keys = Object.keys(v).sort(); say(`(${keys.length}`); for (const k of keys) { say(k); walk(v[k]); } return undefined; };
   for (const v of values) walk(v); flush(); return h.digest('hex');
 }
