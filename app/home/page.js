@@ -421,7 +421,7 @@ scanned.catch(() => null).then(() => { choiceWas = home.state.choice; scanWas = 
 // placed and the chosen car's neighbours sharp); it ends when that is done but not before its minimum, or at its cap, and is one still frame with no
 // fade when motion is reduced or the Racing FX are off. The menus come with the world, never before it: no skip here, and the bar's tabs wait too (home.css)
 try {
-  const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: $('t180-world', worldSlot) }).catch((e) => (e && e.after) || Promise.reject(e)), still: !fxOn(), skippable: false });
+  const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: $('t180-world', worldSlot) }).catch(async (e) => { await (e && e.after); throw e; }), still: !fxOn(), skippable: false });
   document.body.dataset.opening = 'true';
   intro.done.then((r) => { delete document.body.dataset.opening; const at = performance.now(); if (window.T180Opening) r.drawn.then((d) => setTimeout(() => window.T180Opening.shown(d, at), 300)); if (r.how === 'cap') console.warn(`the intro ended at its cap (${r.ms} ms) with a load still running: the world comes in when it is ready`); });
 } catch (e) { console.error(`the intro did not start: ${e && e.message}`); worldReady.catch(() => null); }
