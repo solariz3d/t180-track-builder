@@ -1,142 +1,105 @@
-// home-textures.test.js: node --test app/test/home-textures.test.js. The hub's TEXTURES mode (L321, app/home/textures/mode.js): the existing texture maker
-// (app/texmaker/index.js over src/texmaker) entered from the hub's Textures tab and left by its ‹ HUB slab with the builder's own leave question, through the
-// REAL app/closer.js and app/home/nav.js makeLeave. Stated first:
-//   · it opens on the kept texture, else the asphalt preset; a kept text the maker cannot read opens the preset, says so, and is not touched;
+// home-textures.test.js: node --test app/test/home-textures.test.js. The hub's TEXTURES mode (app/home/textures/mode.js): the texture maker entered from the hub's
+// Textures tab and left by its ‹ HUB slab with the builder's own leave question, through the REAL app/closer.js and app/home/nav.js makeLeave, over the real session and files
+// (app/texmaker/files.js) with a stand-in for the page that is drawn. Stated first:
+//   · it opens on the texture open last; else on the one text kept from before textures were files, made a file now; else on a new asphalt in its layers;
+//   · the kept text itself is never touched, is made a file once, and gives the same bytes; one that cannot be read is said;
 //   · nothing unsaved: ‹ HUB goes back at once, with no question;
-//   · unsaved work asks "Save before leaving?": Cancel stays, Don't save goes and keeps nothing, Save keeps the text and goes, and the next visit opens on it;
-//     a save the store refuses stays, and says why;
+//   · unsaved work asks "Save before leaving?": Cancel stays, Don't save goes and keeps nothing, Save keeps it and goes, and the next visit opens on it;
+//     a save that is refused stays;
 //   · the window's X asks only while the mode holds unsaved work;
 //   · the page: the Textures tab enters the mode as Build opens the builder; no Textures "next" panel is left; the X's handler is given the mode's question.
+// AMENDED: the rules changed: a texture was one text in the page's storage and is now a file among many
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { sameBytes, sameThing } = require('../../test/same.js');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const closer = require('../closer.js');
 const nav = require('../home/nav.js');
-const { createTexturesState, mountTexturesMode, KEY, START } = require('../home/textures/mode.js');
+const { mountTexturesMode, LAST_KEY } = require('../home/textures/mode.js');
+const F = require('../texmaker/files.js');
+const K = require('../../src/texmaker/keep.js');
+const L = require('../../src/layers/index.js');
 const T = require('../../src/texmaker/index.js');
 
 const HOME = path.join(__dirname, '..', 'home');
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
-
-/** A small stand-in DOM, enough for the mode and the maker's panel: elements with attributes, children, text, value, hidden, disabled and listeners. */
-function fakeDom() {
-  const win = { ImageData: class { constructor(data, w, h) { this.data = data; this.width = w; this.height = h; } }, CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o.detail; } } };
-  const doc = { defaultView: win, dispatchEvent: () => true };
-  doc.createElement = (tag) => {
-    const e = { tag, attrs: {}, children: [], listeners: {}, textContent: '', value: '', checked: false, hidden: false, disabled: false, className: '', ownerDocument: doc,
-      setAttribute(k, v) { this.attrs[k] = v; if (k === 'value') this.value = v; if (k === 'checked') this.checked = true; },
-      append(...k) { this.children.push(...k); }, replaceChildren(...k) { this.children = k; },
-      addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); },
-      async fire(t) { for (const f of this.listeners[t] || []) await f({ target: this }); },
-      getContext: () => ({ putImageData(img) { e.drawn = img; } }) };
-    return e;
-  };
-  return doc;
-}
-const all = (e, out = []) => { out.push(e); for (const c of e.children || []) if (c && typeof c === 'object') all(c, out); return out; };
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); } }; };
+const pack = async (b) => new Uint8Array(zlib.deflateSync(b)), LANES = T.serialize(T.PRESETS.lanes);
 
-/** The mode over the real maker, the real closer and nav.js; `answers` is what the person presses when asked, in order (the askdialog's result). */
-function setup({ store = memStore(), answers = [] } = {}) {
-  const doc = fakeDom(), layer = doc.createElement('section'), slab = doc.createElement('button'), asked = [], modes = [];
-  layer.hidden = true; slab.hidden = true;
-  const loadCjs = async (p) => {
-    if (p === 'app/texmaker/index.js') return require('../texmaker/index.js');
-    if (p === 'app/askdialog.js') return { askChoice: async (d, q) => { asked.push(q); return answers.shift(); } };
-    throw new Error(`unexpected load ${p}`);
+/** The mode over the real session; `answers` is what the person presses when asked, in order; `refuse`: the disk takes no save. */
+function setup({ store = memStore(), files = new Map(), answers = [], refuse = false } = {}) {
+  const asked = [], modes = [], S = { refuse };
+  const el = () => ({ children: [], listeners: {}, textContent: '', hidden: false, disabled: false, className: '', setAttribute() {}, append(...k) { this.children.push(...k); }, replaceChildren(...k) { this.children = k; }, addEventListener(t, f) { this.listeners[t] = f; } });
+  const layer = el(), slab = el(), doc = { createElement: el, defaultView: {} }; layer.hidden = slab.hidden = true;
+  const invoke = async (cmd, a, o) => {
+    if (cmd === 'textures_list') return [...files].map(([name, b]) => ({ name, saved_at: 1, size: b.length }));
+    if (cmd === 'texture_read') { if (!files.has(a.name)) throw new Error('there is no such texture'); return files.get(a.name).slice().buffer; }
+    if (cmd === 'texture_save') { if (S.refuse) throw new Error('the disk is full'); const n = o.headers['T180-Name']; if (files.has(n) && o.headers['T180-Replace'] !== '1') throw new Error('already exists'); files.set(n, a); return null; }
+    throw new Error(`unexpected ${cmd}`);
   };
-  const mode = mountTexturesMode({ doc, layer, slab, setMode: (m) => modes.push(m), loadCjs, nav, closer, store, log: () => {} });
-  const edit = (value) => { const input = all(layer).filter((e) => e.tag === 'input' && e.attrs.type === 'number')[0]; input.value = String(value); return input.fire('change'); };
-  const note = () => all(layer).find((e) => e.className === 'tx-note');
-  return { doc, layer, slab, mode, store, asked, modes, edit, note };
+  const maker = { mount: (host, o) => ({ changed() {}, unmount() {}, async save() { try { store.setItem(LAST_KEY, await o.session.save()); return true; } catch (e) { return false; } } }) };
+  const loadCjs = async (p) => (p === 'app/texmaker/index.js' ? { ...F, ...maker } : { askChoice: async (d, q) => { asked.push(q); return answers.shift(); } });
+  const mode = mountTexturesMode({ doc, layer, slab, setMode: (m) => modes.push(m), loadCjs, nav, closer, store, invoke, pack, log: () => {} });
+  return { S, layer, slab, mode, store, files, asked, modes, note: () => layer.children[0], press: () => slab.listeners.click(), paint: () => mode.session.ed.add({ type: 'fill', colour: '#ff0000' }) };
 }
 
-test('state: opens on the kept text, else the preset; unsaved only when the text differs from what it opened on', () => {
-  assert.equal(createTexturesState({ store: memStore() }).start(), START);
-  assert.equal(createTexturesState({ store: null }).start(), START);
-  assert.equal(createTexturesState({ store: memStore({ [KEY]: '  ' }) }).start(), START, 'a blank kept text is nothing kept');
-  const kept = T.serialize(T.PRESETS.lanes);
-  const s = createTexturesState({ store: memStore({ [KEY]: kept }) });
-  assert.equal(s.start(), kept);
-  s.begin('a'); assert.equal(s.dirty(), false);
-  s.edited('b'); assert.equal(s.dirty(), true);
-  s.edited('a'); assert.equal(s.dirty(), false, 'edited back to where it opened: nothing unsaved');
-});
-test('state: Save keeps the text and clears unsaved; a store that refuses, or none, is a save that did not happen', () => {
-  const store = memStore(), s = createTexturesState({ store });
-  s.begin('a'); s.edited('b');
-  assert.deepEqual(s.save(), { ok: true, message: null }); assert.equal(store.m.get(KEY), 'b'); assert.equal(s.dirty(), false);
-  const full = createTexturesState({ store: { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } } });
-  full.begin('a'); full.edited('b');
-  const r = full.save(); assert.equal(r.ok, false); assert.match(r.message, /not saved: QuotaExceededError/); assert.equal(full.dirty(), true);
-  const none = createTexturesState({ store: null }); none.begin('a'); none.edited('b');
-  assert.equal(none.save().ok, false); assert.equal(none.dirty(), true);
-});
-
-test('entering: the maker mounts on the asphalt preset, the slab shows and the hub is told the mode', async () => {
-  const t = setup();
-  await t.mode.enter();
+test('nothing kept: it opens on a new asphalt in its layers, with nothing unsaved, and tells the hub', async () => {
+  const t = setup(); await t.mode.enter();
   assert.equal(t.mode.isOpen(), true); assert.equal(t.layer.hidden, false); assert.equal(t.slab.hidden, false); assert.deepEqual(t.modes, ['textures']);
-  assert.equal(all(t.layer).find((e) => e.tag === 'textarea').value, T.serialize(T.PRESETS[START]));
-  assert.equal(all(t.layer).filter((e) => e.tag === 'li').length, T.PRESETS[START].layers.length);
+  assert.ok(t.mode.session.ed.doc.layers.length > 1); assert.equal(t.mode.dirty(), false); assert.equal(t.files.size, 0);
   await t.mode.enter(); assert.deepEqual(t.modes, ['textures'], 'a second press while open changes nothing');
 });
+test('the text kept from before becomes a file and opens, giving the bytes it gave; the text stays, and it is made a file once', async () => {
+  const store = memStore({ [F.OLD_KEY]: LANES }), t = setup({ store }); await t.mode.enter();
+  assert.deepEqual([...t.files.keys()], ['My texture']); assert.equal(t.mode.session.name, 'My texture'); assert.equal(t.mode.dirty(), false); assert.equal(store.m.get(F.OLD_KEY), LANES);
+  const doc = K.openFile(t.files.get('My texture'), 'My texture'); assert.equal(K.textOf(doc), LANES); sameBytes(L.pixelsOf(doc), T.makeTexture(LANES, 1024, 1024).rgba);
+  await t.press(); await t.mode.enter(); assert.equal(t.files.size, 1);
+});
+test('a kept text does not write over a texture that has its name', async () => {
+  const mine = new Uint8Array([1, 2, 3]), t = setup({ store: memStore({ [F.OLD_KEY]: LANES }), files: new Map([['My Texture', mine]]) }); await t.mode.enter();
+  assert.deepEqual([...t.files.keys()], ['My Texture', 'My texture 2']); sameThing(t.files.get('My Texture'), mine, 'the file');
+});
+test('a kept text that cannot be read is said and not touched, and a new asphalt opens', async () => {
+  const t = setup({ store: memStore({ [F.OLD_KEY]: '{nope' }) }); await t.mode.enter();
+  assert.match(t.note().textContent, /could not be read \(BAD_TEXT/); assert.equal(t.note().hidden, false); assert.equal(t.store.m.get(F.OLD_KEY), '{nope'); assert.equal(t.files.size, 0); assert.ok(t.mode.session.ed);
+});
+test('a kept text that the disk does not take is said, stays, and is tried again at the next visit', async () => {
+  const t = setup({ store: memStore({ [F.OLD_KEY]: LANES }), refuse: true }); await t.mode.enter(); assert.match(t.note().textContent, /disk is full/);
+  await t.press(); t.S.refuse = false; await t.mode.enter(); assert.deepEqual([...t.files.keys()], ['My texture']);
+});
+test('a texture open last that is broken is said and not written over', async () => {
+  const bad = new Uint8Array([9, 9, 9]), t = setup({ store: memStore({ [LAST_KEY]: 'Kerb' }), files: new Map([['Kerb', bad]]) }); await t.mode.enter();
+  assert.match(t.note().textContent, /"Kerb" could not be opened/); sameThing(t.files.get('Kerb'), bad, 'the file'); assert.equal(t.mode.session.name, null);
+});
 test('nothing unsaved: ‹ HUB goes back at once, with no question, and the hub gets its tabs back', async () => {
-  const t = setup();
-  await t.mode.enter(); await t.slab.fire('click');
-  assert.equal(t.asked.length, 0); assert.equal(t.mode.isOpen(), false); assert.equal(t.layer.hidden, true); assert.equal(t.slab.hidden, true);
-  assert.deepEqual(t.modes, ['textures', null]);
+  const t = setup(); await t.mode.enter(); await t.press();
+  assert.equal(t.asked.length, 0); assert.equal(t.mode.isOpen(), false); assert.equal(t.layer.hidden, true); assert.equal(t.slab.hidden, true); assert.deepEqual(t.modes, ['textures', null]);
 });
 test('unsaved work: Cancel stays put, with the edit still there and nothing kept', async () => {
-  const t = setup({ answers: ['cancel'] });
-  await t.mode.enter(); await t.edit(0.5); await t.slab.fire('click');
-  assert.equal(t.asked.length, 1); assert.equal(t.asked[0].title, 'Save before leaving?');
-  assert.deepEqual(t.asked[0].buttons.map((b) => b.value), ['discard', 'cancel', 'save']);
-  assert.equal(t.mode.isOpen(), true); assert.equal(t.mode.state.dirty(), true); assert.equal(t.store.m.has(KEY), false);
+  const t = setup({ answers: ['cancel'] }); await t.mode.enter(); t.paint(); await t.press();
+  assert.equal(t.asked[0].title, 'Save before leaving?'); assert.deepEqual(t.asked[0].buttons.map((b) => b.value), ['discard', 'cancel', 'save']); assert.equal(t.mode.isOpen(), true); assert.equal(t.mode.dirty(), true); assert.equal(t.files.size, 0);
 });
-test('unsaved work: Don\'t save goes back and keeps nothing; the next visit opens on the preset again', async () => {
-  const t = setup({ answers: ['discard'] });
-  await t.mode.enter(); await t.edit(0.5); await t.slab.fire('click');
-  assert.equal(t.mode.isOpen(), false); assert.equal(t.store.m.has(KEY), false);
-  await t.mode.enter(); assert.equal(all(t.layer).find((e) => e.tag === 'textarea').value, T.serialize(T.PRESETS[START]));
+test('unsaved work: Don\'t save goes back and keeps nothing', async () => {
+  const t = setup({ answers: ['discard'] }); await t.mode.enter(); t.paint(); await t.press(); assert.equal(t.mode.isOpen(), false); assert.equal(t.files.size, 0);
 });
-test('unsaved work: Save keeps the text and goes back; the next visit opens on it, with nothing unsaved', async () => {
-  const t = setup({ answers: ['save'] });
-  await t.mode.enter(); await t.edit(0.5);
-  const edited = all(t.layer).find((e) => e.tag === 'textarea').value;
-  assert.match(edited, /"amount": 0\.5,/);
-  await t.slab.fire('click');
-  assert.equal(t.mode.isOpen(), false); assert.equal(t.store.m.get(KEY), edited);
-  await t.mode.enter();
-  assert.equal(all(t.layer).find((e) => e.tag === 'textarea').value, edited); assert.equal(t.mode.state.dirty(), false);
+test('unsaved work: Save keeps it and goes back; the next visit opens on it, with nothing unsaved', async () => {
+  const t = setup({ answers: ['save'] }); await t.mode.enter(); t.paint(); const layers = t.mode.session.ed.doc.layers.length; await t.press(); assert.equal(t.mode.isOpen(), false);
+  await t.mode.enter(); assert.equal(t.mode.session.name, 'Asphalt'); assert.equal(t.mode.session.ed.doc.layers.length, layers); assert.equal(t.mode.dirty(), false);
 });
-test('a save the store refuses stays in the mode and says why', async () => {
-  const store = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
-  const t = setup({ store, answers: ['save'] });
-  await t.mode.enter(); await t.edit(0.5); await t.slab.fire('click');
-  assert.equal(t.mode.isOpen(), true); assert.match(t.note().textContent, /^The texture was not saved: QuotaExceededError/); assert.equal(t.note().hidden, false);
-});
-test('a kept text the maker cannot read opens the preset, says so, and is not touched', async () => {
-  const t = setup({ store: memStore({ [KEY]: '{nope' }) });
-  await t.mode.enter();
-  assert.equal(all(t.layer).find((e) => e.tag === 'textarea').value, T.serialize(T.PRESETS[START]));
-  assert.match(t.note().textContent, /^Your kept texture could not be read \(BAD_TEXT: /);
-  assert.equal(t.store.m.get(KEY), '{nope'); assert.equal(t.mode.state.dirty(), false);
+test('a save that is refused stays in the mode with the work', async () => {
+  const t = setup({ answers: ['save'], refuse: true }); await t.mode.enter(); t.paint(); await t.press(); assert.equal(t.mode.isOpen(), true); assert.equal(t.mode.dirty(), true);
 });
 test('the window\'s X asks only while the mode holds unsaved work, and its Save is the mode\'s', async () => {
-  const t = setup({ answers: ['cancel'] });
-  assert.equal(t.mode.closeAsk(), null, 'closed: the X closes as before'); assert.equal(t.mode.save(), true);
+  const t = setup({ answers: ['cancel'] }); assert.equal(t.mode.closeAsk(), null, 'closed: the X closes as before'); assert.equal(t.mode.save(), true);
   await t.mode.enter(); assert.equal(await t.mode.closeAsk(), null, 'nothing unsaved');
-  await t.edit(0.5); assert.equal(await t.mode.closeAsk(), 'cancel'); assert.equal(t.asked[0].title, 'Save before closing?');
-  assert.equal(t.mode.save(), true); assert.equal(t.store.m.has(KEY), true);
+  t.paint(); assert.equal(await t.mode.closeAsk(), 'cancel'); assert.equal(t.asked[0].title, 'Save before closing?'); assert.equal(await t.mode.save(), true); assert.equal(t.files.size, 1);
 });
 test('mounting refuses what it needs and was not given, by name', () => {
-  const doc = fakeDom(), layer = doc.createElement('section'), slab = doc.createElement('button');
-  assert.throws(() => mountTexturesMode({ doc, layer, slab: null, loadCjs: () => {}, nav, closer }), /TEXTURES_MOUNT: .*HUB slab/);
-  assert.throws(() => mountTexturesMode({ doc, layer, slab, nav, closer }), /TEXTURES_MOUNT: .*loadCjs/);
-  assert.throws(() => mountTexturesMode({ doc, layer, slab, loadCjs: () => {}, nav: {}, closer }), /TEXTURES_MOUNT: .*makeLeave/);
+  const el = () => ({ replaceChildren() {}, addEventListener() {}, setAttribute() {} }), doc = { createElement: el, defaultView: {} }, all = { doc, layer: el(), slab: el(), loadCjs: () => {}, nav, closer, invoke: () => {} };
+  for (const [k, v, say] of [['slab', null, /HUB slab/], ['loadCjs', undefined, /loadCjs/], ['nav', {}, /makeLeave/], ['invoke', undefined, /commands/]]) assert.throws(() => mountTexturesMode({ ...all, [k]: v }), say);
 });
 
 test('the page: the Textures tab enters the mode as Build opens the builder, no Textures panel is left, and the X is given the mode\'s question', () => {
@@ -148,7 +111,7 @@ test('the page: the Textures tab enters the mode as Build opens the builder, no 
   assert.match(html, /<button id="hub-slab" type="button" hidden /); assert.match(html, /<section id="textures-mode" hidden /);
   const at = (s) => html.indexOf(s);
   assert.ok(at('src="../closer.js"') < at('src="textures/mode.js"') && at('src="../lib/cjs.js"') < at('src="textures/mode.js"') && at('src="textures/mode.js"') < at('src="page.js"'), 'closer, nav, cjs and the mode load before the page');
-  assert.match(page, /T180HubTextures\.mountTexturesMode\(\{ doc: document, layer: \$\('#textures-mode'\), slab: \$\('#hub-slab'\), loadCjs: loadApp, nav: H, closer: \{ makeCloseHandler \}/);
+  assert.match(page, /T180HubTextures\.mountTexturesMode\(\{ doc: document, layer: \$\('#textures-mode'\), slab: \$\('#hub-slab'\), loadCjs: loadApp, nav: H, closer: \{ makeCloseHandler \}, store, bar: \$\('header'\)/);
 });
 
 // AMENDED: the rule changed: while the builder lies over the hub the cleaning up is the builder's, so this asks what the close does, not how it is written
