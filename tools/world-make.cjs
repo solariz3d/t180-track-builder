@@ -13,8 +13,8 @@
 // whose places read differently are written, and with them what all places are in (what is hit, the marks, the settings). Anything else changed, or --again: all of it. <track folder>.fx has what flows and shines,
 // <track folder>.whole the world as it was written, .whole.still the files that stand aside in it (src/export/fxlay.js), and <track folder>.kept the pictures that were packed. None of these belongs into the game.
 'use strict';
-const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto'), { fork, spawn } = require('node:child_process'), { Worker } = require('node:worker_threads');
-const ROOT = path.join(__dirname, '..'), WORLD = path.join(ROOT, 'app/home/world'), GB = 2 ** 30, NEED = 7 * GB, LANDS_NEED = 2.5 * GB, SPARE = 6 * GB, MOST = 2, HEAP = 4500, BAR = 5e9, READERS = ['ground', 'marks'];
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), v8 = require('node:v8'), crypto = require('node:crypto'), { fork, spawn } = require('node:child_process'), { Worker } = require('node:worker_threads');
+const ROOT = path.join(__dirname, '..'), WORLD = path.join(ROOT, 'app/home/world'), GB = 2 ** 30, NEED = 7 * GB, LANDS_NEED = 2.5 * GB, SPARE = 6 * GB, MOST = 2, HEAP = 10000, BAR = 5e9, READERS = ['ground', 'marks'];
 // s, as last timed, where nothing is noted: the long ones are given out first, or one hand would still write when the others are done
 const TAKES = { ground: 200, roads: 50, roadside: 50, hub: 40, ring: 12, marks: 40, wild: 35, place_dam: 38, place_farms: 107, place_solartower: 37, place_grandstand: 55, place_solarfarm: 99, place_nuclear: 44, place_cave: 24, place_base: 35, place_town_streets: 106, place_circuit_pits: 54, place_circuit: 55, place_well: 68 };
 const LANDS = /^land_\d+$/, AC = () => require('./world-ac.cjs'), LAY = () => require('../src/export/fxlay.js');
@@ -42,12 +42,12 @@ function farHand(opts, heap, k) {
   const ask = (what, ...a) => new Promise((yes, no) => { wait = { yes, no }; child.send({ what, a }); });
   return { ready: ask('open', opts), ask, end: () => new Promise((yes) => { if (child.exitCode !== null || child.signalCode) return yes(); child.once('exit', yes); return child.kill(); }) };
 }
-// the other side of farHand
 // the least memory the machine had free since then, looked at by a thread of its own: one that writes by itself is too busy to look
 function leastFree(every = 500) {
   const seen = new Float64Array(new SharedArrayBuffer(16)), of = new Worker(`const { workerData: { seen, every } } = require('node:worker_threads'), os = require('node:os'); setInterval(() => { seen[0] = Math.min(seen[0], os.freemem()); seen[1]++; }, every);`, { eval: true, workerData: { seen, every } });
   seen[0] = os.freemem(); of.unref(); return { get least() { return seen[0]; }, get looks() { return seen[1]; }, end: () => of.terminate() };
 }
+// the other side of farHand
 function serve() { let h = null; process.on('disconnect', () => process.exit(1)); process.on('message', async ({ what, a }) => { try { if (what === 'open') { const say = clock(); h = await AC().openHand({ ...a[0], say }); process.send({ is: { ...seenBy(h), holds: process.memoryUsage.rss() } }); return; } const is = await answer(h, what, a); if (what === 'write') console.log(`${a[0]}: ${is.secs.toFixed(0)} s, ${(process.memoryUsage.rss() / GB).toFixed(1)} GB held, ${(process.resourceUsage().maxRSS * 1024 / GB).toFixed(1)} at most`); process.send({ is }); } catch (e) { process.send({ wrong: e.stack }); } }); }
 
 // ---- what the last writing stood on ----
@@ -124,8 +124,10 @@ async function make({ out, look, only, again, jobs, packed, heap, once }) {
 async function main(argv) {
   const text = (k) => { const i = argv.indexOf(`--${k}`); if (i < 0) return null; const v = argv[i + 1]; if (!v || v.startsWith('--')) throw new Error(`world-make: --${k} needs a value`); return v; }, number = (k, d) => { const v = text(k); if (v === null) return d; if (!/^[1-9]\d*$/.test(v)) throw new Error(`world-make: --${k} ${v} is no number of them`); return Number(v); };
   if (text('weigh')) return weight(text('weigh')); if (text('pack')) { const dir = path.resolve(text('pack')); if (!fs.existsSync(path.join(dir, 'models.ini'))) throw new Error(`world-make: ${dir} is no track folder`); await pack(dir); return weight(dir); }
+  // one hand writes in this very program, which has less than half of what the largest places take unless it was started with it
+  const heap = number('heap', HEAP); if (v8.getHeapStatistics().heap_size_limit < heap * 0.9 * 2 ** 20) { await run(process.execPath, ['--no-warnings', `--max-old-space-size=${heap}`, __filename, ...argv]); return; }
   const out = text('out'), look = text('look'), only = text('only'); if (!out || !look) throw new Error('world-make: --out <track folder> and --look <folder of the land\'s pictures>, or --weigh or --pack <track folder>');
-  return make({ out, look, only: only && only.split(','), again: argv.includes('--again'), jobs: byMemory(number('gb', 0), number('jobs', 0)), once: argv.includes('--once'), heap: number('heap', HEAP), packed: !argv.includes('--no-pack') });
+  return make({ out, look, only: only && only.split(','), again: argv.includes('--again'), jobs: byMemory(number('gb', 0), number('jobs', 0)), once: argv.includes('--once'), heap, packed: !argv.includes('--no-pack') });
 }
 module.exports = { writeWorld, weigh, over, pack, moved, roomFor, byMemory, leastFree };
 if (require.main === module) { if (process.argv.includes('--hand')) serve(); else main(process.argv.slice(2)).then(() => process.exit(process.exitCode || 0), (e) => { console.error(e.stack); process.exit(1); }); }
