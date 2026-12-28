@@ -74,7 +74,7 @@ const MODES = Object.freeze(['practice', 'hotlap', 'race']);
 const TIME_MIN = 0, TIME_MAX = 24 * 60 - 5, TIME_STEP = 5;   // the whole day, as CM's own slider has it with Custom Shaders Patch; without the patch launch.rs refuses what lies outside 08:00 to 18:00
 const AI_DEFAULT_MAX = 23;   // when a layout does not say its pit boxes; a layout's own count wins (one box is the player's)
 const LIMITS = Object.freeze({ laps: [1, 99], minutes: [1, 240], aiLevel: [70, 100] });   // aiLevel: launch.rs refuses under 70, CM's floor (L318 B §5.1, b-l318-launch acec523)
-const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 95, weather: '3_clear', fx: true, world: 'og', sound: 0.75, music: 0.5, wind: 0.5, heat: true });   // 95: launch.rs's default, his CM's strongest (B §4); 3_clear: B's
+const DEFAULTS = Object.freeze({ mode: 'practice', time: '14:00', ai: 5, laps: 5, minutes: 15, aiLevel: 95, weather: '3_clear', fx: true, world: 'og', sound: 0.75, music: 0.4, wind: 0.5, heat: true });   // 95: launch.rs's default, his CM's strongest (B §4); 3_clear: B's
 /** THE HUB'S WORLDS (L354; his 02:38 "three themes for the hub itself" and 02:4x "World: Showroom / Reflection Point / Garage", brief t180_home_launcher.md
  *  :376-384): the 3D world behind the Drive page, in his order and with his names. The ids are the world module's (connect({ world }), 'og' its default).
  *  Only a BUILT world can be chosen: the Showroom always, the others once the world module lists them (`built`); an unbuilt one is shown as not built
