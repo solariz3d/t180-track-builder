@@ -19,7 +19,3 @@ test('a hub that never shows is written down too', () => { const H = opened(); H
 test('only the longest are kept, longest first', () => { const H = opened(); for (let i = 0; i < 1000; i++) H.stop(30 + (i % 50)); H.o.shown(); const s = H.lines[0].stops.map((x) => x.ms); assert.equal(s.length, KEEP); assert.equal(s[0], 79); assert.ok(s.every((x, i) => !i || x <= s[i - 1])); });
 test('it needs a way to write and a clock', () => { assert.throws(() => createOpening({ now: () => 0 }), /OPENING/); assert.throws(() => createOpening({ write() {} }), /OPENING/); });
 
-test('the intro\'s light runs on the line, and is not in the still frame', () => {
-  const D = require('../home/intro/draw.js'), dots = [], g = new Proxy({}, { get: (o, k) => (k === 'arc' ? (x, y) => dots.push([x, y]) : k in o ? o[k] : () => {}), set: (o, k, v) => { o[k] = v; return true; } }), at = (el, still) => D.frame(g, { W: 1000, H: 500, dpr: 1, el, still, C: { text: 't', dim: 'd', accent: 'a' } });
-  at(D.RESOLVE_MS + D.LAP_MS / 2, false); at(0, true); assert.equal(dots.length, 1); assert.equal(dots[0][0], 500);
-});

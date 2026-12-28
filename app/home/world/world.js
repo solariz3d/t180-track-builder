@@ -311,7 +311,9 @@ class T180World extends HTMLElement {
     worker.onmessage = (e) => { const a = asks.get(e.data.id); if (!a) return; asks.delete(e.data.id); if (e.data.ok) a.res(e.data); else a.rej(new Error(e.data.message)); };
     worker.onerror = (e) => { const err = new Error(`the world's worker failed: ${e.message || 'no message'}`); for (const a of asks.values()) a.rej(err); asks.clear(); };
     this._cleanup.push(() => worker.terminate());
-    const parse = (kind, buf) => new Promise((res, rej) => { const id = ++askId; asks.set(id, { res, rej }); worker.postMessage({ id, kind, bytes: buf, bc }, [buf]); });
+    const parse = (kind, buf, keep = null) => new Promise((res, rej) => { const id = ++askId; asks.set(id, { res, rej }); worker.postMessage({ id, kind, bytes: buf, bc, keep }, [buf]); });
+    // the intro shows one of these cars at the next opening: what it keeps of them (intro/keep.js) is laid by as they are read here, once a car, so no file is read for it
+    const Light = window.T180IntroKeep || null, lightKnown = Light ? Light.known().catch(() => null) : Promise.resolve(null);
     // a big file, asked for a piece at a time, each after the one before has come (world.rs read_piece: 8 fixed bytes, the file's whole length, the
     // piece's bytes). An answer that does not begin with those 8 is the whole file, from a reader that knows no pieces
     const PIECE_MAGIC = [0, 0x54, 0x31, 0x38, 0x30, 0x70, 0x63, 0];   // "\0T180pc\0", as world.rs has it
@@ -331,28 +333,30 @@ class T180World extends HTMLElement {
       } while (at < out.length);
       return out.buffer;
     };
-    const skinTex = async (path, srgb, small) => {
+    const skinTex = async (path, srgb, small, seen = null) => {
       const buf = await (small ? this.invoke('world_read', { path, maxSide: SMALL_SIDE }) : wholeFile(path)), b = new Uint8Array(buf);
       if (this._record) this._record.event('file', 0, b.length / 1e6);
-      return isDds(b) ? texFromPlan((await parse('tex', buf)).plan, srgb, count) : texFromImage(b, srgb, count);
+      if (!isDds(b)) { if (seen) seen(Light.pictureOf({ bytes: b })); return texFromImage(b, srgb, count); }
+      const plan = (await parse('tex', buf)).plan; if (seen) seen(Light.pictureOf(plan)); return texFromPlan(plan, srgb, count);
     };
     const carReads = {   // by name, so an idle shot's car can be read and let go apart from the cache (the idle shots' stage, below)
       read: async (kind, id, skin) => {
         if (kind === 'model') {
           const listing = await this.invoke('world_car', { path: carDir(id) }); files.set(id, listing);
           const buf = await wholeFile(listing.kn5);
-          return buildModel((await parse('car', buf)).car);
+          const light = await lightKnown, has = light && light.get(id);
+          return buildModel((await parse('car', buf, light && !(has && has.size === buf.byteLength) ? id : null)).car);
         }
         const small = skin.endsWith(SMALL), skinId = small ? skin.slice(0, -SMALL.length) : skin;
         const model = await cache.model(id), listing = files.get(id), list = (listing && listing.skins[skinId]) || [];
         const over = skinOverrides(list, model.used);   // the skin's pictures whose name a material uses (case as AC ignores it)
-        const local = new Map(), pending = [];
+        const local = new Map(), pending = [], light = await lightKnown, wasSkin = light && light.get(id), forIntro = light && !(wasSkin && wasSkin.skin === skinId) ? {} : null;
         const tex = (name, srgb) => {
           const key = name.toLowerCase() + (srgb ? '|s' : '|l');
           if (!over.has(name.toLowerCase())) return model.kn5Tex(name, srgb);
           if (!local.has(key)) {
             const tx = new THREE.Texture(); local.set(key, tx);
-            pending.push(skinTex(over.get(name.toLowerCase()), srgb, small).then((real) => { local.set(key, real); }));
+            pending.push(skinTex(over.get(name.toLowerCase()), srgb, small, forIntro && ((p) => { forIntro[name.toLowerCase()] = p; })).then((real) => { local.set(key, real); }));
           }
           return local.get(key);
         };
@@ -360,6 +364,7 @@ class T180World extends HTMLElement {
         const worn = new Set(); model.materials.forEach((m) => { for (const s of shownPictures(m)) { tex(s.texture, s.srgb); worn.add(s.texture.toLowerCase()); } });
         for (const m of model.materials) for (const s of m.samplers) if (/^tx(Diffuse|Detail)$/.test(s.name) && over.has(s.texture.toLowerCase()) && !worn.has(s.texture.toLowerCase())) console.warn(`a colour picture of a skin is worn by nothing: ${s.texture} (${m.name})`);
         await Promise.all(pending);
+        if (forIntro) Light.putSkin(id, skinId, forIntro).then(() => { const k = light.get(id); if (k) k.skin = skinId; });
         return { materials: model.materials.map((m) => pbrFor(m, tex)), textures: [...local.values()] };
       },
       onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of v.materials || []) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); } },   // (L338: and each material's unlit copy)

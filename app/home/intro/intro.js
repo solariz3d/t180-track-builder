@@ -73,7 +73,7 @@ function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_
   box.className = 'intro'; box.id = 'intro';
   box.setAttribute('role', 'status'); box.setAttribute('aria-label', skippable ? 'The hub is loading. A click or any key skips this.' : 'The hub is loading.');
   if (skippable) box.title = 'click or press a key to skip'; else box.style.cursor = 'default';
-  const cv = doc.createElement('canvas');
+  let cv = doc.createElement('canvas');
   const name = doc.createElement('span'), rest = doc.createElement('b'); name.className = 'intro-name'; name.append('T-180', rest); rest.append('  HUB');
   box.append(cv, name);
   const ink = {};
@@ -84,7 +84,7 @@ function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_
   const C = { bg: css('bg').color, text: css('text').color, dim: css('dim').color, accent: css('accent').color, warm: css('warm').color, font: css('text').fontFamily };
   name.style.color = Draw.onSky(C);   // (the sky is a night one in a light look too)
   const sizeOf = () => ({ W: cv.clientWidth, H: cv.clientHeight, dpr: win.devicePixelRatio || 1 });
-  let raf = 0, t0 = null, worker = null, g = null, watch = null, told = null;
+  let raf = 0, t0 = null, worker = null, g = null, watch = null, told = null, over = false;
   // the name stands in the sky over the car, and comes in as the car leaves the first bend: thrown wide and leaning, a little past its place, then straight. The browser runs it by itself once it is begun
   Object.assign(name.style, { top: '13%', fontSize: 'clamp(34px, 5.4vw, 92px)', lineHeight: '1.1', letterSpacing: '.2em', textIndent: '.2em', willChange: 'transform, opacity' });
   if (!still) name.animate([{ opacity: 0, transform: 'translateX(46vw) skewX(-52deg)' }, { opacity: 0, transform: 'translateX(46vw) skewX(-52deg)', offset: 0.7, easing: 'cubic-bezier(.12, .7, .3, 1)' }, { opacity: 1, transform: 'translateX(-1.6vw) skewX(11deg)', offset: 0.9, easing: 'ease-in-out' }, { opacity: 1, transform: 'none' }], { duration: RESOLVE_MS, fill: 'backwards' });
@@ -95,11 +95,19 @@ function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_
     Draw.frame(g, { W, H, dpr, el, still, C });
   }
   const frame = (ts) => { if (t0 === null) t0 = ts; draw(ts - t0); raf = win.requestAnimationFrame(frame); };
+  // the still frame is the same picture, one moment of it, once a car is read; where the card cannot, the flat road's
+  async function drawStill() {
+    let scene = null; const { W, H, dpr } = sizeOf(); cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
+    try { if (win.T180IntroScene) { const car = await win.T180IntroKeep.pick().catch(() => null); if (over) return; scene = win.T180IntroScene.open(cv, C, { car }); if (scene) return scene.frame({ el: 0, still: true }); } } catch (e) { console.error(`the intro's road was not drawn: ${e && e.message}`); }
+    if (!scene) g = cv.getContext('2d'); if (g) draw(0);
+  }
+  // a card that began and could not go on has spent its canvas: the flat road is drawn on a new one, here
+  const flat = () => { const next = cv.cloneNode(); cv.replaceWith(next); cv = next; watch.disconnect(); worker.terminate(); worker = null; g = cv.getContext('2d'); raf = win.requestAnimationFrame(frame); };
   if (!still && HERE && win.Worker && cv.transferControlToOffscreen) {
-    worker = new win.Worker(new URL('worker.js', HERE).href); worker.onerror = (e) => console.error(`the intro's own thread stopped: ${e && e.message}`);
+    worker = new win.Worker(new URL('worker.js', HERE).href); worker.onerror = (e) => console.error(`the intro's own thread stopped: ${e && e.message}`); worker.onmessage = ({ data }) => { if (data.flat) flat(); else if (data.drew) box.dataset.car = data.car || 'ours'; };
     const off = cv.transferControlToOffscreen(); worker.postMessage({ canvas: off, C, ...sizeOf() }, [off]);
     watch = new win.ResizeObserver(() => worker.postMessage(sizeOf())); watch.observe(cv);
-  } else { g = cv.getContext('2d'); if (still) draw(0); else raf = win.requestAnimationFrame(frame); }
+  } else if (still) drawStill(); else { g = cv.getContext('2d'); raf = win.requestAnimationFrame(frame); }
   // the worker's last word: how evenly it drew. It has a moment to say it, and is ended either way
   const endWorker = () => (told = told || new Promise((r) => { if (!worker) return r(null); watch.disconnect(); const over = (v) => { worker.terminate(); r(v); }, late = win.setTimeout(() => over(null), 1000);
     worker.onmessage = ({ data }) => { if (data.frames === undefined) return; win.clearTimeout(late); over(data); }; worker.postMessage({ end: true }); }));
@@ -111,7 +119,7 @@ function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_
   doc.addEventListener('pointerdown', onPress, true);
 
   const done = s.done.then((r) => {
-    if (raf) win.cancelAnimationFrame(raf);
+    over = true; if (raf) win.cancelAnimationFrame(raf);
     doc.removeEventListener('keydown', onKey, true);
     doc.removeEventListener('pointerdown', onPress, true);
     box.dataset.how = r.how;
