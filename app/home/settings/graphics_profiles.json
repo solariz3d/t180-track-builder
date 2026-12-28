@@ -4,7 +4,7 @@
     "What each graphics profile holds. The program (src-tauri/src/gfx.rs) is built with this file, and the page shows it; there is no second copy.",
     "One value a line: `file` and `section` and `key` as the game or the Shaders Patch writes them, `value` as text. `cfg/…` is the player's Documents/Assetto Corsa/cfg, `extension/…` its folder extension.",
     "`ms`: what the value costs for one frame, measured on the finished map: { \"<machine>\": { \"heavy\": ms, \"light\": ms } }. null: not measured yet. `why`: one short reason.",
-    "To change a profile: set `value`, fill `ms`; an effect that costs and is hardly seen is taken out, or set to 0 where the patch ships it on. Then build the app: `cargo test gfx` refuses a value that is not graphics (MAY in gfx.rs lists what may stand here).",
+    "To change a profile: set `value`, fill `ms`; an effect that costs and is hardly seen is taken out, or set to 0 where the patch ships it on. Then build the app: `cargo test gfx` refuses a value that is not graphics (MAY in gfx.rs lists what may stand here). With the first `ms` the page's sentence that nothing is timed goes too (UNTIMED in mapin.js).",
     "`with`: the profile it stands on; its own values go over that one's. `patch`: whether it needs the Shaders Patch. `patch.build` at the top: the oldest build the values were read from.",
     "The first set was read on 2026-12-28 from the patch's own settings files as build 4302 ships them (extension/config/*.ini, with their makers' notes) and from Content Manager's video page. None of it was timed on the map."
   ],
