@@ -24,7 +24,7 @@ export function createTurns({ frame, after, now, room, least = () => 0, misses =
 
 // WHAT A FRAME HAS LEFT, ms from its beginning, when `used` of it are gone: up to the screen's next step, for a frame is shown at a step and not before; a frame whose drawing takes two steps has the rest of the second for
 // nothing. Never more than MOST after the drawing. Too little left for a piece (SHORT): none at all
-export const EDGE = 0.6, SHORT = 1, MOST = 4;
+const EDGE = 0.6, SHORT = 1, MOST = 4;
 export const roomLeft = (used, step) => { const end = Math.max(1, Math.ceil(used / step)) * step - EDGE; return end - used < SHORT ? 0 : Math.min(end, used + MOST); };
 
 // THE SCREEN'S OWN STEP, ms, from the browser's times of its frames: a late frame is stamped a whole number of steps after the one before it, so of the last LAST gaps nearly the shortest is it

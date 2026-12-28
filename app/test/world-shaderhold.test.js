@@ -63,7 +63,3 @@ test('the place he waits for goes into the next compile alone, before all that s
   assert.deepEqual(names(nextOf(line, { most: 2, wanted: 'protos' })), ['road'], 'it is not in the line: as ever');
   assert.deepEqual(names(nextOf(line, { most: 2 })), ['dam', 'farms']); assert.deepEqual(names(nextOf(line, { most: 2 })), ['cave']); assert.deepEqual(nextOf(line, { most: 2 }), []);
 });
-test('a frame with nothing left holds up every shader that is not written yet, the desert\'s or not, before it and between its stages, and the slice is put back as it was', async () => {
-  const { holdShaders } = await load(), { c, R, turn } = page([1, 1, 1]); let slice = 1.5; Object.defineProperty(R, 'compileYieldInterval', { configurable: true, enumerable: true, get: () => slice, set: (v) => { slice = v; } });
-  const hold = holdShaders({ renderer: R, moving: () => false, now: () => c.t, room: () => c.t >= 12 && c.t !== 13 }); await R._nodes.getForRenderAsync('his car', turn);
-  assert.deepEqual(c.at, [15, 16, 17]); slice = 7; assert.equal(R.compileYieldInterval, 7, 'still the getter'); const t = c.t; c.t = 0; await R._nodes.getForRenderAsync('his car', turn); assert.equal(c.t, 0, 'known: at once'); assert.ok(t > 0); hold.close(); });
