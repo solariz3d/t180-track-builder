@@ -267,7 +267,8 @@ class T180World extends HTMLElement {
     const renderer = this._renderer = new THREE.WebGPURenderer({ ...DEPTH, canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: !!window.__T180_WORLD_TIMING__ });
     const byThree = renderer.onDeviceLost; renderer.onDeviceLost = (info) => { byThree.call(renderer, info); this._lost(info && info.reason, info && info.message); };
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-    await this._step('renderer.init', () => renderer.init()); offsetsFor(renderer); renderer.compileYieldInterval = COMPILE_OPENING_MS;
+    await this._step('renderer.init', () => renderer.init().catch((e) => { throw Object.assign(e, { card: true }); }));   // card: it was the graphics that did not come (page.js noCard)
+    offsetsFor(renderer); renderer.compileYieldInterval = COMPILE_OPENING_MS;
     const device = renderer.backend && renderer.backend.device;   // heard at the device itself too: three passes over one that was destroyed
     if (device) { device.lost.then((info) => this._lost(info.reason, info.message)); device.addEventListener('uncapturederror', (e) => { this._gpuError = String((e.error && e.error.message) || e.error).slice(0, 300); }); }
     if (renderer.backend && renderer.backend.isWebGPUBackend) whileOpen(device, () => !!(this._disposed || this._gone));

@@ -51,6 +51,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The hub opens with its world every time.** About one opening in eight, counted with no window on the screen, stood on a still picture and stayed so. The browser that draws the hub lost the graphics card in its first half second, while its window took its size, and as the drawing
+  is done inside the browser's own process it had no way to get it back: every page of it was refused the card until it was closed. The page now sees that before the window is shown, and the program starts itself again by itself (`src-tauri/src/store.rs`
+  `open_again`, `app/home/card.js`). Where two such starts do not help either, the page says that the graphics card did not answer and has a button to try again.
 - **The aqueduct has its roof of panels, near and far.** They were tipped away from the hub and from the sun, so from the hub each was seen edge on and the sand between them; further off a closed sheet stood for them, and one saw where it began. They lean to the noon sun now, and the far shape has the same panels.
 - **The blue car in the ring is blue again.** Its maker has given its paint another name, and it had come out black.
 - **The track builder opens again.** A file it shares with the program that writes the game's models asked for a module only node has, and the builder stopped before it was up (`src/export/kn5write.js`). A test now starts what the
