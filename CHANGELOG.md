@@ -485,6 +485,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub no longer lends its world to the track builder.** The builder has a small map of its own now, so the loan and what stood ready for it are gone (`app/home/world/lend.js`).
 - **The three cars in the ring over the drive drive on it.** All four tyres of each touch the road and nothing else holds them; they hung before it on black blocks, leaning. A straight car on a round road would have its nose and tail in the
   stone, so what comes too near the road beyond the axles is laid along it. From afar they are the same shape as from close by: the far one of 450 triangles had holes. In the world written for Assetto Corsa the blocks go with the next writing.
 - **The hub loads a place kilometres off only as it shows from there.** Every place that can be seen from the hub was made with all that somebody standing in it would need: close versions, near pieces, and shadow pictures up to 3072 dots wide for a yard three kilometres away. What no eye by the hub can see is now never sent to the graphics card, and what can be seen is as it was. The Track Builder still gets every place whole. `app/home/world/areas/byhub.js`.
