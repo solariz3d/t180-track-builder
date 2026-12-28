@@ -23,15 +23,20 @@ export const FINISH = Object.freeze({
 });
 
 // ---- the one graph every painted material shares: three knows a shader again by its graph ----
-const blankOf = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
-const BLANK = blankOf();   // no design anywhere
+// THREE WRITES THE SHADER FOR THE KIND OF PICTURE IT FINDS (its filters, its edges): one made on a stand-in of another kind reads the real picture wrongly ever after, and on
+// every start but the first the car is drawn before its pictures come. So a stand-in and what takes its place are made of one kind, here and nowhere else.
+const KIND = {
+  designs(t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.flipY = false; return t; },   // and the ground, in its own colours
+  hand(t) { t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; },
+};
+const dot1 = (kind, v = 0) => { const t = kind(new THREE.DataTexture(new Uint8Array(4).fill(v), 1, 1)); t.needsUpdate = true; return t; };
+const BLANK = dot1(KIND.designs), NO_HAND = dot1(KIND.hand);   // no design anywhere; nothing in the hand
 const H = { eye: uniform(new THREE.Vector3()), at: uniform(new THREE.Vector3()), right: uniform(new THREE.Vector3()), up: uniform(new THREE.Vector3()), toward: uniform(new THREE.Vector3(0, 0, 1)), size: uniform(new THREE.Vector2(1, 1)),
   reach: uniform(1), flat: uniform(0), flip: uniform(0), opacity: uniform(0), side: uniform(0), window: uniform(new THREE.Vector4(0, 0, 1, 1)) };
-// The one in hand is a uniformTexture, never texture(): three takes two texture nodes that hold the same picture while a shader is built for one, and both the hand and
-// the designs hold BLANK then. On every start but the first (the shaders are kept, so the car is drawn before its designs come) nothing he laid was to be seen.
+// a uniformTexture, never texture(): three takes two texture nodes that hold the same picture while a shader is built for one
 let heldTex = null;
 const graph = (() => {
-  heldTex = uniformTexture(BLANK); const pass = (paint) => {   // paint: the picture's own colour, as the card gives it (linear)
+  heldTex = uniformTexture(NO_HAND); const pass = (paint) => {   // paint: the picture's own colour, as the card gives it (linear)
     const own = sRGBTransferOETF(paint), tint = materialReference('tint', 'vec4'), full = materialReference('full', 'float');
     const shade = min(dot(own, vec3(0.299, 0.587, 0.114)).div(full), 1), dyed = tint.rgb.mul(mix(float(1), shade, step(1.5, tint.a))), ground = mix(own, dyed, step(0.5, tint.a));   // tint.a: 0 none, 1 the colour as it is, 2 with the part's own light and dark
     const d = materialReference('designs', 'texture'), laid = ground.mul(d.a.oneMinus()).add(d.rgb);
@@ -54,7 +59,7 @@ class DressedMaterial extends THREE.MeshPhysicalNodeMaterial {
     this.colorNode = this.base ? graph.over : graph.plain; this.was = { roughness: this.roughness, metalness: this.metalness, clearcoat: this.clearcoat, clearcoatRoughness: this.clearcoatRoughness };
   }
 }
-const WHITE = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; })();
+const WHITE = (() => { const t = dot1(KIND.designs, 255); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 
 /**
  * createPainting(hooks) -> what the Paint mode holds while it is open.
@@ -69,7 +74,7 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
 
   // ---- the designs' pictures: made empty on the card, and written a square at a time ----
   function makeSheet({ name, w, h }) {
-    const t = new THREE.DataTexture(null, w, h, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.flipY = false;
+    const t = KIND.designs(new THREE.DataTexture(null, w, h, THREE.RGBAFormat, THREE.UnsignedByteType));
     t.needsUpdate = true; t.source.dataReady = false; t.mipmapsAutoUpdate = false; renderer.initTexture(t); const card = renderer.backend.get(t).texture; if (!card) throw new Error('the graphics card made no picture for the designs');
     own.push(t); return { t, card };
   }
@@ -117,7 +122,7 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
     sheets(list) { for (const s of list) { const q1 = makeSheet(s); sheets.set(s.picture, q1); for (const m of of(s.name)) { m.designs = q1.t; m.takes = 1; } } },
     write(p) { const s = sheets.get(p.picture); if (s) writeTo(s.card, p); },
     /** Another picture as the ground: the one the car wore before it was painted. */
-    ground({ name, width, height, rgba }) { const t = new THREE.DataTexture(rgba, width, height, THREE.RGBAFormat, THREE.UnsignedByteType); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; own.push(t); for (const m of of(name)) m.map = t; },
+    ground({ name, width, height, rgba }) { const t = KIND.designs(new THREE.DataTexture(rgba, width, height, THREE.RGBAFormat, THREE.UnsignedByteType)); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; own.push(t); for (const m of of(name)) m.map = t; },
     /** A colour on a part, or null for its own. whole: the colour as it is, without the part's own light and dark. */
     tint(name, colour, { whole = false, full = 255 } = {}) { for (const m of of(name)) { m.full = full / 255; if (!colour) m.tint.set(1, 1, 1, 0); else m.tint.set(...[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255), whole ? 1 : 2); } },
     finish(name, kind) { for (const m of of(name)) Object.assign(m, kind && FINISH[kind] ? FINISH[kind] : m.was); },
@@ -126,7 +131,7 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
     /** The design in hand: its picture is a canvas, sent once for each `key`; `win` the part of it that is the design (0..1). */
     hold(source, key, placement, opacity = 1, win = null) {
       let h = hands.get(source);
-      if (!h) { const t = new THREE.DataTexture(null, source.width, source.height, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; t.source.dataReady = false; renderer.initTexture(t); h = { t, card: renderer.backend.get(t).texture, key: null }; hands.set(source, h); own.push(t); }
+      if (!h) { const t = KIND.hand(new THREE.DataTexture(null, source.width, source.height, THREE.RGBAFormat, THREE.UnsignedByteType)); t.needsUpdate = true; t.source.dataReady = false; renderer.initTexture(t); h = { t, card: renderer.backend.get(t).texture, key: null }; hands.set(source, h); own.push(t); }
       if (h.key !== key) { h.key = key; device.queue.copyExternalImageToTexture({ source }, { texture: h.card, premultipliedAlpha: true }, [source.width, source.height]); }
       if (inHand !== h) { inHand = h; heldTex.value = h.t; } H.window.value.set(...(win || [0, 0, 1, 1])); setHeld(placement, opacity);
     },
@@ -166,11 +171,11 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
       if (!open) return; open = false; H.opacity.value = 0; api.glow(null); from.far = from.far || reduced(); since = 0; way = 'out';
       const home = new Promise((res) => { off = res; }), worn = after ? Promise.resolve().then(after) : null; await home; ended('camera');
       try { await worn; } finally {
-        for (const [m, was] of stands) if (mats.includes(m.material) || mats.includes(m.userData.lit)) m.material = was; reach(sl); ended('dress'); heldTex.value = BLANK;
+        for (const [m, was] of stands) if (mats.includes(m.material) || mats.includes(m.userData.lit)) m.material = was; reach(sl); ended('dress'); heldTex.value = NO_HAND;
         setTimeout(() => { for (const m of mats) m.dispose(); for (const t of own) t.dispose(); }, 200); }
     },
     /** At once, whatever is under way: the world is let go. */
-    cut() { open = false; way = 'done'; heldTex.value = BLANK; if (off) { const f = off; off = null; f(); } if (due) { const f = due; due = null; f(); } for (const m of mats) m.dispose(); for (const t of own) t.dispose(); },
+    cut() { open = false; way = 'done'; heldTex.value = NO_HAND; if (off) { const f = off; off = null; f(); } if (due) { const f = due; due = null; f(); } for (const m of mats) m.dispose(); for (const t of own) t.dispose(); },
   };
   return api;
 }
