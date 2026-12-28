@@ -1,7 +1,7 @@
 // world-make.cjs: THE HUB'S WORLD AS A TRACK FOLDER, IN ONE COMMAND: painted, written, what flows and shines laid in, its pits tried, weighed, and packed by Windows. It ends at the first thing that is wrong.
 //
 //   node tools/world-make.cjs --out <track folder> --look <folder of the land's pictures> [--gb n] [--jobs n] [--only roads,hub] [--once] [--again] [--no-pack]
-//       --gb: the most memory all of it may take; under 17 one hand writes. --once: what stands many times goes into one file with a list (src/export/worldshapes.js); world-shapes.cjs stands them in the game, right after the writing
+//       --gb: the most memory all of it may take; under 25 one hand writes. --once: what stands many times goes into one file with a list (src/export/worldshapes.js); world-shapes.cjs stands them in the game, right after the writing
 //   node tools/world-make.cjs --weigh <track folder>        what it weighs: its bytes by kind, and what it takes on the drive
 //                                                           (one full map may take BAR there once it is packed: more is said, and ends in an error)
 //   node tools/world-make.cjs --pack <track folder>         Windows' own packing (compact, lzx): the files read back the same and take less than half. A file that is written or copied again is unpacked: run it again there
@@ -14,13 +14,13 @@
 // <track folder>.whole the world as it was written, .whole.still the files that stand aside in it (src/export/fxlay.js), and <track folder>.kept the pictures that were packed. None of these belongs into the game.
 'use strict';
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), v8 = require('node:v8'), crypto = require('node:crypto'), { fork, spawn } = require('node:child_process'), { Worker } = require('node:worker_threads');
-const ROOT = path.join(__dirname, '..'), WORLD = path.join(ROOT, 'app/home/world'), GB = 2 ** 30, NEED = 7 * GB, LANDS_NEED = 2.5 * GB, SPARE = 6 * GB, MOST = 2, HEAP = 10000, BAR = 5e9, READERS = ['ground', 'marks'];
+const ROOT = path.join(__dirname, '..'), WORLD = path.join(ROOT, 'app/home/world'), GB = 2 ** 30, NEED = 11 * GB, LANDS_NEED = 2.5 * GB, SPARE = 6 * GB, MOST = 2, HEAP = 10000, BAR = 5e9, READERS = ['ground', 'marks'];
 // s, as last timed, where nothing is noted: the long ones are given out first, or one hand would still write when the others are done
 const TAKES = { ground: 200, roads: 50, roadside: 50, hub: 40, ring: 12, marks: 40, wild: 35, place_dam: 38, place_farms: 107, place_solartower: 37, place_grandstand: 55, place_solarfarm: 99, place_nuclear: 44, place_cave: 24, place_base: 35, place_town_streets: 106, place_circuit_pits: 54, place_circuit: 55, place_well: 68 };
 const LANDS = /^land_\d+$/, AC = () => require('./world-ac.cjs'), LAY = () => require('../src/export/fxlay.js');
 const json = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null), keep = (f, v) => { fs.writeFileSync(`${f}.part`, JSON.stringify(v)); fs.renameSync(`${f}.part`, f); };
 const sumOfFile = (f) => (fs.existsSync(f) ? crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex') : null);
-const roomFor = (free, holds, more = 0) => free - more - holds.reduce((s, v) => s + Math.max(0, NEED - v), 0) >= NEED + SPARE;
+const roomFor = (free, holds, more = 0, need = NEED) => free - more - holds.reduce((s, v) => s + Math.max(0, need - v), 0) >= need + SPARE;
 // how many hands go into so many GB, the one that writes the land among them; never more than were asked for
 const byMemory = (gb, jobs) => { if (!gb) return jobs; const n = Math.max(1, 1 + Math.floor((gb * GB - NEED - LANDS_NEED) / NEED)); return jobs ? Math.min(jobs, n) : Math.min(MOST, n); };
 const LAID = 'extension/shapes';   // where world-shapes.cjs takes the file of the shapes, which models.ini does not name (src/export/worldlaid.js)
@@ -57,13 +57,14 @@ const sums = (files) => Object.fromEntries(files.map((f) => [f, sumOfFile(f)]));
 function moved(last, { cell, look, once = false }) { if (!last) return 'nothing is noted of it'; if (last.cell !== cell || last.look !== look || !!last.once !== once) return 'it was asked for in another way'; const now = underAll(), had = new Set(last.world); if (now.length !== had.size || now.some((f) => !had.has(f))) return 'the world has other files under it'; const f = Object.keys(last.files).find((q) => sumOfFile(q) !== last.files[q]); return f ? `${path.relative(ROOT, f)} changed` : null; }
 
 // -> { names, written }: the models in the order of models.ini, and the parts that were written now
-async function writeWorld({ out, look = null, only = null, again = false, cell = 640, jobs = 0, heap = HEAP, fx = null, once = false, name = path.basename(path.resolve(out)), parts = beside(out, 'parts'), say = clock() }) {
+async function writeWorld({ out, look = null, only = null, again = false, cell = 640, jobs = 0, heap = HEAP, fx = null, once = false, name = path.basename(path.resolve(out)), parts = beside(out, 'parts'), need = NEED, say = clock() }) {
   const opts = { out: path.resolve(out), parts, look: look && path.resolve(look), cell, only, once, name }, baseFile = path.join(parts, 'base.json'); let last = json(baseFile), all = moved(last, { cell, look: opts.look, once });
   if (!last && !again && fs.existsSync(out)) { const there = fs.readdirSync(out).filter((f) => f.endsWith('.kn5')); if (there.length) throw new Error(`world-make: ${there[0]}${there.length > 1 ? ` and ${there.length - 1} more are` : ' is'} already in ${out}, and nothing says how they were written; --again writes over them`); }
   fs.mkdirSync(parts, { recursive: true }); const most = jobs || MOST, hands = [], noteOf = (t) => json(path.join(parts, `${t}.json`)); let opened = 0, landToCome = false;
   const open = async () => { const k = opened++; if (most === 1) { const h = await hereHand({ ...opts, say }); hands.push(h); return h; } const h = farHand(opts, heap, k); hands.push(h); seen.hands = Math.max(seen.hands, hands.length); Object.assign(h, await h.ready); say(`hand ${k} has the world standing`); return h; };
   // is there room for one more, when those there are have grown to what they will hold?
-  const seen = { hands: 0, held: 0 }, free = leastFree(); const room = () => roomFor(os.freemem(), hands.map((h) => h.holds || 0), landToCome ? LANDS_NEED : 0);   // (the hand that writes the land holds all of it at once)
+  const seen = { hands: 0, held: 0 }, free = leastFree(); const room = () => roomFor(os.freemem(), hands.map((h) => h.holds || 0), landToCome ? LANDS_NEED : 0, need);   // (need: what a hand comes to hold; the smallest places take less)
+  // (the hand that writes the land holds all of it at once)
   // as many hands as there is work and memory for; each takes the next piece as soon as it has none. The first stays for what comes after all of it
   const share = async (work, does, { last = false } = {}) => { const left = [...work], busy = new Set(); let wrong = null;
     const run = async (h) => { while (left.length && !wrong) await does(h, left.shift()); if (last && h !== hands[0]) { hands.splice(hands.indexOf(h), 1); await h.end(); } }, start = (p) => { const q = p.catch((e) => { wrong = wrong || e; }).finally(() => busy.delete(q)); busy.add(q); }; for (const h of [...hands]) start(run(h));
