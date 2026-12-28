@@ -1,7 +1,7 @@
 // world-make.cjs: THE HUB'S WORLD AS A TRACK FOLDER, IN ONE COMMAND: painted, written, what flows and shines laid in, its pits tried, weighed, and packed by Windows. It ends at the first thing that is wrong.
 //
 //   node tools/world-make.cjs --out <track folder> --look <folder of the land's pictures> [--gb n] [--jobs n] [--only roads,hub] [--once] [--again] [--no-pack]
-//       --gb: the most memory all of it may take; under 17 one hand writes. --once: what stands many times goes into one file with a list (src/export/worldshapes.js); nothing in the game stands them by itself
+//       --gb: the most memory all of it may take; under 17 one hand writes. --once: what stands many times goes into one file with a list (src/export/worldshapes.js); world-shapes.cjs stands them in the game, right after the writing
 //   node tools/world-make.cjs --weigh <track folder>        what it weighs: its bytes by kind, and what it takes on the drive
 //                                                           (one full map may take BAR there once it is packed: more is said, and ends in an error)
 //   node tools/world-make.cjs --pack <track folder>         Windows' own packing (compact, lzx): the files read back the same and take less than half. A file that is written or copied again is unpacked: run it again there
@@ -23,6 +23,7 @@ const sumOfFile = (f) => (fs.existsSync(f) ? crypto.createHash('sha1').update(fs
 const roomFor = (free, holds, more = 0) => free - more - holds.reduce((s, v) => s + Math.max(0, NEED - v), 0) >= NEED + SPARE;
 // how many hands go into so many GB, the one that writes the land among them; never more than were asked for
 const byMemory = (gb, jobs) => { if (!gb) return jobs; const n = Math.max(1, 1 + Math.floor((gb * GB - NEED - LANDS_NEED) / NEED)); return jobs ? Math.min(jobs, n) : Math.min(MOST, n); };
+const LAID = 'extension/shapes';   // where world-shapes.cjs takes the file of the shapes, which models.ini does not name (src/export/worldlaid.js)
 const beside = (out, what) => `${path.resolve(out)}.${what}`, clock = () => { const t0 = Date.now(); return (what) => console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s: ${what}`); };
 
 // ---- a hand: in this program, or in one of its own ----
@@ -85,7 +86,7 @@ async function writeWorld({ out, look = null, only = null, again = false, cell =
     await share(pieces, async (h, p) => { if (p.sheets) { for (const t of p.sheets) await part(h, t); landToCome = false; } else await part(h, p); }, { last: true });
     // the order of the files: what comes before the places, the places as the desert took them in, and what comes after
     const order = ['ground', ...Array.from({ length: 64 }, (_, k) => `land_${k}`), 'roads', 'roadside', 'hub', 'ring', ...last.places.map((p) => `place_${p}`), 'marks', 'wild', 'rock_and_water', 'other'], had = order.filter((t) => noteOf(t)); let names = json(path.join(parts, 'names.json')), rows = had.map(noteOf);
-    if (work.length || !names || names.some((f) => !fs.existsSync(path.join(out, f)))) { const all = await hands[0].ask('join', parts, had); names = [...all.names, ...all.more]; keep(path.join(parts, 'names.json'), names); say('what the files say together'); }
+    if (work.length || !names || names.some((f) => !fs.existsSync(path.join(out, f)) && !fs.existsSync(path.join(out, LAID, f)))) { const all = await hands[0].ask('join', parts, had); names = [...all.names, ...all.more]; keep(path.join(parts, 'names.json'), names); say('what the files say together'); }
     for (const l of AC().toldOf(rows)) console.log(l); if (work.length) say(`${Math.max(1, seen.hands)} at once at most; one held ${(seen.held / GB).toFixed(1)} GB at most, and never less than ${(free.least / GB).toFixed(1)} GB of the machine was free`); return { names, written: work };
   } finally { await free.end(); await Promise.all(hands.map((h) => h.end())); }
 }
@@ -105,14 +106,16 @@ async function pack(dir) { if (process.platform !== 'win32') return console.log(
 // ---- all of it, one after the other ----
 // THE FOLDER THAT IS WRITTEN IS NOT THE ONE THAT IS PLAYED where the pictures go into one file (world-pictures.cjs): that step changes every file, and the next writing has to find its own again. Then the world is written into
 // <track folder>.whole, and the track folder is made out of it anew each time something changed. Without that tool the two are one
-const PICTURES = path.join(__dirname, 'world-pictures.cjs');
+const PICTURES = path.join(__dirname, 'world-pictures.cjs'), STANDS = path.join(__dirname, 'world-shapes.cjs');
 async function make({ out, look, only, again, jobs, packed, heap, once }) {
   const say = clock(), dir = path.resolve(out), apart = fs.existsSync(PICTURES), whole = apart ? beside(dir, 'whole') : dir, parts = beside(dir, 'parts'), fx = beside(dir, 'fx'), LIT = require('../src/export/worldglow.js'), flag = (n) => path.join(parts, n), had = (n) => { const f = flag(n), is = fs.existsSync(f); fs.rmSync(f, { force: true }); return is; }, set = (n) => fs.writeFileSync(flag(n), '');
+  if (once && !fs.existsSync(STANDS)) throw new Error(`world-make: --once writes what stands many times into a list, and ${path.basename(STANDS)}, which stands it in the game, is not here`);
   if (!fs.existsSync(look) || Array.from({ length: 8 }, (_, k) => k).some((k) => ['', '_mask'].some((m) => !fs.existsSync(path.join(look, `land_${k}${m}.dds`))))) { await run(process.execPath, ['--no-warnings', path.join(__dirname, 'world-ac.cjs'), '--paint', look, '--jobs', String(Math.max(1, Math.min(2, jobs || 2, Math.floor((os.freemem() - SPARE) / (3 * GB)))))]); say('the land is painted'); }
   if (apart && fs.existsSync(dir) && fs.readdirSync(dir).length && !fs.existsSync(flag('ours'))) throw new Error(`world-make: ${dir} is there already and was not made by this; it would be made anew. Another name, or take it away`);
   if (fs.existsSync(path.join(whole, 'models.ini'))) { LAY().takeFolder(whole); say('what flows and shines is out'); }
   const lit = had('lit');   // (a run that was cut off before its lamps were laid leaves no such mark: they are laid by the next)
   const { written } = await writeWorld({ out: whole, parts, name: path.basename(dir), look, only, again, jobs, heap, once, fx, say }); if (process.exitCode) throw new Error('world-make: something was not built; it is named above');
+  if (once) { await run(process.execPath, ['--no-warnings', STANDS, whole]); say('what stands many times stands from its list'); }
   if (written.length || !lit) { const s = LIT.litInto(whole, fx, () => {}); say(`${s.lamps} lamps light what lies round them, ${s.triangles} triangles`); } set('lit'); LAY().layFolder(fx, whole); say('what flows and shines is in');
   if (apart && (written.length || !had('done') || !fs.existsSync(dir))) { fs.rmSync(flag('done'), { force: true }); set('ours'); fs.rmSync(dir, { recursive: true, force: true }); await run(process.execPath, ['--no-warnings', PICTURES, whole, '--to', dir, '--kept', beside(dir, 'kept')]); say('each picture is there once, and packed'); }
   if (fs.existsSync(path.join(dir, 'ground.kn5'))) { if (AC().readPits(dir).length) throw new Error('world-make: the pits'); say('the pits are tried'); }
