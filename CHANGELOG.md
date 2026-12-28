@@ -51,6 +51,12 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **In Assetto Corsa the wheels stand on the road one sees.** The desert's roads were drawn 5 cm over the ground a car is held up by, so that the thinned land under them could not show through, and every tyre stood that deep in the tar. The
+  tar lies 1 cm over it now. The land goes down by 4 cm under and beside a road instead, seen and hit alike, and the sand beside the tar slopes down to it, so there is as much room between tar and land as before (`src/export/worldland.js`
+  `SUNK`, `worldwrite.js` `ROAD`). Three sheets that lay across a road up to 22 cm over the wheels (worn earth by the grandstand, a track by the solar farm, the dry lake's bed) end at the road's edge, and the painted lines of the town's
+  streets went down with their tar. `test/export_roadheight.test.js` goes red when a road is seen more than a centimetre from where it is hit.
+- **The drive, the circle round the fountain and the round place wear the hub's lighter tar in the game too**, whole and with whole lines, on a picture of their own (`worldroads.js` `DRIVEN`, `world_drive_*.dds`). The one picture for all
+  roads had one colour of tar.
 - **The aqueduct has its roof of panels, near and far.** They were tipped away from the hub and from the sun, so from the hub each was seen edge on and the sand between them; further off a closed sheet stood for them, and one saw where it began. They lean to the noon sun now, and the far shape has the same panels.
 - **The blue car in the ring is blue again.** Its maker has given its paint another name, and it had come out black.
 - **The track builder opens again.** A file it shares with the program that writes the game's models asked for a module only node has, and the builder stopped before it was up (`src/export/kn5write.js`). A test now starts what the
