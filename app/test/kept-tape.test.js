@@ -12,11 +12,13 @@ const arrays = (w) => [w.of, w.away].map((m) => [...m].map(([s, l]) => [s, l.map
 const quietly = async (f) => { const was = console.error, said = []; console.error = (m) => said.push(String(m)); try { return [await f(), said]; } finally { console.error = was; } };
 
 const STOPS = [['west', 1], ['town', 1], ['east', 1], ['motel', 1], ['visitors', 0]];
+// a stop is set up as the hub does it (areas/stops/index.js): what is made in Blender goes into stands, and stands on the floors laid so far or on the land
+const setUp = (w, high) => { w.stands = []; w.floors = []; w.ground = (x, z) => { const f = w.floors.find((q) => Math.abs(x - q.x) <= q.w / 2 && Math.abs(z - q.z) <= q.d / 2); return f ? f.y - 0.045 : high(x, z); }; return w; };
 for (const [name, more] of STOPS) test(`the stop "${name}" read back is the one that was made, in every corner`, async () => {
   const { openTapes } = await at('kept/tape.js'), { Works } = await at('areas/stops/parts.js'), { make } = await at(`areas/stops/${name}.js`), fill = more ? (await at(`areas/stops/${name}_more.js`)).more : () => ({}), high = (x, z) => 0.3 * Math.sin(x / 9) * Math.cos(z / 7), state = { key: 'a', kept: new Map() };
-  const build = async (tapes) => { const tape = tapes && await tapes.open(name, []), w = new Works({ plain: !!more, tape }); const made = await make(w, high); await fill(w, high); if (tape) await tape.end(); return [arrays(w), made.fine ? arrays(made.fine) : null, tape && tape.kept]; };
+  const build = async (tapes) => { const tape = tapes && await tapes.open(name, []), w = setUp(new Works({ plain: !!more, tape }), high); const made = await make(w, high); await fill(w, high); if (tape) await tape.end(); return [[arrays(w), JSON.stringify(w.stands)], made.fine ? arrays(made.fine) : null, tape && tape.kept]; };
   const plain = await build(null), first = await build(openTapes({ ask: disk(state) })), second = await build(openTapes({ ask: disk(state) }));
-  assert.equal(first[2], false); assert.equal(second[2], true); assert.ok(plain[0][0].length > 3); assert.deepEqual(first.slice(0, 2), plain.slice(0, 2)); assert.deepEqual(second.slice(0, 2), plain.slice(0, 2));
+  assert.equal(first[2], false); assert.equal(second[2], true); assert.ok(plain[0][0][0].length > 3); assert.deepEqual(first.slice(0, 2), plain.slice(0, 2)); assert.deepEqual(second.slice(0, 2), plain.slice(0, 2));
 });
 
 test('a tape made from anything else is not used', async () => {
