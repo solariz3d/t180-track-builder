@@ -1,0 +1,75 @@
+/* app/home/paint/paint.css: the Paint mode, laid out over the world (paint/mode.js). Where things stand and how they move; the colours, letters and
+   controls are the looks' own (DESIGN.md; app/test/design-tokens.test.js holds it), and the hub's are in app/themes/hub.css. */
+
+/* the way in: the hub's panels rise and go, each a little after the one before; then the tools come in at the left */
+.page[data-tab="drive"] .dm > * { transition: transform 420ms cubic-bezier(.2, .8, .2, 1), opacity 420ms linear, visibility 0s; }
+body[data-mode="paint"] .page[data-tab="drive"] .dm > * { transform: translateY(-110vh); opacity: 0; visibility: hidden; pointer-events: none; transition: transform 420ms cubic-bezier(.5, 0, .8, .3), opacity 420ms linear, visibility 0s 620ms; }
+body[data-mode="paint"] .page[data-tab="drive"] .dm > :nth-child(2) { transition-delay: 45ms, 45ms, 620ms; }
+body[data-mode="paint"] .page[data-tab="drive"] .dm > :nth-child(3) { transition-delay: 90ms, 90ms, 620ms; }
+body[data-mode="paint"] .page[data-tab="drive"] .dm > :nth-child(n+4) { transition-delay: 135ms, 135ms, 620ms; }
+body[data-mode="paint"] header :is(.tabs, #status, h1, .drag) { display: none; }   /* (the bar's own gap is what the window is moved by then) */
+body[data-mode="paint"] header #winctl { order: 1; }   /* the window's own buttons stay at the right, after Save, as on every page of the hub */
+
+#paint-bar { flex: 1 1 auto; display: flex; gap: 8px; align-items: center; min-width: 0; }
+#paint-bar[hidden] { display: none; }
+#paint-bar button { flex: none; white-space: nowrap; }
+#paint-bar .pt-slab { margin-left: -6px; font-weight: 600; }
+#paint-bar .pt-slab::before { content: "\2039"; margin-right: 6px; font-weight: 400; }
+#paint-bar .pt-gap { flex: 1 1 0; align-self: stretch; min-width: 24px; }
+#paint-bar #pt-save { margin-right: 8px; }
+#pt-car { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 6px; }
+#pt-name { width: 168px; flex: 0 1 168px; min-width: 80px; }
+#pt-state { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+#paint-mode { position: absolute; inset: 0; z-index: 10; pointer-events: none; overflow: hidden; }
+#paint-mode[hidden] { display: none; }
+#pt-pane, #pt-over { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#pt-pane { pointer-events: auto; }
+#pt-over { pointer-events: none; }
+#pt-over .grab { pointer-events: all; cursor: grab; }
+#pt-tools, #pt-layers, #pt-foot { transition: transform 320ms cubic-bezier(.2, .8, .2, 1), opacity 320ms linear; }
+#pt-tools { position: absolute; left: 12px; top: 50%; translate: 0 -50%; display: grid; gap: 2px; padding: 4px; pointer-events: auto; transform: translateX(-90px); opacity: 0; }
+#pt-tools button { width: 64px; height: 56px; padding: 6px 0 0; display: grid; justify-items: center; align-content: start; gap: 3px; }
+#pt-tools svg { width: 26px; height: 26px; fill: currentColor; }
+#pt-layers { position: absolute; right: 12px; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; gap: 3px; max-height: calc(100% - 40px); overflow: hidden auto; pointer-events: auto; transform: translateX(90px); opacity: 0; }
+#pt-layers:empty { display: none; }
+#pt-layers .pt-ly { flex: none; width: 58px; height: 46px; padding: 0; }
+#pt-layers .off canvas { opacity: .25; }
+#pt-layers .moving { opacity: .4; }
+#pt-layers canvas { width: 52px; height: 40px; display: block; margin: 3px; pointer-events: none; }
+#pt-foot { position: absolute; left: 12px; right: 12px; bottom: 12px; display: grid; justify-items: center; gap: 6px; transform: translateY(120px); opacity: 0; }
+body[data-paint="in"] :is(#pt-tools, #pt-layers, #pt-foot) { transform: none; opacity: 1; transition-delay: 260ms; }
+#pt-say { margin: 0; padding: 4px 12px; }
+#pt-say:empty { visibility: hidden; }
+#pt-strip { pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; min-height: 46px; max-width: 100%; padding: 6px 10px; }
+#pt-strip:empty { display: none; }
+#pt-strip.in { animation: pt-strip 140ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes pt-strip { from { transform: translateY(10px); opacity: .2; } }
+#pt-strip .pt-row { display: flex; gap: 3px; align-items: center; }
+#pt-strip .pt-pick { width: 74px; height: 56px; padding: 0; }
+#pt-strip .pt-pick canvas { width: 72px; height: 52px; display: block; }
+#pt-strip select { width: auto; min-width: 92px; }
+#pt-strip .pt-sw { width: 22px; height: 24px; padding: 0; }
+#pt-strip .pt-any { position: relative; width: 30px; height: 24px; cursor: pointer; }
+#pt-strip .pt-any input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#pt-strip input[type="text"] { width: 150px; }
+#pt-strip input[type="range"] { width: 84px; }
+#pt-strip .pt-part { font-size: 18px; }
+#pt-strip .pt-no { max-width: 420px; margin: 0; }
+/* what lies over the world: the panel's own colour, a little of the world through it; a pressed tool is marked as the page marks a chosen tab */
+#pt-tools, #pt-strip { background: color-mix(in srgb, var(--panel) 88%, transparent); }
+#pt-say { background: color-mix(in srgb, var(--panel) 84%, transparent); color: var(--text); }
+.pt-btn[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.pt-sw i { display: block; width: 100%; height: 100%; background: var(--line); }
+.pt-sw[aria-pressed="true"] i { box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 4px var(--text); }
+.pt-any { background: conic-gradient(var(--mark-width), var(--mark-climb), var(--mark-cup), var(--mark-edge), var(--mark-bank), var(--mark-turn), var(--mark-width)); }
+#pt-over .pt-frame { fill: transparent; stroke: var(--on-ink-strong); stroke-width: 1.5; }
+#pt-over .pt-shade { fill: none; stroke: var(--ink); stroke-width: 3.5; stroke-opacity: .5; pointer-events: none; }
+#pt-over .pt-ring { fill: none; stroke: var(--on-ink-strong); stroke-width: 1.5; mix-blend-mode: difference; }
+#pt-over .pt-handle circle { fill: var(--ink); stroke: var(--on-ink-strong); stroke-width: 1.5; }
+#pt-over .pt-handle.on circle { fill: var(--accent); }
+#pt-over .pt-handle path { fill: none; stroke: var(--on-ink-strong); stroke-width: 1.7; stroke-linecap: round; }
+#pt-over .pt-handle path.full { fill: var(--on-ink-strong); }
+@media (max-width: 1100px) { #pt-strip .pt-pick { width: 58px; } #pt-strip .pt-pick canvas { width: 56px; height: 40px; margin: 5px 0; } #pt-state { display: none; } }
+@media (max-height: 700px) { #pt-tools button { height: 46px; padding-top: 3px; gap: 0; } #pt-tools svg { width: 22px; height: 22px; } #pt-strip .pt-pick { height: 46px; } #pt-strip .pt-pick canvas { height: 42px; margin: 0; } }
+@media (prefers-reduced-motion: reduce) { .page[data-tab="drive"] .dm > *, body[data-mode="paint"] .page[data-tab="drive"] .dm > *, #pt-tools, #pt-layers, #pt-foot { transition: none; } #pt-strip.in { animation: none; } }

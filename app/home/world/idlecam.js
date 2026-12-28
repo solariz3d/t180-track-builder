@@ -92,7 +92,7 @@ function cutBreaks(a, b, dirOf) {
   return bad;
 }
 
-//   const p = createPicker({ shots, seed, has, cars, dirOf, shown })     cars() -> { chosen, others }. shown: the names of the shots shown before this one was made, the latest last
+//   const p = createPicker({ shots, seed, has, cars, dirOf, shown, rare })     rare: the table's RARE; a shot of its families comes once in `every`, and only by a good cut. cars() -> { chosen, others }. shown: the names of the shots shown before this one was made, the latest last
 //   p.next(prev, { only, own, fresh }) -> a pick { index, shot, car, needs }, or null when nothing can be shown. prev: the pick on screen (null: the
 //                                 first of a run). only(pick): leave out the picks it refuses; own: a car shot is about the chosen car; fresh: null
 //                                 rather than a shot lately shown. It counts nothing as shown
@@ -102,7 +102,8 @@ function cutBreaks(a, b, dirOf) {
 //   p.order()                     the names of all the shots shown, each once, the latest last
 //   p.stats()                     { picks, early (shown before most of the others had), broken (a cut rule broken: nothing else could be shown),
 //                                 bent (a subject, a family or a car too soon: nothing else could be shown) }
-function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chosen: 0, others: [] }), dirOf, shown = [], as = null }) {   // as: fork's
+function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chosen: 0, others: [] }), dirOf, shown = [], rare = null, as = null }) {   // as: fork's
+  const seldom = (i) => !!rare && rare.families.includes(shots[i].family);
   const rnd = rng(seed), last = as ? [...as.last] : shots.map(() => -1), one = (list) => list[Math.floor(rnd() * list.length)];
   const recent = as ? [...as.recent] : [];   // the last SUBJECTS shots shown, the newest first: { about, family, car }
   let picks = 0, early = 0, broken = 0, bent = 0, away = as ? as.away : 0, lastCar = as ? as.lastCar : null, own0 = as ? as.own0 : null;
@@ -118,7 +119,8 @@ function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chose
   function now() {   // the cars, and the shots that can be had
     const c = cars(), others = c.others.filter((i) => i !== c.chosen), many = others.length > 1, bag = [];
     for (let i = 0; i < shots.length; i++) if (needsOf(shots[i]).every((n) => has(n)) && !(shots[i].least > 1 + others.length)) bag.push(i);
-    return { c, others, many, bag, most: bag.length > 1 ? Math.floor((bag.length - 1) / 2) + 1 : 0, due: c.chosen !== own0 || away >= OWN_EVERY - 1 };   // most: more than half of the others. due: the chosen car's turn
+    const often = bag.filter((i) => !seldom(i)).length;   // the shots that take turns: a rare one does not count among them
+    return { c, others, many, bag, most: often > 1 ? Math.floor((often - 1) / 2) + 1 : 0, due: c.chosen !== own0 || away >= OWN_EVERY - 1 };   // most: more than half of the others. due: the chosen car's turn
   }
   function accepts(prev, x) {
     const { c, others, many, bag, most, due } = now();
@@ -128,7 +130,11 @@ function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chose
   function next(prev, { only = null, own = false, fresh: newOnly = false } = {}) {
     const { c, others, many, bag, most, due } = now(), rest3 = many && lastCar === c.chosen;   // rest3: the chosen car had the last car shot
     const car = own || !others.length || due || (!rest3 && rnd() < OWN_SHARE) ? c.chosen : one(many ? others.filter((i) => i !== lastCar) : others);
-    const cands = bag.map((i) => ({ index: i, shot: shots[i], car: shots[i].family === 'car' ? car : null, needs: needsOf(shots[i]) })).filter((x) => !only || only(x));
+    const all = bag.map((i) => ({ index: i, shot: shots[i], car: shots[i].family === 'car' ? car : null, needs: needsOf(shots[i]) })).filter((x) => !only || only(x));
+    if (rare && prev && rnd() * rare.every < 1) { const x = from(prev, all.filter((y) => seldom(y.index)), most, many, true); if (x) return x; }   // never the first of a run
+    return from(prev, all.filter((y) => !seldom(y.index)), most, many, newOnly);
+  }
+  function from(prev, cands, most, many, newOnly) {   // the next one out of these
     if (!cands.length) return null;
     const rest = prev ? cands.filter((x) => x.index !== prev.index) : cands, good = prev ? rest.filter((x) => !cutBreaks(prev, x, dirOf).length) : rest;
     const fresh = good.filter((x) => since(x.index) >= most);
@@ -152,7 +158,7 @@ function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chose
     if (pick.shot.family === 'car') { lastCar = pick.car; if (pick.car === cars().chosen) { away = 0; own0 = pick.car; } else away++; }
   }
   const order = () => shots.map((_, i) => i).filter((i) => last[i] >= 0).sort((a, b) => last[a] - last[b]).map((i) => shots[i].name);
-  const fork = (sd) => createPicker({ shots, seed: sd, has, cars, dirOf, as: { last, recent, away, lastCar, own0, turn } });
+  const fork = (sd) => createPicker({ shots, seed: sd, has, cars, dirOf, rare, as: { last, recent, away, lastCar, own0, turn } });
   return { next, took, accepts, fork, order, stats: () => ({ picks, early, broken, bent }) };
 }
 
@@ -161,7 +167,7 @@ function createPicker({ shots, seed = 1, has = () => true, cars = () => ({ chose
 function rollPicks({ table, room, cars: list, chosen = 0, sun = -Math.PI / 2, has = () => true, seed = 1, picks = 1000 }) {
   const m = measuresOf(room), ctxOf = (car) => { const c = list[car === null ? chosen : car]; return { bay: c.bay, sun, car: c }; };
   const dirOf = (p, u) => poseOf(p.shot, u, p.ctx || (p.ctx = ctxOf(p.car)), m).dir;
-  const p = createPicker({ shots: table.SHOTS, seed, has, dirOf, cars: () => ({ chosen, others: list.map((_, i) => i).filter((i) => i !== chosen) }) }), seq = [];
+  const p = createPicker({ shots: table.SHOTS, seed, has, dirOf, rare: table.RARE, cars: () => ({ chosen, others: list.map((_, i) => i).filter((i) => i !== chosen) }) }), seq = [];
   for (let k = 0, prev = null; k < picks; k++) { const x = p.next(prev, { own: !prev }); if (!x) break; dirOf(x, 0); p.took(x); seq.push(x); prev = x; }
   return { seq, ...p.stats() };
 }
@@ -217,7 +223,7 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
   // the first list, as soon as the hub stands; then a look twice a second whether it is still the right one
   const ready0 = () => { const info = room(); if (!info) return false; m = measuresOf(info);
     if (!picker || seedNext !== null) { const asked = seedNext !== null; runSeed = asked ? seedNext : (seeds() * 4294967296) >>> 0; seedNext = null; known = !asked; runs = rng(runSeed ^ 0x5bd1e995); told = null; script = [];
-      picker = createPicker({ shown: asked ? [] : before0(), shots, seed: runSeed, has: (n) => S.has(n), dirOf, cars: () => ({ chosen: C.chosen(), others: C.others() }) }); refit(null, []); }
+      picker = createPicker({ shown: asked ? [] : before0(), shots, rare: T.RARE, seed: runSeed, has: (n) => S.has(n), dirOf, cars: () => ({ chosen: C.chosen(), others: C.others() }) }); refit(null, []); }
     return true; };
   const leave = () => { S.show(null); if (nxt) S.drop(nxt); if (cur) S.drop(cur); const left = [nxt, ...script].filter(Boolean); cur = nxt = null; refit(null, left); };
   const input = () => {

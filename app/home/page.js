@@ -26,7 +26,8 @@ const EASE = 'cubic-bezier(.1, .9, .2, 1)';
 const params = new URL(location.href).searchParams;
 const tauri = window.__TAURI__ && window.__TAURI__.core;
 const demo = !tauri && params.get('demo') && window.T180HomeDemo ? window.T180HomeDemo(params.get('demo')) : null;
-const invoke = tauri ? (cmd, args) => tauri.invoke(cmd, args) : demo ? demo.invoke : () => Promise.reject(new Error('not running inside the app: no native side'));
+const invoke = tauri ? (cmd, args, opts) => tauri.invoke(cmd, args, opts) :   // (opts: the headers of a large save, lib/nativefiles.js)
+ demo ? demo.invoke : () => Promise.reject(new Error('not running inside the app: no native side'));
 let store = null; try { store = window.localStorage; } catch (e) { store = null; }
 // built (L354): the worlds world/entry.js says world.js can draw; Settings ▸ The hub ▸ World offers only those (controller.js WORLDS)
 const home = H.createHomeController({ invoke, store, built: window.T180World && Array.isArray(window.T180World.worlds) ? [...window.T180World.worlds] : undefined });
@@ -37,7 +38,8 @@ const win = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.wind
 let textures = null;
 // while the builder lies over the hub (builderframe.js) the question, the save and the cleaning up are the builder's
 let builder = null, spoilt = false; const inBuilder = () => (builder && builder.asks) || null;
-const closeOpts = { ask: () => (inBuilder() ? inBuilder().ask() : textures ? textures.closeAsk() : null), save: () => (inBuilder() ? inBuilder().save() : textures ? textures.save() : true) };
+let paint3d = null; const painting = () => !!paint3d && paint3d.isOpen();   // the Paint mode (paint/mode.js), once it was entered
+const closeOpts = { ask: () => (inBuilder() ? inBuilder().ask() : painting() ? paint3d.closeAsk() : textures ? textures.closeAsk() : null), save: () => (inBuilder() ? inBuilder().save() : painting() ? paint3d.save() : textures ? textures.save() : true) };
 try { if (typeof installCloseHandler === 'function') { const r = installCloseHandler(win, () => (inBuilder() ? inBuilder().cleanup : null), closeOpts); if (r && r.catch) r.catch((e) => console.error(`close handler not registered: ${e && e.message}`)); } }
 catch (e) { console.error(`close handler not registered: ${e && e.message}`); }
 try { if (typeof wireTitlebar === 'function') wireTitlebar(document, win); } catch (e) { console.error(`title bar not wired: ${e && e.message}`); }
@@ -64,11 +66,11 @@ function syncTach(st = home.state) {
   if (!on && scanTach) { scanTach.cancel(); scanTach = null; }
 }
 
-// ---- THE TABS: seven; Drive, Build, Settings, Media and Textures live (Media is the replays, L320), the rest a plain "next" panel ----
+// ---- THE TABS: seven; Drive, Build, Settings, Media, Content and Textures live (Media is the replays, L320), Paint a plain "next" panel ----
 // Build is not a page: its tab opens the builder at once (addendum 10, his 06:41: "it should auto open the moment you click builder"). Textures is a mode
-// the same way (L321, textures/mode.js): its tab enters it, and its ‹ HUB slab comes back. Paint keeps its "next" panel until it exists
-const ORDER = ['drive', 'media', 'content', 'settings', 'paint'];
-const OPENS = { build: () => openBuilder(), textures: () => openTextures() };
+// the same way (L321, textures/mode.js): its tab enters it, and its ‹ HUB slab comes back. So is Paint (paint/mode.js), over the car as it stands in the world
+const ORDER = ['drive', 'media', 'content', 'settings'];
+const OPENS = { build: () => openBuilder(), textures: () => openTextures(), paint: () => openPaint() };
 let tab = null;
 let loading = null;   // the loading screen (L329), mounted below
 let race = null;      // when the world is released for a race (L329 addendum 2, loading/loading.js createRaceMode), made below
@@ -80,6 +82,7 @@ function go(next) {
   document.body.dataset.tab = next;
   showWorld();
   if (next === 'media' && from !== to) replays.refresh();
+  if (next === 'content' && from !== to) content.show();
   $$('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === next)));
   try { history.replaceState(null, '', `${location.search}#${next}`); } catch (e) { /* a host that refuses it */ }
   if (from === to) return;
@@ -95,9 +98,8 @@ $$('.tab').forEach((t) => { t.onclick = () => (OPENS[t.dataset.tab] ? OPENS[t.da
 
 // ---- drawing the state: the bar's scan and the next panels' counts. Drive is drive/layer.js's mode layer (L318), mounted below ----
 function paintCounts(st) {
-  const ok = st.scan.status === 'done' && st.scan.acRoot, m = st.media;
-  $('#media-next').textContent = m.status === 'done' ? `Found now: ${m.screenshots} screenshots.` : '';
-  $('#content-next').textContent = ok ? `Found now: ${st.cars.length} T-180 cars and ${st.tracks.length} T-180 tracks.` : '';
+  const m = st.media;
+  $('#media-next').textContent = m.status === 'done' ? `${m.screenshots} in Content.` : '';
 }
 function paintScan(st) {
   const s = st.scan.status;
@@ -115,9 +117,10 @@ function paint(st) {
 // Media ▸ Replays (L320, C): media/replays.js lists them and asks replays.rs to play, keep, rename, delete or show one; read again on each visit
 const replays = T180HubReplays.mount(document.getElementById('hub-replays'), { invoke });
 $('#rescan').onclick = () => home.scan();
+let builderTrack = null;   // the saved track the builder is to open with (Content), or null
 function openBuilder() {
   try { builder = builder || H.createBuilderFrame({ doc: document, src: H.BUILDER_FROM_HUB, world: () => $('t180-world', worldSlot), spoilt: () => { spoilt = letGoWorld() || spoilt; }, onOpen: showWorld,
-    onClose: () => { if (spoilt && !(race && race.released)) { if (back) { back.drop(); stoodWas = null; uncover(); } restoreWorld(); } else if (back) back.look(); spoilt = false; showWorld(); window.focus(); } }); builder.open(); showWorld(); } catch (e) { builderFailed(e); }   // ‹ HUB in it takes it away again, and the hub is as he left it
+    onClose: () => { if (spoilt && !(race && race.released)) { if (back) { back.drop(); stoodWas = null; uncover(); } restoreWorld(); } else if (back) back.look(); spoilt = false; showWorld(); window.focus(); } }); builder.open(builderTrack ? H.builderWith(builderTrack) : undefined); showWorld(); } catch (e) { builderFailed(e); }   // ‹ HUB in it takes it away again, and the hub is as he left it
 }
 function builderFailed(e) { const w = $('#scan-words'); w.textContent = `The Track Builder did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; }
 // TEXTURES (L321, textures/mode.js): the texture maker as a mode in this window. The maker is CommonJS, loaded here by app/lib/cjs.js as the builder loads
@@ -131,12 +134,24 @@ const loadApp = (p) => {
   return cjsLoaded.get(p);
 };
 try {
-  textures = T180HubTextures.mountTexturesMode({ doc: document, layer: $('#textures-mode'), slab: $('#hub-slab'), loadCjs: loadApp, nav: H, closer: { makeCloseHandler }, store,
+  textures = T180HubTextures.mountTexturesMode({ doc: document, layer: $('#textures-mode'), slab: $('#hub-slab'), loadCjs: loadApp, nav: H, closer: { makeCloseHandler }, store, bar: $('header'), invoke: (cmd, args, o) => (tauri ? tauri.invoke(cmd, args, o) : invoke(cmd, args, o)),
     setMode: (m) => { if (m) document.body.dataset.mode = m; else delete document.body.dataset.mode; showWorld(); } });
 } catch (e) { console.error(`the Textures mode could not start: ${e && e.message}`); }
 function openTextures() {
   if (!textures) { const w = $('#scan-words'); w.textContent = 'Textures did not open: the mode could not start'; w.title = w.textContent; return; }
   textures.enter();
+}
+// PAINT (paint/mode.js): loaded when it is first entered, as the texture maker is. The world goes on showing under it: the car in it is what is painted
+let paintOpens = false;
+async function openPaint() {
+  if (paintOpens || painting()) return; paintOpens = true; const w = $('#scan-words');
+  try {
+    if (!world || world.stub || worldSlot.dataset.placeholder !== 'false') throw new Error('the hub does not stand yet');
+    if (!paint3d) { const [{ mountPaintMode }, { askChoice }] = await Promise.all([loadApp('app/home/paint/mode.js'), loadApp('app/askdialog.js')]);
+      paint3d = mountPaintMode({ doc: document, layer: $('#paint-mode'), head: $('header'), home, world: () => $('t180-world', worldSlot), invoke, nav: H, closer: { makeCloseHandler }, askChoice,
+        setMode: (m) => { if (m) document.body.dataset.mode = m; else delete document.body.dataset.mode; showWorld(); } }); }
+    go('drive'); await paint3d.enter();
+  } catch (e) { w.textContent = `Paint did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; } finally { paintOpens = false; }
 }
 
 // ---- DRIVE: the start lights (about 2 s) while the race is handed over, then speed lines and the wipe out; then the waiting result ----
@@ -202,11 +217,12 @@ function startWorld(stood = null) {
 let world = startWorld();   // let (L329): the race mode releases it while a race is out and starts a new one when the race ends (raceMode, below)
 // THE WORLD PAUSES under a mode (L322): it draws only while it shows, on the Drive tab with no mode (Textures) over it. Settings and Media are tabs, so a tab
 // change says it (go, above) and a mode's entry and leave say it (the Textures mode's setMode); the world asks for no frame until it shows again (world/loop.js)
+const covering = () => { const m = document.body.dataset.mode; return m === 'paint' ? undefined : m; };   // Paint is a mode over the world, not one that hides it
 function showWorld() {
   if (!world || (typeof world.show !== 'function' && !switching)) return;   // (no world, but one is on its way: the stage is covered all the same)
   // L329, THE RACE MODE (his 00:52): nor while a race is out with Content Manager, the loading screen up or not (loading/loading.js worldShows)
-  const on = builder && builder.isOpen() ? false : window.T180HubLoading ? T180HubLoading.worldShows({ tab, mode: document.body.dataset.mode, loadingOn: !!(loading && loading.ctl.state.on), launch: home.state.launch.status, released: race ? race.released : undefined })
-    : tab === 'drive' && !document.body.dataset.mode;
+  const on = builder && builder.isOpen() ? false : window.T180HubLoading ? T180HubLoading.worldShows({ tab, mode: covering(), loadingOn: !!(loading && loading.ctl.state.on), launch: home.state.launch.status, released: race ? race.released : undefined })
+    : tab === 'drive' && !covering();
   try { if (typeof world.show === 'function') world.show(on); } catch (e) { console.error(`the world was not told whether it shows: ${e && e.message ? e.message : e}`); }
   if (on) coverSwitch();   // L354: a switch's load still running when the world would show is covered by the intro until it is done
 }
@@ -295,6 +311,7 @@ function dropWorld(why) {
 function uncover() { if (covered) { covered(); covered = null; } }
 function coverBack() { if (covered) return; const till = switching = new Promise((r) => { covered = r; }).then(() => { if (switching === till) switching = null; }); }
 function worldLost(w) {
+  if (paint3d) paint3d.lost();
   if (keep && keep.held) { keep.lost(); return; }
   if (!back) return;
   try { stoodWas = (typeof w.stood === 'function' && w.stood()) || stoodWas; } catch (e) { console.error(`where he stood is not known: ${e && e.message ? e.message : e}`); }
@@ -329,7 +346,7 @@ home.subscribe((st) => { if (st.world !== worldId) switchWorld(); });
 // THE DRIVE MODE (L318 C, drive/layer.js): the mode's panels over the world slot in the Drive page. It draws the choice, the session, the conditions, the
 // stats, the last result and the states that stop DRIVE, presses DRIVE (and Ctrl+G on Drive) and watches the result; the FX stay this page's, handed in
 const driveMode = T180DriveLayer.mount($('.page[data-tab="drive"]'), { home, invoke, store, cmQuickDrive: window.T180HubSettings && window.T180HubSettings.cmQuickDrive,
-  world: worldSlot, fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' });
+  world: worldSlot, fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' && !painting() });
 // THE LOADING SCREEN (L329, loading/loading.js): over the stage while the race is out with Content Manager. With the FX, DRIVE's wipe opens it (launchOut);
 // without them it opens as the launch starts waiting. It goes when the race ends (the launch stops waiting), and the world draws nothing under it
 try {
@@ -361,6 +378,24 @@ function sweepChoice(st) {
   if (was === 'done' && st.scan.status === 'done') { const s = window.T180HubFx.swept(choiceWas, st.choice); if (s.car) sweep(cardClips.car); if (s.track) sweep(cardClips.track); }
   choiceWas = st.choice;
 }
+
+// CONTENT (content/page.js): the installed cars and tracks and the screenshots. A car or track the Drive page has is chosen there; any other goes out at once by the
+// same way as DRIVE, with the session, the time and the weather as Drive has them, and only itself in the place of the one chosen there
+function choose(what) {
+  if (what.car) { const mine = !!home.findCar(what.car); if (mine) home.selectCar(what.car); else home.selectProto(what.car); if (what.skin) { if (mine) home.selectSkin(what.skin); else home.selectProtoSkin(what.skin); } return home.driven().car === what.car; }
+  home.selectTrack(what.track); if (what.layout) home.selectLayout(what.layout); return home.state.choice.track === what.track;
+}
+const NOT_NOW = { scanning: 'Assetto Corsa is still being read. Try again in a moment.', cm_not_found: 'Content Manager was not found. Drive says where to name it.', busy: 'A race is out already.', no_cars: 'Drive has no car to go with it.', no_tracks: 'Drive has no track to go with it.' };
+const content = T180HubContent.mount(document.getElementById('hub-content'), { invoke, home, store,
+  drive: async (what) => {
+    if (choose(what)) { go('drive'); return null; }
+    const why = home.blocked(); if (why) return NOT_NOW[why] || 'Drive cannot start a race now. Its page says why.';
+    go('drive'); await driveMode.drive(what.car ? { car: what.car, skin: what.skin || '' } : { track: what.track, layout: what.layout || '' });
+    return null;   // what came of it is said on Drive, where he is now
+  },
+  paint: (what) => { choose(what); $('.tab[data-tab="paint"]').click(); },   // whatever its tab opens
+  build: (name) => { builderTrack = name; try { openBuilder(); } finally { builderTrack = null; } } });
+$('#media-shots').onclick = () => { content.controller.setPart('shots'); go('content'); };
 
 // ---- start ----
 home.subscribe((st) => { paint(st); sweepChoice(st); });

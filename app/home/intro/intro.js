@@ -1,18 +1,16 @@
-// app/home/intro/intro.js: THE HUB'S INTRO (L319 C, plan_l319_world_in_hub_2026-12-09.md). In the spirit of Consonance's signal intro (three
-// dissonant waves resolving into one consonant signal, then the name): here three lines resolve into ONE racing line, drawn left to right like a lap
-// trace, a light runs along it, and the name comes up under it. It covers the stage while the hub's first loads run, the WHOLE of them since L330 (his
-// 2026-12-12 00:46, "the intro is too fast, doesnt even let us get time to load"; whole(): the first scan, the world ready, every car placed and the chosen
+// app/home/intro/intro.js: THE HUB'S INTRO: SIDEWAYS (draw.js). A car goes through the bends of a night road with its tail hung out; as it leaves the first of them it snaps straight and the name swings in, and
+// it drives on from bend to bend while the hub loads. It covers the stage while the hub's first loads run, the WHOLE of them (whole(): the first scan, the world ready, every car placed and the chosen
 // car and its neighbours in their full pictures, so the streaming and its hitch happen under it, never in view):
-//   - it ENDS WHEN THE LOAD IS DONE, but NOT BEFORE MIN_MS (the resolve, one full lap and the name play out); a load already done when it starts
+//   - it ENDS WHEN THE LOAD IS DONE, but NOT BEFORE MIN_MS (the first bend and the name play out); a load already done when it starts
 //     (within QUICK_MS) shows nothing: it is removed before a fade, so a ready hub never flashes it;
 //   - it is SKIPPABLE: a click anywhere or any key ends it at once, and the loads go on behind; not at the hub's own opening (skippable: false), where
 //     there is no world to skip to yet, and the click that brings the window to the front would uncover the menus over nothing;
 //   - it RESPECTS REDUCED MOTION: with the system's reduced motion, or the hub's Racing FX switched off, it is one still frame and no fade;
 //   - it NEVER HIDES AN UNBOUNDED LOAD: at CAP_MS it ends whatever the load is doing, and the page shows what it has (the world slot's
 //     placeholder until the world is ready, page.js). It is silent: the hub plays no sound of its own.
-// WHO DRAWS IT: a thread of its own (worker.js, draw.js), for the load it covers holds the page's own thread for whole seconds, and a light that stands still says the hub has frozen. The name
+// WHO DRAWS IT: a thread of its own (worker.js, draw.js), for the load it covers holds the page's own thread for whole seconds, and a car that stands still says the hub has frozen. The name
 // is text whose coming up the browser runs by itself once it is begun. The page draws only the still frame, and all of it where the canvas cannot be handed over.
-// It names no colour: the canvas takes the look's --bg, --text, --dim and --accent and the --display font from hidden spans home.css colours.
+// It names no colour: the canvas takes the look's --bg, --text, --dim, --accent and --warn and the --display font from hidden spans home.css colours.
 //
 //   const s = T180Intro.settle(until, { cap, min })   the timing alone (no DOM; node tests it): s.done -> { how: 'loaded'|'failed'|'cap'|'skipped', ms, error }
 //                                                and s.skip(); `until` is a promise (or a value, which is a load already done)
@@ -22,7 +20,7 @@
 'use strict';
 const Draw = typeof module !== 'undefined' && module.exports ? require('./draw.js') : typeof window !== 'undefined' && window.T180IntroDraw || { RESOLVE_MS: 1100, LAP_MS: 1400 };   // (settle alone needs no drawing)
 const { RESOLVE_MS, LAP_MS } = Draw, HERE = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
-const MIN_MS = RESOLVE_MS + LAP_MS;   // L330: the shortest it plays when it plays at all: the resolve (the name is up at its end) and one full lap
+const MIN_MS = RESOLVE_MS + LAP_MS;   // L330: the shortest it plays when it plays at all: the first bend (the name is in its place at its end) and a breath
 // L330: the whole load measured on L (machine L, headless Chrome, the world's own code at bb49977 over L's 7 T-180 cars, from the page's start: world ready
 // 2.8-3.7 s, the chosen car's neighbours in their full pictures 3.3-4.5 s, every car placed 3.4-4.6 s; 3 runs, the most 4,637 ms, rounded up). A slow PC is
 // taken as SLOW_PC times L (inferred: a weaker GPU compiles and uploads slower, an older disk reads slower; not measured). That was before the desert: an
@@ -75,18 +73,21 @@ function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_
   box.className = 'intro'; box.id = 'intro';
   box.setAttribute('role', 'status'); box.setAttribute('aria-label', skippable ? 'The hub is loading. A click or any key skips this.' : 'The hub is loading.');
   if (skippable) box.title = 'click or press a key to skip'; else box.style.cursor = 'default';
-  const cv = doc.createElement('canvas');
+  let cv = doc.createElement('canvas');
   const name = doc.createElement('span'), rest = doc.createElement('b'); name.className = 'intro-name'; name.append('T-180', rest); rest.append('  HUB');
   box.append(cv, name);
   const ink = {};
-  for (const k of ['bg', 'text', 'dim', 'accent']) { const i = doc.createElement('i'); i.className = `ink ${k}`; box.append(i); ink[k] = i; }
+  for (const k of ['bg', 'text', 'dim', 'accent', 'warm']) { const i = doc.createElement('i'); i.className = `ink ${k}`; if (k === 'warm') i.style.color = 'var(--warn, var(--accent))'; box.append(i); ink[k] = i; }
   host.append(box);
 
   const css = (k) => win.getComputedStyle(ink[k]);
-  const C = { bg: css('bg').color, text: css('text').color, dim: css('dim').color, accent: css('accent').color, font: css('text').fontFamily };
+  const C = { bg: css('bg').color, text: css('text').color, dim: css('dim').color, accent: css('accent').color, warm: css('warm').color, font: css('text').fontFamily };
+  name.style.color = Draw.onSky(C);   // (the sky is a night one in a light look too)
   const sizeOf = () => ({ W: cv.clientWidth, H: cv.clientHeight, dpr: win.devicePixelRatio || 1 });
-  let raf = 0, t0 = null, worker = null, g = null, watch = null, told = null;
-  if (!still) name.animate([{ opacity: 0 }, { opacity: 0, offset: 0.45, easing: 'ease-in-out' }, { opacity: 1 }], { duration: RESOLVE_MS, fill: 'backwards' });
+  let raf = 0, t0 = null, worker = null, g = null, watch = null, told = null, over = false;
+  // the name stands in the sky over the car, and comes in as the car leaves the first bend: thrown wide and leaning, a little past its place, then straight. The browser runs it by itself once it is begun
+  Object.assign(name.style, { top: '13%', fontSize: 'clamp(34px, 5.4vw, 92px)', lineHeight: '1.1', letterSpacing: '.2em', textIndent: '.2em', willChange: 'transform, opacity' });
+  if (!still) name.animate([{ opacity: 0, transform: 'translateX(46vw) skewX(-52deg)' }, { opacity: 0, transform: 'translateX(46vw) skewX(-52deg)', offset: 0.7, easing: 'cubic-bezier(.12, .7, .3, 1)' }, { opacity: 1, transform: 'translateX(-1.6vw) skewX(11deg)', offset: 0.9, easing: 'ease-in-out' }, { opacity: 1, transform: 'none' }], { duration: RESOLVE_MS, fill: 'backwards' });
 
   function draw(el) {
     const { W, H, dpr } = sizeOf(); if (!W || !H || !g) return;
@@ -94,11 +95,19 @@ function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_
     Draw.frame(g, { W, H, dpr, el, still, C });
   }
   const frame = (ts) => { if (t0 === null) t0 = ts; draw(ts - t0); raf = win.requestAnimationFrame(frame); };
+  // the still frame is the same picture, one moment of it, once a car is read; where the card cannot, the flat road's
+  async function drawStill() {
+    let scene = null; const { W, H, dpr } = sizeOf(); cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
+    try { if (win.T180IntroScene) { const car = await win.T180IntroKeep.pick().catch(() => null); if (over) return; scene = win.T180IntroScene.open(cv, C, { car }); if (scene) return scene.frame({ el: 0, still: true }); } } catch (e) { console.error(`the intro's road was not drawn: ${e && e.message}`); }
+    if (!scene) g = cv.getContext('2d'); if (g) draw(0);
+  }
+  // a card that began and could not go on has spent its canvas: the flat road is drawn on a new one, here
+  const flat = () => { const next = cv.cloneNode(); cv.replaceWith(next); cv = next; watch.disconnect(); worker.terminate(); worker = null; g = cv.getContext('2d'); raf = win.requestAnimationFrame(frame); };
   if (!still && HERE && win.Worker && cv.transferControlToOffscreen) {
-    worker = new win.Worker(new URL('worker.js', HERE).href); worker.onerror = (e) => console.error(`the intro's own thread stopped: ${e && e.message}`);
+    worker = new win.Worker(new URL('worker.js', HERE).href); worker.onerror = (e) => console.error(`the intro's own thread stopped: ${e && e.message}`); worker.onmessage = ({ data }) => { if (data.flat) flat(); else if (data.drew) box.dataset.car = data.car || 'ours'; };
     const off = cv.transferControlToOffscreen(); worker.postMessage({ canvas: off, C, ...sizeOf() }, [off]);
     watch = new win.ResizeObserver(() => worker.postMessage(sizeOf())); watch.observe(cv);
-  } else { g = cv.getContext('2d'); if (still) draw(0); else raf = win.requestAnimationFrame(frame); }
+  } else if (still) drawStill(); else { g = cv.getContext('2d'); raf = win.requestAnimationFrame(frame); }
   // the worker's last word: how evenly it drew. It has a moment to say it, and is ended either way
   const endWorker = () => (told = told || new Promise((r) => { if (!worker) return r(null); watch.disconnect(); const over = (v) => { worker.terminate(); r(v); }, late = win.setTimeout(() => over(null), 1000);
     worker.onmessage = ({ data }) => { if (data.frames === undefined) return; win.clearTimeout(late); over(data); }; worker.postMessage({ end: true }); }));
@@ -110,7 +119,7 @@ function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_
   doc.addEventListener('pointerdown', onPress, true);
 
   const done = s.done.then((r) => {
-    if (raf) win.cancelAnimationFrame(raf);
+    over = true; if (raf) win.cancelAnimationFrame(raf);
     doc.removeEventListener('keydown', onKey, true);
     doc.removeEventListener('pointerdown', onPress, true);
     box.dataset.how = r.how;

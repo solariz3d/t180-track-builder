@@ -1,28 +1,71 @@
-/* app/home/textures/textures.css: the hub's Textures mode (L321, textures/mode.js), laid out on the builder's tokens as home.css is (DESIGN.md; app/test/
-   design-tokens.test.js holds it): no colour of its own, the type scale and the one corner scale. The maker's panel (app/texmaker/index.js) had no style
-   until now: it is laid out here, its controls are the builder's own (app/lib/chrome.css), as is the leave question's card (moved there for this mode). */
+/* app/home/textures/textures.css: the hub's Textures mode (textures/mode.js) and the texture maker in it (app/texmaker/), laid out on the builder's tokens as home.css is
+   (DESIGN.md; app/test/design-tokens.test.js holds it): no colour of its own, the type scale and the one corner scale. What is chosen and what is pressed is coloured by the look
+   (app/themes/hub.css). The times are the Paint mode's: the menus rise in 420 ms, 45 ms after one another, the tools come in after 260 ms in 320 ms and go in 220 ms. */
 
-/* in the mode, the hub's tabs and scan line give way to the ‹ HUB slab: a back control at the bar's far left, before the wordmark, as the builder's */
-body[data-mode="textures"] header .tabs, body[data-mode="textures"] header #status { display: none; }
+/* in the mode the hub's tabs, its name and its scan line rise out of the bar and the maker's own come in; the ‹ HUB slab at the far left goes back */
+header { position: relative; }
+header .tabs, header h1, header #status { transition: transform .32s cubic-bezier(.2, .8, .2, 1), visibility 0s; }
+body[data-mode="textures"] header :is(.tabs, h1, #status) { transform: translateY(-46px); visibility: hidden; transition: transform .42s cubic-bezier(.5, 0, .8, .3), visibility 0s .42s; }
 #hub-slab { flex: none; white-space: nowrap; font-weight: 600; margin-left: -6px; }
 #hub-slab::before { content: "\2039"; margin-right: 6px; font-weight: 400; }
+.tx-top { position: absolute; left: 96px; right: 158px; top: 0; bottom: 0; display: flex; gap: 6px; align-items: center; animation: tx-fall .32s cubic-bezier(.2, .8, .2, 1) .26s backwards; }
+.tx-top .tx-name { width: 190px; flex: 0 1 190px; min-width: 80px; } .tx-top > .dim { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; } .tx-top button { white-space: nowrap; flex: none; }
+/* the Drive panels go up and out, one after another, and come down again on the way back */
+.dm-panel { transition: transform .42s cubic-bezier(.2, .8, .2, 1); }
+body[data-mode="textures"] .dm-panel { transform: translateY(-110vh); transition-timing-function: cubic-bezier(.5, 0, .8, .3); }
+body[data-mode="textures"] .dm-panel:nth-of-type(2) { transition-delay: 45ms; } body[data-mode="textures"] .dm-panel:nth-of-type(3) { transition-delay: 90ms; } body[data-mode="textures"] .dm-panel:nth-of-type(n+4) { transition-delay: 135ms; }
 
 /* the mode covers the stage (over the pages, their streaks and the DRIVE FX); the world behind it stays as it is */
-#textures-mode { position: absolute; inset: 0; z-index: 30; overflow: auto; padding: 14px 16px; background: var(--bg); }   /* not var(--tex): its url() would resolve from this folder (home-windows.test.js, the tile) */
-#textures-mode .tx-note { margin: 0 0 10px; color: var(--bad-text, var(--text)); }
+#textures-mode { position: absolute; inset: 0; z-index: 30; overflow: hidden; background: var(--bg); animation: tx-in .3s linear .2s backwards; }   /* not var(--tex): its url() would resolve from this folder (home-windows.test.js, the tile) */
+.tx-top.out { visibility: hidden; }
+#textures-mode.out { opacity: 0; transition: opacity .22s linear; } #textures-mode[hidden] { display: none; }
+#textures-mode .tx-note { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 6; margin: 0; padding: 6px 14px; max-width: 80%; background: var(--panel); color: var(--bad-text, var(--text)); }
+.tx-host { position: absolute; inset: 0; }
+@keyframes tx-in { from { opacity: 0; } } @keyframes tx-fall { from { transform: translateY(46px); opacity: 0; } } @keyframes tx-left { from { transform: translateX(-90px); opacity: 0; } } @keyframes tx-right { from { transform: translateX(90px); opacity: 0; } } @keyframes tx-up { from { transform: translateY(120px); opacity: 0; } }
 
-/* the maker: its picks, layers and message on the left; the swatch, the texture's text and Apply on the right */
-.tx-host .texmaker { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(256px, 480px); gap: 12px 16px; align-items: start; max-width: 1280px; }
-.tx-host .texmaker > div:first-child { grid-column: 1; display: flex; gap: 8px; flex-wrap: wrap; }
-.tx-host .texmaker > canvas { grid-column: 2; grid-row: 1 / span 3; width: 100%; height: auto; aspect-ratio: 1; border: 1px solid var(--hair); border-radius: var(--r2); background: var(--raise); }
-.tx-host .texmaker-layers { grid-column: 1; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.tx-host .texmaker-layers li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 10px; background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r2); }
-.tx-host .texmaker-layers li strong { font: 600 12px var(--display); letter-spacing: .04em; margin-right: auto; }
-.tx-host .texmaker-layers li button { padding: 2px 8px; }
-.tx-host .texmaker-layers li label { flex: 1 1 180px; display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 6px; align-items: center; }
-.tx-host .texmaker-layers li label span { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tx-host .texmaker-layers li input { min-width: 0; }
-.tx-host .texmaker > .message { grid-column: 1; margin: 0; }
-.tx-host .texmaker > .message:empty { display: none; }
-.tx-host .texmaker > textarea { grid-column: 2; width: 100%; resize: vertical; }
-.tx-host .texmaker > button { grid-column: 2; justify-self: end; }
+.texmaker { position: absolute; inset: 0; display: grid; grid-template-columns: 56px minmax(0, 1fr) 268px; grid-template-rows: minmax(0, 1fr) auto; }
+.texmaker .dim { color: var(--dim); }
+/* the tools */
+.tx-left { grid-row: 1 / span 2; padding: 6px 4px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); animation: tx-left .32s cubic-bezier(.2, .8, .2, 1) .26s backwards; overflow: hidden auto; }
+.tx-tools { display: grid; gap: 2px; } .tx-tools button { width: 48px; height: 38px; padding: 0; display: grid; place-items: center; }
+.wells { position: relative; height: 54px; flex: none; } .wells input { position: absolute; width: 32px; height: 32px; padding: 0; left: 2px; top: 0; z-index: 1; cursor: pointer; } .wells input + input { left: 15px; top: 19px; z-index: 0; }
+/* the two pictures */
+.tx-mid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 2px; min-height: 0; } .texmaker[data-view="flat"] .tx-mid, .texmaker[data-view="road"] .tx-mid { grid-template-columns: minmax(0, 1fr); }
+.texmaker[data-view="flat"] .tx-roadbox, .texmaker[data-view="road"] .tx-flatbox { display: none; }
+.tx-flatbox, .tx-roadbox { position: relative; overflow: hidden; min-width: 0; min-height: 0; } .tx-flat, .tx-road { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.tx-flatbox > span { position: absolute; top: 8px; padding: 2px 8px; background: var(--guide-bg); color: var(--guide-text); pointer-events: none; } .tx-flatbox .way { left: 8px; } .tx-flatbox .zt { right: 8px; font-family: var(--mono); }
+.roadbar { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 4px 8px; background: var(--guide-bg); color: var(--guide-text); } .roadbar input { flex: 1 1 60px; min-width: 50px; } .roadbar .sp { font-family: var(--mono); white-space: nowrap; }
+.tx-flat, .tx-road { transition: opacity .16s linear; } .texmaker:not([data-ready]) :is(.tx-flat, .tx-road) { opacity: 0; transition: none; }
+.seg { display: flex; gap: 1px; flex: none; } .seg button { padding: 4px 9px; }
+/* what the chosen tool takes, and the line that says what happened */
+.tx-foot { grid-column: 2; position: relative; background: var(--panel); min-width: 0; animation: tx-up .32s cubic-bezier(.2, .8, .2, 1) .26s backwards; }
+.tx-strip { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; min-height: 44px; padding: 6px 12px; } .tx-strip .pr { width: 210px; } .tx-flatbox .rep { position: absolute; left: 82px; top: 8px; display: flex; gap: 5px; align-items: center; padding: 2px 8px; background: var(--guide-bg); color: var(--guide-text); } .tx-flatbox .rep input { margin: 0; }
+.tx-say { position: absolute; left: 12px; bottom: calc(100% + 8px); margin: 0; padding: 5px 12px; background: var(--guide-bg); color: var(--guide-text); z-index: 3; max-width: calc(100% - 24px); } .tx-say:empty { display: none; }
+.sws { display: flex; gap: 2px; } .sws .sw { width: 20px; height: 22px; padding: 0; } .sws .sw[aria-pressed="true"] { transform: translateY(-4px); }
+/* one control: its name, the slider, the number */
+.texmaker .pr { display: grid; grid-template-columns: 74px minmax(0, 1fr) 58px; gap: 6px; align-items: center; min-height: 26px; } .texmaker .pr > span { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.texmaker .pr input[type="range"] { width: 100%; min-width: 0; } .texmaker .pr input[type="number"] { width: 58px; padding: 2px 4px; } .texmaker .pr input[type="color"] { width: 44px; height: 24px; padding: 0; } .texmaker .pr select { grid-column: 2 / -1; min-width: 0; padding: 3px; } .texmaker .pr input[type="checkbox"] { justify-self: start; }
+.texmaker .stops .pr { grid-template-columns: 44px minmax(0, 1fr) 28px; } .texmaker .stops .pr button { padding: 2px 6px; }
+/* the layers and the history */
+.tx-panel { grid-column: 3; grid-row: 1 / span 2; min-height: 0; display: flex; flex-direction: column; background: var(--panel); animation: tx-right .32s cubic-bezier(.2, .8, .2, 1) .26s backwards; } .tx-panel [hidden] { display: none; }
+.ptabs { display: flex; flex: none; } .ptabs button { flex: 1; }
+.lys, .steps { list-style: none; margin: 0; padding: 4px; overflow: hidden auto; flex: 1 1 40%; min-height: 90px; } .steps button { width: 100%; text-align: left; } .steps .undone { opacity: .45; }
+.ly { display: flex; gap: 6px; align-items: center; height: 48px; padding: 3px 4px; border-top: 2px solid transparent; border-bottom: 2px solid transparent; cursor: default; } .ly:hover { background: var(--hover); } .ly.on { background: var(--accent-dim); } .ly.hid .th, .ly.hid .nm { opacity: .45; } .ly.none { height: auto; }
+.ly.d-over { border-top-color: var(--accent); } .ly.d-under { border-bottom-color: var(--accent); } .ly.d-in { box-shadow: 0 0 0 2px var(--accent) inset; }
+.ly .eye { width: 26px; height: 40px; padding: 0; display: grid; place-items: center; flex: none; } .ly .eye.off { opacity: .3; }
+.ly .th { width: 40px; height: 40px; flex: none; display: grid; place-items: center; background: var(--raise); color: var(--dim); } .ly canvas.th { background: var(--dim); } .ly .th.sel { border: 2px solid var(--text); } .ly .th.off { opacity: .35; }
+.ly .nm { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mix { flex: none; padding: 6px 8px; display: grid; gap: 4px; border-top: 1px solid var(--line); } .mix select { width: 100%; padding: 4px; } .mix:empty { display: none; }
+.own { flex: 0 1 auto; max-height: 46%; overflow: hidden auto; padding: 8px; border-top: 1px solid var(--line); display: grid; gap: 4px; align-content: start; } .own:empty { display: none; } .own p { margin: 0 0 4px; }
+.foot { flex: none; order: 1; display: flex; gap: 2px; padding: 4px; border-top: 1px solid var(--line); } .foot .ic, .foot summary { width: 40px; height: 30px; padding: 0; display: grid; place-items: center; cursor: pointer; list-style: none; } .foot .ic:last-child { margin-left: auto; }
+.up { position: relative; } .up-list { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 5; display: grid; min-width: 150px; padding: 4px; background: var(--panel); border: 1px solid var(--line); } .up-list button { text-align: left; }
+/* all the textures */
+.shelf { position: absolute; inset: 0; z-index: 5; background: var(--bg); display: flex; flex-direction: column; animation: tx-in .14s linear; } .shelf[hidden] { display: none; }
+.shelf-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px 0; } .shelf-top h2 { margin: 0; font: 600 24px var(--display); } .shelf-body { overflow: hidden auto; padding: 0 24px 24px; min-height: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 14px; } .card-t { min-width: 0; padding: 8px; display: grid; gap: 6px; align-content: start; background: var(--panel); text-align: left; } .card-t.now { box-shadow: 0 0 0 2px var(--accent) inset; } .card-t .main { padding: 0; display: grid; gap: 6px; text-align: left; }
+.card-t .pic { width: 100%; aspect-ratio: 1; display: grid; place-items: center; background: var(--raise); object-fit: cover; transform: rotate(180deg); } .card-t .pic.bring { transform: none; font: 300 24px var(--display); } .card-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .card-t i { font-style: normal; min-height: 17px; } .card-t .acts { display: flex; gap: 4px; } .card-t .message { margin: 0; }
+.trk { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 4px; max-width: 760px; } .trk li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 12px; background: var(--panel); }
+
+@media (max-width: 1180px) { .tx-strip .dim { display: none; } .texmaker { grid-template-columns: 56px minmax(0, 1fr) 236px; } .tx-top .tx-name { flex-basis: 130px; } }
+@media (max-height: 700px) { .tx-tools button { height: 32px; } }
+@media (prefers-reduced-motion: reduce) { .tx-top, #textures-mode, .tx-left, .tx-foot, .tx-panel, .shelf { animation: none; } header :is(.tabs, h1, #status), .dm-panel { transition: none !important; } }

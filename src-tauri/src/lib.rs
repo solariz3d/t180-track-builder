@@ -40,6 +40,11 @@ mod replays;
 mod profiles;
 mod store;
 mod card;
+mod skin;
+mod raceline;
+mod driver;
+mod content;
+mod textures;
 
 const TRACK_EXT: &str = "t180track";
 const LIBRARY_FILE: &str = "library.t180lib";
@@ -441,6 +446,9 @@ pub struct FilesHead {
     pub folder: String,
     #[serde(default)]
     pub fbx: bool,
+    /// skin_save: the skin the new one is made from
+    #[serde(default)]
+    pub from: String,
     files: Vec<FileLen>,
 }
 
@@ -1001,12 +1009,15 @@ pub fn run() {
             save_autosave, open_autosave, clear_autosave, environments_here, environments::own_environments, environments::environment_pick, environments::environment_read, environments::environment_keep, environments::environment_add, environments::environment_write, environments::environment_rename, environments::environment_remove, environments::environment_drop, write_export, write_layouts_export, stage_files, folder_is_empty, remove_empty_folder,
             get_ac_root, find_ac_root, set_ac_root, install_track, installed_state, track_saved_at, get_see_it_setting, set_see_it_setting, see_it_in_assetto,
             test_export_folder, find_blender, set_blender_path, write_blender_export, list_pieces, open_piece, save_piece, delete_piece, save_recipe, open_recipe, delete_recipe, save_undo, open_undo, append_input_log, store::hub_is_drawn,
+            textures::textures_list, textures::texture_read, textures::texture_save, textures::texture_rename, textures::texture_remove, textures::textures_on_tracks, textures::texture_put_on,
             list_reference_tracks, read_reference_line, read_reference_road,
-            launch::launch_race, launch::launch_result, launch::set_cm_path,
+            raceline::race_look, launch::launch_race, launch::launch_result, launch::set_cm_path,
             stats::home_stats,
             settings::settings_read, settings::settings_write, settings::settings_cm_values, settings::settings_open_cm,
             world::world_car, world::world_read,
             card::card_memory,
+            skin::skin_look, skin::skin_save, skin::skin_kept, skin::skin_layers,
+            content::content_list, content::content_car, content::content_track, content::content_picture,
             music::music_folder, music::music_pick,
             replays::replays_list, replays::replay_play, replays::replay_keep, replays::replay_rename, replays::replay_delete, replays::replay_show, profiles::profiles_list, profiles::profiles_save, profiles::profiles_load
         ])

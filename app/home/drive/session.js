@@ -26,7 +26,10 @@
 //   d.extra()                  the RaceSpec fields this mode adds, for home.drive
 //   d.spec()                   home.spec() with extra() over it, or null
 //   d.grid()                   home.grid() with each AI's level as launch.rs spreads the range
-//   d.drive()                  home.drive(extra())
+//   d.setOpponent(at, { car } | { skin } | { level }), d.clearOpponents()   one opponent of its own, by its place in the grid from 0; all as his own car again. Kept in opts.opponents
+//   d.loadLook()               the track looked at by raceline.rs: state.look { ok, why, notes }; d.noRace(over) -> why no race can start, or null: a car in the grid without a driver (the scan's
+//                              `driver`, src-tauri/src/driver.rs), or the track's line. d.noDriver(over) -> the first of the two alone; d.racers() -> the cars a grid can be picked from
+//   d.drive(over)              home.drive(extra()), with a car or a track of its own laid over it where one is given
 //   d.loadStats()              home_stats for the current choice (an answer for an older choice is dropped)
 //   d.seedFromCm()             his CM's air and road temperature as the defaults, only when the hub has none saved
 //   d.preset(name) / d.applyPreset(obj) / d.savePreset(name) / d.deletePreset(name) / d.presetFile(name) / d.readPresetText(text)
@@ -77,6 +80,8 @@ const FIELDS = Object.freeze({
   untimed: { def: true, bool: true },                 // a practice with no length, CM's (launch.rs: minutes 0)
   aiLevelMin: { def: 85, range: AI_LEVEL, step: 1 },  // the weakest; the strongest is the Home's aiLevel
 });
+const OPPONENTS_MAX = 31;   // launch.rs MAX_AI
+const NO_DRIVER = 'There are no T-180 opponents to race.';   // launch.rs says the same (driver.rs)
 const CONDITIONS = ['airTemp', 'roadTempCustom', 'roadTemp'];
 
 function ruled(name, v) {
@@ -96,6 +101,19 @@ function aiLevels(n, weakest, strongest) {
   return Array.from({ length: n }, (_, i) => lo + even((n < 2 ? 1 : 1 - i / (n - 1)) * span));
 }
 
+/** What was picked for the opponents, by their place in the grid: { car, skin, level }, each only where it was picked; null for one left alone. Anything else in it is dropped. */
+function picksOf(v) {
+  if (!Array.isArray(v)) return [];
+  const id = (s) => (typeof s === 'string' && s ? s : null);
+  const out = v.slice(0, OPPONENTS_MAX).map((p) => {
+    if (!p || typeof p !== 'object') return null;
+    const car = id(p.car), skin = id(p.skin), n = num(p.level), q = { ...(car && { car }), ...(skin && { skin }), ...(n != null && { level: Math.round(clamp(n, AI_LEVEL)) }) };
+    return Object.keys(q).length ? q : null;
+  });
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out;
+}
+
 function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, now = () => Date.now() } = {}) {
   if (!home || typeof home.spec !== 'function' || typeof home.drive !== 'function') throw new Error('DRIVE_HOME: createDriveSession needs the hub\'s Home (app/home/controller.js)');
   if (typeof invoke !== 'function') throw new Error('DRIVE_INVOKE: createDriveSession needs invoke(cmd, args)');
@@ -103,12 +121,14 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
   const saved = read(STORE_KEY) || {};
   const opts = {};
   for (const k of Object.keys(FIELDS)) { const v = k in saved ? ruled(k, saved[k]) : null; opts[k] = v == null ? FIELDS[k].def : v; }
+  opts.opponents = picksOf(saved.opponents);
   if (opts.windMin > opts.windMax) opts.windMin = opts.windMax;
   opts.aiLevelMin = Math.min(opts.aiLevelMin, home.state.race.aiLevel);
   const savedPresets = read(PRESETS_KEY);
   let state = {
     opts,
     stats: { status: 'idle', key: null, best: null, trackBest: null, drivenCar: null, drivenTrack: null, notes: [], error: null },
+    look: { status: 'idle', key: null, ok: null, why: null, notes: [] },
     cm: { status: 'idle', error: null, seeded: false },
     presets: Array.isArray(savedPresets) ? savedPresets.filter((p) => p && typeof p.name === 'string' && p.format === PRESET_FORMAT) : [],
     own: CONDITIONS.some((k) => k in saved),   // the hub has conditions of its own saved: CM's do not replace them
@@ -139,20 +159,62 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
   }
   const setAiLevelMin = (n) => set('aiLevelMin', n);
 
-  function extra() {
+  function extra(over = null) {
     const o = state.opts, r = home.state.race, out = {};
     for (const k of Object.keys(FIELDS)) if (k !== 'untimed') out[k] = o[k];
     out.aiLevel = r.aiLevel;
     if (r.mode === 'practice' && o.untimed) out.minutes = 0;
+    // with one opponent picked the whole grid goes as it is shown, car by car; with none launch.rs spreads it as Content Manager does
+    if (r.mode === 'race' && o.opponents.length) { out.opponents = entries(over); out.aiCount = out.opponents.length; }
     return out;
   }
+  /** The opponents as they go out, one by one. A place with no car picked drives the player's: with `over.car` that is a car the hub may not know, and launch.rs gives it its skins. */
+  const entries = (over = null) => grid().filter((x) => !x.you).map((x) => (over && over.car && !(x.own && !x.gone) ? { car: over.car, skin: '', level: x.level } : { car: x.carId, skin: x.skinId || '', level: x.level }));
   function spec() { const s = home.spec(); return s ? { ...s, ...extra() } : null; }
+
+  // ---- the opponents: each its own car, skin and strength where one was picked, else his car, its skins in turn, and the range spread over them ----
+  const carOf = (id) => home.findCar(id) || home.state.protos.find((c) => c.id === id) || home.state.novices.find((c) => c.id === id) || null;
   function grid() {
-    const g = home.grid(), ai = g.filter((x) => !x.you), lv = aiLevels(ai.length, state.opts.aiLevelMin, home.state.race.aiLevel);
+    const g = home.grid(), n = g.filter((x) => !x.you).length, lv = aiLevels(n, state.opts.aiLevelMin, home.state.race.aiLevel), mine = carOf(home.driven().car), turns = new Map();
     let i = 0;
-    return g.map((x) => (x.you ? x : { ...x, level: lv[i++] }));
+    return g.map((x) => {
+      if (x.you) return x;
+      const at = i++, p = state.opts.opponents[at] || {}, own = p.car ? carOf(p.car) : null, c = own || mine;
+      const row = { ...x, at, picked: !!state.opts.opponents[at], own: !!p.car, level: p.level == null ? lv[at] : p.level, carId: c.id, car: c.name, skinId: null, skin: null, gone: null };
+      if (p.car && !own) row.gone = p.car;   // it was picked and is no longer installed: his own car takes its place, and the row says so
+      const skins = c.skins.map((s) => s.id).sort(); let skin = p.skin && !row.gone && skins.includes(p.skin) ? p.skin : null;
+      if (!skin && skins.length) { const t = turns.get(c.id) || 0; turns.set(c.id, t + 1); skin = skins[t % skins.length]; }
+      if (skin) { row.skinId = skin; row.skin = c.skins.find((s) => s.id === skin).name || skin; }
+      return row;
+    });
   }
-  const drive = () => home.drive(extra());
+  /** One opponent's car, skin or strength: { car } | { skin } | { level }. Another car drops the skin that was picked for the one before. */
+  function setOpponent(at, patch) {
+    if (!Number.isInteger(at) || at < 0 || at >= OPPONENTS_MAX || !patch) return state;
+    const list = Array.from({ length: Math.max(at + 1, state.opts.opponents.length) }, (_, i) => state.opts.opponents[i] || null), was = list[at] || {};
+    list[at] = { ...was, ...(patch.car && patch.car !== was.car ? { skin: null } : null), ...patch };
+    return put({ opts: { ...state.opts, opponents: picksOf(list) } });
+  }
+  const clearOpponents = () => (state.opts.opponents.length ? put({ opts: { ...state.opts, opponents: [] } }) : state);
+
+  // ---- the track looked at before Go (raceline.rs): can opponents start on it, and what will they not manage ----
+  async function loadLook(again = false) {
+    const c = home.state.choice, key = c.track ? JSON.stringify([c.track, c.layout || '']) : null;
+    if (!key) return put({ look: { status: 'idle', key: null, ok: null, why: null, notes: [] } }, false);
+    if (!again && state.look.key === key && state.look.status !== 'error') return state;
+    put({ look: { status: 'reading', key, ok: null, why: null, notes: [] } }, false);
+    let look;
+    try { const r = await invoke('race_look', { track: c.track, layout: c.layout || '' }); if (!r || typeof r.ok !== 'boolean') throw new Error('the answer is not one'); look = { status: 'done', key, ok: r.ok, why: r.ok ? null : String(r.why || 'Opponents cannot race here.'), notes: Array.isArray(r.notes) ? r.notes.map(String) : [] }; }
+    catch (e) { look = { status: 'error', key, ok: null, why: null, notes: [`This track could not be looked at: ${e && e.message ? e.message : e}`] }; }
+    return state.look.key === key ? put({ look }, false) : state;   // another track was picked meanwhile
+  }
+  // ---- who has a driver (driver.rs, through the scan): the scan lists every car of the T-180 family, so one it does not list has the game's own ----
+  const hasDriver = (id) => { const c = carOf(id); return !c || c.driver; };
+  const racers = () => [...home.state.cars, ...home.state.protos].filter((c) => c.driver);
+  const noDriver = (over = null) => (home.state.race.mode === 'race' && home.driven().car && entries(over).some((x) => !hasDriver(x.car)) ? NO_DRIVER : null);
+  /** Why a race cannot be started, in words, or null. `over`: a car or a track of its own in the place of the chosen one; the look is the chosen track's. Any other session goes. */
+  const noRace = (over = null) => noDriver(over) || (home.state.race.mode === 'race' && state.look.ok === false && !(over && over.track) ? state.look.why : null);
+  const drive = (over = null) => (noRace(over) ? Promise.resolve(home.state.launch) : home.drive({ ...extra(over), ...over }));
 
   // ---- the four stats (E's home_stats): a courtesy, so a failure is said, never thrown ----
   const choiceKey = () => { const c = { ...home.state.choice, ...home.driven() }; return c.car && c.track ? JSON.stringify([c.car, c.track, c.layout || '']) : null; };
@@ -200,6 +262,7 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
     const p = { format: PRESET_FORMAT, version: PRESET_VERSION, name: String(name == null ? '' : name).trim().slice(0, 80), saved: new Date(now()).toISOString(),
       car: c.car, skin: c.skin, track: c.track, layout: c.layout, mode: r.mode, time: r.time, weather: r.weather, laps: r.laps, minutes: r.minutes, ai: r.ai, aiLevel: r.aiLevel };
     for (const k of Object.keys(FIELDS)) p[k] = state.opts[k];
+    if (state.opts.opponents.length) p.opponents = state.opts.opponents;
     return p;
   }
   /** -> { ok: true, skipped: [what was not applied, in words] } or { ok: false, error } */
@@ -216,6 +279,8 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
     for (const [k, f] of [['laps', 'setLaps'], ['minutes', 'setMinutes'], ['ai', 'setAi']]) if (num(p[k]) != null) home[f](p[k]);
     const o = { ...state.opts };
     for (const k of Object.keys(FIELDS)) if (k in p) { const v = ruled(k, p[k]); if (v == null) skipped.push(`${k} ${JSON.stringify(p[k])} is not a value it takes`); else o[k] = v; }
+    o.opponents = picksOf(p.opponents);   // a preset with none has none: the race it was kept for
+    for (const id of new Set(o.opponents.filter((q) => q && q.car && !carOf(q.car)).map((q) => q.car))) skipped.push(`the opponents' car ${id} is not installed`);
     if (o.windMin > o.windMax) o.windMin = o.windMax;
     put({ opts: o, own: state.own || CONDITIONS.some((k) => k in p) });
     if (num(p.aiLevel) != null) setAiLevel(p.aiLevel);
@@ -257,7 +322,7 @@ function createDriveSession({ home, invoke, store = null, cmQuickDrive = null, n
   return {
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('DRIVE_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
-    set, setAiLevel, setAiLevelMin, extra, spec, grid, drive, loadStats, seedFromCm,
+    set, setAiLevel, setAiLevelMin, setOpponent, clearOpponents, loadLook, noRace, noDriver, racers, extra, spec, grid, drive, loadStats, seedFromCm,
     preset, applyPreset, readPresetText, savePreset, deletePreset, presetFile,
   };
 }

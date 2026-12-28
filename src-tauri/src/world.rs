@@ -37,12 +37,12 @@ fn is_car_kn5(p: &Path) -> bool {
 fn s(p: &Path) -> String { p.to_string_lossy().into_owned() }
 
 /// The canonical <root>/content/cars, or why not.
-fn cars_dir(root: &Path) -> Result<PathBuf, String> {
+pub(crate) fn cars_dir(root: &Path) -> Result<PathBuf, String> {
     fs::canonicalize(root.join("content").join("cars")).map_err(|e| format!("refused: the AC folder has no content\\cars ({e})"))
 }
 
 /// A car folder's canonical path, refused unless it is one folder directly under <root>/content/cars.
-fn car_dir(cars: &Path, path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn car_dir(cars: &Path, path: &Path) -> Result<PathBuf, String> {
     let d = fs::canonicalize(path).map_err(|e| format!("refused: {}: {e}", path.display()))?;
     if d.parent() != Some(cars) || !d.is_dir() { return Err(format!("refused: {} is not a car folder of the AC folder", path.display())); }
     Ok(d)
@@ -106,7 +106,7 @@ pub(crate) fn not_remote(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn ac_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn ac_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     crate::ac::root_or_find(&crate::data_dir(app)?, &crate::ac::steam_path)?.ok_or_else(|| "refused: no Assetto Corsa folder is known".to_string())
 }
 

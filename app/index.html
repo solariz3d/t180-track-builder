@@ -592,6 +592,8 @@
     } catch (e) { const why = (e && e.message) || String(e); console.error(`the scene round a track cannot be exported: ${why}`); scenes = { prepare: async (d) => (d.environment ? { went: false, words: `${d.environment.name} did not go along: ${why}`, lay: async (out) => out } : null) }; }
     $('new').onclick = () => { if (!environments || !environments.choice) { shell.newDoc(); return; } $('m-file').open = false; const d = shell.getState().history.present; environments.ask({ back: d.pieces.length > 0 || !!d.world || !!shell.getState().name }); };
     if (environments && environments.choice && new URLSearchParams(location.search).get('new') === '1') environments.ask();
+    // ?open=<name>: the hub's Content page opens one saved track (app/home/nav.js builderWith)
+    { const n = new URLSearchParams(location.search).get('open'); if (n) try { await shell.open(n); $('name').value = n; } catch (e) { status.textContent = `${n} could not be opened: ${(e && e.message) || e}`; } }
     $('save').onclick = async () => { try { await shell.save($('name').value.trim(), { confirmReplace: confirmSave }); await refreshList(); } catch (e) { status.textContent = e.message; } };
     // PREVIOUS VERSIONS of the open track: listed when the list is unfolded, one opens as an unsaved copy
     rowList($('versions'), async () => {

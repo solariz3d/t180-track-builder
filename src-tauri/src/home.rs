@@ -62,6 +62,7 @@ pub struct Car {
     pub matched: Vec<String>,      // L319: why it is a T-180 car: "id", "tag", "name", "pin"; or "proto"; or "novice"
     pub proto: bool,               // a proto and no T-180: whoever lists T-180s leaves it out (app/home/controller.js scan)
     pub novice: bool,              // the beginners' car, neither of the two: left out in the same way
+    pub driver: bool,              // it has a driver we stand behind, so it can be raced against (driver.rs)
 }
 
 #[derive(serde::Serialize, Debug, PartialEq, Clone)]
@@ -188,7 +189,7 @@ pub fn read_car(dir: &Path, id: &str, pins: &[&str]) -> Option<Car> {
     }).collect();
     Some(Car {
         id: id.into(), path: s(dir), name: f("name"), brand: f("brand"), country: f("country"), class: f("class"),
-        json: if jp.is_file() { Some(s(&jp)) } else { None }, json_error, badge: file(dir.join("ui").join("badge.png")), skins, matched, proto, novice,
+        json: if jp.is_file() { Some(s(&jp)) } else { None }, json_error, badge: file(dir.join("ui").join("badge.png")), skins, matched, proto, novice, driver: crate::driver::ours(id),
     })
 }
 
