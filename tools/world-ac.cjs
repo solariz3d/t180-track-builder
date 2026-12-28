@@ -15,7 +15,7 @@
 //   node tools/world-ac.cjs --read <folder>[,<folder>]                                       what the files in it come to, and what is drawn of them from the hub, from each place and from the worst spot
 //   node tools/world-ac.cjs --pits <folder>                                     the pits read back out of ground.kn5: whether a car can stand at each, and whether the track's page says as many
 //   node tools/world-ac.cjs --small <folder>                                    the same world small, for the track builder to draw under its road (src/export/smallmap.js): SMALL is where the app looks for it. world-make.cjs does it after every
-//                                                                                 writing; some nine minutes, start it with --max-old-space-size=11000
+//                                                                                 writing; eleven minutes, start it with --max-old-space-size=11000
 //   node tools/world-ac.cjs --whole                                               writes nothing: every tile and all nine places cut and joined, and counted
 //
 // Every number it prints about a file is read back out of that file, not remembered from writing it. It writes only into --out, and no file that is there already
