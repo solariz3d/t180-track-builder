@@ -19,7 +19,7 @@ const DARK = /tire|tyre|glass|windscreen|windshield/;
 export const PAINT = {
   mach6: { rules: [[/bodypaint/, 'white'], [/decal|suspensionpaint|red/, 'red'], [/copper/, 'gold'], [/carbon|dark|black|fabric/, 'black']], rest: 'cut' },
   grx: { rules: [[/gold/, 'gold'], [/^(chrome|light)$/, 'cut'], [/rear_light/, 'red']], rest: 'black' },
-  typea: { rules: [[/bodypaint/, 'blue'], [/^(placeholder_)?metal$/, 'cut'], [/brake/, 'red'], [/white|zinc/, 'cut']], rest: 'black' },
+  typea: { rules: [[/bodypaint|^body_/, 'blue'], [/^(placeholder_)?metal(_[a-z]+)?$/, 'cut'], [/brake/, 'red'], [/white|zinc/, 'cut']], rest: 'black' },
 };
 export function stoneOf(key, { name = '', shader = '', blend = false } = {}) {
   const m = String(name).toLowerCase(); if (blend || shader === 'ksTyres' || /windscreen/i.test(shader) || DARK.test(m)) return 'black';
