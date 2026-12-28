@@ -39,12 +39,14 @@ function hash16(str) {
 }
 const madeName = (text, size) => `made-${hash16(text)}-${size}`;
 const CACHE = new Map(), CACHE_MAX = 32;
-function madeDds(name, text, size, edge) {
-  if (CACHE.has(name)) return CACHE.get(name);
-  const src = makeTexture(text, size, size), img = edge ? EDGE.compose(src, edge) : src, out = { img, dds: encodeDds(img) };
-  CACHE.set(name, out); if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value);
-  return out;
-}
+const keep = (name, out) => { CACHE.set(name, out); if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value); return out; };
+/** One made texture from its text: { img, dds }. */
+function makeMade(text, size, edge) { const src = makeTexture(text, size, size), img = edge ? EDGE.compose(src, edge) : src; return { img, dds: encodeDds(img) }; }
+const madeDds = (name, text, size, edge) => (CACHE.has(name) ? CACHE.get(name) : keep(name, makeMade(text, size, edge)));
+/** A made texture worked out elsewhere (app/core/surfaceworker.js, by makeMade from the same text and size) put where the set looks for it. One that is there already stays. */
+function keepMade(text, size, made) { const name = madeName(text, size); if (!CACHE.has(name)) keep(name, made); }
+/** Is it there? */
+const hasMade = (text, size) => CACHE.has(madeName(text, size));
 
 const fileOf = (name) => `t180b_${name}.dds`;
 function material(slot, texture) {
@@ -147,4 +149,4 @@ function previewTextures(set) {
   return set.textures.map((t) => { const l = ddsLevel(t.dds, 0); return { name: t.name, file: t.file, width: l.width, height: l.height, rgba: l.rgba }; });
 }
 
-module.exports = { buildTextureSet, applyToScene, withTextureSet, previewTextures, fileOf, wordsOf, madeName, hash16 };
+module.exports = { buildTextureSet, applyToScene, withTextureSet, previewTextures, fileOf, wordsOf, madeName, hash16, makeMade, keepMade, hasMade };

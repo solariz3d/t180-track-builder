@@ -24,7 +24,7 @@
 'use strict';
 const T = require('../../src/texture/index.js');
 const TM = require('../../src/texmaker/index.js');
-const { NAME_RE } = require('../../src/doc/textures.js');
+const { NAME_RE, DEFAULT } = require('../../src/doc/textures.js');
 const EDGE = require('../../src/texture/edge.js');
 const { createWorn } = require('../texmaker/worn.js');   // a texture made in the hub, on this track
 const { createStore } = require('../texmaker/store.js');
@@ -94,6 +94,19 @@ const KEY_EDGE = 't180.coreLookEdge';
 let remembered = (key = KEY) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
 let remember = (v, key = KEY) => { try { localStorage.setItem(key, v); } catch (e) { /* a private window: the choice lasts this session */ } };
 
+/** The asphalt drawn ahead, off the page's thread: the first piece of road needs it at once, and drawn then it held the page for 0.7 s. Nothing waits for it: a page without workers, a worker that
+ *  fails, or road laid before it is done, and the set makes it as it always did. -> a promise of true when it came */
+function drawAhead({ WorkerCtor = typeof Worker === 'function' ? Worker : null, url = 'core/surfaceworker.js', text = ASPHALT, size = DEFAULT.size } = {}) {
+  if (!WorkerCtor || T.hasMade(text, size)) return Promise.resolve(false);
+  return new Promise((done) => {
+    let w; const end = (ok, why) => { if (w) w.terminate(); if (why) console.warn(`the asphalt was not drawn ahead: ${why}`); done(ok); };
+    try { w = new WorkerCtor(url); } catch (e) { return end(false, e && e.message); }
+    w.onmessage = (e) => { const m = e.data || {}; if (!m.ok) return end(false, m.error); T.keepMade(m.text, m.size, m.made); return end(true); };
+    w.onerror = (e) => end(false, e && e.message);
+    w.postMessage({ text, size });
+  });
+}
+
 /** The app's own side, or null outside it. */
 const nativeSide = () => { const t = typeof window !== 'undefined' && window.__TAURI__ && window.__TAURI__.core; return t ? (cmd, args, o) => t.invoke(cmd, args, o) : null; };
 
@@ -134,6 +147,7 @@ function mount(root, shell, { store = nativeSide() && createStore(nativeSide()) 
   let ids = roadIds(shell.getState().resolved && shell.getState().resolved.segments).join(','), wasClosed = !!(shell.getState().resolved && shell.getState().resolved.closed);
   shell.subscribe((st) => { const now = roadIds(st.resolved && st.resolved.segments).join(','), cl = !!(st.resolved && st.resolved.closed); if (now !== ids || (ctl.edge && cl !== wasClosed)) { ids = now; wasClosed = cl; ctl.refresh(); } wasClosed = cl; });
   announce(ctl.current()); show(ctl);
+  if (start === 'asphalt') ctl.ahead = drawAhead();
   if (worn) {
     const follow = async (st) => { if (st.name) remember(st.name, LAST_TRACK); await worn.follow({ name: st.name || null, history: st.history }); if (worn.name) show(ctl); };
     let seen = shell.getState().name; shell.subscribe((st) => { if (st.name !== seen) { seen = st.name; ctl.mine = follow(st); } else void worn.follow({ name: st.name || null, history: st.history }); });
@@ -142,4 +156,4 @@ function mount(root, shell, { store = nativeSide() && createStore(nativeSide()) 
   return ctl;
 }
 
-module.exports = { createCoreTextures, mount, roadIds, ASPHALT };
+module.exports = { createCoreTextures, mount, roadIds, ASPHALT, drawAhead };
