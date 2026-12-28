@@ -55,17 +55,23 @@ class DressedMaterial extends THREE.MeshPhysicalNodeMaterial {
     this.colorNode = this.base ? graph.over : graph.plain; this.was = { roughness: this.roughness, metalness: this.metalness, clearcoat: this.clearcoat, clearcoatRoughness: this.clearcoatRoughness }; this.plain = from.userData.plain || this.was;
   }
 }
+/** Every material of a car in the dress it is painted in: a number -> its material. */
+const dressesOf = (meshes, pictureOf = () => null) => { const byMat = new Map(); for (const m of meshes) { const k = m.userData.mat; if (!byMat.has(k)) { const d = new DressedMaterial(m.userData.lit || m.material); d.picture = (pictureOf(k) || '').toLowerCase(); byMat.set(k, d); } } return byMat; };
+/** Dresses that nobody wears any more, kept for their shaders alone: three lets a shader go with the last material that has it, and the next opening would make them all again. Their pictures go. */
+function undress(mats) { for (const m of mats) { m.map = WHITE; if (m.base) m.base = WHITE; if (m.normalMap) m.normalMap = BLANK; m.designs = BLANK; } return mats; }
+/** The shaders of a painted car made before anyone paints: -> the materials, for whoever keeps them. */
+export async function readyDresses(placed, compile) { const meshes = placed.children.filter((m) => m.isMesh), byMat = dressesOf(meshes); await compile(meshes.map((m) => [m.geometry, byMat.get(m.userData.mat)])); return undress([...byMat.values()]); }
 const WHITE = (() => { const t = dot1(KIND.designs, 255); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 
 /**
  * createPainting(hooks) -> what the Paint mode holds while it is open.
- *   hooks: { renderer, camera, slot, stand, pictureOf(k) -> the kn5 name of material k's paint, reach(slot), compile(pairs), canvas, reduced(), dressAgain(), forget(name) }
+ *   hooks: { renderer, camera, slot, stand, pictureOf(k) -> the kn5 name of material k's paint, reach(slot), compile(pairs), canvas, reduced(), keep(materials): takes what was worn here, for its shaders }
  */
-export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, reach, compile, canvas, reduced = () => false, ended }) {
+export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, reach, compile, canvas, reduced = () => false, keep = (mats) => { for (const m of mats) m.dispose(); }, ended }) {
   const device = renderer.backend && renderer.backend.device; if (!device) throw new Error('Paint needs the graphics card in a way this machine did not give (WebGPU)');
-  const mats = [], sheets = new Map(), stands = new Map(), own = []; let open = true, off = null;
+  const sheets = new Map(), stands = new Map(), own = []; let open = true, off = null;
   const meshes = sl.placed.children.filter((m) => m.isMesh);
-  const byMat = new Map(); for (const m of meshes) { const b = m.userData.lit || m.material, k = m.userData.mat; if (!byMat.has(k)) { const d = new DressedMaterial(b); d.picture = (pictureOf(k) || '').toLowerCase(); byMat.set(k, d); mats.push(d); } }
+  const byMat = dressesOf(meshes, pictureOf), mats = [...byMat.values()];
   const of = (name) => mats.filter((m) => m.picture === name.toLowerCase());
 
   // ---- the designs' pictures: made empty on the card, and written a square at a time ----
@@ -169,7 +175,7 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
       const home = new Promise((res) => { off = res; }), worn = after ? Promise.resolve().then(after) : null; await home; ended('camera');
       try { await worn; } finally {
         for (const [m, was] of stands) if (mats.includes(m.material) || mats.includes(m.userData.lit)) m.material = was; reach(sl); ended('dress'); heldTex.value = NO_HAND;
-        setTimeout(() => { for (const m of mats) m.dispose(); for (const t of own) t.dispose(); }, 200); }
+        setTimeout(() => { keep(undress(mats)); for (const t of own) t.dispose(); }, 200); }
     },
     /** At once, whatever is under way: the world is let go. */
     cut() { open = false; way = 'done'; heldTex.value = NO_HAND; if (off) { const f = off; off = null; f(); } if (due) { const f = due; due = null; f(); } for (const m of mats) m.dispose(); for (const t of own) t.dispose(); },

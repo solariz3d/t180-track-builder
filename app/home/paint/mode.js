@@ -84,7 +84,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
         S.car = P.car; S.from = P.skin || ''; const names = c ? c.skins.map((s) => s.name.toLowerCase()) : []; let k = 1; while (names.includes(`my skin ${k}`)) k++; name.value = `My skin ${k}`; sayIt('Reading the car…'); refresh();
         if (!worker) begin(); const list = await P.listing(), own = [], mine = (list.skins && list.skins[S.from]) || [];
         for (const f of mine) if (/\.(dds|png|jpe?g)$/i.test(f)) own.push(f);
-        const kept = await keptOf(), kn5 = new Uint8Array(await P.read(list.kn5)), skin = []; for (const f of own) skin.push({ name: f.split(/[\\/]/).pop(), bytes: new Uint8Array(await P.read(f)) });
+        const read = async (f) => new Uint8Array(await P.read(f)), [kept, kn5, ...skin] = await Promise.all([keptOf(), read(list.kn5), ...own.map(async (f) => ({ name: f.split(/[\\/]/).pop(), bytes: await read(f) }))]);   // side by side: each piece of a file waits for the page's turn
         let r = await run('open', [{ kn5, own: skin, ...(kept ? { layers: kept } : {}) }], [kn5.buffer, ...new Set(skin.map((s) => s.bytes.buffer))]);
         if (r.need) { const decoded = []; for (const n of r.need) decoded.push(await P.points(n)); r = await run('open', [{ decoded }], decoded.map((d) => d.rgba.buffer)); }
         if (!open) return; S.takes = r.takes; S.kept = !!kept; S.parts = r.parts; S.pictures = r.pictures; S.base = r.base; for (const p of S.parts) p.words = partWords(p);

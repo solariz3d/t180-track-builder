@@ -179,6 +179,9 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   let protoWaits = false;   // the world has not set out for it yet (world.js 'world-protos')
   const onProtos = (e) => { if (e.detail.waiting === protoWaits) return; protoWaits = e.detail.waiting; paintChoice(home.state); };
   slot.addEventListener('world-protos', onProtos);
+  // what of a car could not be read, said where the car's name stands (world.js 'world-car-failed')
+  const unread = new Map(), onUnread = (e) => { const d = e.detail; unread.set(d.paint ? `${d.car}|${d.skin}` : d.car, d.paint ? 'Part of this paint could not be read' : 'This car could not be read'); paintChoice(home.state); };
+  slot.addEventListener('world-car-failed', onUnread);
   host.append(root);
   const $ = (k) => root.querySelector(`[data-k="${k}"]`);
   const $$ = (s) => [...root.querySelectorAll(s)];
@@ -279,8 +282,9 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     choose('skin', car ? car.skins.map((s) => ({ value: s.id, text: s.name, path: s.previewPath })) : [], proto ? st.proto.skin : st.choice.skin, (id) => { if (home.state.proto) home.selectProtoSkin(id); else home.selectSkin(id); if (fx && fx.sweep) fx.sweep(slot); });
     rows($('track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name, ...shotOf(t, track && t.id === track.id ? layout : null) })), track && track.id, (id) => home.selectTrack(id));
     choose('layout', track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null, (id) => home.selectLayout(id === NOLAYOUT ? null : id));
+    const missing = car && (unread.get(car.id) || unread.get(`${car.id}|${proto ? st.proto.skin : st.choice.skin}`));
     $('car-name').textContent = car ? car.name : 'No car';
-    $('car-meta').textContent = proto && protoWaits ? (novice ? 'Getting it ready…' : 'Getting the protos ready…') : car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
+    $('car-meta').textContent = proto && protoWaits ? (novice ? 'Getting it ready…' : 'Getting the protos ready…') : car && missing ? missing : car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
     $('track-name').textContent = track ? track.name : 'No track'; trackShot(track, layout);
     $('track-meta').textContent = track ? [track.layouts.length > 1 && layout ? layout.name : null, layout && layout.length].filter(Boolean).join(' · ') : '';
     $('track-meta').title = layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : '';
@@ -493,7 +497,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     unmount() {
       offs.forEach((f) => f()); clearInterval(pollTimer); clearTimeout(sayTimer);
       doc.removeEventListener('keydown', onKey); doc.removeEventListener('keydown', onEsc, true); doc.removeEventListener('pointerdown', onOutside, true);
-      slot.removeEventListener('contextmenu', noMenu); slot.removeEventListener('world-walk', onWalk); slot.removeEventListener('world-protos', onProtos); if (lookWatch) lookWatch.disconnect();
+      slot.removeEventListener('contextmenu', noMenu); slot.removeEventListener('world-walk', onWalk); slot.removeEventListener('world-protos', onProtos); slot.removeEventListener('world-car-failed', onUnread); if (lookWatch) lookWatch.disconnect();
       root.remove(); if (!world) slot.remove();
     },
   };
