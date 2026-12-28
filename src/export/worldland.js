@@ -13,7 +13,7 @@
 //                                        One that lies partly in it is halved each way, FINE times over, so that the edge follows the mouth's own and no gap shows beside it
 //                                        opt.lower: lowered's answer for this tile: what is hit lies so much lower there
 //   lowered(land, points)             -> a Map, tile to m a point: how far the land that is hit has to go down so that none of it stands over [x, y, z, x, y, z, ...], the points of the roads
-//   thinned(land, t, off, road)       -> the triangles of a tile that lie nowhere more than `off` metres from the land, square to its face, and under a road nowhere more than `road`
+//   thinned(land, t, off, road)       -> the triangles of a tile that lie at no point of it more than `off` metres from the land, square to its face, and under a road nowhere more than `road`: as few as there can be (worldcut.js), and its skirts
 //   underRoads(land, roads)           says of every tile which of its points lie under a road, for thinned
 //   underYards(points)                [x, z, x, z, ...] of the places' yards, told before underRoads: a yard is lifted by nothing where its place stands on it, so the land under it is thinned by no more than LEVEL at any distance
 //   joinFar(list)                     -> the copies of [{ t, m }] (m: what tileMeshes gave) that say `join`, lie in one such square and come in at one distance, joined: [{ mesh, from: [the meshes in it] }]
@@ -21,7 +21,7 @@
 //   drawn(N, g, q)                    -> the way a point N of the triangle q of g.p looks, by the hub's rule: where the face is much steeper than its corners say, the face is believed. The painter asks it, and look/facing.js
 //   painter(land, tiles, S, sheet, n) -> at(u, v): the point of the land that dot shows, { x, y, z, n, cover }, or null where no face uses it (n: dots along the sheet)
 // `land` is what outside/land.js parseLand gives, with that module's indexFor and TILE_N handed in as land.indexFor, land.TILE_N (it is an ES module; this one is not).
-const { KEY } = require('./desertground.js'), { wallsOf, halves } = require('./worldwalls.js');
+const { KEY } = require('./desertground.js'), { wallsOf, halves } = require('./worldwalls.js'), { freeCut } = require('./worldcut.js');
 const SPAN = 7680, DEEP = 3840, HALF = 7680, WALL_NY = Math.cos(50 * Math.PI / 180), HIT_EVERY = 2, FAR_END = 20000;
 
 function sheetsOf() {
@@ -74,7 +74,7 @@ const mesh = (name, g, skin, more) => ({ type: 'mesh', name, skin, sheet: g.shee
   castShadows: false, visible: true, transparent: false, renderable: true, ...more });
 
 // A COPY MAY NOT BE SEEN TO CHANGE. A coarser one leaves out only points without which no place of the land moves more than PIXELS on the screen, seen from where the copy comes in: flat sand
-// goes down to a few triangles, a cliff's edge keeps its own. Taken by every second and fourth point instead, a wall's edge jumps by ten dots of the screen. AT: from how far off a copy is drawn, m from the
+// goes down to a few triangles, a cliff's edge keeps its own. Taken by every second and fourth point instead, a wall's edge jumps by ten dots of the screen. Which points stay: worldcut.js. AT: from how far off a copy is drawn, m from the
 // tile's nearest edge, by the metres between two points of the tile; the game measures from the mesh's middle, so half a diagonal is added. FINEST: m that the first copy may be off, less than a road lies over it
 //   SHADE   the game lays the sun's shadows as far as REACH and past it asks a byte each point carries (look/light.js dark). So a copy that is drawn inside the REACH casts, and one that can be seen past it
 //           is held to the full sun there (far 1), or a wall would go dark at that line; one that never is keeps the sky's own dark (0), and the one between half of either
@@ -90,42 +90,44 @@ function stepsOf(t, reach = 1) {
   return rows.map(({ d, half, join, from }, i) => { const to = i + 1 < rows.length ? rows[i + 1].from : FAR_END; return { from, to, off: t.keep === 'all' ? 0 : d ? PIXELS * seen(d) * DOT : FINEST, road: lift(d), skin: i === 0 || t.keep === 'all' ? 'near' : 'far', far: to + half > REACH ? 1 : i ? 0.5 : 0, casts: from < REACH + half + SHADOWS, half, join }; });
 }
 
-// the land as right triangles halved, each at the middle of its long side: how far every middle point lies from that side, or how much its slope turns there, and never less than the halves' own, so that no gap opens
-const LEVEL = 0.01, offs = new WeakMap(), roadsUnder = new WeakMap(), yardsUnder = new WeakMap(); let yardPoints = [];
+// what the cut (worldcut.js) asks of a tile, once a tile: its heights, the way the land looks at each point (over a tile's edge as well, or two that meet would not keep the same points there), how much sky it sees, what lies on it.
+// SKY: the soft dark is given to the points alone, so it too says where one is wanted
+const LEVEL = 0.01, SKY = 0.02, grounds = new WeakMap(), roadsUnder = new WeakMap(), yardsUnder = new WeakMap(); let yardPoints = [];
 const underYards = (points) => { yardPoints = points; };
-function offOf(land, t) {
-  if (offs.has(t)) return offs.get(t); const T = land.TILE_N, V = T + 1, h = t.h, s = t.step, all = new Float32Array(V * V), road = new Float32Array(V * V), nx = new Float32Array(V * V), nz = new Float32Array(V * V), under = roadsUnder.get(t), yard = yardsUnder.get(t), sum = under && new Uint32Array((V + 1) * (V + 1)), sumY = yard && new Uint32Array((V + 1) * (V + 1));
-  if (T & (T - 1)) throw new Error(`worldland: a tile of ${T} squares cannot be halved to the end`);
-  for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { const a = h[j * V + Math.min(T, i + 1)] - h[j * V + Math.max(0, i - 1)], b = h[Math.min(T, j + 1) * V + i] - h[Math.max(0, j - 1) * V + i], l = Math.hypot(a, 2 * s, b); nx[k] = a / l; nz[k] = b / l; for (const [s2, of] of [[sum, under], [sumY, yard]]) if (s2) s2[(j + 1) * (V + 1) + i + 1] = of[k] + s2[j * (V + 1) + i + 1] + s2[(j + 1) * (V + 1) + i] - s2[j * (V + 1) + i]; }
-  const inIt = (sum, x0, y0, x1, y1) => sum[(y1 + 1) * (V + 1) + x1 + 1] - sum[y0 * (V + 1) + x1 + 1] - sum[(y1 + 1) * (V + 1) + x0] + sum[y0 * (V + 1) + x0] > 0, parents = 2 * T * T - 2;
-  for (let n = parents + 2 * T * T - 1; n >= 0; n--) { let id = n + 2, ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0; if (id & 1) bx = by = cx = T; else ax = ay = cy = T;
-    while ((id >>= 1) > 1) { const mx = (ax + bx) >> 1, my = (ay + by) >> 1; if (id & 1) { bx = ax; by = ay; ax = cx; ay = cy; } else { ax = bx; ay = by; bx = cx; by = cy; } cx = mx; cy = my; }
-    const mx = (ax + bx) >> 1, my = (ay + by) >> 1, A = ay * V + ax, B = by * V + bx, M = my * V + mx, long = Math.hypot(ax - bx, ay - by) * s, dy = Math.abs((h[A] + h[B]) / 2 - h[M]), off = Math.max(dy * long / Math.hypot(long, h[A] - h[B]), Math.hypot((nx[A] + nx[B]) / 2 - nx[M], (nz[A] + nz[B]) / 2 - nz[M]) * long / 5);
-    const box = [Math.min(ax, bx, cx), Math.min(ay, by, cy), Math.max(ax, bx, cx), Math.max(ay, by, cy)];
-    if (off > all[M]) all[M] = off; if (sum && dy > road[M] && inIt(sum, ...box)) road[M] = dy; if (sumY && dy > LEVEL && inIt(sumY, ...box)) road[M] = Infinity;
-    if (n < parents) for (const e of [all, road]) e[M] = Math.max(e[M], e[((ay + cy) >> 1) * V + ((ax + cx) >> 1)], e[((by + cy) >> 1) * V + ((bx + cx) >> 1)]); }
-  const r = { all, road }; offs.set(t, r); return r;
+function groundOf(land, t) {
+  if (grounds.has(t)) return grounds.get(t); const T = land.TILE_N, V = T + 1, h = t.h, s = t.step, nx = new Float32Array(V * V), nz = new Float32Array(V * V), sky = new Float32Array(V * V), n = Math.round(Math.sqrt(land.sky.length)), cell = 2 * HALF / (n - 1);
+  for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) { const x = t.x0 + i * s, z = t.z0 + j * s, a = i > 0 && i < T ? h[k + 1] - h[k - 1] : land.at(x + s, z) - land.at(x - s, z), b = j > 0 && j < T ? h[k + V] - h[k - V] : land.at(x, z + s) - land.at(x, z - s), l = Math.hypot(a, 2 * s, b); nx[k] = -a / l; nz[k] = -b / l;
+    const u = Math.min(n - 1.001, Math.max(0, (x + HALF) / cell)), w = Math.min(n - 1.001, Math.max(0, (z + HALF) / cell)), p = Math.floor(u), q = Math.floor(w), S = land.sky, o = q * n + p; sky[k] = ((S[o] * (1 - u + p) + S[o + 1] * (u - p)) * (1 - w + q) + (S[o + n] * (1 - u + p) + S[o + n + 1] * (u - p)) * (w - q)) / 255; }
+  const g = { T, step: s, h, nx, nz, sky, road: roadsUnder.get(t) || null, yard: yardsUnder.get(t) || null }; grounds.set(t, g); return g;
+}
+const boundOf = (off, road = off) => ({ off, road, level: LEVEL, sky: SKY });
+// A TILE ACROSS THE LINE BETWEEN TWO SHEETS is cut in quarters, and those again, till each ends at the line: a triangle goes to one sheet, and one that reached over the line took its colour there from outside that
+// sheet's ground, from a cliff's as well. Two quarters keep the same points where they meet, as two tiles do
+const between = (from, size, every) => { const k = (from + HALF) / every; return Math.floor(k) + 1 < k + size / every; };
+function cutBetween(g, bound, x0, z0) {
+  const { T, step } = g, V = T + 1, size = T * step; if (!between(x0, size, SPAN) && !between(z0, size, DEEP)) return freeCut(g, bound);
+  if (T % 2) throw new Error(`worldland: a line between two sheets lies inside a square of the tile at ${x0}, ${z0}`); const H = T / 2, W = H + 1, index = [], edges = [0, 1, 2, 3].map(() => new Set());
+  for (const j of [0, H]) for (const i of [0, H]) { const at = (p) => (j + Math.floor(p / W)) * V + i + p % W, part = (A) => A && A.constructor.from({ length: W * W }, (_, p) => A[at(p)]), own = { ...g, T: H }; for (const k of ['h', 'nx', 'nz', 'sky', 'road', 'yard']) own[k] = part(g[k]);
+    const c = cutBetween(own, bound, x0 + i * step, z0 + j * step); for (const p of c.index) index.push(at(p)); c.edges.forEach((l, n) => { if ([!j, j, !i, i][n]) for (const p of l) edges[n].add(at(p)); }); }
+  return { index: Uint16Array.from(index), edges: edges.map((l) => [...l].sort((a, b) => a - b)) };
 }
 function thinned(land, t, off, road = off) {
-  const T = land.TILE_N, V = T + 1, e = offOf(land, t), out = [], edge = [new Set(), new Set(), new Set(), new Set()];   // the points kept along z0, z1, x0, x1, as the skirt has them
-  const go = (ax, ay, bx, by, cx, cy) => { const mx = (ax + bx) >> 1, my = (ay + by) >> 1, M = my * V + mx; if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && (e.all[M] > off || e.road[M] > road)) { go(cx, cy, ax, ay, mx, my); go(bx, by, cx, cy, mx, my); return; }
-    out.push(ay * V + ax, by * V + bx, cy * V + cx); for (const [x, y] of [[ax, ay], [bx, by], [cx, cy]]) { if (y === 0) edge[0].add(x); if (y === T) edge[1].add(x); if (x === 0) edge[2].add(y); if (x === T) edge[3].add(y); } };
-  go(0, 0, T, T, T, 0); go(T, T, 0, 0, 0, T); const at = [(q) => q, (q) => T * V + q, (q) => q * V, (q) => q * V + T];
-  edge.forEach((set, n) => { const l = [...set].sort((a, b) => a - b), s = V * V + n * V; for (let i = 0; i + 1 < l.length; i++) { const a = at[n](l[i]), b = at[n](l[i + 1]), c = s + l[i], d = s + l[i + 1]; if (n === 0 || n === 3) out.push(a, b, c, b, d, c); else out.push(a, c, b, b, c, d); } });
-  return Uint16Array.from(out);
+  const { index, edges } = cutBetween(groundOf(land, t), boundOf(off, road), t.x0, t.z0), T = land.TILE_N, V = T + 1, out = [], of = [(p) => p, (p) => p - T * V, (p) => p / V, (p) => (p - T) / V];   // a skirt hangs from every point an edge keeps, from its own twin further down (land.js meshOf)
+  edges.forEach((l, n) => { const s = V * V + n * V; for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], c = s + of[n](a), d = s + of[n](b); if (n === 0 || n === 3) out.push(a, b, c, b, d, c); else out.push(a, c, b, b, c, d); } });
+  const all = new Uint16Array(index.length + out.length); all.set(index); all.set(out, index.length); return all;
 }
 const BESIDE = 2;   // m past a road's tar that count as under it
 function underRoads(land, roads) {
   const V = land.TILE_N + 1, CELL = 160, where = new Map(); for (const t of land.tiles) for (let j = Math.floor(t.z0 / CELL); j * CELL < t.z0 + t.size; j++) for (let i = Math.floor(t.x0 / CELL); i * CELL < t.x0 + t.size; i++) where.set(`${i},${j}`, t);
   for (const r of roads) { const w = r.w / 2 + BESIDE; for (let k = 1; k < r.p.length; k++) { const [a, b] = [r.p[k - 1], r.p[k]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), seen = new Set(); for (let s = 0; s <= l; s += 20) for (const p of [-w, w]) for (const q of [-w, w]) { const t = where.get(`${Math.floor((a[0] + (b[0] - a[0]) * s / (l || 1) + p) / CELL)},${Math.floor((a[1] + (b[1] - a[1]) * s / (l || 1) + q) / CELL)}`); if (t) seen.add(t); }
     for (const t of seen) { let m = roadsUnder.get(t); if (!m) roadsUnder.set(t, m = new Uint8Array(V * V)); const lim = (v, o) => Math.min(V - 1, Math.max(0, Math.round((v - o) / t.step))), wide = w + t.step; for (let j = lim(Math.min(a[1], b[1]) - wide, t.z0); j <= lim(Math.max(a[1], b[1]) + wide, t.z0); j++) for (let i = lim(Math.min(a[0], b[0]) - wide, t.x0); i <= lim(Math.max(a[0], b[0]) + wide, t.x0); i++) { const x = t.x0 + i * t.step - a[0], z = t.z0 + j * t.step - a[1], u = Math.min(1, Math.max(0, (x * (b[0] - a[0]) + z * (b[1] - a[1])) / (l * l || 1))); if (Math.hypot(x - u * (b[0] - a[0]), z - u * (b[1] - a[1])) <= wide) m[j * V + i] = 1; } } } }
-  for (const t of land.tiles) { offs.delete(t); yardsUnder.delete(t); }
+  for (const t of land.tiles) { grounds.delete(t); yardsUnder.delete(t); }
   for (let o = 0; o < yardPoints.length; o += 2) { const x = yardPoints[o], z = yardPoints[o + 1], t = where.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`); if (!t) continue; let m = yardsUnder.get(t); if (!m) yardsUnder.set(t, m = new Uint8Array(V * V)); const i = Math.floor((x - t.x0) / t.step), j = Math.floor((z - t.z0) / t.step); for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (i + a >= 0 && i + a < V && j + b >= 0 && j + b < V) m[(j + b) * V + i + a] = 1; }
 }
 
-function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, open = null, lower = null } = {}) {
+function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, open = null, lower = null, hitOnly = false } = {}) {
   const box = [t.x0, t.lo - 1.5 - t.step * 1.6, t.z0, t.x0 + t.size, t.hi, t.z0 + t.size];
-  const steps = stepsOf(t, reach).map((p, i) => { const more = { castShadows: p.casts, lodIn: p.from, lodOut: p.to, far: p.far, join: p.join }, near = p.skin === 'near';
+  const steps = (hitOnly ? [] : stepsOf(t, reach)).map((p, i) => { const more = { castShadows: p.casts, lodIn: p.from, lodOut: p.to, far: p.far, join: p.join }, near = p.skin === 'near';
     return [...cut(land, t, p.off ? thinned(land, t, p.off, p.road) : 1, S, near ? (s, wall) => `${wall ? 'wall' : 'floor'}_${s}` : (s) => `far_${s}`, true, open)].map(([key, g]) => pinned(mesh(`LAND_${name}_${key}${i ? `_${i}` : ''}`, g, key.split('_')[0], more), box)); });
   const g = cut(land, t, HIT_EVERY, { ...S, bare: true }, () => 'hit', false, open, lower).get('hit');
   return { steps, near: steps[0], far: steps[steps.length - 1], hit: mesh(`1${KEY}_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
@@ -194,4 +196,4 @@ function drawn(N, g, q) {
   return r.map((v) => v / rl);
 }
 
-module.exports = { pinned, cut, SPAN, WALL_NY, REACH, sheetsOf, stepsOf, tileMeshes, thinned, underRoads, underYards, lowered, joinFar, sealed, painter, drawn };
+module.exports = { groundOf, boundOf, pinned, cut, SPAN, WALL_NY, REACH, sheetsOf, stepsOf, tileMeshes, thinned, underRoads, underYards, lowered, joinFar, sealed, painter, drawn };

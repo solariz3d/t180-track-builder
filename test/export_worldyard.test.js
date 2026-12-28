@@ -21,3 +21,9 @@ test('the tar under a court of a place takes none of the road\'s lift, near or f
   assert.ok(on > 100 && lifted > 50 && by > 20, `${on} on the court, ${lifted} of them lifted before, ${by} by the road`);
 });
 test('each store says where its courts lie', async () => { const { readFileSync } = require('node:fs'); assert.match(readFileSync(require.resolve('../app/home/world/areas/stores/index.js'), 'utf8'), /userData\.courts = /); });
+
+test('a yard that stands in a small copy of the land is no yard at a road, and stays with what it stands in', async () => {
+  const W = await PLACE.openWorld(), { THREE } = W, one = (size) => { const group = new THREE.Group(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 1, 1, 0, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'yard-tar' })); m.scale.setScalar(size); group.add(m); group.updateMatrixWorld(true); return group; };
+  const drawn = (size) => PLACE.drawsOf({ ...W, yards: true }, one(size), { name: 'made up', table: {} }).length;
+  assert.deepEqual([drawn(1), drawn(0.02)], [0, 1]); assert.deepEqual(yardsOf([{ name: 'small', group: one(0.02) }]), []);
+});

@@ -6,8 +6,8 @@
 //   walked(pieces, { at, roads })  -> { floors: [piece], walls: [piece], spots: [x, y, z, ...], levels }     at(x, z): how high the land lies; roads: levelsOf's answer for the roads' points. floors: every floor a car can come to;
 //                                  walls: every steep face within TALL over such a floor. spots: points of those floors over which the land itself does not lie: nothing of the coarse land that is hit may stand there
 //   sided(levels, walls, far)      -> [piece]: what a car runs into there: the far version's steep faces, few and large, but for those that stand in the way where its floor is not the near one's: there and within SIDE
-//                                  of it the near version's own, so that a ramp has its two sides and nothing across it
-//   standing(pieces)               -> those a car can run into. What grows or is blown there gives way, as in the hub: the grass, leaves and paper made in Blender, by the shape's own name, and the leaves a place cuts by hand
+//                                  of it the near version's own, so that a ramp has its two sides and nothing across it. Its crowns are not hit: under them the near version's own trunks are
+//   standing(pieces)               -> those a car can run into. What grows or is blown there gives way, as in the hub: the grass, leaves and paper made in Blender, by the shape's own name, the leaves a place cuts by hand, and whatever moves in the wind (look/wind.js grows): crowns, crops and weeds, never their wood
 //   levelsOf(points)               -> a look-up of the heights in [x, y, z, x, y, z, ...], a square of CELL each
 //   parted(levels, pieces)         -> { squares, most, at }: over how many squares of those floors other pieces' floors lie elsewhere by more than PART, and the worst of them
 //   lost(levels, far, { at, roads }) -> { squares, most, at }: over how many squares a car could stand on the far version and has nothing under it now but land more than ON lower: there it would fall. A ramp is no such place
@@ -15,11 +15,13 @@
 // How it is found: the floors are laid out in squares, each with the heights that lie over one another in it. One starts where a floor lies by the land or by a road, and goes on to every height next to it that is no
 // more than STEP higher or lower, and all the way along one slope, for a hillside rises more than that in a metre: a ramp, a kerb and a rock's back are gone over, a stand's rows, a stair and a roof are not. Walls do not stop the search, so a room is held to be reached when its floor is.
 'use strict';
+const { grows } = require('./look/wind.js');
 const CELL = 1, STEP = 0.3, BY = 1.5, ON = 0.6, TALL = 2.4, UP = 0.7, SIDE = 2, SAME = 0.05, PART = 0.05, DUG = 0.3;   // m. BY, ON: so near the land, or a road, a floor can be driven on to. UP: as worldwrite.js has it. DUG: so far the land may stand over a floor and still be open there
 const keyOf = (x, z) => (Math.floor(x / CELL) + 32768) * 65536 + Math.floor(z / CELL) + 32768;
 
 const GIVES = /-(tuft|litter|bush|melonleaf|herb|reed|rosette|blooms|fruits|sunflower|climber)(-\d+)?$/, LEAVES = /-plain-leaf(-\d+)?$/;   // (a small tree is not among them: its trunk is one shape with its crown)
-const standing = (pieces) => pieces.filter((p) => !(LEAVES.test(p.what || '') || (/^baked-/.test(p.is || '') && GIVES.test(p.what || ''))));
+const sways = (p) => !p.wood && (p.leafCut !== undefined || grows(String(p.is || p.materialKey || '').replace(/\+.*/, '')));   // (a trunk is a piece of its own: worldplace.js woodOf)
+const standing = (pieces) => pieces.filter((p) => !(sways(p) || LEAVES.test(p.what || '') || (/^baked-/.test(p.is || '') && GIVES.test(p.what || ''))));
 
 function levelsOf(points) {
   const cells = new Map(); for (let i = 0; i < points.length; i += 3) { const k = keyOf(points[i], points[i + 2]), y = points[i + 1], l = cells.get(k); if (!l) cells.set(k, [y]); else if (!l.some((v) => Math.abs(v - y) < SAME)) l.push(y); } return cells;
@@ -69,15 +71,19 @@ function walked(pieces, { at, roads = new Map() }) {
   const only = (list) => pieces.map((p, i) => ({ ...p, indices: Uint32Array.from(list[i]) })).filter((p) => p.indices.length); return { floors: only(stay), walls: only(side), spots, levels: cells };
 }
 
+// a far version's plants, in the kit's paint for leaves (app/home/world/areas/stops/parts.js PAINT leaf): balls, ribbons and whole small trees. Leaves stop no car, and what does of them, a trunk, is the near version's
+const LEAFY = /^tinted-546c3c(\+|$)/, crown = (p) => p.is === 'painted' && LEAFY.test(p.materialKey || '');
 function sided(levels, walls, far) {
   const theirs = floorsOf(far), apart = new Map(), set = (k, y) => { const l = apart.get(k); if (!l) apart.set(k, [y]); else if (!l.includes(y)) l.push(y); };
   for (const [k, l] of levels) { const o = theirs.get(k); for (const [y, is] of l) if (is && !(o && o.some((q) => Math.abs(q[0] - y) <= PART))) set(k, y); }
   // which faces have a point within `by` squares of a floor that parts, at a height a car has there
   const near = (list, by, then) => { for (const { q, p, t, v, up } of triangles(list)) { if (up) continue; let is = false; for (const [x, y, z] of strewn(p.positions, ...v)) { const k = keyOf(x, z); for (let i = -by; i <= by && !is; i++) for (let j = -by; j <= by && !is; j++) { const l = apart.get(k + 65536 * i + j); is = !!l && l.some((h) => y > h - (by ? CELL : -STEP) && y < h + TALL); } if (is) break; } then(is, q, p, t, v); } };
-  const out = (list) => { const l = list.map(() => []); return [l, () => list.map((p, i) => ({ ...p, indices: Uint32Array.from(l[i]) })).filter((p) => p.indices.length)]; }, [a, farLeft] = out(far), [b, ownKept] = out(walls), gone = [];
-  near(far, 0, (is, q, p, t, v) => { if (is) gone.push([p, v]); else a[q].push(p.indices[t], p.indices[t + 1], p.indices[t + 2]); });
+  const out = (list) => { const l = list.map(() => []); return [l, () => list.map((p, i) => ({ ...p, indices: Uint32Array.from(l[i]) })).filter((p) => p.indices.length)]; }, [a, farLeft] = out(far), [b, ownKept] = out(walls), gone = [], crowns = [];
+  near(far, 0, (is, q, p, t, v) => { if (crown(p)) crowns.push([p, v]); else if (is) gone.push([p, v]); else a[q].push(p.indices[t], p.indices[t + 1], p.indices[t + 2]); });
   // where a far face was taken away the near version's stands for all of it
   for (const [p, v] of gone) for (const [x, y, z] of strewn(p.positions, ...v)) { const l = levels.get(keyOf(x, z)); if (l) for (const [h, is] of l) if (is && y > h - CELL && y < h + TALL) set(keyOf(x, z), h); }
+  // under a crown that was taken away, on the floor below it, its own trunk
+  for (const [p, v] of crowns) for (const [x, y, z] of strewn(p.positions, ...v)) { const l = levels.get(keyOf(x, z)); let under = -Infinity; if (l) for (const [h, is] of l) if (is && h <= y + CELL && h > under) under = h; if (under > -Infinity) set(keyOf(x, z), under); }
   near(walls, SIDE, (is, q, p, t) => { if (is) b[q].push(p.indices[t], p.indices[t + 1], p.indices[t + 2]); }); return [...farLeft(), ...ownKept()];
 }
 
@@ -97,7 +103,7 @@ function lost(levels, far, { at, roads }) {
 const count = (l) => l.reduce((s, p) => s + p.indices.length / 3, 0);
 function metOf(near, far, { at, roads, most }) {
   const { floors, walls, spots, levels } = walked(near, { at, roads }); if (!far || count(near) <= most) return { met: near, spots, said: null };
-  const met = [...floors, ...sided(levels, walls, far)]; return { met, spots, said: { triangles: count(near), floors: count(floors), kept: count(met), parted: parted(levels, far), lost: lost(levels, far, { at, roads }) } };
+  const met = [...floors, ...sided(levels, walls, far)], bare = far.filter((p) => !crown(p)); return { met, spots, said: { triangles: count(near), floors: count(floors), kept: count(met), parted: parted(levels, bare), lost: lost(levels, bare, { at, roads }) } };
 }
 
-module.exports = { metOf, standing, walked, sided, levelsOf, parted, lost, STEP, TALL };
+module.exports = { LEAFY, metOf, standing, walked, sided, levelsOf, parted, lost, STEP, TALL };

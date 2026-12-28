@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { writeKn5 } = require('../src/export/kn5write.js');
+const { writeKn5, writeKn5To } = require('../src/export/kn5write.js');
 const { validateScene, SceneError } = require('../src/export/scene.js');
 const { readKn5 } = require('../tools/kn5.cjs');
 
@@ -239,4 +239,11 @@ test('validateScene refuses a prop with 5 floats', () => refuses((s) => { s.mate
 test('writeKn5 validates first: a bad scene throws SceneError, and no bytes come back', () => {
   const s = smallScene(); meshNodes(s)[1].indices = new Uint16Array([0, 1, 9]);
   assert.throws(() => writeKn5(s), (e) => e instanceof SceneError && e.code === 'INDEX_OUT_OF_RANGE');
+});
+
+test('a scene written straight into a file has the bytes of the one built in memory, also when it is larger than what waits for the disk', () => {
+  const nv = 60000, P = Array.from({ length: 3 * nv }, (_, i) => Math.sin(i) * 50), N = Array.from({ length: 3 * nv }, (_, i) => (i % 3 === 1 ? 1 : 0)), UV = Array.from({ length: 2 * nv }, (_, i) => (i * 7 % 101) / 101), idx = Array.from({ length: nv }, (_, i) => i);
+  const scene = { textures: [{ name: 'a.dds', data: Buffer.alloc((1 << 24) + 5, 7) }], materials: [{ name: 'm', shader: 'ksPerPixel', alphaBlend: 0, alphaTested: false, depthMode: 0, props: [{ name: 'ksDiffuse', value: [0.5] }], samplers: [{ name: 'txDiffuse', slot: 0, texture: 'a.dds' }] }], root: { type: 'dummy', name: 'root', matrix: I16, children: [mesh('1ROAD_a', 0, P, N, UV, idx), marker('AC_START_0', 30, [1, 2, 3]), ...Array.from({ length: 8 }, (_, k) => mesh(`big${k}`, 0, P, N, UV, idx))] } };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kn5to-')), file = path.join(dir, 'a.kn5');
+  try { writeKn5To(scene, file); const whole = writeKn5(scene); assert.ok(whole.length > 2 * (1 << 24)); assert.ok(fs.readFileSync(file).equals(whole)); } finally { fs.rmSync(dir, { recursive: true }); }
 });

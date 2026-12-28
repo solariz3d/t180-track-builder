@@ -1,4 +1,5 @@
 // kn5write.js: writeKn5(scene) -> Buffer, an Assetto Corsa .kn5 at version 5 ("sc6969").
+//              writeKn5To(scene, file): the same bytes into a file as they are made, for a scene too large to be held twice more in memory.
 // The byte layout follows AcTools' Kn5Writer.cs (Ms-PL, github.com/gro-ove/actools, AcTools/Kn5File); the GPL
 // exporters were reference only. tools/kn5.cjs reads it back (test/kn5write.test.js), and blackbox's kn5 reader too.
 //
@@ -18,7 +19,7 @@
 // Strings are an int32 BYTE length and UTF-8 bytes.
 // A mesh with 0 triangles is refused by validateScene: the format could encode it, but it has no bounding sphere to
 // write and nothing says AC loads one.
-const { validateScene } = require('./scene.js');
+const fs = require('node:fs'), { validateScene } = require('./scene.js');
 
 class Out {
   constructor() { this.parts = []; }
@@ -28,6 +29,14 @@ class Out {
   f32(v) { const b = Buffer.alloc(4); b.writeFloatLE(v); this.parts.push(b); }
   str(s) { const b = Buffer.from(s, 'utf8'); this.i32(b.length); this.parts.push(b); }
   done() { return Buffer.concat(this.parts); }
+}
+
+// the same, with no more than HELD bytes waiting for the disk
+const HELD = 1 << 24;
+class FileOut extends Out {
+  constructor(fd) { super(); this.fd = fd; this.held = 0; }
+  raw(b) { this.parts.push(b); this.held += b.length; if (this.held > HELD) this.flush(); }
+  flush() { const b = Buffer.concat(this.parts); this.parts = []; this.held = 0; for (let at = 0; at < b.length;) at += fs.writeSync(this.fd, b, at, b.length - at); }
 }
 
 function tangents(P, N, UV, I) {
@@ -102,9 +111,8 @@ function writeNode(out, n) {
   out.u8(n.renderable ? 1 : 0);
 }
 
-function writeKn5(scene) {
+function writeAll(out, scene) {
   validateScene(scene);
-  const out = new Out();
   out.raw(Buffer.from('sc6969', 'latin1'));
   out.i32(5);
   out.i32(scene.textures.length);
@@ -125,7 +133,9 @@ function writeKn5(scene) {
     for (const s of m.samplers) { out.str(s.name); out.i32(s.slot); out.str(s.texture); }
   }
   writeNode(out, scene.root);
-  return out.done();
+  return out;
 }
+const writeKn5 = (scene) => writeAll(new Out(), scene).done();
+function writeKn5To(scene, file) { const fd = fs.openSync(file, 'w'); try { writeAll(new FileOut(fd), scene).flush(); } finally { fs.closeSync(fd); } }
 
-module.exports = { writeKn5, tangents };
+module.exports = { writeKn5, writeKn5To, tangents };

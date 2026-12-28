@@ -2,14 +2,18 @@
 // byte for byte, what they were.
 //
 // FALLING WATER THAT STANDS STILL is part of a place's own file, and water that moves would hide inside it. So such a file is dried: a copy takes its name, in which the triangles that lie on the hub's falling water have no size.
-// Every point, name and length in it stays, so whatever else belongs to the file (the soft dark, streaming) fits it as before. The file itself waits beside it under another name, KEPT, and gets its own back.
+// Every point, name and length in it stays, so whatever else belongs to the file (the soft dark, streaming) fits it as before. The file itself waits outside the folder, for the game
+// never reads it and it is as large as the copy: in a folder beside the track's, of the same name with KEPT after it, or where `spares` says, and then the record in the track says where and of which track they are:
+// a copy of the track has the same record, and would take the first one's away. Folders laid before that have it in themselves, as <file>.still, and
+// are taken out the same way.
 //
 //   layModels(text, names) -> text      models.ini with the models named after its own
 //   takeModels(text) -> { text, names } names: what was laid in; [] where nothing was
 //   layIni(text or null) -> text        ext_config.ini with a line that takes in SETTINGS, and one for the street lamps, STREET, unless the track lights its own; null: there is no such file
 //   takeIni(text) -> text or null       null: there was no such file
-//   layFolder(from, folder) -> names    from: what writeFx (worldfx.js) wrote. What was laid in before is taken out first
-//   takeFolder(folder) -> names
+//   layFolder(from, folder, { spares }) -> names    from: what writeFx (worldfx.js) wrote. What was laid in before is taken out first
+//   takeFolder(folder, { spares }) -> names         spares: a folder that has them, for a copy of the track that was brought elsewhere without them: they are copied out of it and stay there. Where one is missing it throws, and nothing has been changed
+//   sparesOf(folder) -> the folder a track's spares lie in unless something else is said
 // THE PLAIN CARS of the hall and the ring (STOOD) are taken out of the world's own files in the same way, since here each is a thing by itself that can turn and make room.
 //   dry(kn5, wet, only) -> n            the triangles emptied in the bytes handed in; wet: [x, y, z, ...] the points of the hub's falling water, in the world's metres; only: a pattern the name of what they wear must fit.
 //                                       WORN has it for a file whose water hangs a hand off its stone, or the stone would go with it
@@ -51,21 +55,25 @@ function dry(b, wet, only = null) {
 // a folder's files may be second names of files elsewhere: a text is put down as a new file under the old name, never written into the old one
 const put = (file, data) => { const t = `${file}.new`; fs.writeFileSync(t, data); fs.renameSync(t, file); }, read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'latin1') : null), bytes = (t) => Buffer.from(t, 'latin1');
 const set = (from, to) => { try { fs.linkSync(from, to); } catch (e) { if (!['EXDEV', 'EPERM', 'ENOTSUP', 'EMLINK', 'EISDIR', 'UNKNOWN'].includes(e.code)) throw e; fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL); } };
+const sparesOf = (dir) => path.resolve(dir) + KEPT;
 const places = (dir) => ({ models: path.join(dir, 'models.ini'), ext: path.join(dir, 'extension'), ini: path.join(dir, 'extension/ext_config.ini'), list: path.join(dir, 'extension', LIST) });
 
-function takeFolder(dir) {
+function takeFolder(dir, { spares = null } = {}) {
   const at = places(dir), models = read(at.models); if (models === null) throw new Error(`fx: ${dir} is no track folder: it has no models.ini`); const m = takeModels(models), ini = read(at.ini), list = read(at.list), tidy = () => { if (fs.existsSync(at.ext) && !fs.readdirSync(at.ext).length) fs.rmdirSync(at.ext); };
+  const own = list === null ? { models: m.names, beside: [SETTINGS, STREET], dried: [] } : JSON.parse(list), lies = own.spares && own.spares.of === path.resolve(dir) ? own.spares.at : sparesOf(dir), dried = (own.dried || []).map((n) => path.basename(n)), spareOf = (n) => [spares && path.join(path.resolve(spares), n), path.join(lies, n), path.join(dir, n + KEPT)].find((f) => f && fs.existsSync(f));
+  // the two texts are written last when it is laid in and first when it is taken out: while one of them has its block every spare must be there, and with neither a file without one was never touched
+  const gone = m.names.length || (ini !== null && split(ini).inside) ? dried.filter((n) => !spareOf(n)) : []; if (gone.length) throw new Error(`fx: ${gone.join(', ')} of ${dir} cannot be given back: not in ${spares ? path.resolve(spares) : lies}. Say where with spares; nothing was changed`);
   for (const f of [at.models, at.ini, at.list]) if (fs.existsSync(`${f}.new`)) fs.unlinkSync(`${f}.new`); if (!m.names.length && list === null) { tidy(); return []; }
-  const own = list === null ? { models: m.names, beside: [SETTINGS, STREET], dried: [] } : JSON.parse(list); if (m.names.length) put(at.models, bytes(m.text)); if (ini !== null) { const t = takeIni(ini); if (t === null) fs.unlinkSync(at.ini); else if (t !== ini) put(at.ini, bytes(t)); }
-  for (const n of own.dried || []) { const f = path.join(dir, path.basename(n)); if (fs.existsSync(`${f}.new`)) fs.unlinkSync(`${f}.new`); if (fs.existsSync(f + KEPT)) fs.renameSync(f + KEPT, f); }
-  for (const f of [...own.models.map((n) => path.join(dir, path.basename(n))), ...own.beside.map((n) => path.join(at.ext, path.basename(n))), at.list]) if (fs.existsSync(f)) fs.unlinkSync(f); tidy(); return own.models;
+  if (m.names.length) put(at.models, bytes(m.text)); if (ini !== null) { const t = takeIni(ini); if (t === null) fs.unlinkSync(at.ini); else if (t !== ini) put(at.ini, bytes(t)); }
+  for (const n of dried) { const f = path.join(dir, n), was = spareOf(n); if (fs.existsSync(`${f}.new`)) fs.unlinkSync(`${f}.new`); if (!was) continue; if (spares && path.dirname(was) === path.resolve(spares)) { fs.copyFileSync(was, `${f}.new`); fs.renameSync(`${f}.new`, f); } else fs.renameSync(was, f); }
+  for (const f of [...own.models.map((n) => path.join(dir, path.basename(n))), ...own.beside.map((n) => path.join(at.ext, path.basename(n)))]) if (fs.existsSync(f)) fs.unlinkSync(f); if (fs.existsSync(lies) && !fs.readdirSync(lies).length) fs.rmdirSync(lies); if (fs.existsSync(at.list)) fs.unlinkSync(at.list); tidy(); return own.models;
 }
-function layFolder(from, dir) {
-  const own = JSON.parse(fs.readFileSync(path.join(from, LIST), 'utf8')), still = read(path.join(from, STILL)), wet = still === null ? {} : JSON.parse(still), cars = read(path.join(from, STOOD)), stood = cars === null ? {} : JSON.parse(cars); takeFolder(dir); const at = places(dir), models = layModels(read(at.models), own.models), ini = layIni(read(at.ini)), files = [...own.models.map((n) => [path.join(from, n), path.join(dir, n)]), ...own.beside.map((n) => [path.join(from, n), path.join(at.ext, n)])];
+function layFolder(from, dir, { spares = null } = {}) {
+  const own = JSON.parse(fs.readFileSync(path.join(from, LIST), 'utf8')), still = read(path.join(from, STILL)), wet = still === null ? {} : JSON.parse(still), cars = read(path.join(from, STOOD)), stood = cars === null ? {} : JSON.parse(cars); takeFolder(dir); const at = places(dir), lies = spares ? path.resolve(spares) : sparesOf(dir), models = layModels(read(at.models), own.models), ini = layIni(read(at.ini)), files = [...own.models.map((n) => [path.join(from, n), path.join(dir, n)]), ...own.beside.map((n) => [path.join(from, n), path.join(at.ext, n)])];
   for (const [a, b] of files) { if (!fs.existsSync(a)) throw new Error(`fx: ${a} is not there`); if (fs.existsSync(b)) throw new Error(`fx: the track has a ${path.basename(b)} of its own`); }   // all is asked before anything is changed
-  const dried = [...new Set([...Object.keys(wet), ...Object.keys(stood)])].filter((n) => fs.existsSync(path.join(dir, n))); for (const n of dried) if (fs.existsSync(path.join(dir, n + KEPT))) throw new Error(`fx: ${n + KEPT} is there already, and nothing says why`);
-  fs.mkdirSync(at.ext, { recursive: true }); put(at.list, JSON.stringify({ ...own, dried }));   // the record first: a lay-in that is cut off can be taken out like a whole one
+  const dried = [...new Set([...Object.keys(wet), ...Object.keys(stood)])].filter((n) => fs.existsSync(path.join(dir, n))); for (const n of dried) for (const f of [path.join(dir, n + KEPT), path.join(lies, n)]) if (fs.existsSync(f)) throw new Error(`fx: ${f} is there already, and nothing says why`);
+  fs.mkdirSync(at.ext, { recursive: true }); put(at.list, JSON.stringify({ ...own, dried, ...(spares ? { spares: { at: lies, of: path.resolve(dir) } } : {}) }));   // the record first: a lay-in that is cut off can be taken out like a whole one
   try { for (const n of dried) { const b = fs.readFileSync(path.join(dir, n)); if (wet[n] && !dry(b, wet[n], WORN[n])) throw new Error(`fx: no falling water was found in ${n}: it is of another world than these`); if (stood[n] && !dry(b, stood[n])) throw new Error(`fx: no plain car was found in ${n}: it is of another world than these`); fs.writeFileSync(path.join(dir, `${n}.new`), b); } } catch (e) { takeFolder(dir); throw e; }
-  for (const n of dried) { const f = path.join(dir, n); fs.renameSync(f, f + KEPT); fs.renameSync(`${f}.new`, f); } for (const [a, b] of files) set(a, b); put(at.ini, bytes(ini)); put(at.models, bytes(models)); return own.models;
+  if (dried.length) fs.mkdirSync(lies, { recursive: true }); for (const n of dried) { const f = path.join(dir, n); fs.renameSync(f, path.join(lies, n)); fs.renameSync(`${f}.new`, f); } for (const [a, b] of files) set(a, b); put(at.ini, bytes(ini)); put(at.models, bytes(models)); return own.models;
 }
-module.exports = { layModels, takeModels, layIni, takeIni, dry, layFolder, takeFolder, SETTINGS, STREET, STILL, STOOD, KEPT, LIST };
+module.exports = { layModels, takeModels, layIni, takeIni, dry, layFolder, takeFolder, sparesOf, SETTINGS, STREET, STILL, STOOD, KEPT, LIST };

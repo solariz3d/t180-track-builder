@@ -69,6 +69,12 @@ function listen(THREE) {
   return (m) => { const rows = m && m.worn && m.worn.rows; if (!rows) return null; const out = rows.map((at) => { let best = null; for (const r of seen) if (r.at === at && (!best || Math.abs(r.before - m.id) < Math.abs(best.before - m.id))) best = r; return best && best.colour; }); return out.length && out.every(Boolean) ? out : null; };
 }
 
+// THE WORLD STANDS STILL WHILE IT IS READ. What blows or turns in it goes by the time from one frame to the next, or by the calendar, so what was written depended on the moment: a windsock hung another way each time, and what a
+// car can reach beside it was counted otherwise. A frame here has the same moment as every other.
+// AND IT IS READ ONCE IT HAS COME TO REST: some places make what an eye there sees a few pieces a frame, and were read half made after nine. ENOUGH frames in which nothing that is shown changed; FIRST at the first visit to a
+// place, for what is made there one a frame and does not show itself
+const MOMENT = 1e9, DAY = Date.UTC(2026, 11, 21, 18), ENOUGH = 9, FIRST = 90, MOST = 20000, stand = (frame) => { const now = Date.now; performance.now = () => MOMENT; Date.now = () => DAY; try { return frame(); } finally { delete performance.now; Date.now = now; } };
+
 async function openWhole({ say = () => {} } = {}) {
   page(); const W0 = await PLACE.openWorld(), { THREE } = W0, coloursOf = listen(THREE), load = (f) => import(`${WORLD}/${f}`);
   const DESERT = await load('outside/desert.js'), MADE = await load('outside/made.js'), GROUND = await load('outside/ground.js'), LAND = await load('outside/land.js'), FILE = await load('outside/landfile.js'), ASK = await load('outside/made_ask.js'), HUB = await load('hub/stand.js'), PLAN = await load('areas/plan.js'), STOPS = await load('areas/stops/index.js'), SIZES = await load('hub/sizes.js'), RING = await load('ringlayout.js'), PLAIN = await load('roadside/ring/cars_plain.js'), LOOP = await load('roadside/ring/cars.js'), { CARS } = await load('roadside/ring/loop.js'), { KIND } = await load('roadside/ring/marble.js');
@@ -84,15 +90,17 @@ async function openWhole({ say = () => {} } = {}) {
 
   // the eye sees all round it, so whatever chooses by what is in its picture leaves nothing out
   const eye = new THREE.OrthographicCamera(-2e4, 2e4, 2e4, -2e4, -2e4, 2e4); eye.fov = 50; eye.updateProjectionMatrix();
-  const put = (x, y, z) => { eye.position.set(x, y, z); eye.lookAt(x, y, z - 1); eye.updateMatrixWorld(true); }, beat = () => { record.frames++; scene.onBeforeRender(renderer, scene, eye, null); };
+  const put = (x, y, z) => { eye.position.set(x, y, z); eye.lookAt(x, y, z - 1); eye.updateMatrixWorld(true); }, beat = () => { record.frames++; stand(() => scene.onBeforeRender(renderer, scene, eye, null)); };
   let on = true; put(0, 2, 0); const go = () => { if (on) { beat(); setTimeout(go, 4); } }; go();
   try { await hub.build({ breathe: desert.breathe, compile: desert.compile }); say('the hub stands'); await desert.areas.come(); } finally { on = false; }
   const failed = { ...desert.areas.info().failed, ...desert.areas.stops().failed }; say(`${places.length} places stand`);
-  const look = async (x, y, z) => { put(x, y, z); beat(); desert.areas.nearAt([x, y, z], true); await desert.areas.settled(); for (let i = 0; i < 9; i++) beat(); };   // 9: some show all they have for the first few frames
+  const shown = () => { let h = 0; scene.traverseVisible((o) => { if (o.isMesh) h = (Math.imul(h, 31) + o.id * 13 + o.geometry.id * 7 + (o.isInstancedMesh ? o.count : o.geometry.isInstancedBufferGeometry && Number.isFinite(o.geometry.instanceCount) ? o.geometry.instanceCount : 0)) | 0; }); return h; };
+  const restful = (patience) => { for (let was = shown(), same = 0, n = 0; same < patience; n++) { if (n > MOST) throw new Error('worldwhole: what is shown never comes to rest'); beat(); const is = shown(); same = is === was ? same + 1 : 0; was = is; } };
+  const look = async (x, y, z, patience = ENOUGH) => { put(x, y, z); beat(); desert.areas.nearAt([x, y, z], true); await desert.areas.settled(); restful(patience); };
   for (const p of places) if (group !== p.group.parent) throw new Error(`worldwhole: ${p.name} is not in the desert`);
 
   // how near a place shows its full version: a place may say so itself and not in the plan, so it is asked by walking away from it
-  for (const p of places) { const f = p.place.footprint || {}; p.group.updateMatrixWorld(true); p.middle = new THREE.Vector3(f.cx || 0, 0, f.cz || 0).applyMatrix4(p.group.matrixWorld).toArray(); const [x, y, z] = p.middle; await look(x, y + 2, z); p.side = all()[p.name].side; p.sides = p.side === 'near';
+  for (const p of places) { const f = p.place.footprint || {}; p.group.updateMatrixWorld(true); p.middle = new THREE.Vector3(f.cx || 0, 0, f.cz || 0).applyMatrix4(p.group.matrixWorld).toArray(); const [x, y, z] = p.middle; await look(x, y + 2, z, FIRST); p.side = all()[p.name].side; p.sides = p.side === 'near';
     if (p.sides) { const isNear = (d) => { put(x, y + d, z); beat(); return all()[p.name].side === 'near'; }; let lo = 2, hi = 12000; if (isNear(hi)) p.sides = false; else { for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; put(x, y + 20000, z); beat(); if (isNear(m)) lo = m; else hi = m; } p.swap = Math.round(lo); } }
     if (!p.sides) p.swap = p.place.swap || 0; }
   say('every place has been seen near and far');
