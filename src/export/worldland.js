@@ -123,9 +123,9 @@ function underRoads(land, roads) {
   for (let o = 0; o < yardPoints.length; o += 2) { const x = yardPoints[o], z = yardPoints[o + 1], t = where.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`); if (!t) continue; let m = yardsUnder.get(t); if (!m) yardsUnder.set(t, m = new Uint8Array(V * V)); const i = Math.floor((x - t.x0) / t.step), j = Math.floor((z - t.z0) / t.step); for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (i + a >= 0 && i + a < V && j + b >= 0 && j + b < V) m[(j + b) * V + i + a] = 1; }
 }
 
-function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, open = null, lower = null } = {}) {
+function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, open = null, lower = null, hitOnly = false } = {}) {
   const box = [t.x0, t.lo - 1.5 - t.step * 1.6, t.z0, t.x0 + t.size, t.hi, t.z0 + t.size];
-  const steps = stepsOf(t, reach).map((p, i) => { const more = { castShadows: p.casts, lodIn: p.from, lodOut: p.to, far: p.far, join: p.join }, near = p.skin === 'near';
+  const steps = (hitOnly ? [] : stepsOf(t, reach)).map((p, i) => { const more = { castShadows: p.casts, lodIn: p.from, lodOut: p.to, far: p.far, join: p.join }, near = p.skin === 'near';
     return [...cut(land, t, p.off ? thinned(land, t, p.off, p.road) : 1, S, near ? (s, wall) => `${wall ? 'wall' : 'floor'}_${s}` : (s) => `far_${s}`, true, open)].map(([key, g]) => pinned(mesh(`LAND_${name}_${key}${i ? `_${i}` : ''}`, g, key.split('_')[0], more), box)); });
   const g = cut(land, t, HIT_EVERY, { ...S, bare: true }, () => 'hit', false, open, lower).get('hit');
   return { steps, near: steps[0], far: steps[steps.length - 1], hit: mesh(`1${KEY}_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };

@@ -134,9 +134,9 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     return { key, tell }; };
   // a colour somebody named for it (worldwhole.js named), unless the list here knows better
   const nameOf = (own, both, clear, o, m) => { const k = keyOf(o, m, both, clear); if (own.is) k.key = own.is; if (k.key === 'heliostat' || READ.some(([re, c]) => Array.isArray(c) && re.test(k.key))) return k; const full = `named-${hex(own.colour)}${both ? '+both' : ''}${clear ? '+clear' : ''}`; return { key: k.key, tell: (n) => { if (n !== k.key && READ.some(([re, c]) => Array.isArray(c) && re.test(n))) return k.tell(n); table[full] = table[full] || { colour: own.colour, from: own.from }; return full; } }; };
-  const nearMirrors = new Set(); if (!far) group.traverse((o) => { const a = o.isInstancedMesh && o.geometry.attributes.aMir; if (a && /^heliostat(-plain)?-(?!grass|stones)/.test(o.name)) for (let i = 0; i < o.count; i++) nearMirrors.add(a.getZ(i)); });
+  const nearMirrors = new Set(); if (!far) group.traverse((o) => { const a = o.isInstancedMesh && o.geometry.attributes.aMir; if (a && /^heliostat(-plain)?-(?!grass|stones)/.test(o.name)) for (let i = 0, q = new THREE.Matrix4(); i < o.count; i++) { o.getMatrixAt(i, q); if (q.determinant() !== 0) nearMirrors.add(a.getZ(i)); } });   // (a list with none in it still has one, of no size, with the number of whichever mirror was in it last)
   const take = (o) => {
-    if (W.yards && YARD.IS.test(o.material.name || '')) return;   // it goes over with the roads
+    if (W.yards && YARD.atRoad(o)) return;   // it goes over with the roads
     const g = o.geometry, m = Array.isArray(o.material) ? o.material[0] : o.material, many = g.isInstancedBufferGeometry, count = o.isInstancedMesh ? o.count : many ? g.instanceCount : 1, what = `${place ? `${place}: ` : ''}${o.name || m.name || 'a piece'}`;
     if (!g.attributes.position || !count) return; const wears = wearsOf(W, o, m), names = wears ? [m.name || ''] : [o.name, m.name || ''], tris = Math.floor((g.index ? g.index.count : g.attributes.position.count) / 3) * count; let water = false;
     const softly = m.blending === THREE.CustomBlending && m.blendSrc === THREE.OneFactor && m.blendDst === THREE.OneMinusSrcAlphaFactor;

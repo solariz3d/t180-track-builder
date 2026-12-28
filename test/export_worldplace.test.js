@@ -76,3 +76,10 @@ test('in the whole world lamp glass is solid and warm and says what it is; lit a
   const table = {}, leftOut = [], p = piecesOf(drawsOf({ ...W, told: () => null }, g, { table, leftOut })); assert.deepEqual(p.map((q) => [q.what, q.is]), [['post-lampglass', 'lampglass']]); assert.ok(table[p[0].materialKey].colour[0] > table[p[0].materialKey].colour[2]); assert.deepEqual(leftOut.map((q) => q.what).sort(), ['plant-steam', 'sheet-glow', 'tower-beacon']);
   assert.equal(drawsOf(W, g).length, 0, 'the nine places by themselves stay as they were');
 });
+
+test('a near list with no mirror in it leaves every mirror of the field its slab', async () => {
+  const W = await openWorld(), { THREE } = W, group = new THREE.Group(), geo = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3)); return g; };
+  const many = (name, sizes, numbers) => { const g = geo(); g.setAttribute('aMir', new THREE.InstancedBufferAttribute(new Float32Array(numbers.flatMap((n) => [0, 0, n])), 3)); const o = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), sizes.length); sizes.forEach((s, i) => o.setMatrixAt(i, new THREE.Matrix4().makeScale(s, s, s))); o.name = name; group.add(o); };
+  many('heliostats-slabs', [1, 1, 1], [0, 1, 2]); many('heliostat-steel', [0], [2]); const slabs = () => drawsOf(W, group, { name: 'made up', table: {} }).find((d) => /slabs/.test(d.what)).runs[0].at.length;
+  assert.equal(slabs(), 3); many('heliostat-plain-steel', [1], [1]); assert.equal(slabs(), 2);
+});
