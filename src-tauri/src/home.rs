@@ -16,7 +16,7 @@
 //            why (`matched`: "id", "tag", "name", "pin"). On D (L319, read only): 24 of 211 car folders by id, the same 24 by these rows.
 //   a proto: a car from before the T-180s, listed with them but marked (`proto`: true, matched "proto"), so the page can give it a place of its own.
 //            BOTH the folder id has "proto" as a whole part between underscores AND its ui_car.json has the tag "WRL". Either alone is not enough:
-//            other cars are called proto something, and other cars carry the tag. A copy under a longer folder name is found by the same rule. An id
+//            other cars are called proto something, and other cars carry the tag. A copy of one under a longer folder name is left out (is_copy). An id
 //            with t180 in it is a T-180 whatever else it says.
 //   a novice: the car made for beginners, marked the same way (`novice`: true, matched "novice"), for its own place. BOTH the folder id has "s125" as a whole
 //            part between underscores AND its ui_car.json has the tag "WRL": it calls itself a Sports-125 and nowhere a T-180.
@@ -225,13 +225,21 @@ pub fn read_track(dir: &Path, id: &str, pins: &[&str]) -> Option<Track> {
     })
 }
 
+/// A second folder of a proto that is there itself: that one's id with an ending of its own ("x_proto_d1" beside "x_proto"). `_active` is no copy: the page pairs it with its car.
+fn is_copy(id: &str, protos: &[String]) -> bool {
+    let id = id.to_lowercase();
+    !id.ends_with("_active") && protos.iter().any(|p| id.strip_prefix(p.as_str()).is_some_and(|rest| rest.starts_with('_')))
+}
+
 /// The T-180 cars and tracks under `root`'s content folder. No root: ac_root null and both lists empty. A root with no content
 /// folder lists nothing (not an error: the page shows the empty state).
 pub fn scan(root: Option<&Path>, pins: &[&str], car_pins: &[&str]) -> Scan {
     let Some(root) = root else { return Scan { ac_root: None, cars: Vec::new(), tracks: Vec::new(), cm_found: None } };
     let content = root.join("content");
-    let cars = sub_dirs(&content.join("cars")).into_iter()
+    let mut cars: Vec<Car> = sub_dirs(&content.join("cars")).into_iter()
         .filter_map(|id| read_car(&content.join("cars").join(&id), &id, car_pins)).collect();
+    let protos: Vec<String> = cars.iter().filter(|c| c.proto).map(|c| c.id.to_lowercase()).collect();
+    cars.retain(|c| !(c.proto && is_copy(&c.id, &protos)));
     let tracks = sub_dirs(&content.join("tracks")).into_iter()
         .filter_map(|id| read_track(&content.join("tracks").join(&id), &id, pins)).collect();
     Scan { ac_root: Some(s(root)), cars, tracks, cm_found: None }
@@ -615,11 +623,12 @@ mod tests {
     }
 
     #[test]
-    fn a_proto_is_listed_and_marked_and_a_car_with_only_half_of_the_rule_is_not_listed() {
+    fn a_proto_is_listed_and_marked_and_a_copy_of_it_or_a_car_with_only_half_of_the_rule_is_not() {
         let d = tmp("protos"); let c = d.join("content").join("cars");
         let car = |id: &str, json: &str| put(&c.join(id).join("ui").join("ui_car.json"), json);
         car("aa_proto_one", r#"{"name":"One","tags":["race","WRL"]}"#);
         car("aa_proto_one_d1", r#"{"name":"One again","tags":["race"," wrl "]}"#);
+        car("aa_proto_one_active", r#"{"name":"One, active","tags":["WRL"]}"#);
         car("bb_proto_says", r#"{"name":"A T-180 before its time","tags":["WRL"]}"#);
         car("cc_t180_proto", r#"{"name":"Mine","tags":["WRL"]}"#);
         car("dd_proto_gt", r#"{"name":"Proto GT","tags":["race"]}"#);         // no tag
@@ -628,7 +637,7 @@ mod tests {
         car("gg_proto_junk", r##"{"tags": ["WRL""##);                           // cannot be read, so nothing says it is one
         fs::create_dir_all(c.join("hh_proto_bare")).unwrap();
         let got: Vec<(String, bool)> = scan(Some(&d), &[], &[]).cars.iter().map(|c| (c.id.clone(), c.proto)).collect();
-        assert_eq!(got, vec![("aa_proto_one".to_string(), true), ("aa_proto_one_d1".into(), true), ("bb_proto_says".into(), true), ("cc_t180_proto".into(), false)]);
+        assert_eq!(got, vec![("aa_proto_one".to_string(), true), ("aa_proto_one_active".into(), true), ("bb_proto_says".into(), true), ("cc_t180_proto".into(), false)]);
         let _ = fs::remove_dir_all(&d);
     }
 
