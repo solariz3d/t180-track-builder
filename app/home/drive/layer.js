@@ -55,21 +55,26 @@ const ERR = {   // launch.rs's kinds, each in words (moved from page.js, L315)
 
 // the mode's markup: the builder's controls only (buttons, fields, selects, the drop-down menu, the field rows), laid out by drive.css
 const MARKUP = `
-<section class="dm-panel dm-pick" aria-label="car and track">
-  <div class="dm-obj">
-    <div class="lab">Car</div><span class="disp dm-name" data-k="car-name">No car</span>
-    <div class="dm-row"><div class="picker"><span>Skin</span><span class="pick" data-k="skin"><span class="pick-one"></span><details class="more" hidden><summary aria-label="skin"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="skin"></div></div></details></span></div>
-      <details class="more chooser" data-k="car-choose"><summary title="pick another car">Change car</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details></div>
-    <span class="dm-meta" data-k="car-meta"></span>
+<section class="dm-panel dm-result" data-k="result" aria-label="the last result" aria-live="polite" hidden></section>
+<section class="dm-panel dm-first" data-k="first" aria-label="first run" hidden>
+  <span class="lab">First run</span><span class="disp big">Welcome to the T-180 Hub</span>
+  <p data-k="first-found"></p>
+  <p>Pick a car, a track and a session in the bar along the bottom, then press DRIVE (Ctrl+G). Content Manager starts Assetto Corsa with that race, and the result comes back here.</p>
+  <div class="row"><button data-k="first-ok">Got it</button></div>
+</section>
+<section class="dm-panel dm-dock" aria-label="the race">
+<section class="dm-pick" aria-label="car and track">
+  <div class="dm-obj dm-car">
     <div class="dm-engine" data-k="engine" role="group" aria-label="the engine" hidden></div>
+    <div class="dm-two">
+      <details class="more chooser" data-k="car-choose" data-list="car-rows"><summary title="pick another car, or its skin"><span class="disp dm-name" data-k="car-name">No car</span> ▴</summary><div class="more-menu"><div class="picker"><span>Skin</span><span class="pick" data-k="skin"><span class="pick-one"></span><details class="more" hidden><summary aria-label="skin"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="skin"></div></div></details></span></div><div class="menu-rows" role="listbox" aria-label="cars" data-k="car-rows"></div></div></details>
+      <span class="dm-meta" data-k="car-meta"></span>
+    </div>
   </div>
-  <div class="dm-obj">
-    <div class="lab">Track</div><span class="disp dm-name" data-k="track-name">No track</span>
+  <div class="dm-obj dm-track">
     <div class="dm-shot" data-k="track-shot" hidden></div>
-    <div class="dm-row"><div class="picker"><span>Layout</span><span class="pick" data-k="layout"><span class="pick-one"></span><details class="more" hidden><summary aria-label="layout"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="layout"></div></div></details></span></div>
-      <details class="more chooser" data-k="track-choose"><summary title="pick another T-180 track">Change track</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="tracks" data-k="track-rows"></div></div></details></div>
-    <span class="dm-meta" data-k="track-meta"></span>
-  </div>
+    <div class="dm-two">
+      <details class="more chooser" data-k="track-choose" data-list="track-rows"><summary title="pick another T-180 track, or its layout"><span class="disp dm-name" data-k="track-name">No track</span> ▴</summary><div class="more-menu"><div class="picker"><span>Layout</span><span class="pick" data-k="layout"><span class="pick-one"></span><details class="more" hidden><summary aria-label="layout"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="layout"></div></div></details></span></div>
   <div class="dm-line" aria-label="your driving" aria-live="polite">
     <span class="dm-stat" title="your best lap in this car on this track"><span class="lab">Best</span><span class="disp v" data-k="st-best">–</span></span>
     <span class="dm-stat" data-k="st-track-w" title="the best lap on this track, any car"><span class="lab">Track best</span><span class="disp v" data-k="st-track">–</span></span>
@@ -77,19 +82,16 @@ const MARKUP = `
     <span class="dm-stat" title="how far you have driven this track"><span class="lab">On track</span><span class="disp v" data-k="st-trk">–</span></span>
   </div>
   <p class="dm-meta" data-k="st-why"></p>
+      <div class="menu-rows" role="listbox" aria-label="tracks" data-k="track-rows"></div></div></details>
+      <span class="dm-meta" data-k="track-meta"></span>
+    </div>
+  </div>
 </section>
-<section class="dm-panel dm-result" data-k="result" aria-label="the last result" aria-live="polite" hidden></section>
-<section class="dm-panel dm-first" data-k="first" aria-label="first run" hidden>
-  <span class="lab">First run</span><span class="disp big">Welcome to the T-180 Hub</span>
-  <p data-k="first-found"></p>
-  <p>Pick a car and a track at the top left and the session at the top right, then press DRIVE (Ctrl+G). Content Manager starts Assetto Corsa with that race, and the result comes back here.</p>
-  <div class="row"><button data-k="first-ok">Got it</button></div>
-</section>
-<section class="dm-panel dm-session" aria-label="the session">
+<section class="dm-session" aria-label="the session">
   <div class="modes" role="group" aria-label="session">
     <button class="mode" data-mode="practice">Practice</button><button class="mode" data-mode="hotlap">Hotlap</button><button class="mode" data-mode="race">Race</button>
   </div>
-  <div class="pickers">
+  <details class="more" data-k="session-fold" data-list="none"><summary title="the length, the ghost, the laps and the opponents, the car and the rules">Options ▴</summary><div class="more-menu"><div class="pickers">
     <div class="picker" data-for="practice"><span>Length</span><div class="num"><label class="ck"><input type="checkbox" data-k="untimed"> no length</label><input type="number" data-k="minutes" min="1" max="240" aria-label="minutes"><span class="dim">min</span></div></div>
     <div class="picker" data-for="hotlap"><span>Ghost car</span><div class="num"><label class="ck"><input type="checkbox" data-k="ghost"> race it</label><label class="ck"><input type="checkbox" data-k="ghostNoRecord"> do not record</label></div></div>
     <div class="picker" data-for="hotlap"><span>Ghost lead</span><div class="num"><input type="number" data-k="ghostAdvantage" min="0" max="5" step="0.1" aria-label="ghost car advantage"><span class="dim">s</span></div></div>
@@ -109,8 +111,9 @@ const MARKUP = `
       <div class="picker"><span>Penalties</span><div class="num"><label class="ck"><input type="checkbox" data-k="penalties"> on</label></div></div>
     </div></div></details>
   </div>
+  </div></details>
 </section>
-<section class="dm-panel dm-cond" aria-label="conditions">
+<section class="dm-cond" aria-label="conditions"><details class="more" data-k="cond-fold" data-list="none"><summary title="the hour, the weather, the track, the air, the road and the wind"><span class="dm-two"><span data-k="cond-one"></span><span class="dm-meta" data-k="cond-two"></span></span></summary><div class="more-menu">
   <div class="cell dm-wide"><span class="lab">Time</span><div class="level"><input type="range" data-k="time" min="0" max="1435" step="5" aria-label="time of day"><output class="disp" data-k="time-v"></output></div></div>
   <div class="cell picker"><span class="lab">Weather</span><span class="pick" data-k="weather"><span class="pick-one"></span><details class="more" hidden><summary aria-label="weather"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="weather"></div></div></details></span></div>
   <div class="cell picker"><span class="lab">Track state</span><span class="pick" data-k="trackState"><span class="pick-one"></span><details class="more" hidden><summary aria-label="track state"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="track state"></div></div></details></span></div>
@@ -120,21 +123,21 @@ const MARKUP = `
     <div class="picker"><span>Speed</span><div class="num"><input type="number" data-k="windMin" min="0" max="35" step="0.1" aria-label="wind from"><span class="dim">to</span><input type="number" data-k="windMax" min="0" max="35" step="0.1" aria-label="wind to"><span class="dim">km/h</span></div></div>
     <div class="picker"><span>From</span><div class="num"><input type="number" data-k="windDirection" min="0" max="359" step="1" aria-label="wind direction"><span class="dim">°</span><i class="dm-arrow" data-k="wind-arrow" aria-hidden="true"></i></div></div>
   </div></div></details></div>
-</section>
-<section class="dm-panel dm-go go" aria-label="drive">
+</div></details></section>
+<section class="dm-go go" aria-label="drive">
   <div class="dm-presets">
-    <details class="more" data-k="presets"><summary title="keep this choice, or bring one back">Presets ▾</summary><div class="more-menu">
+    <details class="more" data-k="presets"><summary title="keep this choice, or bring one back">Presets ▴</summary><div class="more-menu">
       <div class="dm-save"><input type="text" data-k="preset-name" placeholder="preset name" maxlength="80" aria-label="preset name"><button data-k="preset-save" title="keep the car, track, session and conditions under this name in the hub">Save preset</button></div>
       <div class="menu-rows" role="listbox" aria-label="presets" data-k="preset-rows"></div>
       <div class="actions"><button data-k="preset-file" title="save this choice as a file you can send; it goes to your Downloads folder">Save to a file…</button><button data-k="preset-open" title="bring back a preset file someone sent you">Open a file…</button><button data-k="preset-delete" title="remove the kept preset whose name is typed above; a file you saved stays">Delete</button></div>
       <input type="file" data-k="preset-input" accept=".json,application/json" hidden>
     </div></details>
-    <button class="dm-walk" data-k="walk" title="walk round the hub on foot; Esc brings you back" hidden>Walk around</button>
-    <span class="dm-meta" data-k="preset-say" role="status"></span>
+    <button class="dm-walk" data-k="walk" title="walk around the hub on foot; Esc brings you back" hidden>Walk</button>
   </div>
-  <div class="checker" aria-hidden="true"></div>
-  <button id="drive" data-k="drive" title="Content Manager starts Assetto Corsa with this race (Ctrl+G)"><span class="disp">DRIVE</span></button>
-  <div class="hint"><span data-k="drive-hint"></span><span>Ctrl+G</span></div>
+  <div class="dm-press"><div class="checker" aria-hidden="true"></div>
+  <button id="drive" data-k="drive" title="Content Manager starts Assetto Corsa with this race (Ctrl+G)"><span class="disp">DRIVE</span></button></div>
+  <div class="hint"><span data-k="preset-say" role="status"></span><span data-k="drive-hint"></span></div>
+</section>
 </section>
 <div class="dm-keys">W A S D walk · Shift jog · Space jump · Ctrl crouch, at a jog slide · Esc back</div>
 <div class="dm-take" data-k="take" role="status"></div>
@@ -245,17 +248,18 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   const picks = ['skin', 'layout', 'weather', 'trackState'].map((k) => $(k).querySelector('details'));
   for (const d of picks) d.addEventListener('toggle', () => { if (d.open) pictures(d.querySelector('.menu-rows')); });
   $('track-choose').addEventListener('toggle', () => { if ($('track-choose').open) pictures($('track-rows')); });
-  const menus = [...picks, $('car-choose'), $('track-choose'), $('presets'), $('grid-fold'), $('rules-fold'), $('wind-fold')];
+  const menus = [...picks, $('car-choose'), $('track-choose'), $('presets'), $('session-fold'), $('grid-fold'), $('rules-fold'), $('cond-fold'), $('wind-fold')];
+  const listOf = (d) => (d.dataset.list ? $(d.dataset.list) : d.querySelector('.menu-rows'));   // a menu's own list, not that of a menu inside it
   for (const d of menus) {
-    d.addEventListener('toggle', () => { if (!d.open) return; for (const o of menus) if (o !== d) o.open = false; const r = d.querySelector('.menu-row[aria-selected="true"]') || d.querySelector('.menu-row, input'); if (r) r.focus(); });
-    const list = d.querySelector('.menu-rows');
+    d.addEventListener('toggle', () => { if (!d.open) { for (const o of menus) if (o !== d && d.contains(o)) o.open = false; return; } for (const o of menus) if (o !== d && !o.contains(d)) o.open = false; const at = d.dataset.list ? listOf(d) : d, r = at && (at.querySelector('.menu-row[aria-selected="true"]') || at.querySelector('.menu-row, input')); if (r) r.focus(); });
+    const list = listOf(d);
     if (list) list.addEventListener('keydown', (e) => {
-      const list = [...d.querySelectorAll('.menu-row')], i = list.indexOf(doc.activeElement);
+      const list = [...listOf(d).querySelectorAll('.menu-row')], i = list.indexOf(doc.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.length) list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus(); }
       else if (e.key === 'Enter' && i >= 0) { e.preventDefault(); list[i].click(); }
     });
   }
-  const onEsc = (e) => { if (e.key === 'Escape') for (const d of menus) if (d.open) { d.open = false; d.querySelector('summary').focus(); } };
+  const onEsc = (e) => { if (e.key === 'Escape') { const open = menus.filter((d) => d.open), d = open.find((x) => !open.some((o) => o !== x && x.contains(o))); if (d) { d.open = false; d.querySelector('summary').focus(); } } };
   const onOutside = (e) => { for (const d of menus) if (d.open && !d.contains(e.target)) d.open = false; };
   doc.addEventListener('keydown', onEsc, true);
   doc.addEventListener('pointerdown', onOutside, true);
@@ -278,7 +282,8 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     $('car-name').textContent = car ? car.name : 'No car';
     $('car-meta').textContent = proto && protoWaits ? (novice ? 'Getting it ready…' : 'Getting the protos ready…') : car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
     $('track-name').textContent = track ? track.name : 'No track'; trackShot(track, layout);
-    $('track-meta').textContent = track ? [`${track.layouts.length} layout${track.layouts.length === 1 ? '' : 's'}`, layout && layout.length, layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : null].filter(Boolean).join(' · ') : '';
+    $('track-meta').textContent = track ? [track.layouts.length > 1 && layout ? layout.name : null, layout && layout.length].filter(Boolean).join(' · ') : '';
+    $('track-meta').title = layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : '';
   }
   const nameOf = (id) => (home.findCar(id) || [...home.state.protos, ...home.state.novices].find((c) => c.id === id) || {}).name || id;
   const focused = (e) => doc.activeElement === e;
@@ -332,6 +337,9 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     val('windMin', o.windMin); val('windMax', o.windMax); val('windDirection', o.windDirection);
     $('wind-arrow').style.transform = `rotate(${o.windDirection}deg)`;
     $('wind-sum').textContent = `${o.windMax > 0 ? `${o.windMin === o.windMax ? o.windMax : `${o.windMin}–${o.windMax}`} km/h from ${o.windDirection}°` : 'Calm'} ▾`;
+    const words = (list, id) => (list.find((x) => x.id === id) || {}).name || '';
+    $('cond-one').textContent = [r.time, words(H().WEATHERS, r.weather), `${o.airTemp} °C`].filter(Boolean).join(', ');
+    $('cond-two').textContent = `${words(D().TRACK_STATES, o.trackState)}, ${o.windMax > 0 ? `wind ${o.windMax} km/h` : 'calm'} ▴`;
     const cm = ds.cm, from = $('airTemp').closest('.cell');
     from.title = cm.status === 'done' ? 'from your Content Manager\'s Quick Drive' : cm.status === 'error' || cm.status === 'unavailable' ? `Content Manager's values were not read: ${cm.error}` : '';
   }
@@ -339,6 +347,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     const s = ds.stats, lap = H().lapText, carName = nameOf;
     const reading = s.status === 'reading';
     $('st-best').textContent = reading ? '…' : s.best ? lap(s.best.ms) : '–';
+    if (!reading && s.best) $('track-meta').textContent = [$('track-meta').textContent, `best ${lap(s.best.ms)}`].filter(Boolean).join(', ');   // painted after the choice, each time
     $('st-track').textContent = reading ? '…' : s.trackBest ? lap(s.trackBest.ms) : '–';
     $('st-track-w').title = s.trackBest && s.trackBest.car ? `the best lap on this track, in ${carName(s.trackBest.car)}` : 'the best lap on this track, any car';
     $('st-car').textContent = reading ? '…' : km(s.drivenCar);
