@@ -61,7 +61,7 @@
 (function () {
 'use strict';
 
-const { checkShots, poseOf, measuresOf } = typeof module !== 'undefined' && module.exports ? require('./idleplace.js') : window.T180IdlePlace;
+const { checkShots, poseOf, ridden, measuresOf } = typeof module !== 'undefined' && module.exports ? require('./idleplace.js') : window.T180IdlePlace;
 const unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const lerp = (a, b, w) => a + (b - a) * w;
 const blend = (p, q, w) => ({ pos: p.pos.map((x, i) => lerp(x, q.pos[i], w)), dir: unit(p.dir.map((x, i) => lerp(x, q.dir[i], w))), fov: lerp(p.fov, q.fov, w) });
@@ -88,7 +88,7 @@ function cutBreaks(a, b, dirOf) {
   const bad = [], p = a.shot, q = b.shot;
   if (p.kind === 'wide' && q.kind === 'wide') bad.push('two wides');
   if (p.kind === 'close' && q.kind === 'close') bad.push('two closes');
-  if (Math.abs(rankOf(p.lens) - rankOf(q.lens)) < LENS_STEPS && !(degBetween(dirOf(a, 1), dirOf(b, 0)) > TURN_DEG)) bad.push('no turn');
+  if (Math.abs(rankOf(p.lensTo || p.lens) - rankOf(q.lens)) < LENS_STEPS && !(degBetween(dirOf(a, 1), dirOf(b, 0)) > TURN_DEG)) bad.push('no turn');
   return bad;
 }
 
@@ -266,7 +266,7 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
       }
       if (t >= cur.shot.dur && nxt) { const was = cur; t -= was.shot.dur; cur = nxt; cur.dipIn = !!cur.shot.dip; dark = cur.dipIn ? 0 : null; took(cur); S.show(cur); S.drop(was); cue(); }
       else if (t >= cur.shot.dur + HOLD_S) { input(); return frame(0, hub, exposure); }   // nothing became ready: the camera goes back
-      const s = cur.shot; let pose = poseOf(s, Math.min(1, t / s.dur), cur.ctx, m), ex = base * Math.pow(2, evOf(s)) * dipOf(t);
+      const s = cur.shot, u = Math.min(1, t / s.dur); let pose = poseOf(s, u, s.ride ? ridden(s, u, cur.ctx, C.at(cur.car === null ? C.chosen() : cur.car, 0)) : cur.ctx, m), ex = base * Math.pow(2, evOf(s)) * dipOf(t);
       if (eased && tRun < T.ENTRY_S) { const w = ease(tRun / T.ENTRY_S); pose = blend(from, pose, w); ex = lerp(base, ex, w); }
       last = { ...pose, exposure: ex }; return s.out && s.dip && !(eased && tRun < T.ENTRY_S) ? { ...last, near: s.air * NEAR } : last;
     }

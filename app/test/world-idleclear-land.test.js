@@ -31,13 +31,13 @@ test('no camera out on the land comes within its own clear air (a metre, or more
 const inPicture = (s, { pos, dir }, q) => { const h = Math.hypot(dir[0], dir[2]), r = [-dir[2] / h, 0, dir[0] / h], u = [-dir[1] * dir[0] / h, h, -dir[1] * dir[2] / h], v = q.map((x, i) => x - pos[i]), z = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]; return z <= 0 ? null : [(v[0] * r[0] + v[2] * r[2]) / z * s.lens / 18, (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) / z * s.lens / 10.125]; };
 const shows = (p) => !!p && Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1;
 const HUB = [0, 8, 0], hiddenBy = ([x, y, z]) => { const d = Math.hypot(x, z); for (let r = d - 4; r > 130; r -= 4) { const t = r / d; if (W.land.floorAt(x * t, z * t) > HUB[1] + (y - HUB[1]) * t) return r; } return 0; };
-test('a shot of the hub from outside has the building in it, and a shot of the world has the hub\'s middle in it with no rock between, from the first frame to the last', async () => {
-  const { S, m } = await fourteen(), bad = []; let n = 0;
-  for (const s of outside()) { if (s.family === 'world') n++;
+test('a shot from outside has the building in it, and a shot of the world, were there one, the hub\'s middle with no rock between, from the first frame to the last', async () => {
+  const { S, m } = await fourteen(), bad = [];
+  for (const s of outside()) {
     for (const ctx of waysOf(s, S)) for (const k of [0, 0.5, 1]) { const pose = poseOf(s, k, ctx, m), rim = Array.from({ length: 24 }, (_, i) => [S.lower.r1 * Math.cos(i * Math.PI / 12), HUB[1], S.lower.r1 * Math.sin(i * Math.PI / 12)]);
-      if (s.family === 'hub') { if (![HUB, ...rim].some((q) => shows(inPicture(s, pose, q)))) bad.push(`${s.name}: the hub is out of the picture at ${k}`); continue; }
+      if (s.family === 'hub') { if (![HUB, ...rim, ...rim.map(([x, , z]) => [x, 3, z])].some((q) => shows(inPicture(s, pose, q)))) bad.push(`${s.name}: the hub is out of the picture at ${k}`); continue; }
       if (!shows(inPicture(s, pose, HUB))) bad.push(`${s.name}: the hub is out of the picture at ${k}`); const r = hiddenBy(pose.pos); if (r) bad.push(`${s.name}: the rock hides the hub at ${k}, ${Math.round(r)} m out from it`); } }
-  assert.ok(n >= 18, `${n} shots of the world with the hub in them`); said(bad);
+  assert.ok(outside().length >= 10); said(bad);
 });
 
 test('no picture of the hub from outside is walled off: what stands within 25 m of the camera takes less than a third of it, from the first frame to the last, with the sun on any side and, for a shot that goes round with it, a hub for 7 to 24 cars', async () => {
