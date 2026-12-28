@@ -116,6 +116,15 @@ const deckShade = (half) => { const q = abs(vec2(positionLocal.x, positionLocal.
 const footprint = () => uniform(new THREE.Vector2(0.01, 0.01)).onObjectUpdate(({ object }) => (object && object.userData.half) || undefined);
 const shaded = (rgb) => rgb.mul(mix(float(1), deckShade(footprint()), stepN(0.5, normalWorld.y)));
 
+/** what decides a material's shader and pipeline, by three's own rule (RenderObject.getMaterialCacheKey, vendor/three: look there at an upgrade): two materials with the same key
+ * draw with the same one. A number counts as nought or not, a texture by how it is sampled; a node is told by itself, which three does not ask for */
+const ENUMS = new Set(['side', 'shadowSide', 'blending', 'combine', 'normalMapType', 'depthFunc']), NOT_ITS = /^(is[A-Z]|_listeners$|(visible|version|uuid|name|opacity|userData|iridescenceThicknessRange)$)/;
+export function shaderKey(geo, m) {
+  const say = (k, v) => (v === null || v === undefined ? '-' : typeof v === 'number' ? (ENUMS.has(k) ? String(v) : v !== 0 ? '1' : '0') : typeof v !== 'object' ? String(v)
+    : v.isTexture ? `{${[v.mapping, v.channel, v.magFilter, v.minFilter, v.wrapS, v.wrapT, v.wrapR, v.colorSpace]}}` : v.isNode ? `{node ${v.id}}` : '{}');
+  return [m.type, m.customProgramCacheKey(), ...Object.keys(m).filter((k) => !NOT_ITS.test(k)).sort().map((k) => `${k}:${say(k, m[k])}`), ...Object.keys(geo.attributes).sort().map((k) => `${k}/${geo.attributes[k].itemSize}`), !!geo.index].join();
+}
+
 // the mirror for a world drawn on og's decks: { out(k, height) -> a deck's outputNode, blur(level), size(scale), soft(spread), also(meshes, on), tick(), warm(), state(), join(group), cast (show/cast.js) }. ctx: the core's (og.build's)
 // height: a node, how high over the deck stands what a point of it mirrors, m. A polished top is sharp where the tyre meets it and softer with height: soft(spread) says by how much, in
 // metres of blur for a metre of height (0: the same everywhere, by blur's level alone). also: more than the cars in it (a bay's light bars), made ready as a car's material is
@@ -165,7 +174,12 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
     try { const r = drawMirror.call(this, frame); if (none) clear.add(cam); else clear.delete(cam); this.textureNode.value = calmDown(this.getRenderTarget(this.getVirtualCamera(cam))); return r; } finally { for (const o of hid) o.visible = true; s.matrixWorldAutoUpdate = walk; s.backgroundNode = bg; s.background = bgTex; renderer.setClearColor(clearWas, a); }
   };
 
-  const ready = new WeakSet(), queued = new WeakSet();
+  // A CAR THAT CHANGES ITS PICTURES STAYS IN THE MIRROR: its full set is new materials with the shaders of the small one, and waiting for a compile of its own, in one line with the
+  // places outside, left the car without its reflection for as long. So a material whose shader the mirror has already (shaderKey) is ready at once. kinds: key -> how many living
+  // materials hold it, for the pipeline goes with the last of them
+  const ready = new WeakSet(), queued = new WeakSet(), kinds = new Map(); let adopted = 0;
+  const holds = (key, m) => { kinds.set(key, (kinds.get(key) || 0) + 1); ready.add(m); const off = () => { m.removeEventListener('dispose', off); const n = kinds.get(key) - 1; if (n) kinds.set(key, n); else kinds.delete(key); }; m.addEventListener('dispose', off); };
+  const take = (geo, m) => { if (queued.has(m)) return; queued.add(m); const key = shaderKey(geo, m); if (kinds.has(key)) { holds(key, m); adopted++; } else pending.push([geo, m, key]); };
   let pending = [], running = null, tagged = false, joined = 0, failed = 0;
   const tagLights = () => { if (tagged) return; tagged = true; scene.traverse((o) => { if (o.isLight) o.layers.enable(MIRROR.LAYER); }); };
   // both forms of a car mesh's material (the core's meshReach gives the lit one and its unlit copy); the mesh left wearing the one it wore
@@ -180,7 +194,7 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
       for (const [geo, m] of batch) { const x = new THREE.Mesh(geo, m); x.frustumCulled = false; x.layers.set(MIRROR.LAYER); g.add(x); }
       g.updateMatrixWorld(true);
       await renderer.compileAsync(g, vcam, scene);
-    }).then(() => { for (const [, m] of batch) ready.add(m); joined += batch.length; },
+    }).then(() => { for (const [, m, key] of batch) holds(key, m); joined += batch.length; },
       (e) => { failed += batch.length; console.error(`the turntables' mirror could not make ${batch.length} car materials ready: ${e && e.message}`); })
       .then(() => { running = null; return compile(); });
     return running;
@@ -190,21 +204,19 @@ function makeMirror({ renderer, scene, camera, slots, meshReach, W, y }) {
   const visit = () => {   // each car mesh in the mirror's layer once its material is ready for it, out of it until then
     for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) {
       if (!mesh.isMesh) continue;
-      if (ready.has(mesh.material)) { mesh.layers.enable(MIRROR.LAYER); continue; }
-      mesh.layers.disable(MIRROR.LAYER);
-      if (queued.has(mesh.material)) continue;
-      for (const m of forms(mesh)) if (!queued.has(m)) { queued.add(m); pending.push([mesh.geometry, m]); }
+      if (!queued.has(mesh.material)) for (const m of forms(mesh)) take(mesh.geometry, m);
+      if (ready.has(mesh.material)) mesh.layers.enable(MIRROR.LAYER); else mesh.layers.disable(MIRROR.LAYER);
     }
   };
   // meshes that are not a car's: in the mirror's layer once their materials are ready for it, and only while they are wanted
   let wanted = false; const also = (meshes, on) => { wanted = !!on; for (const o of meshes) if (!wanted) o.layers.disable(MIRROR.LAYER); return wanted ? make(meshes.map((o) => [o.geometry, o.material])).then((all) => { if (all && wanted) { for (const o of meshes) o.layers.enable(MIRROR.LAYER); short = null; } return all; }) : Promise.resolve(true); };
   const tick = () => { tagLights(); visit(); compile(); };
   // materials made ready for the mirror before any mesh wears them (a car's full pictures, ahead of an idle shot): [geometry, material] pairs -> true once all are
-  const make = (pairs) => { tagLights(); for (const [geo, m] of pairs) if (!queued.has(m)) { queued.add(m); pending.push([geo, m]); } return Promise.resolve(compile()).then(() => pairs.every(([, m]) => ready.has(m))); };
+  const make = (pairs) => { tagLights(); for (const [geo, m] of pairs) take(geo, m); return Promise.resolve(compile()).then(() => pairs.every(([, m]) => ready.has(m))); };
   // (the core sets W.restDone just after it calls the ring's warm, so one tick is let pass before it is read: read at once it is empty, and only the first cars are made ready)
   const warm = async () => { tagLights(); await null; if (W.restDone) await W.restDone; visit(); while (pending.length || running) await compile(); visit(); };
   const state = () => { let cars = 0, inMirror = 0; for (const sl of slots) if (sl.placed) for (const mesh of sl.placed.children) if (mesh.isMesh) { cars++; if (mesh.layers.isEnabled(MIRROR.LAYER)) inMirror++; }
-    return { layer: MIRROR.LAYER, scale: base.resolutionScale, blur: level.value, spread: spread.value, lean, passed: short ? short.map((o) => o.name || o.type) : null, cars, inMirror, joined, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
+    return { layer: MIRROR.LAYER, scale: base.resolutionScale, blur: level.value, spread: spread.value, lean, passed: short ? short.map((o) => o.name || o.type) : null, cars, inMirror, joined, adopted, failed, pending: pending.length, size: [rt.width, rt.height], drawn: base.hasOutput }; };
   return { out, blur: (l) => { level.value = l; }, size: (k) => { base.resolutionScale = k; }, soft: (k) => { spread.value = k; }, also, tick, warm, state, make, join, cast, lean: (yes) => { if (yes !== undefined) lean = !!yes; return lean; } };
 }
 
