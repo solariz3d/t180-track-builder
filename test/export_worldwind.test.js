@@ -1,9 +1,10 @@
 // export_worldwind.test.js: node --test test/export_worldwind.test.js. What grows moves in the game's wind (src/export/look/wind.js), and nothing else does.
 const test = require('node:test'), assert = require('node:assert/strict');
 const WIND = require('../src/export/look/wind.js'), { openLook } = require('../src/export/look/index.js'), { ddsLevel } = require('../src/texture/dds.js'), { piecesOf } = require('../src/export/worldplace.js');
-const leafOf = (look, is, wood) => WIND.wear(look, 'place_x', is, look.wear('leaf', [0.1, 0.2, 0.05]).name, wood), of = (look, name) => look.materials().find((m) => m.name === name), mesh = (material, lodIn) => ({ name: 'm', material, lodIn });
+const leafOf = (look, is, wood) => WIND.wear(look, 'place_x', is, look.wear('leaf', [0.1, 0.2, 0.05]).name, wood, true), of = (look, name) => look.materials().find((m) => m.name === name), mesh = (material, lodIn) => ({ name: 'm', material, lodIn });
 
-test('a plant\'s leaves wear the shader the patch moves', () => { const look = openLook(); assert.equal(of(look, leafOf(look, 'farm-leaf')).shader, 'ksGrass'); });
+test('unasked, no plant wears the shader the patch hides on a track without grass settings', () => { for (const is of ['plant', 'farm-leaf', 'stops-brush', 'hub-green-a']) { const look = openLook(), name = look.wear('leaf', [0.1, 0.2, 0.05]).name; assert.equal(WIND.wear(look, 'place_x', is, name), name, is); assert.ok(look.materials().every((m) => m.shader !== 'ksGrass'), is); } });
+test('asked to move, a plant\'s leaves wear the shader the patch moves', () => { const look = openLook(); assert.equal(of(look, leafOf(look, 'farm-leaf')).shader, 'ksGrass'); });
 test('its wood does not', () => { const look = openLook(); assert.equal(of(look, leafOf(look, 'plant', true)).shader, 'ksPerPixel'); });
 test('what hangs, and what is only painted green, stands', () => { for (const is of ['dam-beard', 'dam-beards', 'town-green', 'side-sheet-green']) { const look = openLook(); assert.equal(leafOf(look, is), 'look_leaf', is); } });
 test('the moving leaves\' picture has no holes, or every plant would be gone', () => { const look = openLook(); leafOf(look, 'plant'); WIND.settle(look, 'place_x', []); const pic = look.textures().find((t) => t.name === 'place_x_leaves.dds'); assert.ok(pic);
