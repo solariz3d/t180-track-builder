@@ -71,8 +71,8 @@ function freeCut(g, bound) {
   function measure(k) {
     const a = P[3 * k], b = P[3 * k + 1], c = P[3 * k + 2], ax = a % V, ay = (a / V) | 0, bx = b % V - ax, by = ((b / V) | 0) - ay, cx = c % V - ax, cy = ((c / V) | 0) - ay, d = bx * cy - cx * by; most = 0; spotted = -1;
     if (d) { const lay = (A) => { const e = A[b] - A[a], f = A[c] - A[a]; return [(e * cy - f * by) / d, (f * bx - e * cx) / d]; }, [hx, hy] = lay(h), [px, py] = lay(nx), [qx, qy] = lay(nz), [sx, sy] = lay(sky), flat = perOff / Math.sqrt(1 + (hx * hx + hy * hy) / step / step), far = Math.max(bx * bx + by * by, cx * cx + cy * cy, (bx - cx) ** 2 + (by - cy) ** 2) * (step / TURN * perOff) ** 2;
-      for (let y = Math.max(Math.min(0, by, cy), 1 - ay), y1 = Math.min(Math.max(0, by, cy), T - 1 - ay); y <= y1; y++) { let lo = Infinity, hi = -Infinity; const cut = (x0, y0, x1, y1) => { if (y0 === y1) { if (y === y0) { lo = Math.min(lo, x0, x1); hi = Math.max(hi, x0, x1); } return; } if (y < Math.min(y0, y1) || y > Math.max(y0, y1)) return; const x = x0 + (y - y0) * (x1 - x0) / (y1 - y0); if (x < lo) lo = x; if (x > hi) hi = x; }; cut(0, 0, bx, by); cut(bx, by, cx, cy); cut(cx, cy, 0, 0);
-        for (let x = Math.max(Math.ceil(lo - 1e-9), 1 - ax), x1 = Math.min(Math.floor(hi + 1e-9), T - 1 - ax); x <= x1; x++) { const p = (ay + y) * V + ax + x; if (p === a || p === b || p === c) continue; const up = Math.abs(h[a] + hx * x + hy * y - h[p]); let e = Math.max(up * flat, Math.abs(sky[a] + sx * x + sy * y - sky[p]) * perSky); if (road && road[p]) e = Math.max(e, up * perRoad); if (yard && yard[p]) e = Math.max(e, up * perYard); const u = nx[a] + px * x + py * y - nx[p], w = nz[a] + qx * x + qy * y - nz[p], turn = (u * u + w * w) * far; if (turn > e * e) e = Math.sqrt(turn); if (e > most) { most = e; spotted = p; } } }
+      for (let y = Math.min(0, by, cy), y1 = Math.max(0, by, cy); y <= y1; y++) { let lo = Infinity, hi = -Infinity; const cut = (x0, y0, x1, y1) => { if (y0 === y1) { if (y === y0) { lo = Math.min(lo, x0, x1); hi = Math.max(hi, x0, x1); } return; } if (y < Math.min(y0, y1) || y > Math.max(y0, y1)) return; const x = x0 + (y - y0) * (x1 - x0) / (y1 - y0); if (x < lo) lo = x; if (x > hi) hi = x; }; cut(0, 0, bx, by); cut(bx, by, cx, cy); cut(cx, cy, 0, 0);
+        for (let x = Math.ceil(lo - 1e-9), x1 = Math.floor(hi + 1e-9); x <= x1; x++) { const p = (ay + y) * V + ax + x; if (p === a || p === b || p === c) continue; const rim = ax + x === 0 || ax + x === T || ay + y === 0 || ay + y === T, up = Math.abs(h[a] + hx * x + hy * y - h[p]); let e = Math.max(up * flat, Math.abs(sky[a] + sx * x + sy * y - sky[p]) * perSky); if (road && road[p]) e = Math.max(e, up * perRoad); if (yard && yard[p]) e = Math.max(e, up * perYard); const u = nx[a] + px * x + py * y - nx[p], w = nz[a] + qx * x + qy * y - nz[p], turn = (u * u + w * w) * far; if (!rim && turn > e * e) e = Math.sqrt(turn); if (e > most) { most = e; spotted = p; } } }
       side(a, b); side(b, c); side(c, a); }
     worst[k] = most; where[k] = spotted; if (spot[k] === undefined) { spot[k] = heap.length; heap.push(k); } settle(k);
   }
@@ -91,10 +91,10 @@ function freeCut(g, bound) {
       relink(vw, k, y); }
     for (const q of all) dirty.add(q); for (const q of all) round(q, p); if (!look) return; dirty.add(asked); for (const q of dirty) measure(q);
   }
-  // what the edges need goes in before all else, along each edge in turn, and is not weighed till all of it is there. Any other point on an edge was found not to be needed, but where a side crosses a line from it
+  // what the edges need goes in before all else, along each edge in turn, and is not weighed till all of it is there. Any other point on an edge was found not to be needed, till a side that crosses a line from it asks for it: then the edge is weighed again beside it, all but its light, which edgeCut has seen to
   for (const l of edges) for (const p of l) if (!kept[p]) add(count - 1, p, false); for (let k = 0; k < count; k++) measure(k);
   while (worst[heap[0]] > 1) { const k = heap[0]; if (kept[where[k]]) measure(k); else add(k, where[k]); }   // (a side's point may have gone in since, by way of another triangle: then it looks again)
-  const index = Uint16Array.from({ length: 3 * count }, (_, i) => P[i]); across(index, T); return { index, edges };
+  const index = Uint16Array.from({ length: 3 * count }, (_, i) => P[i]); across(index, T); return { index, edges: edgesOf(T).map((at) => Array.from({ length: V }, (_, q) => at(q)).filter((p) => kept[p])) };
 }
 
 // two triangles that make up one square of the land: across it the way it is painted
