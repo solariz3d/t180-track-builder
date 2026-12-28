@@ -7,7 +7,10 @@
 //                               sun's bearing (rad); car { bay, nose, len, wid, hgt }, the car a car shot is about: its bay, the bearing its nose points at
 //                               now (rad), its length, width and height (m). Left out, the points about a car take the chosen bay's middle, and
 //                               those that need its nose or its size throw
-//   poseOf(shot, u, ctx, m)     -> { pos: [x, y, z], dir: [x, y, z] (unit), fov (vertical, deg) }
+//   poseOf(shot, u, ctx, m)     -> { pos: [x, y, z], dir: [x, y, z] (unit), fov (vertical, deg) }. A shot with `ride` goes round with its car: ctx.car.nose is where the nose points at the
+//                               cut, and SPIN (rad/s, turn.js TURN.BASE) says where it points u of the shot later. One with `lensTo` keeps what it looks at the same size: the lens grows
+//                               as the camera's distance from it does
+//   lensAt(shot, u, ctx, m)     the lens at u, mm
 //   checkShots(shots)           -> problems (strings); an empty list: the table runs
 //   vfov(lens), deckAt(a, m)    a lens's vertical field of view; the ramp's deck height at a bearing
 (function () {
@@ -16,6 +19,7 @@
 const D2R = Math.PI / 180;
 const REFS = new Set(['car', 'nose', 'own', 'bay', 'sun', 'room', 'ramp', 'gate', 'col', 'across', 'gap', 'map']), KINDS = new Set(['wide', 'mid', 'close']), NAMES = ['rampOut', 'ramp', 'half', 'edge', 'rr'];
 const OF_CAR = new Set(['car', 'nose', 'own']), ALONE = new Set([...OF_CAR, 'map']), FAMILIES = new Set(['car', 'cars', 'inside', 'hub', 'world']);   // ALONE: a move stays in one of these
+const SPIN = 0.36;     // rad/s: the tables' slow turn (turn.js TURN.BASE); the nose's bearing goes down by it
 const DECK_H = 0.16;   // m: the turntable's top, which a car stands on (ringlayout.js H)
 const DIST = /^(rampOut|ramp|half|edge|rr)\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/, DECK = /^deck\s*(?:([+-])\s*(\d+(?:\.\d+)?))?$/;
 
@@ -81,10 +85,14 @@ function clearSun(shot, ctx, m) {
   const ways = off.flatMap(([mid, side]) => [-1, 1].map((k) => sun + wrap(mid + k * (side + (hi - lo) / 2) - (lo + hi) / 2 - sun))).filter((s) => !hits(s)).sort((p, q) => Math.abs(p - sun) - Math.abs(q - sun));
   return ways.length ? { ...ctx, sun: ways[0] * D2R } : ctx;
 }
-function poseOf(shot, u, was, m) {
-  const ctx = shot.off ? clearSun(shot, was, m) : was;
-  const pos = pointAt(shot.cam, u, ctx, m), at = pointAt(shot.look, u, ctx, m);
-  return { pos, dir: unit([at[0] - pos[0], at[1] - pos[1], at[2] - pos[2]]), fov: vfov(shot.lens) };
+// where the car's nose points u of a shot that rides its table: the camera goes round with it, so the part it looks at stays and the hall slides by behind
+const riding = (shot, u, ctx) => (shot.ride && ctx.car && Number.isFinite(ctx.car.nose) ? { ...ctx, car: { ...ctx.car, nose: ctx.car.nose - SPIN * u * shot.dur } } : ctx);
+const seenAt = (shot, u, was, m) => { const ctx = riding(shot, u, shot.off ? clearSun(shot, was, m) : was); return [pointAt(shot.cam, u, ctx, m), pointAt(shot.look, u, ctx, m)]; };
+const farOf = ([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+const lensAt = (shot, u, ctx, m) => (shot.lensTo ? shot.lens * farOf(seenAt(shot, u, ctx, m)) / farOf(seenAt(shot, 0, ctx, m)) : shot.lens);
+function poseOf(shot, u, ctx, m) {
+  const [pos, at] = seenAt(shot, u, ctx, m);
+  return { pos, dir: unit([at[0] - pos[0], at[1] - pos[1], at[2] - pos[2]]), fov: vfov(lensAt(shot, u, ctx, m)) };
 }
 const lerp = (a, b, w) => a + (b - a) * w;
 
@@ -96,6 +104,8 @@ function checkShots(shots) {
     const at = `shot ${i + 1} (${(s && s.name) || 'no name'})`;
     if (!s || typeof s !== 'object') { bad.push(`${at}: not a shot`); return; }
     if (!(s.lens > 0)) bad.push(`${at}: lens ${s.lens} is not a length in mm`);
+    if (s.lensTo !== undefined && !(s.lensTo > 0)) bad.push(`${at}: lensTo ${s.lensTo} is not a length in mm`);
+    if (s.ride && ![...(Array.isArray(s.cam) ? s.cam : []), ...(Array.isArray(s.look) ? s.look : [])].every((p) => p && (p[0] === 'own' || p[0] === 'nose'))) bad.push(`${at}: it rides its car's table, so cam and look are told by the car's nose (own or nose)`);
     if (!(s.dur > 0)) bad.push(`${at}: dur ${s.dur} is not a time in s`);
     if (!KINDS.has(s.kind)) bad.push(`${at}: kind "${s.kind}" is not wide, mid or close`);
     if (s.family !== undefined && !FAMILIES.has(s.family)) bad.push(`${at}: family "${s.family}" is not ${[...FAMILIES].join(', ')}`);
@@ -125,7 +135,7 @@ function checkShots(shots) {
   return bad;
 }
 
-const api = { checkShots, pointAt, poseOf, measuresOf, vfov, deckAt, FAMILIES: [...FAMILIES] };
+const api = { checkShots, pointAt, poseOf, lensAt, measuresOf, vfov, deckAt, SPIN, FAMILIES: [...FAMILIES] };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180IdlePlace = api;
 })();

@@ -88,7 +88,7 @@ function cutBreaks(a, b, dirOf) {
   const bad = [], p = a.shot, q = b.shot;
   if (p.kind === 'wide' && q.kind === 'wide') bad.push('two wides');
   if (p.kind === 'close' && q.kind === 'close') bad.push('two closes');
-  if (Math.abs(rankOf(p.lens) - rankOf(q.lens)) < LENS_STEPS && !(degBetween(dirOf(a, 1), dirOf(b, 0)) > TURN_DEG)) bad.push('no turn');
+  if (Math.abs(rankOf(p.lensTo || p.lens) - rankOf(q.lens)) < LENS_STEPS && !(degBetween(dirOf(a, 1), dirOf(b, 0)) > TURN_DEG)) bad.push('no turn');
   return bad;
 }
 

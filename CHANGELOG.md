@@ -473,6 +473,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Twenty-six new idle shots of the cars and the hub, and none from far away.** The camera stood still in every car shot, so none could stay on a wheel or a lamp while the car turned. It can ride the turntable now: the part
+  stays in the picture and the hall slides past behind it. In two shots the lens changes as the camera moves, so the car keeps its size while the hall swells or shrinks behind it. The thirty-three shots from out on the map are
+  gone: each needed places loaded that nobody sees from the hub. `ride` and `lensTo` in `app/home/world/idleshots.js`.
 - **The files the moving water stands in for wait beside the track's folder, not in it.** They were 2.4 GB of the world's folder that the game never reads. Taking the water out again still gives every file back as it was; a folder laid before is understood, and a copy that has not got them is refused before anything in it is changed (`world-fx.cjs --take --spares` says where they are).
 - **The world written for Assetto is the same world each time.** What blows, turns or swings went on by the clock while it was written, and the well was read before all its ground stood, so a place came out another way depending on what was written before it. Now it stands still, and a place is read once nothing in it changes any more (`src/export/worldwhole.js`). A mirror of the solar tower's field that went missing in the same way is there again. Files as large as the ground go to the disk as they are made (`writeKn5To`), with 3 GB less memory.
 - **The land of the world written for Assetto Corsa has the same shape with four tenths less to store and to draw.** Each of its copies was cut in right triangles halved, which kept up to five times the points its bound asked for and still lay up to one
