@@ -17,7 +17,7 @@ const EASE = 8, LEVEL = 0.6;        // m: over which a height goes back to its o
 const CELL = 8, THIN = 1e-5, EPS = 1e-4;   // m, m2, m
 const PARTS = [['position', 3], ['normal', 3], ['aRoad', 4], ['aRank', 4], ['aDress', 4], ['aLift', 1]], WIDTH = 19, AT = { across: 6, along: 7, half: 8, rank: 12, middle: 14 }, MISSING = { '3,2': 6, '5,0': 1 };   // a point is one row of numbers
 const STRIP = 0.8, ASKED = 0.25;     // the share of a road's half from where on out its edge line lies (worldroads.js INSIDE); m: how close the places are at which its edge is asked for a yard
-const CIRCLES = new Set(['round the fountain', 'the round place']), DRIVE = 7, GATE = 0.04;   // m: half the drive's width (outside/network.js DRIVE.w); how much higher than the hub's lane it is laid at its first point, both lifted as worldwrite.js lifts them
+const CIRCLES = new Set(['round the fountain', 'the round place']), DRIVE = 7, GATE = 0.03;   // m: half the drive's width (outside/network.js DRIVE.w); how much higher than the hub's lane it is laid at its first point, both lifted as worldwrite.js lifts them
 
 // a coordinate as a name: two points are one where they have the same (and 0 has one name, not two)
 const same = (v, per) => Math.round(v * per) + 0;
@@ -133,7 +133,7 @@ function stitch(all, laid) {
 // WHAT IS PAVED BESIDE A ROAD, and goes on under it: a yard, the hub's floor. The road is seen there, so the floor is cut at its edge. pieces: worldplace.js piecesOf's. over(piece): how far over its own numbers it is laid; lift: how far a road is (of a yard only what its aLift says).
 // Left as it is: what stands ABOVE m or more over the road (a pavement, what lies about), what is UNDER m below it (a bridge's deck), whatever does not face up, and paint
 // Where the tar stands higher than the floor that is cut at it, the floor goes straight up to the tar's edge: one would look in under the tar there, at the sand
-// A SHEET LAID ON THE GROUND (worldplace.js `sheet`: worn earth, a track, a dry lake's bed) is see-through in the hub, and a road shows under it. Here it is whole: it ends at the edge of a road, of earth too, though it lies as much as OVER over it
+// A SHEET LAID ON THE GROUND (worldplace.js `sheet`: worn earth, a track, a dry lake's bed) is see-through in the hub, and a road shows under it. Here it is whole: it ends at the edge of a road, of earth too, though it lies as much as OVER over it, and comes to the road's own height there: it hangs over the land by its own corners, up to 20 cm
 const ABOVE = 0.015, OVER = 0.3, UNDER = 0.1, PAINT = /paint|mark|line|white|yellow|stripe/i;
 function rimOf(poly, net) {
   const mid = poly.reduce((s, p) => [s[0] + p[0] / poly.length, s[1] + p[2] / poly.length], [0, 0]), out = [];
@@ -151,7 +151,7 @@ function clearOfTar(pieces, roads, { over = () => 0, lift = 0, sheets = false } 
     const row = (i) => [P[3 * i], P[3 * i + 1] + up, P[3 * i + 2], ...more.flatMap(([, v, w]) => Array.from({ length: w }, (_, c) => v[w * i + c]))];
     for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], ny = uz * vx - ux * vz, l = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx);
       if (!(Math.abs(ny) > 0.97 * l)) { kept.push(I[t], I[t + 1], I[t + 2]); continue; } const flat = [[P[a], 0, P[a + 2]], [P[b], 0, P[b + 2]], [P[c], 0, P[c + 2]]], can = net.near(flat); if (!can.size) { kept.push(I[t], I[t + 1], I[t + 2]); continue; }
-      const own = [row(I[t]), row(I[t + 1]), row(I[t + 2])], left = cutBy(own, null, can, null, (d) => d >= -above && d <= UNDER); const rim = left.flatMap((poly) => rimOf(poly, net)); news.push(...rim); if (rim.length) cut = true; if (left.length === 1 && left[0] === own) { kept.push(I[t], I[t + 1], I[t + 2]); continue; }
+      const own = [row(I[t]), row(I[t + 1]), row(I[t + 2])]; let left = cutBy(own, null, can, null, (d) => d >= -above && d <= UNDER); const whole = left.length === 1 && left[0] === own; if (piece.sheet && !whole) left = left.map((poly) => poly.map((q) => { for (const { t: b } of can) if (within(b, q[0], q[2])) { const y = planeAt(b, q[0], q[2]); if (Math.abs(y - q[1]) <= OVER) { const r = q.slice(); r[1] = y; return r; } } return q; })); const rim = piece.sheet ? [] : left.flatMap((poly) => rimOf(poly, net)); news.push(...rim); if (rim.length) cut = true; if (whole) { kept.push(I[t], I[t + 1], I[t + 2]); continue; }
       cut = true; for (const poly of left) for (let i = 2; i < poly.length; i++) if (areaOf([poly[0], poly[i - 1], poly[i]]) > THIN) news.push(poly[0], poly[i - 1], poly[i]); }
     if (!cut) return [piece]; if (!kept.length && !news.length) return []; const n = P.length / 3, join = (old, at, w, by = 0) => { const v = new Float32Array(old.length + news.length * w); v.set(old); news.forEach((q, i) => { for (let c = 0; c < w; c++) v[old.length + w * i + c] = q[at + c] - (by && c === 1 ? by : 0); }); return v; };
     let at = 3; const out = { ...piece, positions: join(P, 0, 3, up) }; for (const [k, v, w] of more) { out[k] = join(v, at, w); at += w; } out.indices = Uint32Array.from([...kept, ...news.map((_, i) => n + i)]); return [out]; });
