@@ -124,3 +124,11 @@ test('where the lens changes the car keeps its size, and the lens ends where the
   for (const s of some) { const ctx = ctxOf(S.bays[3], 0.7), wide = (u) => { const p = poseOf(s, u, ctx, m), l = pointAt(s.look, u, ctx, m); return Math.hypot(...p.pos.map((x, i) => x - l[i])) * Math.tan(p.fov * Math.PI / 360); };
     for (const u of [0.25, 0.5, 1]) assert.ok(Math.abs(wide(u) / wide(0) - 1) < 1e-6, `${s.name}: ${wide(u)} against ${wide(0)} at ${u}`); const end = lensAt(s, 1, ctx, m); assert.ok(Math.abs(end / s.lensTo - 1) < 0.03, `${s.name}: ends at ${end.toFixed(1)} mm, and the table says ${s.lensTo}`); }
 });
+
+test('a riding camera stays by its car through a stop, when the tables turn by the clock and the shot goes on by less', () => {
+  const { createIdle } = require('../home/world/idlecam.js'), S = hubSizes(14), room = infoOf(S), bay = S.bays[3], ride = { ...ONE.find((s) => s.ride), dur: 8 }, one = { ...ride, cam: [ride.cam[0], ride.cam[0]], look: [ride.look[0], ride.look[0]] }; let nose = 0.7;
+  const idle = createIdle({ room: () => room, bay: () => bay, sun: () => SUN, seed: 1, table: { ...T, RARE: null, ENTRY_S: 0, SHOTS: [one] }, cars: { chosen: () => 0, others: () => [], at: (i, ahead) => ({ bay, nose: nose - SPIN * ahead, ...CARS[2] }) } });
+  const hub = { pos: [S.rr * Math.cos(bay), 1, S.rr * Math.sin(bay)], dir: [1, 0, 0], fov: 30 }, off = () => { const { dir } = last, a = Math.atan2(dir[2], dir[0]) - nose; return Math.atan2(Math.sin(a), Math.cos(a)); }; let last = null;
+  const step = (dt, gap = dt) => { nose -= SPIN * gap; last = idle.frame(dt, hub, 1) || last; };
+  idle.start(1); step(0.01); step(0.01); assert.equal(idle.state().state, 'run'); const was = off(); for (let k = 0; k < 20; k++) step(0.017, 0.09); assert.ok(Math.abs(off() - was) < 1e-6, `${((off() - was) * 180 / Math.PI).toFixed(1)} degrees off its car`);
+});

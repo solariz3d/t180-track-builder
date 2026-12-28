@@ -84,7 +84,7 @@ const SHOTS = [
     cam: [['car', 12, 8.6, 0.5], ['car', 2, 6.9, 0.5]], look: [['car', 0, 0, 1.35], ['car', 0, 0, 1.35]] },
   // ---- RIDING THE TABLE: the camera goes round with the car, so a part of it stays in the picture and the hall slides past behind. At most 7.5 m from its middle: a bay's masts stand at 8.1 ----
   { name: 'the front wheel, down its flank', family: 'car', about: 'wheel', lens: 85, dur: 8, kind: 'close', ev: 0, evNight: 0, ride: true,
-    cam: [['own', '0-2.5', '0+6.85', 0.4], ['own', '0-3', '0+6.85', 0.4]], look: [['own', 0.6, 1, 0.42], ['own', 0.6, 1, 0.42]] },
+    cam: [['own', '0-2.5', '0+6.95', 0.4], ['own', '0-2.9', '0+6.95', 0.4]], look: [['own', 0.62, 0.8, 0.42], ['own', 0.62, 0.8, 0.42]] },
   { name: 'across the nose, to a lamp', family: 'car', about: 'lamp', lens: 50, dur: 8, kind: 'close', ev: 0, evNight: 0, ride: true,
     cam: [['own', '0+4.4', '0+5.6', 0.5], ['own', '0+5.7', '0+4.5', 0.5]], look: [['own', 0.72, 0.4, 0.45], ['own', 0.72, 0.4, 0.45]] },
   { name: 'the haunch, from low behind', family: 'car', about: 'rear', lens: 50, dur: 8, kind: 'close', ev: 0, evNight: 0, ride: true,
@@ -97,15 +97,15 @@ const SHOTS = [
     cam: [['own', '1+3', '1+2', 0.3], ['own', '1+2.2', '1+2.6', 0.3]], look: [['own', -0.3, 0.4, 0.5], ['own', -0.3, 0.4, 0.5]] },
   { name: 'its nose, slowly nearer', family: 'car', about: 'front', lens: 50, dur: 8, kind: 'mid', ev: 0, evNight: 0, ride: true,
     cam: [['own', '1+4.4', 0, 0.45], ['own', '1+3.7', 0, 0.42]], look: [['own', 0, 0, 0.5], ['own', 0, 0, 0.5]] },
+  { name: 'up from a wheel to the whole car', family: 'car', about: 'wheel', lens: 35, dur: 9, kind: 'mid', ev: 0, evNight: 0, ride: true,
+    cam: [['own', '0+2.8', '0+5', 0.3], ['own', '0+4.2', '0+6', 1.7]], look: [['own', 0.6, 0.8, 0.42], ['own', 0, 0, 0.55]] },
   // ---- STANDING, the car turning ----
   { name: 'lying on the floor before it', family: 'car', about: 'front', lens: 28, dur: 8, kind: 'wide', ev: 0, evNight: 0.2,
     cam: [['car', -26, 5.9, 0.28], ['car', -18, 5.5, 0.28]], look: [['car', 0, 0, 0.95], ['car', 0, 0, 0.95]] },
   { name: 'from right up under the ceiling', family: 'car', about: 'top', lens: 35, dur: 8, kind: 'mid', ev: 0, evNight: 0,
     cam: [['car', -54, 4.8, 5.1], ['car', -46, 4.8, 6.1]], look: [['car', 0, 0, 0.5], ['car', 0, 0, 0.5]] },
-  { name: 'up from a wheel to the whole car', family: 'car', about: 'wheel', lens: 35, dur: 9, kind: 'mid', ev: 0, evNight: 0,
-    cam: [['car', 30, 5, 0.35], ['car', 22, 7.3, 1.6]], look: [['car', 60, 0.9, 0.45], ['car', 60, 0.1, 0.75]] },
-  { name: 'in its black table, then the car', family: 'car', about: 'mirror', lens: 50, dur: 8, kind: 'mid', ev: 0, evNight: 0,
-    cam: [['car', 8, 7.4, 1.6], ['car', 4, 7.4, 0.7]], look: [['car', 0, 0, -0.55], ['car', 0, 0, 0.75]] },
+  { name: 'in its black table, then the car', family: 'car', about: 'mirror', lens: 40, dur: 8, kind: 'mid', ev: 0, evNight: 0,
+    cam: [['car', 8, 7.4, 1.6], ['car', 4, 7.4, 0.7]], look: [['car', 0, 0, -0.4], ['car', 0, 0, 0.75]] },
   { name: 'back from it, till the ring stands round', family: 'car', about: 'whole', lens: 28, dur: 9, kind: 'wide', ev: 0, evNight: 0.3,
     cam: [['car', -34, 5.4, 0.6], ['car', -34, 10.5, 2.3]], look: [['car', 0, 0, 0.8], ['car', 0, 0, 1.2]] },
   // ---- THE LENS CHANGES: the camera goes one way and the lens the other, so the car keeps its size and the hall behind it does not ----
@@ -194,11 +194,11 @@ const SHOTS = [
   { name: 'through the arches, at the lit cars', family: 'hub', about: 'row', lens: 85, dur: 9, kind: 'close', ev: -0.3, evNight: 0.6, out: true, dip: true,
     cam: [['room', -164, 'edge+46', 6.4], ['room', -154, 'edge+46', 6.4]], look: [['room', -168, 'rr', 1.6], ['room', -160, 'rr', 1.6]] },
   { name: 'a car in the middle of the gate', family: 'hub', about: 'gate', lens: 135, dur: 9, kind: 'close', ev: -0.7, evNight: 0.5, out: true, dip: true,
-    cam: [['gate', 0, 'edge+92', 0.9], ['gate', 0, 'edge+80', 0.9]], look: [['gate', 0, 'rr', 2.2], ['gate', 0, 'rr', 2.2]] },
+    cam: [['gate', 0, 'edge+92', 1.2], ['gate', 0, 'edge+80', 1.2]], look: [['gate', 0, 'rr', 2.2], ['gate', 0, 'rr', 2.2]] },
   { name: 'round the outside, the pillars going by', family: 'hub', about: 'edge', lens: 35, dur: 9, kind: 'mid', ev: -0.3, evNight: 0.6, out: true, dip: true,
     cam: [['room', -34, 'edge+11', 3.9], ['room', -10, 'edge+11', 3.9]], look: [['room', -20, 'rr', 1.2], ['room', 4, 'rr', 1.2]] },
   { name: 'up from the planting to its rings', family: 'hub', about: 'green', lens: 28, dur: 9, kind: 'wide', ev: -0.9, evNight: 0.6, out: true, dip: true,
-    cam: [['room', -20, 'edge+10', 1], ['room', -22, 'edge+12', 1.2]], look: [['room', -30, 'edge+2', 3], ['room', -30, 'edge+2', 9]] },
+    cam: [['room', -20, 'edge+8.6', 1.8], ['room', -21, 'edge+9.4', 2]], look: [['room', -30, 'edge+2', 3], ['room', -30, 'edge+2', 9]] },
   { name: 'over the end of the drive, to the open gate', family: 'hub', about: 'drive', lens: 50, dur: 9, kind: 'mid', ev: -0.8, evNight: 0.5, out: true, dip: true,
     cam: [['gate', 12, 'edge+66', 7], ['gate', 7, 'edge+54', 6]], look: [['gate', 0, 'edge', 3.4], ['gate', 0, 'edge', 3.4]] },];
 
