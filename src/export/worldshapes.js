@@ -18,7 +18,7 @@
 'use strict';
 const crypto = require('node:crypto'), { coarser } = require('./worldcoarse.js'), TWIGS = require('./worldsprig.js');
 const ROW = 14, COLUMNS = ['x', 'y', 'z', 'turn x', 'turn y', 'turn z', 'turn w', 'size x', 'size y', 'size z', 'sky', 'paint u', 'paint v', 'rise'], OFF = 0.003, FACES = 0.998, UVS = 2e-4;   // m: a point of the world has a millimetre at most, 8 km out; the cosine two normals may differ by (a cut leaves some shorter than one: they stay so); of a picture
-const FAR_END = 20000, CARRIED = ['lap', 'wear', 'homeL', 'homeT', 'hue'], OWN = ['materialKey', 'is', 'both', 'clear', 'sheet', 'order', 'leafy', 'wood', 'leafCut', 'made', 'lit', 'reach', 'twigs'];
+const FAR_END = 20000, CARRIED = ['lap', 'wear', 'homeL', 'homeT', 'hue'], OWN = ['materialKey', 'is', 'both', 'clear', 'sheet', 'order', 'leafy', 'wood', 'leafCut', 'made', 'lit', 'reach', 'twigs', 'soiled', 'edges'];
 // worth: copies in a file; bytes a copy, so that a draw of its own is paid for; bytes saved in a file; and how open its place is to the sky at least: the soft dark is in the points, and a copy has none, so in a canyon it would shine. Of the desert's plants 2 in 100 stand where less than 0.7 is seen: they stay written out
 const WORTH = { copies: 3, each: 4000, saved: 400000, sky: 0.7 };
 const SURFACE = 0.0005;   // a share of a copy's surface, or m2: what two cuts of the same faces may differ by

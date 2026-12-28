@@ -5,6 +5,7 @@
 //     piece     { positions, normals, uvs, indices (Uint32Array), materialKey, what, both, clear }     the world's metres, Y up, counter-clockwise from outside.
 //               One piece is one mesh of the place with all its instances in it. both: seen from both sides. clear: its own picture has holes or a soft edge
 //               is: what it is made of, by the name src/export/look/table.js goes by, where materialKey is only a colour
+//               soiled: how the kit has this very thing worn and dirty, up: how high each point is over the thing's own foot, for its dirt, edges: these are its rubbed edges alone (look/worn.js)
 //               lap, wear: a race track's own eight numbers a point (worldlap.js); leafCut: which cell of worldleaf.js's picture its cards are cut by; made: the sheet and the paint of what has pictures of its own (worldbaked.js); homeL, homeT: a town house's (look/houses.js); print: its own picture (look/prints.js), and its uvs lie in that; lit: how its panes shine by night (look/windows.js)
 //     materials { materialKey: { colour: [r, g, b] linear or 'unknown', from } }
 //     leftOut   [{ what, why, triangles }] what shapes alone do not carry: glow, shade, steam, water, glass. openPlace(name, { panes: true }) keeps the glass, as shapes
@@ -161,6 +162,7 @@ function drawsOf(W, group, { name: place = '', far = false, d = 1500, panes = fa
     else runs.push({ at, pick: null, key: tell(key) });
     if (W.told && !shape.hue) { const hue = GREEN.hueOf(o, g); if (hue) shape.hue = hue; }
     const inside = WINDOWS.litOf(m); if (inside) for (const q of runs) q.lit = inside;
+    if (wears && wears.soiled && !water) for (const q of runs) if (!q.soiled) q.soiled = wears.soiled[0];
     for (const q of runs) if (!q.is) q.is = q.key.startsWith('named-') ? key : q.key.replace(/\+(both|clear)/g, '');
     out.push({ shape, runs: runs.filter((q) => q.at.length), what, both, clear, leafy: g.userData.leaves > 0, reach: reachOf(o), ...(mark ? { mark, told: MARKS.toldOf(mark, g) } : {}), sheet: !!(m.polygonOffset || (m.transparent && !m.depthWrite)), order: o.renderOrder }); };
   const walk = (o, chosen = false) => {
@@ -185,9 +187,9 @@ const toneOf = (g) => (g.attributes.tone && g.attributes.tone.itemSize === 3 ? g
 const tintedBy = (g, wears) => (wears && wears.skins && g.attributes.aSkin) || leafHue(g) || toneOf(g);
 const leafHue = (g) => (g.attributes.aLeaf && g.attributes.aLeaf.itemSize === 3 ? g.attributes.aLeaf : null);   // (the hub's garden has four numbers by that name, and no colour in them)
 function tinted(g, shape, at, wears, table, mark) {
-  const skin = wears && wears.skins && g.attributes.aSkin, a = skin || leafHue(g) || toneOf(g), by = new Map(), is = new Map(), near = (v) => Math.round(srgb(v) / STEPS) * STEPS / 255, back = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  for (let t = 0; t < shape.tris; t++) { const v = shape.ix[3 * t], own = skin ? wears.skins[Math.min(wears.skins.length - 1, Math.max(0, Math.round(a.getW(v))))] : [1, 1, 1], c = [0, 1, 2].map((k) => +back(near(own[k] * a.getComponent(v, k))).toFixed(4)), key = `tinted-${hex(c)}${mark}`; if (!by.has(key)) { by.set(key, []); table[key] = table[key] || { colour: c, from: 'the shape itself' }; } by.get(key).push(t); if (!is.has(key)) is.set(key, skin ? wears.surfaces[Math.min(wears.surfaces.length - 1, Math.max(0, Math.round(a.getW(v))))] : a === g.attributes.tone ? 'painted' : 'plant'); }
-  return [...by].map(([key, pick]) => ({ at, pick, key, is: is.get(key) }));
+  const skin = wears && wears.skins && g.attributes.aSkin, a = skin || leafHue(g) || toneOf(g), by = new Map(), is = new Map(), dirt = new Map(), near = (v) => Math.round(srgb(v) / STEPS) * STEPS / 255, back = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  for (let t = 0; t < shape.tris; t++) { const v = shape.ix[3 * t], own = skin ? wears.skins[Math.min(wears.skins.length - 1, Math.max(0, Math.round(a.getW(v))))] : [1, 1, 1], c = [0, 1, 2].map((k) => +back(near(own[k] * a.getComponent(v, k))).toFixed(4)), key = `tinted-${hex(c)}${mark}`; if (!by.has(key)) { by.set(key, []); table[key] = table[key] || { colour: c, from: 'the shape itself' }; } by.get(key).push(t); if (skin && wears.soiled && !dirt.has(key)) dirt.set(key, wears.soiled[Math.min(wears.soiled.length - 1, Math.max(0, Math.round(a.getW(v))))]); if (!is.has(key)) is.set(key, skin ? wears.surfaces[Math.min(wears.surfaces.length - 1, Math.max(0, Math.round(a.getW(v))))] : a === g.attributes.tone ? 'painted' : 'plant'); }
+  return [...by].map(([key, pick]) => ({ at, pick, key, is: is.get(key), ...(dirt.has(key) ? { soiled: dirt.get(key) } : {}) }));
 }
 
 // the ring over the drive is cut from several marbles in one mesh, and a point says which (roadside/ring/marble.js KIND): white, cut, black, the road's, and the three cars' own. Each colour: its stone with a part of its veins
@@ -225,8 +227,9 @@ function shapeOf({ THIN }, g, d) {
   const own = g.attributes.aNor, N = g.attributes.normal || (own && own.itemSize === 4 && own.count === nv ? own : null), made = !N, nor = made ? facesOf(pos, ix) : read(N, 3);   // aNor, four numbers a point: the land's own, large and small (outside/landsmall.js): with ones worked out here a tile's edge would lean toward its skirt
   let uv;
   if (g.attributes.uv) uv = read(g.attributes.uv, 2); else { uv = new Float32Array(nv * 2); for (let i = 0; i < nv; i++) { const [nx, ny, nz] = [nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]], [x, y, z] = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]], [ax, ay, az] = [nx, ny, nz].map(Math.abs); uv.set(ay >= ax && ay >= az ? [x, -z] : ax >= az ? [-z * Math.sign(nx), y] : [x * Math.sign(nz), y], 2 * i); } }   // in metres, laid on from six sides, as kit/place.js geo() does
-  const s = { pos, nor, uv, ix, tris: ix.length / 3, made, wood: g.userData.wood || 0, ...(g.userData.copies ? { copies: g.userData.copies } : {}) }; if (g.attributes.aLap && g.attributes.aWear) { s.lap = read(g.attributes.aLap, 4); s.wear = read(g.attributes.aWear, 4); } if (g.attributes.tone && g.attributes.color) { s.homeL = read(g.attributes.color, 4); s.homeT = read(g.attributes.tone, 4); } else if (g.attributes.aLot && g.attributes.color) { s.homeL = read(g.attributes.color, 4); s.homeT = read(g.attributes.aLot, 4); } kept.set(k, s); return s;
+  const s = { pos, nor, uv, ix, tris: ix.length / 3, made, wood: g.userData.wood || 0, ...rubOf(g), ...(g.attributes.aOwnY ? { ownY: read(g.attributes.aOwnY, 1) } : {}), ...(g.userData.copies ? { copies: g.userData.copies } : {}) }; if (g.attributes.aLap && g.attributes.aWear) { s.lap = read(g.attributes.aLap, 4); s.wear = read(g.attributes.aWear, 4); } if (g.attributes.tone && g.attributes.color) { s.homeL = read(g.attributes.color, 4); s.homeT = read(g.attributes.tone, 4); } else if (g.attributes.aLot && g.attributes.color) { s.homeL = read(g.attributes.color, 4); s.homeT = read(g.attributes.aLot, 4); } kept.set(k, s); return s;
 }
+function rubOf(g) { const c = g.attributes.color; if (!c || c.itemSize !== 4) return {}; let any = false; const rub = new Float32Array(c.count); for (let i = 0; i < c.count; i++) if ((rub[i] = c.getY(i)) > RUBBED) any = true; return any ? { rub } : {}; }
 function cross(p, a, b, c) { const x1 = p[b] - p[a], y1 = p[b + 1] - p[a + 1], z1 = p[b + 2] - p[a + 2], x2 = p[c] - p[a], y2 = p[c + 1] - p[a + 1], z2 = p[c + 2] - p[a + 2]; return [y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2]; }
 function facesOf(pos, ix) { const n = new Float32Array(pos.length); for (let t = 0; t < ix.length; t += 3) { const q = cross(pos, 3 * ix[t], 3 * ix[t + 1], 3 * ix[t + 2]); for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) n[3 * ix[t + k] + c] += q[c]; } return n; }
 
@@ -244,6 +247,13 @@ function ribboned(g, { SCALE, IN, OPEN }, far) {
 }
 
 // wood and leaf in one shape are two pieces, for only leaves move in the wind (look/wind.js): a plant's first `wood` triangles, and what the farms' own uv calls wood (areas/farms/leaves.js), for of an olive the first are its trunk alone
+// what the kit wears down is told apart the same way: a shape's rubbed edges are faces of their own, whose points all say so (kit/surface.js, the green of a point's four numbers)
+const RUBBED = 0.45;
+function edgesOf({ shape, runs, ...d }) {
+  if (!shape.rub) return { ...d, shape, runs }; const out = [];
+  for (const r of runs) { if (!r.soiled || !(r.soiled.wear > 0)) { out.push(r); continue; } const all = r.pick || Array.from({ length: shape.tris }, (_, t) => t), on = [], off = []; for (const t of all) ([0, 1, 2].every((k) => shape.rub[shape.ix[3 * t + k]] > RUBBED) ? on : off).push(t); if (!on.length) { out.push(r); continue; } out.push({ ...r, pick: on, edges: true }); if (off.length) out.push({ ...r, pick: off }); }
+  return { ...d, shape, runs: out };
+}
 function woodOf({ shape, runs, ...d }) {
   const out = [];
   for (const r of runs) { const farm = (r.is || r.key).replace(/\+.*/, '') === 'farm-leaf', isWood = (t) => t < shape.wood || (farm && shape.uv[2 * shape.ix[3 * t]] <= -1); if (!shape.wood && !farm) { out.push(r); continue; } const all = r.pick || Array.from({ length: shape.tris }, (_, t) => t), stem = all.filter(isWood); if (!stem.length) out.push(r); else { out.push({ ...r, pick: stem, wood: true }); if (stem.length < all.length) out.push({ ...r, pick: all.filter((t) => !isWood(t)) }); } }
@@ -252,7 +262,7 @@ function woodOf({ shape, runs, ...d }) {
 // stands: with it each piece that stands more than once says so: { at: its matrices, nv: points a copy, local: the points of one in its own frame } (worldshapes.js). Its copies lie one after the other
 function piecesOf(draws, { stands = false } = {}) {
   const out = [];
-  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear, homeL, homeT, hue, copies }, runs, what, both, clear, sheet, order, leafy, reach, mark, told } of draws.map(woodOf)) for (const { at, pick, key, is, leafCut, wood, made: own, print, proud = 0, lit } of runs) {
+  for (const { shape: { pos, nor, uv, ix, tris, ownY, made, lap, wear, homeL, homeT, hue, copies }, runs, what, both, clear, sheet, order, leafy, reach, mark, told } of draws.map(edgesOf).map(woodOf)) for (const { at, pick, key, is, leafCut, wood, made: own, print, proud = 0, lit, soiled, edges } of runs) {
     // only the points this run uses
     const nt = pick ? pick.length : tris, id = new Map(), local = new Uint32Array(nt * 3); for (let i = 0; i < nt * 3; i++) { const v = ix[pick ? 3 * pick[(i / 3) | 0] + i % 3 : i]; let k = id.get(v); if (k === undefined) id.set(v, k = id.size); local[i] = k; }
     const vs = [...id.keys()], nv = vs.length, n = at.length, positions = new Float32Array(3 * nv * n), normals = new Float32Array(3 * nv * n), uvs = new Float32Array(2 * nv * n), indices = new Uint32Array(3 * nt * n);
@@ -266,7 +276,7 @@ function piecesOf(draws, { stands = false } = {}) {
     if (print) { for (let i = 0; i < uvs.length; i += 2) uvs.set(print.uv(uvs[i], uvs[i + 1]), i); if (proud) for (let i = 0; i < positions.length; i++) positions[i] += normals[i] * proud; }
     const four = (a) => { const o = new Float32Array(4 * nv * n); for (let j = 0; j < n; j++) vs.forEach((v, i) => { for (let k = 0; k < 4; k++) o[4 * (j * nv + i) + k] = a[4 * v + k]; }); return o; };
     if (both && made) for (let i = 0; i < normals.length; i += 3) if (normals[i + 1] < 0) for (let k = 0; k < 3; k++) normals[i + k] *= -1;
-    const piece = { positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet: sheet && !print, order, leafy, ...(reach ? { reach } : {}), ...(wood ? { wood } : {}), ...(print ? { print } : {}), ...(lit ? { lit } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(homeL ? { homeL: four(homeL), homeT: four(homeT) } : {}), ...(hue ? { hue: four(hue) } : {}), ...(mark ? { mark, told: told && four(told) } : {}), ...(leafCut === undefined ? {} : { leafCut }), ...(own ? { made: own } : {}), ...(stands && (n > 1 || own) ? { stands: { at, nv, local: Float32Array.from({ length: 3 * nv }, (_, i) => pos[3 * vs[(i / 3) | 0] + i % 3]) } } : {}) }; out.push(...(stands && n === 1 && copies && !own ? relisted(piece, vs, copies, at[0]) : [piece])); }
+    const piece = { positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet: sheet && !print, order, leafy, ...(reach ? { reach } : {}), ...(wood ? { wood } : {}), ...(soiled ? { soiled, up: Float32Array.from({ length: nv * n }, (_, i) => (ownY ? ownY[vs[i % nv]] : pos[3 * vs[i % nv] + 1]) - soiled.base) } : {}), ...(edges ? { edges } : {}), ...(print ? { print } : {}), ...(lit ? { lit } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(homeL ? { homeL: four(homeL), homeT: four(homeT) } : {}), ...(hue ? { hue: four(hue) } : {}), ...(mark ? { mark, told: told && four(told) } : {}), ...(leafCut === undefined ? {} : { leafCut }), ...(own ? { made: own } : {}), ...(stands && (n > 1 || own) ? { stands: { at, nv, local: Float32Array.from({ length: 3 * nv }, (_, i) => pos[3 * vs[(i / 3) | 0] + i % 3]) } } : {}) }; out.push(...(stands && n === 1 && copies && !own ? relisted(piece, vs, copies, at[0]) : [piece])); }
   return out;
 }
 

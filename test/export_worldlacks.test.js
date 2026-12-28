@@ -2,7 +2,7 @@
 // the hub's hall (worldhall.js), the paint on a raised road (worldwrite.js onRoads), and land that is cut along a mouth's edge (worldland.js).
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url');
 const MARKS = require('../src/export/look/marks.js');
-const LAP = require('../src/export/worldlap.js'), LEAF = require('../src/export/worldleaf.js'), { hallPieces, loopCars } = require('../src/export/worldhall.js'), { marbles } = require('../src/export/worldplace.js'), { named } = require('../src/export/worldwhole.js'), { onRoads, offPaint, allOf } = require('../src/export/worldwrite.js'), LAND = require('../src/export/worldland.js'), { openDress, styleOf } = require('../src/export/worldlook.js');
+const LAP = require('../src/export/worldlap.js'), LEAF = require('../src/export/worldleaf.js'), { hallPieces, loopCars } = require('../src/export/worldhall.js'), { marbles } = require('../src/export/worldplace.js'), { named } = require('../src/export/worldwhole.js'), { onRoads, offPaint, allOf, ROAD } = require('../src/export/worldwrite.js'), LAND = require('../src/export/worldland.js'), { openDress, styleOf } = require('../src/export/worldlook.js');
 const WORLD = path.join(__dirname, '../app/home/world'), im = (f) => import(pathToFileURL(path.join(WORLD, f)).href);
 const area = ({ positions: P, indices: I }) => { let s = 0; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]], e = [0, 1, 2].map((k) => P[b + k] - P[a + k]), f = [0, 1, 2].map((k) => P[c + k] - P[a + k]); s += Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / 2; } return s; };
 
@@ -55,7 +55,7 @@ test('a place shown a stretch at a time is read whole, and one with nothing in i
 // ---- paint on a raised road ----
 test('only what lies on the road goes up with it', () => {
   const quad = (x0, x1, y, up = 1) => ({ positions: Float32Array.from([x0, y, 0, x0, y, 2, x1, y, 2, x1, y, 0]), normals: Float32Array.from([0, up, 0, 0, up, 0, 0, up, 0, 0, up, 0]), indices: Uint32Array.from([0, 1, 2, 0, 2, 3]), sheet: true }), road = { lengths: [{ attributes: { position: [Float32Array.from([-5, 1, -5, -5, 1, 50, 5, 1, 50, 5, 1, -5])] }, index: Uint32Array.from([0, 1, 2, 0, 2, 3]) }] }, w = { roads: [{ lengths: [] }, road] };
-  const out = onRoads([quad(0, 1, 1.07), quad(0, 1, 1.5), quad(20, 21, 1.07), quad(0, 1, 1.07, -1), quad(0, 1, 0.9)], w); assert.equal(out.length, 1); assert.ok(Math.abs(out[0].positions[1] - 1.39) < 1e-6); assert.equal(out[0].sheet, false);
+  const out = onRoads([quad(0, 1, 1.07), quad(0, 1, 1.5), quad(20, 21, 1.07), quad(0, 1, 1.07, -1), quad(0, 1, 0.9)], w); assert.equal(out.length, 1); assert.ok(Math.abs(out[0].positions[1] - (1 + ROAD[1].lift) - 0.09) < 1e-6, `${out[0].positions[1]}: 9 cm over the raised road`); assert.equal(out[0].sheet, false);
 });
 test('a wheel rolls on the road and not on the paint that lies on it, nor on the paint\'s underside; a kerb stays', () => {
   const quad = (x0, x1, y, up = 1) => ({ positions: Float32Array.from([x0, y, 0, x0, y, 2, x1, y, 2, x1, y, 0]), normals: Float32Array.from([0, up, 0, 0, up, 0, 0, up, 0, 0, up, 0]), indices: Uint32Array.from([0, 1, 2, 0, 2, 3]), sheet: true }), road = { lengths: [{ attributes: { position: [Float32Array.from([-5, 1, -5, -5, 1, 50, 5, 1, 50, 5, 1, -5])] }, index: Uint32Array.from([0, 1, 2, 0, 2, 3]) }] }, w = { roads: [{ lengths: [] }, road] };

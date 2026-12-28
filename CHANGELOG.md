@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hub's world wears its years in Assetto Corsa** (`src/export/look/worn.js`): dirt at the foot of walls, streaks, rust, dust on tops and rubbed edges, taken from the hub's own numbers for each thing, where every wall was as clean as its scan. The hall's floor lies in slabs with joints. One picture a kind of surface and place, no new shader.
+- **Sun in the air of the hall** (`src/export/look/beams.js`), **rooms behind the farms' doors that are lit by night** (`rooms.js`), **a camp fire that burns and tower lamps that pulse** (`lamps.js`), **and the ring's marble in blocks** in Assetto Corsa. The beams, the fire and the pulse need the Shaders Patch; without it they are not there, or stand still.
+- **`node src/export/look/there.js <track folder>`** says of a finished map which of these looks are really in it, and ends in an error when one was lost on the way.
 - **The track builder draws a small map of the desert under your road, all of it at once** (`app/preview/smallview.js`, `src/export/smallmap.js`): the land, every place, the roads, the power lines with their wires and the large
   trees, in plain colours. It stands four seconds after it is asked for, the same whether the builder was opened from the hub or by itself, and nothing comes in while you fly. It is made out of the very shapes a car hits in Assetto
   Corsa, by the same program that writes that world, so a road laid clear of a thing here is clear of it there. Things shorter than a metre (bushes, stones, insulators, a letterbox) are not in it. Before, the builder drew the hub's
@@ -65,6 +68,17 @@ All notable changes to this project are recorded here. The format follows
 - **On one strip of the hub's roof two of the stores and the sand fence were not there until you had been elsewhere.** Over the way to the round place the roof counted as that way, and what shows from the roof was not asked for
   (`areas/need.js`).
 - **A shape whose numbers the page had let go of was drawn even where rock hides it,** because the table of what is hidden knew it by its points. A few of them are kept with it now (`outside/points.js`).
+- **A place with very many colours no longer stops the writing of the world for Assetto Corsa.** With dirt and wear laid on, the Well asked for more than the 1,024 colours its picture holds. Dusty tops and rubbed edges go in steps of 12 of 255 now and share them; a picture that is full gives its nearest colour, or says that it has none near. Worn ground that lies well under a road is cut away there too, where it came up through the tar beside the stands, and it comes down to a road over its last metres only: a wide piece sank under the desert, a narrow one stood on edge.
+- **In Assetto Corsa the wheels stand on the road one sees.** The desert's roads were drawn 5 cm over the ground a car is held up by, so that the thinned land under them could not show through, and every tyre stood that deep in the tar. The
+  tar lies 1 cm over it now. The land goes down by 4 cm under and beside a road instead, seen and hit alike, and the sand beside the tar slopes down to it, so there is as much room between tar and land as before (`src/export/worldland.js`
+  `SUNK`, `worldwrite.js` `ROAD`). Three sheets that lay across a road up to 22 cm over the wheels (worn earth by the grandstand, a track by the solar farm, the dry lake's bed) end at the road's edge, and the painted lines of the town's
+  streets went down with their tar. `test/export_roadheight.test.js` goes red when a road is seen more than a centimetre from where it is hit.
+- **The drive, the circle round the fountain and the round place wear the hub's lighter tar in the game too**, whole and with whole lines, on a picture of their own (`worldroads.js` `DRIVEN`, `world_drive_*.dds`). The one picture for all
+  roads had one colour of tar.
+- **In Assetto Corsa too the three cars drive on the ring over the hub's drive**, all four tyres on its road and nothing in the stone, the plain ones and the player's own. The game's cars were straight ones lifted a little, so
+  nose and tail would have stood up to a metre in the wall. The track's script now finds each installed car its place by its own wheels and lays what would go through the wall along it, on copies of those pieces: the game keeps one
+  shape for all that show a car, so changing that one could have bent the car somebody drives. A car that cannot be read so stays our plain one. `src/export/look/hallcars.js`, `src/export/worldhall.js`,
+  `app/home/world/roadside/ring/cars.js` (`road`).
 - **The aqueduct has its roof of panels, near and far.** They were tipped away from the hub and from the sun, so from the hub each was seen edge on and the sand between them; further off a closed sheet stood for them, and one saw where it began. They lean to the noon sun now, and the far shape has the same panels.
 - **The blue car in the ring is blue again.** Its maker has given its paint another name, and it had come out black.
 - **The track builder opens again.** A file it shares with the program that writes the game's models asked for a module only node has, and the builder stopped before it was up (`src/export/kn5write.js`). A test now starts what the

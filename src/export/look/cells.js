@@ -5,12 +5,14 @@
 //   layIn(piece, at, metres) -> { positions, normals, uvs, indices }     piece: uvs in metres; at: a spot; metres: of one repeat; null: no scan, every point in the cell's middle
 // A cell holds ROOM repeats either side of its middle. Each triangle is moved by whole blocks of repeats to lie there, which does not show; one too wide for that has its scan drawn larger.
 'use strict';
-const SIDE = 32, DOTS = 8, MULT = 4096, ROOM = 44, BLOCK = 32;
+const SIDE = 32, DOTS = 8, MULT = 4096, ROOM = 44, BLOCK = 32, NEAR = 6;
 const srgb = (v) => { const c = Math.min(1, Math.max(0, v)); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)); };
 
 function openCells() {
-  const ids = new Map(), size = SIDE * DOTS;
-  const spot = (colour) => { if (!Array.isArray(colour) || colour.length !== 3 || !colour.every(Number.isFinite)) throw new Error(`look: ${JSON.stringify(colour)} is not a colour`); const k = colour.map(srgb).join(); if (!ids.has(k)) { if (ids.size === SIDE * SIDE) throw new Error(`look: more than ${SIDE * SIDE} colours`); ids.set(k, ids.size); } const n = ids.get(k); return [(n % SIDE + 0.5) / SIDE, 1 - (Math.floor(n / SIDE) + 0.5) / SIDE]; };
+  const ids = new Map(), lent = new Map(), size = SIDE * DOTS;   // lent: a colour that wears another's cell
+  // the picture is full: the colour in it that is nearest, if it is no more than NEAR of 255 off in any of the three
+  const nearest = (k) => { const c = k.split(',').map(Number); let best = null, least = Infinity; for (const [q, n] of ids) { const off = Math.max(...q.split(',').map((v, i) => Math.abs(v - c[i]))); if (off < least) { least = off; best = n; } } if (least > NEAR) throw new Error(`look: more than ${SIDE * SIDE} colours, and none within ${NEAR} of ${k}`); return best; };
+  const spot = (colour) => { if (!Array.isArray(colour) || colour.length !== 3 || !colour.every(Number.isFinite)) throw new Error(`look: ${JSON.stringify(colour)} is not a colour`); const k = colour.map(srgb).join(); if (!ids.has(k) && !lent.has(k)) { if (ids.size < SIDE * SIDE) ids.set(k, ids.size); else lent.set(k, nearest(k)); } const n = ids.has(k) ? ids.get(k) : lent.get(k); return [(n % SIDE + 0.5) / SIDE, 1 - (Math.floor(n / SIDE) + 0.5) / SIDE]; };
   const picture = () => { const rgba = new Uint8Array(size * size * 4); for (const [k, n] of ids) { const c = k.split(',').map(Number), x0 = n % SIDE * DOTS, y0 = Math.floor(n / SIDE) * DOTS; for (let y = 0; y < DOTS; y++) for (let x = 0; x < DOTS; x++) rgba.set(c, 4 * ((y0 + y) * size + x0 + x)); } return { width: size, height: size, rgba }; };
   return { spot, picture, get count() { return ids.size; } };
 }
