@@ -1,40 +1,151 @@
-// app/home/intro/draw.js: WHAT THE HUB'S INTRO DRAWS, one frame of it: three lines resolving into one, and a light running along that. The name under it is the page's own text (intro.js).
-// A classic script with no page in it: the worker draws with it (worker.js), and the page itself for the still frame and where no worker can.
-//   T180IntroDraw.frame(g, { W, H, dpr, el, still, C })   g a 2D context; W, H in CSS px; el ms since it began; C { text, dim, accent } the look's colours
+// app/home/intro/draw.js: WHAT THE HUB'S INTRO DRAWS, one frame of it: SIDEWAYS. A low car goes from bend to bend by night with its tail hung out, seen from a camera that flies close behind and leans with
+// the road, as a drone follows a drifting car; its jet grows with the angle, spray stands off the rear tyres, the wet tar mirrors the lamps. As the first bend ends the car snaps straight, and the name comes
+// in on the same swing (intro.js, whose text it is). Then it drives on, bend after bend, for as long as the load takes.
+// A classic script with no page in it: the worker draws with it (worker.js), and the page itself for the still frame and where no worker can. Every moment follows from the clock alone, so a frame that comes
+// late is only late: nothing jumps after it.
+//   T180IntroDraw.frame(g, { W, H, dpr, el, still, C })   g a 2D context; W, H in CSS px; el ms since it began; C { bg, text, dim, accent, warm } the look's colours, warm the one it warns in
+//
+// THE CAR is the hub's own plain coupe (app/home/world/roadside/ring/cars_plain.js plainCar), its points and triangles written down in CAR, millimetres.
 (function (root) {
 'use strict';
-const RESOLVE_MS = 1100;   // the three lines resolve into one and it is drawn across
-const LAP_MS = 1400;       // then a light runs along it, once a lap, until the load is done
-const smooth = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-// three lines, apart (frequency, phase, offset) at the start and one line at the end, as the signal intro's 1:2:3 waves align
-const STARTS = [[1.6, 0.9, -0.55], [2.7, 2.3, 0.15], [3.9, 4.1, 0.6]];
-const TARGET = [2.2, 0.4, 0];
+const RESOLVE_MS = 1900;   // the first bend, to the car straight and the name in its place
+const LAP_MS = 600;        // and a breath with both of them
+const STILL_MS = 1230;     // the moment the still frame shows: whole sideways, just past the bend's middle
 
-function frame(g, { W, H, dpr, el, still = false, C }) {
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, W, H);
-  const p = still ? 1 : smooth(el / RESOLVE_MS), y0 = H * 0.44, amp = Math.min(H * 0.09, 40), drift = still ? 0 : el * 0.0004;
-  const lines = STARTS.map((a) => a.map((v, k) => v + (TARGET[k] - v) * p));
-  const yAt = (l, u) => y0 + (l[2] + 0.75 * Math.sin(2 * Math.PI * l[0] * u + l[1] + drift) + 0.25 * Math.sin(2 * Math.PI * 2 * l[0] * u + l[1] * 1.7)) * amp;
-  // the three, fading as they become one
-  g.lineWidth = 1; g.strokeStyle = C.dim;
-  for (const l of lines) {
-    g.globalAlpha = 0.55 * (1 - p) + 0.12;
-    g.beginPath(); for (let x = 0; x <= W; x += 3) { const y = yAt(l, x / W); x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
-  }
-  // the one line, drawn across as it resolves (the racing line, in the look's accent)
-  const reach = W * p;
-  g.globalAlpha = 1; g.strokeStyle = C.accent; g.lineWidth = 2.2; g.shadowColor = C.accent; g.shadowBlur = 12;
-  g.beginPath(); for (let x = 0; x <= reach; x += 2) { const y = yAt(TARGET, x / W); x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
-  // the light running along it, once it is drawn (never in the still frame)
-  if (!still && el > RESOLVE_MS) {
-    const u = ((el - RESOLVE_MS) % LAP_MS) / LAP_MS;
-    g.fillStyle = C.text; g.shadowColor = C.text; g.shadowBlur = 14;
-    g.beginPath(); g.arc(u * W, yAt(TARGET, u), 3.5, 0, Math.PI * 2); g.fill();
-  }
-  g.shadowBlur = 0;
+const CAR = { p: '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', f: ['AAABAAIAAgABAAMAAgADAAQABAADAAUABAAFAAYABgAFAAcABgAHAAgACAAHAAkACAAJAAoACgAJAAsACgALAAwADAALAA0ADAANAA4ADAAOAA8ADwAOABAADwAQABEAEQAQABIAEQASABMAEwASABQAEwAUABUAFQAUABYAFQAWABcAFwAWAAEAFwABAAAAAQAYAAMAAwAYABkAAwAZAAUABQAZABoABQAaAAcABwAaABsABwAbAAkACQAbABwACQAcAAsACwAcAB0ACwAdAA0ADQAdAB4ADQAeAB8ADQAfAA4ADgAfACAADgAgABAAEAAgACEAEAAhABIAEgAhACIAEgAiABQAFAAiACMAFAAjABYAFgAjABgAFgAYAAEAGAAkABkAGQAkACUAGQAlABoAGgAlACYAGgAmABsAGwAmACcAGwAnABwAHAAnACgAHAAoAB0AHQAoACkAHQApAB4AHgApACoAHgAqACsAHgArAB8AHwArACwAHwAsACAAIAAsAC0AIAAtACEAIQAtAC4AIQAuACIAIgAuAC8AIgAvACMAIwAvACQAIwAkABgAJAAwACUAJQAwADEAJQAxADIAJQAyACYAJgAyADMAJgAzACcAJwAzADQAJwA0ACgAKAA0ADUAKAA1ACkAKQA1ADYAKQA2ACoAKgA2ADcAKgA3ADgAKgA4ACsAKwA4ADkAKwA5ACwALAA5ADoALAA6AC0ALQA6ADsALQA7AC4ALgA7ADwALgA8AC8ALwA8AD0ALwA9ADAALwAwACQAMAA+ADEAMQA+AD8AMQA/ADIAMgA/AEAAMgBAADMAMwBAAEEAMwBBADQANABBAEIANABCADUANQBCAEMANQBDADYANgBDAEQANgBEADcANwBEAEUANwBFAEYANwBGADgAOABGAEcAOABHADkAOQBHAEgAOQBIADoAOgBIAEkAOgBJADsAOwBJAEoAOwBKADwAPABKAEsAPABLAD0APQBLAD4APQA+ADAAPgBMAD8APwBMAE0APwBNAEAAQABNAE4AQABOAEEAQQBOAE8AQQBPAEIAQgBPAFAAQgBQAEMAQwBQAFEAQwBRAEQARABRAFIARABSAEUARQBSAFMARQBTAFQARQBUAEYARgBUAFUARgBVAEcARwBVAFYARwBWAEgASABWAFcASABXAEkASQBXAFgASQBYAEoASgBYAFkASgBZAEsASwBZAEwASwBMAD4ATABaAE0ATQBaAFsATQBbAE4ATgBbAFwATgBcAE8ATwBcAF0ATwBdAFAAUABdAF4AUABeAFEAUQBeAF8AUQBfAFIAUgBfAGAAUgBgAFMAUwBgAGEAUwBhAGIAUwBiAFQAVABiAGMAVABjAFUAVQBjAGQAVQBkAFYAVgBkAGUAVgBlAFcAVwBlAGYAVwBmAFgAWABmAGcAWABnAFkAWQBnAFoAWQBaAEwAWgBoAFsAWwBoAGkAWwBpAFwAXABpAGoAXABqAF0AXQBqAGsAXQBrAF4AXgBrAGwAXgBsAF8AXwBsAG0AXwBtAGAAYABtAG4AYABuAGEAYQBuAG8AYQBvAHAAYQBwAGIAYgBwAHEAYgBxAGMAYwBxAHIAYwByAGQAZAByAHMAZABzAGUAZQBzAHQAZQB0AGYAZgB0AHUAZgB1AGcAZwB1AGgAZwBoAFoAaAB2AGkAaQB2AHcAaQB3AGoAagB3AGsAawB3AHgAawB4AGwAbAB4AHkAbAB5AG0AbQB5AHoAbQB6AG4AbgB6AHsAbgB7AG8AbwB7AHwAbwB8AH0AbwB9AHAAcAB9AH4AcAB+AHEAcQB+AH8AcQB/AHIAcgB/AIAAcgCAAHMAcwCAAIEAcwCBAHQAdACBAHUAdQCBAHYAdQB2AGgAdgCCAHcAdwCCAIMAdwCDAHgAeACDAIQAeACEAHkAeQCEAIUAeQCFAHoAegCFAIYAegCGAHsAewCGAIcAewCHAHwAfACHAIgAfACIAIkAfACJAH0AfQCJAIoAfQCKAH4AfgCKAIsAfgCLAH8AfwCLAIwAfwCMAIAAgACMAI0AgACNAIEAgQCNAIIAgQCCAHYAggCOAIMAgwCOAI8AgwCPAIQAhACPAJAAhACQAIUAhQCQAJEAhQCRAIYAhgCRAJIAhgCSAIcAhwCSAJMAhwCTAIgAiACTAJQAiACUAJUAiACVAIkAiQCVAJYAiQCWAIoAigCWAJcAigCXAIsAiwCXAJgAiwCYAIwAjACYAJkAjACZAI0AjQCZAI4AjQCOAIIAjgCaAI8AjwCaAJsAjwCbAJAAkACbAJwAkACcAJEAkQCcAJ0AkQCdAJIAkgCdAJ4AkgCeAJMAkwCeAJ8AkwCfAJQAlACfAKAAlACgAKEAlAChAJUAlQChAKIAlQCiAJYAlgCiAKMAlgCjAJcAlwCjAKQAlwCkAJgAmACkAKUAmAClAJkAmQClAJoAmQCaAI4AmgCmAJsAmwCmAKcAmwCnAKgAmwCoAJwAnACoAKkAnACpAJ0AnQCpAKoAnQCqAJ4AngCqAKsAngCrAJ8AnwCrAKwAnwCsAKAAoACsAK0AoACtAK4AoACuAKEAoQCuAK8AoQCvAKIAogCvALAAogCwAKMAowCwALEAowCxAKQApACxALIApACyAKUApQCyALMApQCzAKYApQCmAJoApgC0AKcApwC0ALUApwC1AKgAqAC1ALYAqAC2AKkAqQC2ALcAqQC3AKoAqgC3ALgAqgC4AKsAqwC4ALkAqwC5AKwArAC5ALoArAC6AK0ArQC6ALsArQC7ALwArQC8AK4ArgC8AL0ArgC9AK8ArwC9AL4ArwC+ALAAsAC+AL8AsAC/ALEAsQC/AMAAsQDAALIAsgDAAMEAsgDBALMAswDBALQAswC0AKYAtADCALUAtQDCAMMAtQDDALYAtgDDAMQAtgDEALcAtwDEAMUAtwDFALgAuADFAMYAuADGALkAuQDGAMcAuQDHALoAugDHAMgAugDIALsAuwDIAMkAuwDJAMoAuwDKALwAvADKAMsAvADLAL0AvQDLAMwAvQDMAL4AvgDMAM0AvgDNAL8AvwDNAM4AvwDOAMAAwADOAM8AwADPAMEAwQDPAMIAwQDCALQAwgDQAMMAwwDQANEAwwDRAMQAxADRANIAxADSAMUAxQDSANMAxQDTAMYAxgDTANQAxgDUAMcAxwDUANUAxwDVAMgAyADVANYAyADWAMkAyQDWANcAyQDXANgAyQDYAMoAygDYANkAygDZAMsAywDZANoAywDaAMwAzADaANsAzADbAM0AzQDbANwAzQDcAM4AzgDcAN0AzgDdAM8AzwDdANAAzwDQAMIA0ADeANEA0QDeAN8A0QDfANIA0gDfAOAA0gDgANMA0wDgAOEA0wDhANQA1ADhAOIA1ADiANUA1QDiAOMA1QDjANYA1gDjAOQA1gDkANcA1wDkAOUA1wDlAOYA1wDmANgA2ADmAOcA2ADnANkA2QDnAOgA2QDoANoA2gDoAOkA2gDpANsA2wDpAOoA2wDqANwA3ADqAOsA3ADrAN0A3QDrAN4A3QDeANAA3gDsAN8A3wDsAO0A3wDtAOAA4ADtAOEA4QDtAO4A4QDuAOIA4gDuAO8A4gDvAOMA4wDvAPAA4wDwAOQA5ADwAPEA5ADxAOUA5QDxAPIA5QDyAPMA5QDzAOYA5gDzAPQA5gD0AOcA5wD0APUA5wD1AOgA6AD1APYA6AD2AOkA6QD2APcA6QD3AOoA6gD3AOsA6wD3AOwA6wDsAN4A7AD4AO0A7QD4APkA7QD5AO4A7gD5APoA7gD6AO8A7wD6APsA7wD7APAA8AD7APwA8AD8APEA8QD8AP0A8QD9APIA8gD9AP4A8gD+AP8A8gD/APMA8wD/AAAB8wAAAfQA9AAAAQEB9AABAfUA9QABAQIB9QACAfYA9gACAQMB9gADAfcA9wADAfgA9wD4AOwA+AAEAfkA+QAEAQUB+QAFAfoA+gAFAQYB+gAGAfsA+wAGAQcB+wAHAfwA/AAHAQgB/AAIAf0A/QAIAQkB/QAJAf4A/gAJAQoB/gAKAQsB/gALAf8A/wALAQwB/wAMAQABAAEMAQ0BAAENAQEBAQENAQ4BAQEOAQIBAgEOAQ8BAgEPAQMBAwEPAQQBAwEEAfgAEAEAAAIAEAECAAQAEAEEAAYAEAEGAAgAEAEIAAoAEAEKAAwAEAEMAA8AEAEPABEAEAERABMAEAETABUAEAEVABcAEAEXAAAAEQEFAQQBEQEGAQUBEQEHAQYBEQEIAQcBEQEJAQgBEQEKAQkBEQELAQoBEQEMAQsBEQENAQwBEQEOAQ0BEQEPAQ4BEQEEAQ8BQwFEAUUBRgFHAUgBQwFFAUkBRgFKAUcBQwFGAUQBRAFGAUgBRAFIAUUBRQFIAUcBRQFHAUkBSQFHAUoBSQFKAUMBQwFKAUYB','EgETARQBFAETARUBFAEVARYBFgEVARcBFgEXARgBGAEXARkBGAEZARoBGAEaARsBGwEaARwBGwEcAR0BHQEcAR4BHQEeAR8BEwEgARUBFQEgASEBFQEhARcBFwEhASIBFwEiARkBGQEiASMBGQEjASQBGQEkARoBGgEkASUBGgElARwBHAElASYBHAEmAR4BIAEnASEBIQEnASgBIQEoASIBIgEoASkBIgEpASMBIwEpASoBIwEqASsBIwErASQBJAErASwBJAEsASUBJQEsAS0BJQEtASYBJwEuASgBKAEuAS8BKAEvASkBKQEvATABKQEwASoBKgEwATEBKgExATIBKgEyASsBKwEyATMBKwEzASwBLAEzATQBLAE0AS0BLgE1AS8BLwE1ATYBLwE2ATABMAE2ATcBMAE3ATEBMQE3ATgBMQE4ATkBMQE5ATIBMgE5AToBMgE6ATMBMwE6ATsBMwE7ATQBNQE8ATYBNgE8AT0BNgE9ATcBNwE9AT4BNwE+ATgBOAE+AT8BOAE/AUABOAFAATkBOQFAAUEBOQFBAToBOgFBAUIBOgFCATsB','SwFMAU0BTQFMAU4BTQFOAU8BTwFOAVABTwFQAVEBUQFQAVIBUQFSAVMBUwFSAVQBUwFUAVUBVQFUAVYBVQFWAVcBVwFWAVgBVwFYAVkBWQFYAVoBWQFaAVsBWwFaAVwBWwFcAV0BXQFcAV4BXQFeAV8BXwFeAWABXwFgAWEBYQFgAWIBYQFiAWMBYwFiAWQBYwFkAWUBZQFkAWYBZQFmAUsBSwFmAUwBSwFNAU8BSwFPAVEBSwFRAVMBSwFTAVUBSwFVAVcBSwFXAVkBSwFZAVsBSwFbAV0BSwFdAV8BSwFfAWEBSwFhAWMBSwFjAWUBTAFQAU4BTAFSAVABTAFUAVIBTAFWAVQBTAFYAVYBTAFaAVgBTAFcAVoBTAFeAVwBTAFgAV4BTAFiAWABTAFkAWIBTAFmAWQB','ZwFoAWkBaQFoAWoBaQFqAWsBawFqAWwBawFsAW0BbQFsAW4BbQFuAW8BbwFuAXABbwFwAXEBcQFwAXIBcQFyAXMBcwFyAXQBcwF0AXUBdQF0AXYBdQF2AXcBdwF2AXgBdwF4AXkBeQF4AXoBeQF6AXsBewF6AXwBewF8AX0BfQF8AX4BfQF+AX8BfwF+AYABfwGAAYEBgQGAAYIBgQGCAWcBZwGCAWgBZwFpAWsBZwFrAW0BZwFtAW8BZwFvAXEBZwFxAXMBZwFzAXUBZwF1AXcBZwF3AXkBZwF5AXsBZwF7AX0BZwF9AX8BZwF/AYEBaAFsAWoBaAFuAWwBaAFwAW4BaAFyAXABaAF0AXIBaAF2AXQBaAF4AXYBaAF6AXgBaAF8AXoBaAF+AXwBaAGAAX4BaAGCAYAB','gwGEAYUBhQGEAYYBhQGGAYcBhwGGAYgBhwGIAYkBiQGIAYoBiQGKAYsBiwGKAYwBiwGMAY0BjQGMAY4BjQGOAY8BjwGOAZABjwGQAZEBkQGQAZIBkQGSAZMBkwGSAZQBkwGUAZUBlQGUAZYBlQGWAZcBlwGWAZgBlwGYAZkBmQGYAZoBmQGaAZsBmwGaAZwBmwGcAZ0BnQGcAZ4BnQGeAYMBgwGeAYQBgwGFAYcBgwGHAYkBgwGJAYsBgwGLAY0BgwGNAY8BgwGPAZEBgwGRAZMBgwGTAZUBgwGVAZcBgwGXAZkBgwGZAZsBgwGbAZ0BhAGIAYYBhAGKAYgBhAGMAYoBhAGOAYwBhAGQAY4BhAGSAZABhAGUAZIBhAGWAZQBhAGYAZYBhAGaAZgBhAGcAZoBhAGeAZwBnwGgAaEBoQGgAaIBoQGiAaMBowGiAaQBowGkAaUBpQGkAaYBpQGmAacBpwGmAagBpwGoAakBqQGoAaoBqQGqAasBqwGqAawBqwGsAa0BrQGsAa4BrQGuAa8BrwGuAbABrwGwAbEBsQGwAbIBsQGyAbMBswGyAbQBswG0AbUBtQG0AbYBtQG2AbcBtwG2AbgBtwG4AbkBuQG4AboBuQG6AZ8BnwG6AaABnwGhAaMBnwGjAaUBnwGlAacBnwGnAakBnwGpAasBnwGrAa0BnwGtAa8BnwGvAbEBnwGxAbMBnwGzAbUBnwG1AbcBnwG3AbkBoAGkAaIBoAGmAaQBoAGoAaYBoAGqAagBoAGsAaoBoAGuAawBoAGwAa4BoAGyAbABoAG0AbIBoAG2AbQBoAG4AbYBoAG6AbgB'] };
+const bytes = (s) => { const t = atob(s), b = new Uint8Array(t.length); for (let i = 0; i < b.length; i++) b[i] = t.charCodeAt(i); return new Int16Array(b.buffer); };
+let car = null;
+/** The car's points in metres (x to its left, y up, z forward) and its triangles: a, b, c, what it is of (0 body, 1 black, 2 left front wheel, 3 right front, 4 rear wheels). */
+function carOf() {
+  if (car) return car; const P = Float32Array.from(bytes(CAR.p), (v) => v / 1000), F = []; CAR.f.forEach((s, of) => { const f = bytes(s); for (let i = 0; i < f.length; i += 3) F.push([f[i], f[i + 1], f[i + 2], of]); });
+  return (car = { P, F, world: new Float32Array(P.length), cam: new Float32Array(P.length) });
 }
 
-const api = { frame, smooth, RESOLVE_MS, LAP_MS };
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, frac = (x) => x - Math.floor(x), rand = (i) => frac(Math.sin(i * 127.1 + 11.7) * 43758.5453), TAU = 2 * Math.PI;
+
+// ---- the drive, worked out once: where the car is, which way it goes and how far its body is turned, 120 times a second ----
+const HZ = 120, LONG = 64, SPEED = 33, WIDE = 11;   // LONG: s, a little more than the intro may last. SPEED: m/s. WIDE: the road, m
+// [seconds, how hard it bends: 1 is a hairpin to the right, -1 one to the left]
+const BENDS = [[0.1, 0.5], [1.35, 1], [0.85, 0], [1.9, -1], [0.35, 0], [2.3, 0.92], [0.8, 0], [1.3, -0.75], [0.2, 0], [1.5, 0.8], [0.25, 0], [2.4, -0.95], [0.9, 0]], TIGHT = 1 / 27, SLIDE = 66 * Math.PI / 180;
+let trip = null;
+function tripOf() {
+  if (trip) return trip; const n = HZ * LONG + 1, T = { x: new Float32Array(n), z: new Float32Array(n), way: new Float32Array(n), slip: new Float32Array(n), bend: new Float32Array(n), lean: new Float32Array(n), side: new Float32Array(n) };
+  let x = 0, z = 0, way = 0, k = 0, slip = 0.55, turn = 1.2, lean = 0.25, side = 0.3, at = 0, left = BENDS[0][0]; const dt = 1 / HZ;
+  for (let i = 0; i < n; i++) {
+    Object.entries({ x, z, way, slip, bend: k, lean, side }).forEach(([q, v]) => { T[q][i] = v; });
+    left -= dt; if (left <= 0) { at = at + 1 < BENDS.length ? at + 1 : 2; left += BENDS[at][0]; } const want = BENDS[at][1], ahead = left < 0.16 ? BENDS[at + 1 < BENDS.length ? at + 1 : 2][1] : want;   // the body goes before the road does: it is thrown in
+    k += (want - k) * (1 - Math.exp(-dt * 7)); way += SPEED * k * TIGHT * dt; x += Math.sin(way) * SPEED * dt; z += Math.cos(way) * SPEED * dt;
+    turn += ((ahead * SLIDE - slip) * 46 - turn * 7.6) * dt; slip += turn * dt;   // a heavy tail: it comes late and swings past
+    lean += (k - lean) * (1 - Math.exp(-dt * 3.6)); side += (k - side) * (1 - Math.exp(-dt * 2.4));
+  }
+  return (trip = T);
+}
+const read = (a, t) => { const f = clamp(t, 0, LONG) * HZ, i = Math.min(a.length - 2, Math.floor(f)), u = f - i; return a[i] + (a[i + 1] - a[i]) * u; };
+// past the end it begins again after the first bend, once in a load of a minute
+const clock = (el) => { const t = Math.max(0, el / 1000); return t < LONG - 1 ? t : 4 + (t - LONG + 1) % (LONG - 6); };
+const placeAt = (T, t) => (t >= 0 ? { x: read(T.x, t), z: read(T.z, t), way: read(T.way, t) } : { x: T.x[0] + Math.sin(T.way[0]) * SPEED * t, z: T.z[0] + Math.cos(T.way[0]) * SPEED * t, way: T.way[0] });
+
+/** Close behind on the outside of the bend, low, leaning into it. */
+function eyeAt(T, t, still) {
+  const side = read(T.side, t), lean = read(T.lean, t), back = 0.215 + 0.03 * (1 - Math.abs(side)), q = placeAt(T, t - back), c = placeAt(T, t), breathe = still ? 0 : Math.sin(t * 1.7) * 0.05;
+  const out = -side * 2.7, x = q.x + Math.cos(q.way) * out, z = q.z - Math.sin(q.way) * out, y = 1.28 + 0.35 * (1 - Math.abs(side)) + breathe, tx = c.x + Math.sin(c.way) * 1.3, tz = c.z + Math.cos(c.way) * 1.3, dx = tx - x, dz = tz - z;
+  return eye(x, y, z, Math.atan2(dx, dz), Math.atan2(0.72 - y, Math.hypot(dx, dz)) + 0.055, lean * 0.40);
+}
+function eye(x, y, z, yaw, pitch, roll) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll), R = [cy, 0, -sy], U = [-sy * sp, cp, -cy * sp], F = [sy * cp, sp, cy * cp];
+  return { x, y, z, yaw, pitch, roll, F, R: R.map((v, i) => v * cr - U[i] * sr), U: U.map((v, i) => U[i] * cr + R[i] * sr) };
+}
+
+const rgb = (s, or) => { const m = String(s).match(/[\d.]+/g); if (!m || m.length < 3) return or; const v = m.slice(0, 3).map(Number); return /^color\(/.test(s) ? v.map((q) => q * 255) : v; };
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), ink = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+/** The night in the look's own colours: a light look is taken dark, or no lamp would shine in it. */
+function inkOf(C) { const bg = rgb(C.bg, [12, 14, 26]), light = (bg[0] + bg[1] + bg[2]) / 765, night = mix(bg, [0, 0, 0], light > 0.35 ? 0.88 : 0.42), accent = rgb(C.accent, [90, 140, 255]), warm = rgb(C.warm, accent), white = light > 0.35 ? [240, 242, 248] : rgb(C.text, [240, 242, 248]); return { night, deep: mix(night, [0, 0, 0], 0.55), glow: accent, white, hot: mix(warm, [255, 255, 255], 0.55), warm, fog: mix(night, accent, 0.36) }; }
+
+let wet = null;   // the car's image in the tar is drawn whole by itself, at half size, then laid down thin: laid down face by face, its far side would show through
+let puffs = null;
+/** A soft ball of light in one colour, painted once. */
+function puffOf(c) {
+  puffs = puffs || new Map(); const key = c.map((v) => v | 0).join(); if (puffs.has(key)) return puffs.get(key); if (puffs.size > 12) puffs.clear();
+  const cv = new OffscreenCanvas(64, 64), g = cv.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, ink(c, 1)); r.addColorStop(0.35, ink(c, 0.5)); r.addColorStop(0.7, ink(c, 0.13)); r.addColorStop(1, ink(c, 0)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); puffs.set(key, cv); return cv;
+}
+
+function frame(g, { W, H, dpr, el, still = false, C }) {
+  const T = tripOf(), t = clock(still ? STILL_MS : el), K = inkOf(C), E = (still, back = 0) => eyeAt(T, Math.max(0, t - back), still), cam = E(still), was = E(still, 0.02), fl = Math.max(H * 0.92, W * 0.5), cx = W * (0.5 - 0.05 * read(T.side, t)), cy = H * 0.56;
+  const NEAR = 0.25, into = (c, x, y, z) => { const a = x - c.x, b = y - c.y, d = z - c.z; return [a * c.R[0] + b * c.R[1] + d * c.R[2], a * c.U[0] + b * c.U[1] + d * c.U[2], a * c.F[0] + b * c.F[1] + d * c.F[2]]; }, flat = (q) => [cx + fl * q[0] / q[2], cy - fl * q[1] / q[2]], see = (x, y, z) => { const q = into(cam, x, y, z); return q[2] > NEAR ? [...flat(q), q[2]] : null; };
+  // a shape on the ground or in the air, cut where it passes behind the eye
+  const shape = (pts) => { const q = pts.map((p) => into(cam, ...p)), out = []; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length]; if (a[2] > NEAR) out.push(flat(a)); if ((a[2] > NEAR) !== (b[2] > NEAR)) { const u = (NEAR - a[2]) / (b[2] - a[2]); out.push(flat([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, NEAR])); } } if (out.length < 3) return false; g.beginPath(); out.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); return true; };
+  // a small light, drawn as far as it goes while the shutter is open, and its image in the wet
+  const streak = (x, y, z, wide, colour, a) => { const p = into(cam, x, y, z), q = into(was, x, y, z); if (p[2] < NEAR || q[2] < NEAR) return; const [ax, ay] = flat(p), [bx, by] = flat(q); if (ax < -W || ax > 2 * W) return; g.strokeStyle = ink(colour, a); g.lineWidth = clamp(fl * wide / p[2], 0.7, H * 0.03); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx + (Math.abs(bx - ax) + Math.abs(by - ay) < 0.8 ? 0.8 : 0), by); g.stroke(); };
+  const glow = (x, y, z, r, colour, a, tall = 1) => { const q = see(x, y, z); if (!q || a < 0.004) return; const s = fl * r / q[2]; if (q[0] < -s || q[0] > W + s || q[1] < -s * tall || q[1] > H + s * tall) return; g.globalAlpha = Math.min(1, a); g.drawImage(puffOf(colour), q[0] - s, q[1] - s * tall, 2 * s, 2 * s * tall); g.globalAlpha = 1; };
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.shadowBlur = 0; g.lineCap = 'round'; g.lineJoin = 'round';
+
+  // ---- the sky, the ridge and the ground, turned with the camera ----
+  const reach = Math.hypot(W, H), sky = fl * Math.tan(-cam.pitch); g.save(); g.translate(cx, cy); g.rotate(-cam.roll); g.translate(0, -sky);   // now y = 0 is the horizon
+  let l = g.createLinearGradient(0, -H * 0.75, 0, 0); l.addColorStop(0, ink(K.deep)); l.addColorStop(0.55, ink(K.night)); l.addColorStop(1, ink(K.fog)); g.fillStyle = l; g.fillRect(-reach, -2 * reach, 2 * reach, 2 * reach);
+  l = g.createLinearGradient(0, 0, 0, H * 0.6); l.addColorStop(0, ink(mix(K.fog, K.deep, 0.35))); l.addColorStop(0.18, ink(K.night)); l.addColorStop(1, ink(K.deep)); g.fillStyle = l; g.fillRect(-reach, 0, 2 * reach, 2 * reach);
+  const across = (az) => { const d = Math.atan2(Math.sin(az - cam.yaw), Math.cos(az - cam.yaw)); return Math.abs(d) < 1.35 ? fl * Math.tan(d) : null; };
+  g.globalCompositeOperation = 'screen'; for (const [az, r, a, c] of [[0.75, 1.0, 0.7, K.glow], [2.9, 0.75, 0.6, K.glow], [-1.5, 0.8, 0.65, K.glow], [0.75, 0.62, 0.8, K.warm], [0.75, 0.24, 0.8, K.hot]]) { const x = across(az); if (x === null) continue; const s = H * r; g.globalAlpha = a; g.drawImage(puffOf(c), x - 1.7 * s, -0.46 * s, 3.4 * s, 0.92 * s); g.globalAlpha = a * 0.34; g.drawImage(puffOf(c), x - 0.8 * s, -0.1 * s, 1.6 * s, 1.5 * s); }   // the last light, and what the wet ground gives back of it
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = ink(K.deep); g.beginPath(); g.moveTo(-reach, 2); for (let x = -reach; x <= reach; x += 14) { const az = cam.yaw + Math.atan(x / fl); g.lineTo(x, -H * 0.012 * (2.2 + 1.5 * Math.sin(az * 5 + 1) + Math.sin(az * 11 + 2) + 0.6 * Math.sin(az * 23) + 0.35 * Math.sin(az * 61))); } g.lineTo(reach, 2); g.closePath(); g.fill(); g.restore();
+
+  // ---- the road: every piece of it hangs on the drive, m metres from where the drive began ----
+  const here = t * SPEED, spot = (m, v) => { const q = placeAt(T, m / SPEED); return [q.x + Math.cos(q.way) * v, 0, q.z - Math.sin(q.way) * v]; }, from = here - 9, to = here + 150, half = WIDE / 2;
+  const strip = (a, b, v, w, fill, step = 3) => { for (let m = a; m < b; m += step) { const e = Math.min(b, m + step); if (shape([spot(m, v - w), spot(m, v + w), spot(e, v + w), spot(e, v - w)])) { g.fillStyle = fill; g.fill(); } } };
+  { const left = [], right = []; for (let m = from; m <= to; m += 3) { left.push(spot(m, -half - 0.5)); right.push(spot(m, half + 0.5)); } g.fillStyle = ink(K.deep, 0.55); if (shape([...left, ...right.reverse()])) g.fill(); }
+  const far = (m) => clamp(1 - (m - here) / 150, 0, 1);
+  for (let m = Math.floor(from / 3) * 3; m < to; m += 3) { const a = 0.75 * far(m) ** 1.5; for (const v of [-half, half]) strip(m, m + 3, v, 0.08, ink(K.white, a)); }
+  for (let m = Math.floor(from / 8) * 8; m < to; m += 8) strip(m, m + 3.4, 0, 0.07, ink(K.white, 0.55 * far(m) ** 1.5), 1.7);
+  // the kerb on the inside of a bend
+  for (let i = Math.floor(from / 1.6); i * 1.6 < to; i++) { const m = i * 1.6, k = read(T.bend, clamp(m / SPEED, 0, LONG)); if (Math.abs(k) < 0.3) continue; strip(m, m + 1.6, Math.sign(k) * (half + 0.42), 0.32, ink(i % 2 ? K.glow : K.white, (i % 2 ? 0.95 : 0.8) * far(m) * smooth((Math.abs(k) - 0.3) * 4)), 1.6); }
+  g.globalCompositeOperation = 'screen';
+  // glints in the wet, and the small lamps along the outside, each as long as the shutter is open
+  for (let i = Math.floor((here - 6) * 2.2); i < (here + 46) * 2.2; i++) { const [x, , z] = spot(i / 2.2, (rand(i) - 0.5) * (WIDE + 5)); streak(x, 0.01, z, 0.022, K.fog, 0.2 + 0.5 * rand(i + 0.5)); }
+  for (let i = Math.floor(from / 9); i * 9 < to; i++) { const a = far(i * 9); for (const v of [-half - 1.7, half + 1.7]) { const [x, , z] = spot(i * 9, v), c = v < 0 ? K.glow : K.warm; streak(x, 0.55, z, 0.11, c, 0.95 * a); glow(x, 0.55, z, 0.75, c, 0.4 * a); glow(x, -0.45, z, 0.35, c, 0.3 * a, 3.2); } }
+
+  // ---- the car ----
+  const me = placeAt(T, t), slip = read(T.slip, t), hang = Math.min(1, Math.abs(slip) / SLIDE), yaw = me.way + slip, sy = Math.sin(yaw), cyw = Math.cos(yaw), roll = -read(T.bend, t) * 0.05, body = (x, y, z) => { const X = x * Math.cos(roll) - y * Math.sin(roll), Y = y * Math.cos(roll) + x * Math.sin(roll); return [me.x + z * sy - X * cyw, Y, me.z + z * cyw + X * sy]; };
+  const poseAt = (q) => { const p = placeAt(T, q), s = q >= 0 ? read(T.slip, q) : T.slip[0]; return { x: p.x, z: p.z, way: p.way, yaw: p.way + s, hang: Math.min(1.1, Math.abs(s) / SLIDE), sign: Math.sign(s) }; }, onBody = (p, x, z) => [p.x + z * Math.sin(p.yaw) - x * Math.cos(p.yaw), p.z + z * Math.cos(p.yaw) + x * Math.sin(p.yaw)];
+  // what the rear tyres wiped dry, still shining
+  for (const x of [0.95, -0.95]) { let b = null; for (let i = 0; i <= 54; i++) { const q = t - i / 42, p = poseAt(q), [X, Z] = onBody(p, x, -1.6), w = 0.07 + 0.11 * p.hang, dx = Math.cos(p.way) * w, dz = -Math.sin(p.way) * w, now = [X, Z, dx, dz, p.hang]; if (b && shape([[b[0] - b[2], 0, b[1] - b[3]], [b[0] + b[2], 0, b[1] + b[3]], [X + dx, 0, Z + dz], [X - dx, 0, Z - dz]])) { g.fillStyle = ink(mix(K.hot, K.glow, smooth(i / 16)), (0.06 + 0.34 * p.hang) * (1 - i / 54) ** 2); g.fill(); } b = now; } }
+  // its lamps on the tar before it
+  for (const x of [0.6, -0.6]) { const a = body(x, 0, 2.7), p = see(a[0], 0.01, a[2]), e = body(x * 2.2, 0, 15), q = see(e[0], 0.01, e[2]); if (p && q && shape([body(x - 0.12, 0, 2.8), body(x + 0.12, 0, 2.8), body(x * 2.2 + 2.6, 0, 17), body(x * 2.2 - 2.6, 0, 17)].map((v) => [v[0], 0.01, v[2]]))) { const r = g.createLinearGradient(p[0], p[1], q[0], q[1]); r.addColorStop(0, ink(K.white, 0.34)); r.addColorStop(0.4, ink(K.white, 0.12)); r.addColorStop(1, ink(K.white, 0)); g.fillStyle = r; g.fill(); } }
+  // spray: thrown off the rear tyres outward, hanging behind
+  const mist = []; for (let i = Math.floor((t - 1.15) * 74); i < t * 74; i++) { const q = i / 74, age = t - q, p = poseAt(q), a = p.hang ** 1.6 * smooth(age * 14) * (1 - age / 1.15) ** 1.5; if (a < 0.02) continue; const [X, Z] = onBody(p, i % 2 ? 0.95 : -0.95, -1.75), run = SPEED * 0.8 * (1 - Math.exp(-1.5 * age)) / 1.5, away = -p.sign * (2.4 + 4.6 * rand(i)) * (1 - Math.exp(-2 * age)) / 2 * 1.6; mist.push([X + Math.sin(p.way) * run + Math.cos(p.way) * away, 0.18 + (0.5 + 0.9 * rand(i + 0.3)) * age, Z + Math.cos(p.way) * run - Math.sin(p.way) * away, 0.3 + (4.6 + 3.4 * rand(i + 0.7)) * age, a, age]); }
+  const spray = (before) => { for (const [x, y, z, r, a, age] of mist) { const q = into(cam, x, y, z); if (q[2] < 1 || (q[2] < mid) !== before) continue; glow(x, y, z, r, age < 0.12 ? K.hot : mistInk, (age < 0.12 ? 0.5 : 0.62) * a * Math.min(1, (q[2] - 1) / 2)); } }, mid = into(cam, me.x, 0.5, me.z)[2], mistInk = mix(mix(K.white, K.glow, 0.35), K.night, 0.25);
+  spray(false); g.globalCompositeOperation = 'source-over';
+
+  { const M = carOf(), n = M.P.length / 3, steer = clamp(-slip * 0.8, -0.6, 0.6), cs = Math.cos(steer), sn = Math.sin(steer);
+    // its shadow, then its image in the wet, then itself
+    if (shape([body(1.2, 0, 2.7), body(1.3, 0, 0), body(1.05, 0, -2.75), body(-1.05, 0, -2.75), body(-1.3, 0, 0), body(-1.2, 0, 2.7)].map((v) => [v[0], 0.005, v[2]]))) { g.fillStyle = ink([0, 0, 0], 0.7); g.fill(); }
+    const lamp = frac(here / 54), sun = [Math.sin(0.75), 0.16, Math.cos(0.75)], post = [me.x + Math.sin(me.way) * (0.5 - lamp) * 54 - Math.cos(me.way) * 7, 7, me.z + Math.cos(me.way) * (0.5 - lamp) * 54 + Math.sin(me.way) * 7];
+    const page = g; for (const flip of [-1, 1]) {
+      if (flip < 0) { const w = Math.max(1, Math.round(W / 2)), h = Math.max(1, Math.round(H / 2)); if (!wet || wet.width !== w || wet.height !== h) wet = new OffscreenCanvas(w, h); g = wet.getContext('2d'); g.setTransform(w / W, 0, 0, h / H, 0, 0); g.clearRect(0, 0, W, H); }
+      for (let i = 0; i < n; i++) { const p = body(M.P[3 * i], M.P[3 * i + 1], M.P[3 * i + 2]); M.world[3 * i] = p[0]; M.world[3 * i + 1] = flip * p[1]; M.world[3 * i + 2] = p[2]; }
+      const turned = (v, side) => { const px = side * 0.95, x = M.P[3 * v] - px, z = M.P[3 * v + 2] - 1.6, p = body(px + x * cs + z * -sn, M.P[3 * v + 1], 1.6 + x * sn + z * cs); return [p[0], flip * p[1], p[2]]; };
+      const faces = []; for (const [a, b, c, of] of M.F) {
+        const at = (v) => (of === 2 ? turned(v, 1) : of === 3 ? turned(v, -1) : [M.world[3 * v], M.world[3 * v + 1], M.world[3 * v + 2]]), A = at(a), B = at(b), D = at(c); let nx = (B[1] - A[1]) * (D[2] - A[2]) - (B[2] - A[2]) * (D[1] - A[1]), ny = (B[2] - A[2]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[2] - A[2]), nz = (B[0] - A[0]) * (D[1] - A[1]) - (B[1] - A[1]) * (D[0] - A[0]); const L = flip * (Math.hypot(nx, ny, nz) || 1); nx /= L; ny /= L; nz /= L;
+        const mx = (A[0] + B[0] + D[0]) / 3, my = (A[1] + B[1] + D[1]) / 3, mz = (A[2] + B[2] + D[2]) / 3, vx = cam.x - mx, vy = cam.y - my, vz = cam.z - mz, vl = Math.hypot(vx, vy, vz), facing = (nx * vx + ny * vy + nz * vz) / vl; if (facing <= 0) continue;
+        const p = into(cam, ...A), q = into(cam, ...B), r = into(cam, ...D); if (Math.min(p[2], q[2], r[2]) < NEAR) continue;
+        // lit by the last light low in the sky, the next lamp of the road, the sky over it and its own jet
+        const px = post[0] - mx, py = post[1] - my, pz = post[2] - mz, pl = Math.hypot(px, py, pz), toLamp = Math.max(0, (nx * px + ny * py + nz * pz) / pl), hx = px / pl + vx / vl, hy = py / pl + vy / vl, hz = pz / pl + vz / vl, spec = Math.max(0, (nx * hx + ny * hy + nz * hz) / (Math.hypot(hx, hy, hz) || 1)) ** 30, low = Math.max(0, nx * sun[0] + ny * sun[1] + nz * sun[2]), rim = (1 - facing) ** 3, near = clamp(1.5 - pl / 26, 0.15, 1);
+        const up = Math.max(0, ny), white = 0.11 + 0.17 * up + 0.6 * toLamp * near, blue = 0.55 * rim + 0.34 * up, back = Math.max(0, -(nx * sy + nz * cyw)) * hang * 0.5, col = of ? [0, 1, 2].map((i) => K.deep[i] * 0.7 + K.glow[i] * (0.45 * rim + 0.2 * up) + K.warm[i] * 0.3 * low + K.white[i] * 0.85 * spec) : [0, 1, 2].map((i) => K.white[i] * (white + 0.75 * spec * near) + K.glow[i] * blue * 0.8 + K.warm[i] * 0.6 * low + K.hot[i] * back);
+        faces.push([p[2] + q[2] + r[2], flat(p), flat(q), flat(r), `rgb(${Math.min(255, col[0]) | 0},${Math.min(255, col[1]) | 0},${Math.min(255, col[2]) | 0})`]); }
+      faces.sort((a, b) => b[0] - a[0]); g.lineWidth = 0.7;
+      for (const [, p, q, r, colour] of faces) { g.fillStyle = colour; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.lineTo(r[0], r[1]); g.closePath(); g.fill(); g.strokeStyle = colour; g.stroke(); }
+      if (flip < 0) { g = page; g.globalAlpha = 0.3; g.drawImage(wet, 0, 0, W, H); g.globalAlpha = 1; }
+    } }
+
+  // ---- the jet: as long as the car is far round ----
+  g.globalCompositeOperation = 'screen'; const beat = still ? 1 : 0.88 + 0.12 * Math.sin(t * 91) * Math.sin(t * 57), burn = (0.18 + hang) * beat;
+  { let b = null; for (let i = 0; i <= 26; i++) { const q = t - i / 58, p = poseAt(q), age = i / 58, [X, Z] = onBody(p, 0, -2.72 - 7.5 * age), y = 0.6 + 0.25 * age, w = (0.17 + 1.1 * age) * (0.4 + 0.6 * p.hang), dx = Math.cos(p.yaw) * w, dz = -Math.sin(p.yaw) * w, now = [X, y, Z, dx, dz, w, p.hang];
+      if (b) for (const [k, c, a] of [[1, K.warm, 0.4], [0.4, K.hot, 0.6]]) { const s = a * (0.12 + now[6]) * (1 - i / 27) ** 1.7; if (shape([[b[0] - b[3] * k, b[1], b[2] - b[4] * k], [b[0] + b[3] * k, b[1], b[2] + b[4] * k], [X + dx * k, y, Z + dz * k], [X - dx * k, y, Z - dz * k]])) { g.fillStyle = ink(c, s); g.fill(); } if (shape([[b[0], b[1] - b[5] * k, b[2]], [b[0], b[1] + b[5] * k, b[2]], [X, y + w * k, Z], [X, y - w * k, Z]])) { g.fillStyle = ink(c, s); g.fill(); } } b = now; } }
+  { const [X, Z] = onBody(poseAt(t), 0, -2.85); glow(X, 0.6, Z, 0.5 + 0.35 * burn, K.hot, 0.95 * burn); glow(X, 0.6, Z, 2.6, K.warm, 0.5 * burn); glow(X, -0.5, Z, 1.5, K.warm, 0.4 * burn, 1.6); for (const x of [0.7, -0.7]) { const p = body(x, 0.62, 2.62); if (into(cam, ...p)[2] < mid) glow(p[0], p[1], p[2], 0.5, K.white, 0.9); } }
+  spray(true); g.globalCompositeOperation = 'source-over';
+  l = g.createRadialGradient(W / 2, H * 0.52, Math.min(W, H) * 0.35, W / 2, H * 0.52, reach * 0.62); l.addColorStop(0, ink(K.deep, 0)); l.addColorStop(1, ink(K.deep, 0.75)); g.fillStyle = l; g.fillRect(0, 0, W, H);
+  if (!still && el < 260) { g.fillStyle = ink(rgb(C.bg, K.night), 1 - smooth(el / 260)); g.fillRect(0, 0, W, H); }
+}
+
+/** The ink of what stands on this sky (the name). */
+const onSky = (C) => ink(inkOf(C).white);
+const api = { frame, onSky, smooth, RESOLVE_MS, LAP_MS, STILL_MS, carOf, tripOf, eye };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.T180IntroDraw = api;
 })(typeof self !== 'undefined' ? self : this);
