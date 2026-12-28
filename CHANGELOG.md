@@ -47,6 +47,12 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The hub no longer stops for up to an eighth of a second as it reads a car's skin for the first time.** The small pictures the intro keeps of it were made on the page's own thread, halved from 4096 a side; the worker that reads the car makes and
+  keeps them now. `app/home/world/parse-worker.js`.
+- **A car's own pictures that every one of its skins covers are not read into the hub any more.** Nobody ever saw them, they never went to the card, and they were the largest there are: up to 67 MB each, held for as long as the hub was open. A
+  skin made since without one of them has it read then.
+- **A car keeps its reflection in its turntable while its pictures change.** Its full pictures come with materials of their own, and each waited in one line with the places outside before the mirror took it. A material whose shader the mirror has already is taken at
+  once. `app/home/world/themes/og.js`, `shaderKey`.
 - **Leaves stop no car in the world written for Assetto Corsa.** The crowns in the hub's garden and on its ring, the crops of the farms and the weeds between the solar panels were hit like a wall, some 1.7 million faces of them, for only leaves made in one of three ways were known as such. What moves in the wind now gives way; trunks and stems stay solid (`src/export/worldhit.js` `standing`). The balls and green shapes that stand for plants from afar are no walls either, which floated over the streets of the town as solid crowns; under them the tree's own trunk is hit.
 - **What grows near the road is drawn in Assetto Corsa again.** Bushes, crops and leaves within 60 m or so wore the game's grass shader so that they would move in the wind, and the Shaders Patch hides
   whatever wears it on a track without grass settings: they were not there at all. They wear the still leaf now, as the far ones do, and stand still. `src/export/look/wind.js`.
