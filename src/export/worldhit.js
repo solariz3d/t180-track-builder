@@ -6,7 +6,7 @@
 //   walked(pieces, { at, roads })  -> { floors: [piece], walls: [piece], spots: [x, y, z, ...], levels }     at(x, z): how high the land lies; roads: levelsOf's answer for the roads' points. floors: every floor a car can come to;
 //                                  walls: every steep face within TALL over such a floor. spots: points of those floors over which the land itself does not lie: nothing of the coarse land that is hit may stand there
 //   sided(levels, walls, far)      -> [piece]: what a car runs into there: the far version's steep faces, few and large, but for those that stand in the way where its floor is not the near one's: there and within SIDE
-//                                  of it the near version's own, so that a ramp has its two sides and nothing across it
+//                                  of it the near version's own, so that a ramp has its two sides and nothing across it. Its crowns are not hit: under them the near version's own trunks are
 //   standing(pieces)               -> those a car can run into. What grows or is blown there gives way, as in the hub: the grass, leaves and paper made in Blender, by the shape's own name, the leaves a place cuts by hand, and whatever moves in the wind (look/wind.js grows): crowns, crops and weeds, never their wood
 //   levelsOf(points)               -> a look-up of the heights in [x, y, z, x, y, z, ...], a square of CELL each
 //   parted(levels, pieces)         -> { squares, most, at }: over how many squares of those floors other pieces' floors lie elsewhere by more than PART, and the worst of them
@@ -71,15 +71,19 @@ function walked(pieces, { at, roads = new Map() }) {
   const only = (list) => pieces.map((p, i) => ({ ...p, indices: Uint32Array.from(list[i]) })).filter((p) => p.indices.length); return { floors: only(stay), walls: only(side), spots, levels: cells };
 }
 
+// a far version's plants, in the kit's paint for leaves (app/home/world/areas/stops/parts.js PAINT leaf): balls, ribbons and whole small trees. Leaves stop no car, and what does of them, a trunk, is the near version's
+const LEAFY = /^tinted-546c3c(\+|$)/, crown = (p) => p.is === 'painted' && LEAFY.test(p.materialKey || '');
 function sided(levels, walls, far) {
   const theirs = floorsOf(far), apart = new Map(), set = (k, y) => { const l = apart.get(k); if (!l) apart.set(k, [y]); else if (!l.includes(y)) l.push(y); };
   for (const [k, l] of levels) { const o = theirs.get(k); for (const [y, is] of l) if (is && !(o && o.some((q) => Math.abs(q[0] - y) <= PART))) set(k, y); }
   // which faces have a point within `by` squares of a floor that parts, at a height a car has there
   const near = (list, by, then) => { for (const { q, p, t, v, up } of triangles(list)) { if (up) continue; let is = false; for (const [x, y, z] of strewn(p.positions, ...v)) { const k = keyOf(x, z); for (let i = -by; i <= by && !is; i++) for (let j = -by; j <= by && !is; j++) { const l = apart.get(k + 65536 * i + j); is = !!l && l.some((h) => y > h - (by ? CELL : -STEP) && y < h + TALL); } if (is) break; } then(is, q, p, t, v); } };
-  const out = (list) => { const l = list.map(() => []); return [l, () => list.map((p, i) => ({ ...p, indices: Uint32Array.from(l[i]) })).filter((p) => p.indices.length)]; }, [a, farLeft] = out(far), [b, ownKept] = out(walls), gone = [];
-  near(far, 0, (is, q, p, t, v) => { if (is) gone.push([p, v]); else a[q].push(p.indices[t], p.indices[t + 1], p.indices[t + 2]); });
+  const out = (list) => { const l = list.map(() => []); return [l, () => list.map((p, i) => ({ ...p, indices: Uint32Array.from(l[i]) })).filter((p) => p.indices.length)]; }, [a, farLeft] = out(far), [b, ownKept] = out(walls), gone = [], crowns = [];
+  near(far, 0, (is, q, p, t, v) => { if (crown(p)) crowns.push([p, v]); else if (is) gone.push([p, v]); else a[q].push(p.indices[t], p.indices[t + 1], p.indices[t + 2]); });
   // where a far face was taken away the near version's stands for all of it
   for (const [p, v] of gone) for (const [x, y, z] of strewn(p.positions, ...v)) { const l = levels.get(keyOf(x, z)); if (l) for (const [h, is] of l) if (is && y > h - CELL && y < h + TALL) set(keyOf(x, z), h); }
+  // under a crown that was taken away, on the floor below it, its own trunk
+  for (const [p, v] of crowns) for (const [x, y, z] of strewn(p.positions, ...v)) { const l = levels.get(keyOf(x, z)); let under = -Infinity; if (l) for (const [h, is] of l) if (is && h <= y + CELL && h > under) under = h; if (under > -Infinity) set(keyOf(x, z), under); }
   near(walls, SIDE, (is, q, p, t) => { if (is) b[q].push(p.indices[t], p.indices[t + 1], p.indices[t + 2]); }); return [...farLeft(), ...ownKept()];
 }
 
@@ -96,13 +100,10 @@ function lost(levels, far, { at, roads }) {
   return r;
 }
 
-// the crowns of a far version: balls and ribbons in the kit's paint for leaves (app/home/world/areas/stops/parts.js PAINT leaf), where the near version has leaves, which stop no car
-const CROWN = /^tinted-546c3c(\+|$)/, bare = (far) => far && far.filter((p) => !(p.is === 'painted' && CROWN.test(p.materialKey || '')));
 const count = (l) => l.reduce((s, p) => s + p.indices.length / 3, 0);
-function metOf(near, whole, { at, roads, most }) {
-  const far = bare(whole);
+function metOf(near, far, { at, roads, most }) {
   const { floors, walls, spots, levels } = walked(near, { at, roads }); if (!far || count(near) <= most) return { met: near, spots, said: null };
-  const met = [...floors, ...sided(levels, walls, far)]; return { met, spots, said: { triangles: count(near), floors: count(floors), kept: count(met), parted: parted(levels, far), lost: lost(levels, far, { at, roads }) } };
+  const met = [...floors, ...sided(levels, walls, far)], bare = far.filter((p) => !crown(p)); return { met, spots, said: { triangles: count(near), floors: count(floors), kept: count(met), parted: parted(levels, bare), lost: lost(levels, bare, { at, roads }) } };
 }
 
-module.exports = { CROWN, metOf, standing, walked, sided, levelsOf, parted, lost, STEP, TALL };
+module.exports = { LEAFY, metOf, standing, walked, sided, levelsOf, parted, lost, STEP, TALL };
