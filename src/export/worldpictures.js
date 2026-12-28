@@ -2,12 +2,13 @@
 //
 //   packDds(bytes, { most })   an uncompressed DDS of dds.js -> { bytes, rms, worst }: the same picture and all its smaller copies in BC7, a byte a dot; rms and worst: how far a value is off, of 255, over the full-size
 //                              copy. bytes is null where rms is over `most`: such a picture is better left as it is
+//   packDds(bytes, { fine: true })   the same with every way BC7 has (bc7.js): some thirty times as slow, and good for what goes four ways at once: relief maps, masks
 //   unpackBlock(b, o)          one block back as 64 values, r g b a (for the tests, and for the rms)
 //
 // Microsoft, "BC7 Format" and "BC7 Format Mode Reference" (Direct3D 11): 16 bytes hold 4 x 4 dots. Only mode 6 is written: one line through the block's colours, its two ends of 7 bits a channel and one more that the four
 // share, and 16 steps between them. It suits a picture whose neighbours differ mostly in how bright they are, as ground does; four channels that go their own ways it holds badly, and the rms says so.
 'use strict';
-const { TextureError } = require('../texture/errors.js');
+const { TextureError } = require('../texture/errors.js'), FINE = require('./bc7.js');
 const STEPS = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64], BGRA = 0x00ff0000, BC7_UNORM = 98;
 const D = new Float64Array(64), lo = new Float64Array(4), hi = new Float64Array(4), E = new Int32Array(8), TRY = new Int32Array(8), AT = new Uint8Array(16), BEST = new Uint8Array(16), PAL = new Int32Array(64);
 
@@ -40,14 +41,15 @@ function unpackBlock(b, o) {
   const e = Array.from({ length: 8 }, () => get(7)), p = [get(1), get(1)], out = new Uint8Array(64); for (let i = 0; i < 16; i++) { const w = STEPS[get(i ? 4 : 3)]; for (let c = 0; c < 4; c++) out[4 * i + c] = ((64 - w) * (2 * e[2 * c] + p[0]) + w * (2 * e[2 * c + 1] + p[1]) + 32) >> 6; } return out;
 }
 
-function packDds(bytes, { most = Infinity } = {}) {
+function packDds(bytes, { most = Infinity, fine = false } = {}) {
+  const lay = fine ? FINE.pack : block, back = fine ? FINE.unpack : unpackBlock;
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), h = (i) => dv.getUint32(4 + 4 * i, true); if (dv.getUint32(0, true) !== 0x20534444) throw new TextureError('BAD_IMAGE', 'BC7: not a DDS');
   if (h(20) !== 0 || h(21) !== 32 || h(22) !== BGRA) throw new TextureError('BAD_IMAGE', 'BC7: only an uncompressed DDS of 32 bits is packed'); const H = h(2), W = h(3), levels = Math.max(1, h(6)); if (W % 4 || H % 4) throw new TextureError('BAD_IMAGE', `BC7: ${W}×${H} is not a whole number of blocks`);
   const at = Array.from({ length: levels }, (_, k) => [Math.max(1, W >> k), Math.max(1, H >> k)]), blocks = ([w, hh]) => Math.ceil(w / 4) * Math.ceil(hh / 4), out = new Uint8Array(148 + 16 * at.reduce((s, l) => s + blocks(l), 0)), ov = new DataView(out.buffer), o32 = (i, v) => ov.setUint32(4 + 4 * i, v >>> 0, true);
   ov.setUint32(0, 0x20534444, true); o32(0, 124); o32(1, 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000); o32(2, H); o32(3, W); o32(4, 16 * blocks([W, H])); o32(6, levels); o32(18, 32); o32(19, 0x4); o32(20, 0x30315844); o32(26, 0x8 | 0x1000 | 0x400000); o32(31, BC7_UNORM); o32(32, 3); o32(34, 1);   // LINEARSIZE; "DX10"; then format, 2D, no flags, one picture, no word on its alpha
   let from = 128, to = 148, rms = 0, worst = 0;
   at.forEach(([w, hh], k) => { let sum = 0; for (let y = 0; y < hh; y += 4) for (let x = 0; x < w; x += 4) { for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const p = from + 4 * (Math.min(hh - 1, y + j) * w + Math.min(w - 1, x + i)), d = 4 * (4 * j + i); D[d] = bytes[p + 2]; D[d + 1] = bytes[p + 1]; D[d + 2] = bytes[p]; D[d + 3] = bytes[p + 3]; }
-      const off = block(out, to); sum += off; if (!k && off > worst * worst) for (const [q, v] of unpackBlock(out, to).entries()) worst = Math.max(worst, Math.abs(v - D[q])); to += 16; } from += 4 * w * hh; if (!k) rms = Math.sqrt(sum / (4 * w * hh)); });
+      const off = fine ? lay(D, out, to) : lay(out, to); sum += off; if (!k && off > worst * worst) for (const [q, v] of back(out, to).entries()) worst = Math.max(worst, Math.abs(v - D[q])); to += 16; } from += 4 * w * hh; if (!k) rms = Math.sqrt(sum / (4 * w * hh)); });
   return { bytes: rms > most ? null : out, rms, worst };
 }
 module.exports = { packDds, unpackBlock, BC7_UNORM };
