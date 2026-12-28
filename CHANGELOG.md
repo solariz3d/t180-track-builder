@@ -487,6 +487,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The three tables of what shows from the hub and in each idle shot are measured anew** (`areas/shows.json`, `outside/shotsees.json`, `outside/seen_from.json`), for the shots there are now. No shot asks for a place any more that the hub does not load for its own view.
 - **The hub no longer lends its world to the track builder.** The builder has a small map of its own now, so the loan and what stood ready for it are gone (`app/home/world/lend.js`).
 - **The three cars in the ring over the drive drive on it.** All four tyres of each touch the road and nothing else holds them; they hung before it on black blocks, leaning. A straight car on a round road would have its nose and tail in the
   stone, so what comes too near the road beyond the axles is laid along it. From afar they are the same shape as from close by: the far one of 450 triangles had holes. In the world written for Assetto Corsa the blocks go with the next writing.
