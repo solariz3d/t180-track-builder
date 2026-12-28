@@ -3,12 +3,13 @@
 //                                                  `drive` (optional) is the Drive session, whose fuel usage and tyre wear an assists profile carries
 // Profiles (L321, C): a Profiles card heads the Video, Audio and Controls tabs and an assists profile card sits on the hub's tab (settings/profiles.js);
 // both are off while this page holds unsaved changes, because a profile is saved from, and loaded into, the files.
-// Needs, loaded before it: settings/schema.js, settings/controller.js, settings/profiles.js; and the hub's look (tokens.css, chrome.css, home.css for .tab .card .lab .dim).
+// The map laid into Assetto Corsa and the graphics profiles have a tab of their own after the hub's (settings/mapin.js), which draws itself.
+// Needs, loaded before it: settings/schema.js, settings/controller.js, settings/profiles.js, settings/mapin.js; and the hub's look (tokens.css, chrome.css, home.css for .tab .card .lab .dim).
 // The order of the left column: the hub's own section, AC's pages in the schema's order, then Content Manager's own settings (read only).
 (function () {
 'use strict';
 
-const HUB = 'The hub', CM = 'Content Manager';
+const HUB = 'The hub', MAP = 'Map and graphics', CM = 'Content Manager';
 
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -62,6 +63,9 @@ function mount(el, { invoke, home, drive, shots = null } = {}) {
   const P = window.T180HubProfiles;
   const prof = P ? P.createProfilesController({ invoke, assistsNow: () => driveAssists(drive), onLoaded: (kind) => { if (kind !== 'assists') s.load(); } }) : null;
   const profWhy = (st) => (Object.keys(st.dirty).length ? 'Save or undo the changes on this page first: a profile is saved from the files and loaded into them.' : '');
+  // a profile put on or off writes files this page shows: they are read again
+  const M = window.T180HubMapIn, mapin = M && typeof invoke === 'function' ? M.createMapController({ invoke, onGraphics: () => s.load() }) : null, mapCards = mapin ? M.mount(mapin, { h }) : null;
+  const gfxWhy = (st) => (Object.keys(st.dirty).length ? 'Save or undo the changes on this page first: a profile writes the same files.' : '');
   let tab = HUB;
   const nav = h('div', { class: 'hs-nav' }), body = h('div', { class: 'hs-body' });
   const note = h('span', { class: 'hs-note dim' });
@@ -116,7 +120,7 @@ function mount(el, { invoke, home, drive, shots = null } = {}) {
         h('label', { class: 'ck' }, h('input', { type: 'checkbox', checked: home.state.heat !== false, 'data-k': 'heat', onchange: (e) => home.setHeat(e.target.checked) }), ' mist off the roof and a shimmer far off, 11:00 to 17:00')) : null,
       musicRow(),
       shotsRow(),
-      h('p', { class: 'dim' }, 'The hub and the builder wear the same theme, chosen here or in the builder\'s Settings ▸ Theme. Until one is chosen, the hub wears Hub and the builder Sigil. Custom Shaders Patch stays in Content Manager.'));
+      h('p', { class: 'dim' }, 'The hub and the builder wear the same theme, chosen here or in the builder\'s Settings ▸ Theme. Until one is chosen, the hub wears Hub and the builder Sigil. The Custom Shaders Patch is set in Content Manager, but for the profiles under Map and graphics.'));
   }
 
   // the idle cameras one by one (world/idleview.js), on Drive: `shots` goes there and starts them, and is false where this world has none
@@ -183,9 +187,11 @@ function mount(el, { invoke, home, drive, shots = null } = {}) {
   }
 
   function draw(st) {
-    const titles = [HUB, ...s.groups().map((g) => g.title), CM];
-    nav.replaceChildren(...titles.map((t) => h('button', { class: 'tab', 'aria-selected': t === tab ? 'true' : 'false', onclick: () => { tab = t; draw(s.state); } }, t)));
+    const titles = [HUB, ...(mapCards ? [MAP] : []), ...s.groups().map((g) => g.title), CM];
+    nav.replaceChildren(...titles.map((t) => h('button', { class: 'tab', 'aria-selected': t === tab ? 'true' : 'false', onclick: () => { tab = t; if (t === MAP) mapin.load(); draw(s.state); } }, t)));
     let pane;
+    if (mapCards) mapCards.why(gfxWhy(st));
+    if (tab === MAP) { body.replaceChildren(...(Object.keys(st.dirty).length ? [bar(st)] : []), mapCards.el); return; }
     if (st.status === 'loading' || st.status === 'idle') pane = [h('p', { class: 'dim' }, 'Reading Assetto Corsa\'s settings…')];
     else if (st.status === 'error') pane = [h('p', { class: 'dim' }, `Could not read the settings: ${st.error}`)];
     else pane = tab === HUB ? [hubPane(), assistsCard(st)] : tab === CM ? cmPane() : acPane(st, tab);

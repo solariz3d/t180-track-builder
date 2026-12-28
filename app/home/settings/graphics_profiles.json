@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "how": [
+    "What each graphics profile holds. The program (src-tauri/src/gfx.rs) is built with this file, and the page shows it; there is no second copy.",
+    "One value a line: `file` and `section` and `key` as the game or the Shaders Patch writes them, `value` as text. `cfg/…` is the player's Documents/Assetto Corsa/cfg, `extension/…` its folder extension.",
+    "`ms`: what the value costs for one frame, measured on the finished map: { \"<machine>\": { \"heavy\": ms, \"light\": ms } }. null: not measured yet. `why`: one short reason.",
+    "To change a profile: set `value`, fill `ms`; an effect that costs and is hardly seen is taken out, or set to 0 where the patch ships it on. Then build the app: `cargo test gfx` refuses a value that is not graphics (MAY in gfx.rs lists what may stand here).",
+    "`with`: the profile it stands on; its own values go over that one's. `patch`: whether it needs the Shaders Patch. `patch.build` at the top: the oldest build the values were read from.",
+    "The first set was read on 2026-12-28 from the patch's own settings files as build 4302 ships them (extension/config/*.ini, with their makers' notes) and from Content Manager's video page. None of it was timed on the map."
+  ],
+  "patch": {
+    "build": 4302,
+    "name": "0.3.1"
+  },
+  "profiles": [
+    {
+      "id": "base",
+      "name": "Base",
+      "words": "The game's own graphics, set for the map. Works without the Shaders Patch.",
+      "patch": false,
+      "set": [
+        { "file": "cfg/video.ini", "section": "VIDEO", "key": "AASAMPLES", "value": "4", "ms": null, "why": "smooth edges on wires, fences and the far roads" },
+        { "file": "cfg/video.ini", "section": "VIDEO", "key": "ANISOTROPIC", "value": "16", "ms": null, "why": "the road stays sharp far ahead; next to nothing on a card of today" },
+        { "file": "cfg/video.ini", "section": "VIDEO", "key": "SHADOW_MAP_SIZE", "value": "2048", "ms": null, "why": "shadows of the hall and the cars without steps" },
+        { "file": "cfg/video.ini", "section": "ASSETTOCORSA", "key": "WORLD_DETAIL", "value": "5", "ms": null, "why": "all of the map is drawn" },
+        { "file": "cfg/video.ini", "section": "EFFECTS", "key": "MOTION_BLUR", "value": "0", "ms": null, "why": "the game's own blur; the patch's effects need it off" },
+        { "file": "cfg/video.ini", "section": "EFFECTS", "key": "SMOKE", "value": "3", "ms": null, "why": "medium" },
+        { "file": "cfg/video.ini", "section": "CUBEMAP", "key": "SIZE", "value": "512", "ms": null, "why": "the size the patch's makers recommend" },
+        { "file": "cfg/video.ini", "section": "CUBEMAP", "key": "FACES_PER_FRAME", "value": "1", "ms": null, "why": "the makers' advice: one or two a frame, the patch fills in the rest" },
+        { "file": "cfg/video.ini", "section": "MIRROR", "key": "SIZE", "value": "512", "ms": null, "why": "128 by 512 points" },
+        { "file": "cfg/video.ini", "section": "MIRROR", "key": "HQ", "value": "0", "ms": null, "why": "a second look at the world for the mirror is dear" },
+        { "file": "cfg/video.ini", "section": "POST_PROCESS", "key": "ENABLED", "value": "1", "ms": null, "why": "light, glare and the patch's effects all need it" },
+        { "file": "cfg/video.ini", "section": "POST_PROCESS", "key": "GLARE", "value": "3", "ms": null, "why": "high; the two steps above are hardly told apart" },
+        { "file": "cfg/video.ini", "section": "POST_PROCESS", "key": "DOF", "value": "0", "ms": null, "why": "nothing is out of focus while driving" },
+        { "file": "cfg/video.ini", "section": "POST_PROCESS", "key": "RAYS_OF_GOD", "value": "1", "ms": null, "why": "the sun behind the hall and the towers" },
+        { "file": "cfg/video.ini", "section": "POST_PROCESS", "key": "HEAT_SHIMMER", "value": "1", "ms": null, "why": "the desert at noon" },
+        { "file": "cfg/video.ini", "section": "POST_PROCESS", "key": "FXAA", "value": "1", "ms": null, "why": "the step the patch puts its own smoothing into" }
+      ]
+    },
+    {
+      "id": "full",
+      "name": "Full",
+      "words": "Base, and the Shaders Patch's effects: reflections, soft shade, light that bounces, headlights in the air.",
+      "with": "base",
+      "patch": true,
+      "set": [
+        { "file": "extension/extra_fx.ini", "section": "BASIC", "key": "ENABLED", "value": "1", "ms": null, "why": "the pass all of these need; the patch ships it off" },
+        { "file": "extension/extra_fx.ini", "section": "MOTION_BLUR", "key": "ENABLED", "value": "0", "ms": null, "why": "smears at speed" },
+        { "file": "extension/extra_fx.ini", "section": "TAA", "key": "ENABLED", "value": "1", "ms": null, "why": "as shipped: calm edges; to be looked at for smearing at 600 km/h" },
+        { "file": "extension/extra_fx.ini", "section": "SSLR", "key": "ENABLED", "value": "1", "ms": null, "why": "reflections of what stands near, in marble, water and paint" },
+        { "file": "extension/extra_fx.ini", "section": "SSLR", "key": "TRACING_QUALITY3", "value": "3", "ms": null, "why": "the makers' new simple way" },
+        { "file": "extension/extra_fx.ini", "section": "SSLR", "key": "STEPS_SIMPLE", "value": "36", "ms": null, "why": "as shipped" },
+        { "file": "extension/extra_fx.ini", "section": "SSLR", "key": "SCALE", "value": "1", "ms": null, "why": "as shipped" },
+        { "file": "extension/extra_fx.ini", "section": "HBAO", "key": "ENABLED", "value": "1", "ms": null, "why": "shade in corners and under cars; only one of the three kinds may be on" },
+        { "file": "extension/extra_fx.ini", "section": "HBAO", "key": "OPACITY", "value": "0.8", "ms": null, "why": "as shipped" },
+        { "file": "extension/extra_fx.ini", "section": "ASSAO", "key": "ENABLED", "value": "0", "ms": null, "why": "the other kind" },
+        { "file": "extension/extra_fx.ini", "section": "SSAO", "key": "ENABLED2", "value": "0", "ms": null, "why": "the other kind" },
+        { "file": "extension/extra_fx.ini", "section": "SS_LIGHTING", "key": "ENABLED", "value": "1", "ms": null, "why": "as shipped: lamps and flames light what is round them" },
+        { "file": "extension/extra_fx.ini", "section": "LIGHT_BOUNCE", "key": "ENABLED", "value": "1", "ms": null, "why": "as shipped; only on a track that is set up for it" },
+        { "file": "extension/extra_fx.ini", "section": "LIGHT_BOUNCE", "key": "CARS", "value": "1", "ms": null, "why": "as shipped" },
+        { "file": "extension/extra_fx.ini", "section": "VOLUMETRIC_LIGHTS", "key": "ENABLED", "value": "1", "ms": null, "why": "as shipped: headlights in the air by night" },
+        { "file": "extension/extra_fx.ini", "section": "VOLUMETRIC_LIGHTS", "key": "SCALE", "value": "0.2", "ms": null, "why": "as shipped" },
+        { "file": "extension/extra_fx.ini", "section": "FOG_BLUR", "key": "ENABLED", "value": "1", "ms": null, "why": "as shipped, with the heat over the road" },
+        { "file": "extension/graphics_adjustments.ini", "section": "ANTIALIASING", "key": "MODE", "value": "CMAA", "ms": null, "why": "as shipped" },
+        { "file": "extension/graphics_adjustments.ini", "section": "ANTIALIASING", "key": "QUALITY", "value": "HIGH", "ms": null, "why": "as shipped" },
+        { "file": "extension/lighting_fx.ini", "section": "PERFORMANCE", "key": "ENABLE_TREES_LIGHTING", "value": "1", "ms": null, "why": "as shipped: lamps light the trees" },
+        { "file": "extension/lighting_fx.ini", "section": "PERFORMANCE", "key": "ENABLE_REFLECTION_LIGHT", "value": "0", "ms": null, "why": "the makers call it expensive" },
+        { "file": "extension/lighting_fx.ini", "section": "SHADOWS", "key": "ENABLED", "value": "0", "ms": null, "why": "as shipped: shadows from lamps are dear" },
+        { "file": "extension/reflections_fx.ini", "section": "MAIN_CUBEMAP", "key": "REPROJECT_PARTIAL", "value": "1", "ms": null, "why": "as shipped: one side a frame looks like six" },
+        { "file": "extension/reflections_fx.ini", "section": "MAIN_CUBEMAP", "key": "RESOLUTION2", "value": "512", "ms": null, "why": "recommended" },
+        { "file": "extension/smart_shadows.ini", "section": "BASIC", "key": "ENABLED", "value": "1", "ms": null, "why": "as shipped" },
+        { "file": "extension/smart_shadows.ini", "section": "CUSTOM_SHADOW_MATRICES", "key": "FOURTH_CASCADE", "value": "1", "ms": null, "why": "as shipped: shadows of far buildings" },
+        { "file": "extension/smart_shadows.ini", "section": "CUSTOM_SHADOW_MATRICES", "key": "FOURTH_CASCADE_DISTANCE", "value": "1500", "ms": null, "why": "as shipped" },
+        { "file": "extension/weather_fx.ini", "section": "PERFORMANCE", "key": "DETAILED_CLOUD_SHADOWS", "value": "1", "ms": null, "why": "as shipped" },
+        { "file": "extension/weather_fx.ini", "section": "PERFORMANCE", "key": "EXTRA_CLOUDS_FIDELITY", "value": "1", "ms": null, "why": "as shipped" }
+      ]
+    }
+  ]
+}

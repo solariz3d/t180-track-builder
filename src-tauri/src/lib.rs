@@ -45,6 +45,8 @@ mod raceline;
 mod driver;
 mod content;
 mod textures;
+mod mapin;
+mod gfx;
 
 const TRACK_EXT: &str = "t180track";
 const LIBRARY_FILE: &str = "library.t180lib";
@@ -1019,7 +1021,9 @@ pub fn run() {
             skin::skin_look, skin::skin_save, skin::skin_kept, skin::skin_layers,
             content::content_list, content::content_car, content::content_track, content::content_picture,
             music::music_folder, music::music_pick,
-            replays::replays_list, replays::replay_play, replays::replay_keep, replays::replay_rename, replays::replay_delete, replays::replay_show, profiles::profiles_list, profiles::profiles_save, profiles::profiles_load
+            replays::replays_list, replays::replay_play, replays::replay_keep, replays::replay_rename, replays::replay_delete, replays::replay_show, profiles::profiles_list, profiles::profiles_save, profiles::profiles_load,
+            mapin::map_state, mapin::map_source_set, mapin::map_pick, mapin::map_lay, mapin::map_look, mapin::map_fetch, mapin::map_progress, mapin::map_stop, mapin::map_put_back, mapin::map_remove_kept,
+            gfx::graphics_state, gfx::graphics_on, gfx::graphics_off
         ])
         .build(tauri::generate_context!())
         .expect("error while running the T-180 Track Builder")
