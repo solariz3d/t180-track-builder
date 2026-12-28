@@ -5,13 +5,14 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const { openSolids } = require('./world-solids.test.js');
 
 let site = null; const open = () => (site = site || (async () => { const W = await openSolids(), { PLACES } = await import('../home/world/areas/base/layout.js'), F = await import('../home/world/areas/base/face.js'), a = await W.area('base'), far = a.built.far, meshes = []; far.traverse((o) => { if (o.isMesh) meshes.push(o); });
-  const ground = []; a.built.group.traverse((o) => { if (o.isMesh && /^base-(?!face)/.test(o.name) && !far.getObjectById(o.id)) ground.push(o); });
+  const ground = []; a.built.group.traverseVisible((o) => { if (o.isMesh && /^base-(?!face)/.test(o.name) && !far.getObjectById(o.id)) ground.push(o); });
+  // (traverseVisible: the near version hangs in the same group and is hidden from afar, and its loose things go by the place's name too)
   return { T3: W.THREE, PLACES, F, a, far, meshes, ground, rock: meshes.find((o) => o.name === 'base-face') }; })());
 const trisOf = (o) => (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), sum = (l) => l.reduce((s, o) => s + trisOf(o), 0);
 
 test('from afar it is a couple of dozen draws and some twenty thousand triangles, the ground with it', async () => {
   const { meshes, ground } = await open(), names = [...meshes, ...ground].map((o) => o.name).join(' ');
-  assert.ok(meshes.length > 5 && meshes.length + ground.length <= 30, `${meshes.length} and ${ground.length}: ${names}`); assert.ok(sum(meshes) > 8000 && sum(meshes) + sum(ground) < 22000, `${sum(meshes)} and ${sum(ground)}`);
+  assert.ok(meshes.length > 5 && ground.length > 5 && meshes.length + ground.length <= 30, `${meshes.length} and ${ground.length}: ${names}`); assert.ok(sum(meshes) > 8000 && sum(meshes) + sum(ground) < 22000, `${sum(meshes)} and ${sum(ground)}`);
 });
 
 test('every building that is seen from afar stands in the far version, where the plan has it', async () => {
