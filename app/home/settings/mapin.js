@@ -15,6 +15,8 @@
 'use strict';
 
 const STEPS = ['Fetching the map', 'Checking the package', 'Unpacking', 'Packing it on the drive', 'Reading it back', 'Putting it in its place'];
+// said beside the profiles until graphics_profiles.json holds a first `ms`; then set it to ''
+const UNTIMED = 'The values are a first choice. They are not yet timed on this map, so how many frames a profile costs you is not known.';
 const pad = (n) => String(n).padStart(2, '0');
 const stampOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 const msg = (e) => (e && e.message ? e.message : String(e));
@@ -167,6 +169,7 @@ function mount(m, { h }) {
     const g = st.gfx, off = !!why || st.busy;
     gfx.replaceChildren(h('div', { class: 'lab' }, 'Graphics profile'),
       h('p', { class: 'dim' }, 'Made for the map. One click puts it on, one click brings your own settings back. Only graphics change: never the screen, a headset, a wheel, a pad or a camera.'),
+      ...(UNTIMED ? [h('p', { 'data-k': 'gfx-untimed' }, UNTIMED)] : []),
       ...(why ? [h('p', { class: 'dim' }, why)] : []),
       ...(st.gfxError ? [h('p', { class: 'hs-prof-note bad' }, st.gfxError)] : []),
       ...(g ? g.profiles.map((p) => { const on = g.on === p.id; return h('div', { class: 'hs-prof-row hs-gfx-row' },
@@ -186,7 +189,7 @@ function mount(m, { h }) {
   return { el, why(text) { if (text !== why) { why = text; drawGfx(m.state); } } };
 }
 
-const api = { createMapController, mount, askWords, stampOf, STEPS };
+const api = { createMapController, mount, askWords, stampOf, STEPS, UNTIMED };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180HubMapIn = api;
 })();

@@ -16,7 +16,7 @@ All notable changes to this project are recorded here. The format follows
   hand, with nothing to say whether it had arrived whole. It uses the programs Windows has (tar, compact, curl), so it needs Windows 10 of 2018 or later, and no new dependency.
 - **Two graphics profiles made for the map, Base and Full, one click on and one click back** (same tab; `src-tauri/src/gfx.rs`). Base sets the game's own graphics, Full the Shaders Patch's effects as well. The player's files are kept first and come back
   byte for byte; what he changes himself meanwhile stays. Only values on a fixed list can change, and no screen, headset, wheel, pad or camera is on it. What each holds is one file, `app/home/settings/graphics_profiles.json`; its first values are the
-  patch's own and are not yet timed on the map.
+  patch's own and are not yet timed on the map, which the page says beside them.
 - **`node tools/world-package.cjs`** makes a finished map folder into that one package, an ordinary .zip that carries its own sum, with the small description an address leads to.
 - **The track builder draws a small map of the desert under your road, all of it at once** (`app/preview/smallview.js`, `src/export/smallmap.js`): the land, every place, the roads, the power lines with their wires and the large
   trees, in plain colours. It stands four seconds after it is asked for, the same whether the builder was opened from the hub or by itself, and nothing comes in while you fly. It is made out of the very shapes a car hits in Assetto

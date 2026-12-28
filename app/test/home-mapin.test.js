@@ -77,3 +77,8 @@ test('the steps the page counts are the ones the native side names', () => {
   const rs = require('fs').readFileSync(require('path').join(__dirname, '../../src-tauri/src/mapin.rs'), 'utf8');
   for (const s of STEPS) assert.ok(rs.includes(`far.at("${s}"`), s);
 });
+
+test('the page says that the profiles are not timed for as long as no value has its ms, and no longer', () => {
+  const { profiles } = require('../home/settings/graphics_profiles.json'), timed = profiles.some((p) => p.set.some((v) => v.ms !== null));
+  assert.equal(!!require('../home/settings/mapin.js').UNTIMED, !timed);
+});
