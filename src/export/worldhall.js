@@ -5,7 +5,7 @@
 // THE CARS ARE THE PLAIN ONE the hub itself draws where a car is not installed: the player's own are the player's, and nothing of them is written into a file.
 //   loopCars(loop)                                   the three in the ring, the same way
 //   carStands({ hall, loop }) -> { stands, stood }   the same plain cars again, each told apart from its place, for a script to turn them and to stand the player's own there (look/hallcars.js). stands: [{ at, scale, pose: the
-//                                                    matrix from a life-size car (its tyres on y = 0) to the world, near, far: [piece] as the car lies in it, blocks: [piece] what holds one in the ring, in the world's metres;
+//                                                    matrix from a life-size car (its tyres on y = 0) to the world, near, far: [piece] as the car lies in it, blocks: [piece] what holds one, in the world's metres: none, now that they touch the road;
 //                                                    want: the words of the car that belongs there, stone: the colour it is cut from, raise: m it is lifted off its place }]. stood: file -> the points of all of them in the world's files
 'use strict';
 const { marbleOf } = require('./worldplace.js');
@@ -38,8 +38,8 @@ function loopCars({ spots, placeCar, plainCar, kinds }) {
     for (const [key, ix] of by) list.push({ positions: a.position, normals: a.normal, uvs: new Float32Array(2 * n), indices: Uint32Array.from(ix), materialKey: key, is: key, what: `ring: ${spot.name}`, both: false, clear: false }); } }
   return { near, far, materials };
 }
-// THE SAME CARS, EACH IN ITS OWN MEASURE. The player's own are longer than the plain one and their wheels stand elsewhere, so in the ring they are lifted a little off the road, and the blocks go so much further into their tyres
-const RAISE = 0.06, INTO = 0.1, own = (p, n, ix, is, colour) => ({ positions: Float32Array.from(p), normals: Float32Array.from(n), uvs: new Float32Array(2 * p.length / 3), indices: Uint32Array.from(ix), is, colour });
+// THE SAME CARS, EACH IN ITS OWN MEASURE. The player's own are longer than the plain one and their wheels stand elsewhere, so in the ring they are lifted a little off the road
+const RAISE = 0.06, own = (p, n, ix, is, colour) => ({ positions: Float32Array.from(p), normals: Float32Array.from(n), uvs: new Float32Array(2 * p.length / 3), indices: Uint32Array.from(ix), is, colour });
 function poseOf(THREE, from, to, n) {   // the one matrix that takes the first n points of `from` to those of `to`, from four of them that lie far apart
   const far = (k, s) => { let b = 0; for (let i = 1; i < n; i++) if (s * from[3 * i + k] > s * from[3 * b + k]) b = i; return b; }, four = [far(0, 1), far(0, -1), far(2, 1), far(1, 1)], of = (P) => new THREE.Matrix4().set(...[0, 1, 2].flatMap((k) => four.map((i) => P[3 * i + k])), 1, 1, 1, 1), M = of(to).multiply(of(from).invert()), v = new THREE.Vector3();
   for (let i = 0; i < n; i++) { v.fromArray(from, 3 * i).applyMatrix4(M); const off = Math.hypot(v.x - to[3 * i], v.y - to[3 * i + 1], v.z - to[3 * i + 2]); if (!(off < 0.002)) throw new Error(`worldhall: a car in the ring is not its plain one turned and scaled: ${off} m off`); } return M;
@@ -48,11 +48,9 @@ function carStands({ hall, loop }) {
   const { THREE, sizes: S, layout: { frameAt, H }, plainCar } = hall, stands = [], stood = {}, still = (file, list) => { const to = stood[file] = stood[file] || []; for (const q of list) for (const v of q.positions) to.push(v); }, car = plainCar();
   const all = hallPieces(hall), ours = (q) => /^hall-(paint-\d|tyre|glass)$/.test(q.is); still('hub.kn5', [...all.near, ...all.far].filter(ours));
   S.bays.forEach((a, i) => { const f = frameAt(a, S.N, S.rr), at = [f.x, S.floor + H, f.z], parts = (c) => carParts(c, `hall-paint-${i % PAINTS}`).map((q) => own(q.p, q.n, q.p.keys().filter((k) => k % 3 === 0).map((k) => k / 3), q.k, COLOURS[q.k])); stands.push({ at, scale: 1, pose: new THREE.Matrix4().makeRotationY(f.rotY).setPosition(...at).toArray(), near: parts(car.near), far: parts(car.far), blocks: [] }); });
-  if (loop) { const { near, far } = loopCars(loop); still('ring.kn5', [...near, ...far]); for (const spot of loop.spots) { const c = loop.plainCar(loop.kinds[spot.name]), placed = loop.placeCar(spot, c), n = c.near.position.length / 3, M = poseOf(THREE, c.near.position, placed.near.position, n), stone = marbleOf(loop.kinds[spot.name]).colour, up = new THREE.Vector3(0, 1, 0).transformDirection(M);
+  if (loop) { const { near, far } = loopCars(loop); still('ring.kn5', [...near, ...far]); for (const spot of loop.spots) { const c = loop.plainCar(loop.kinds[spot.name]), placed = loop.placeCar(spot, c), n = c.near.position.length / 3, M = poseOf(THREE, c.near.position, placed.rigid, n), stone = marbleOf(loop.kinds[spot.name]).colour;
     const parts = (q) => { const by = new Map(); for (let t = 0; t < q.index.length; t += 3) { const { key, colour } = marbleOf(q.extra[2 * q.index[t]]); if (!by.has(key)) by.set(key, { key, colour, ix: [] }); by.get(key).ix.push(q.index[t], q.index[t + 1], q.index[t + 2]); } return [...by.values()].map(({ key, colour, ix }) => own(q.position, q.normal, ix, key, colour)); };
-    // a block's top is its two points nearer the car: four faces of four points each, those two first (roadside/ring/cars.js)
-    const P = placed.near.position.slice(3 * n), N = placed.near.normal.slice(3 * n), more = placed.near.index.filter((v) => v >= n).map((v) => v - n), { key, colour } = marbleOf(placed.near.extra[2 * n]); for (let i = 0; i < P.length / 3; i++) if (i % 4 < 2) [up.x, up.y, up.z].forEach((v, k) => { P[3 * i + k] += v * INTO * spot.scale; });
-    stands.push({ at: new THREE.Vector3().setFromMatrixPosition(M).toArray(), scale: spot.scale, pose: M.toArray(), near: parts(c.near), far: parts(c.far), blocks: more.length ? [own(P, N, more, key, colour)] : [], want: [spot.name], stone, raise: RAISE }); } }
+    stands.push({ at: new THREE.Vector3().setFromMatrixPosition(M).toArray(), scale: spot.scale, pose: M.toArray(), near: parts(c.near), far: parts(c.far), blocks: [], want: [spot.name], stone, raise: RAISE }); } }
   return { stands, stood };
 }
 module.exports = { hallPieces, loopCars, carStands, COLOURS };

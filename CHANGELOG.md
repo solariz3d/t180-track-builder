@@ -473,6 +473,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The three cars in the ring over the drive drive on it.** All four tyres of each touch the road and nothing else holds them; they hung before it on black blocks, leaning. A straight car on a round road would have its nose and tail in the
+  stone, so what comes too near the road beyond the axles is laid along it. From afar they are the same shape as from close by: the far one of 450 triangles had holes. In the world written for Assetto Corsa the blocks go with the next writing.
 - **The hub loads a place kilometres off only as it shows from there.** Every place that can be seen from the hub was made with all that somebody standing in it would need: close versions, near pieces, and shadow pictures up to 3072 dots wide for a yard three kilometres away. What no eye by the hub can see is now never sent to the graphics card, and what can be seen is as it was. The Track Builder still gets every place whole. `app/home/world/areas/byhub.js`.
 - **The free camera (F7) and the walk stay by the hub.** They come to a soft stop round the building, its drive and the round place at its end. Out in the land everything would have had to be loaded; to fly over all of it, open the Track Builder.
 - **One road through the hub's gate.** The lane inside was half as wide as the drive outside, so its kerbs and white lines turned the corner and stopped at a straight cut where dark tar began. Now the lane opens to the drive's full width: kerb and line run on round the corners and along the piers' feet into the drive's own, and the tar has the lane's lighter shade and comes in over some metres.
