@@ -165,9 +165,9 @@ test('the hub wears every look the builder has, and both pages link the one copy
   // AMENDED (L318 landing, pane P): the Drive mode layer's drive/drive.css (L318 C) is the hub's third layout file, linked after home.css as its
   // header says; all three stay before the skins
   // AMENDED (L321, pane A): the Textures mode's textures/textures.css (app/home/textures/mode.js) is the hub's fourth layout file; all four stay before the skins
-  // AMENDED: the Paint mode's paint/paint.css (app/home/paint/mode.js) is the fifth layout file; all five stay before the skins
-  assert.deepEqual(hub.slice(0, 7), ['../lib/tokens.css', '../lib/chrome.css', 'home.css', 'drive/drive.css', 'settings/settings.css', 'textures/textures.css', 'paint/paint.css'], 'the hub: the tokens, the controls, then its own layout');
-  assert.ok(hub.slice(7).every((h) => h.startsWith('../themes/')), 'then the skins, which outrank the page');
+  // AMENDED: the Paint mode's paint/paint.css (app/home/paint/mode.js) is the fifth layout file, and the Content page's content/content.css (app/home/content/page.js) the sixth; all six stay before the skins
+  assert.deepEqual(hub.slice(0, 8), ['../lib/tokens.css', '../lib/chrome.css', 'home.css', 'drive/drive.css', 'settings/settings.css', 'textures/textures.css', 'content/content.css', 'paint/paint.css'], 'the hub: the tokens, the controls, then its own layout');
+  assert.ok(hub.slice(8).every((h) => h.startsWith('../themes/')), 'then the skins, which outrank the page');
   assert.deepEqual(builder.slice(0, 3), ['lib/tokens.css', 'lib/chrome.css', '<style>'], 'the builder: the same two files before its own <style>');
   assert.ok(builder.slice(3).every((h) => h.startsWith('themes/')), 'then the skins');
   assert.doesNotMatch(read(HOME, 'home.css'), /:root\s*\{/, 'the hub defines no tokens');
