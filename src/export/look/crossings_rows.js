@@ -129,6 +129,7 @@ module.exports = [
 {"file":"outside/sky.js","how":"stands in","hub":"sky colours, sun and moon light by the hour","game":"air/style, only with the style chosen; else game's own","mark":"34aaea72934c"},
 {"file":"outside/stars_draw.js","how":"stands in","hub":"stars, Milky Way","game":"the same style; else game's own stars","mark":"66e96f612d81"},
 {"file":"outside/yard.js","how":"stands in","hub":"the places' lamps on the land","game":"patch's lamps, worldfx lampsIni","mark":"096bb6d176af"},
+{"file":"painting.js","how":"not the land","hub":"the player's own car while it is painted, and the design in the hand","game":"the cars are the player's own and are not written into the world; a skin that is saved is a picture of its own in the car's folder","mark":"4bfe22ac22cd"},
 {"file":"props/eco_look.js","how":"stands in","hub":"a green store's clear panes, its lit letters and marks, and from afar its whole front as one lit sheet","game":"panes of clear glass with the game's own mirror (look/panes); letters are shapes that glow in their own four colours; the far front is a lit window (look/windows)","mark":"b12f5a902265"},
 {"file":"props/marks.js","how":"stands in","hub":"contact dark, oil, drips, prints","game":"dark: look/vao. Oil, drips and prints laid 5 cm over their floor (look/marks), gone past 200 m","mark":"11c17f26a8a3"},
 {"file":"props/painter.js","how":"stands in","hub":"the painter's walls","game":"their own pictures, holes cut by the material (look/prints)","mark":"fa1fade32692"},
@@ -161,5 +162,5 @@ module.exports = [
 {"file":"themes/smoke.js","how":"not the land","hub":"another room of the showroom","game":"only the desert hub is written","mark":"64581689c86d"},
 {"file":"themes/solar_carpark.js","how":"not the land","hub":"puts the hub together: its sky as light and in mirrors","game":"how the hub makes its picture; the game has its own way. An effect of the land added here needs a row that says so","mark":"91e9260b8225"},
 {"file":"themes/turbine.js","how":"not the land","hub":"another room of the showroom","game":"only the desert hub is written","mark":"5787289fe8a6"},
-{"file":"world.js","how":"not the land","hub":"the picture as a whole: cars, camera, frame","game":"how the hub makes its picture; the game has its own way. An effect of the land added here needs a row that says so","mark":"42df41b5c265"}
+{"file":"world.js","how":"not the land","hub":"the picture as a whole: cars, camera, frame","game":"how the hub makes its picture; the game has its own way. An effect of the land added here needs a row that says so","mark":"029657b60fb1"}
 ];

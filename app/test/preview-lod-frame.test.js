@@ -44,7 +44,7 @@ async function longTrack() {
 // every animation-frame callback timed, then gl.finish() on the preview's context, frames told apart by their timestamp; the native side's open answered from TXT
 const pre = (txt) => `(() => { document.title = 'zz-headless-test';
   const TXT = ${JSON.stringify(txt)};
-  window.__TAURI__ = { core: { invoke: async (cmd) => { if (cmd === 'list_tracks') return ['eq-Long']; if (cmd === 'open_track') return TXT; return null; } } };
+  window.__TAURI__ = { core: { invoke: async (cmd) => { if (cmd === 'list_tracks') return ['eq-Long']; if (cmd === 'open_track') return TXT; if (cmd === 'textures_on_tracks') return {}; return null; } } };
   const raf = window.requestAnimationFrame.bind(window); window.__ft = { on: false, frames: new Map(), gl: null };
   window.requestAnimationFrame = (fn) => raf((ts) => { const t0 = performance.now(); try { return fn(ts); } finally { if (window.__ft.on) {
     let g = window.__ft.gl; if (!g) for (const c of document.querySelectorAll('#stage canvas')) { let x = null; try { x = c.getContext('webgl'); } catch (e) { /* a 2D canvas */ } if (x) { g = window.__ft.gl = x; break; } }

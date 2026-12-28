@@ -35,7 +35,7 @@ const MUTATIONS = [
 function runMutant(m) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't180b-export-mut-')), app = path.join(dir, 'app');
   try {
-    for (const d of ['core', 'preview', 'camera', 'export', 'install', 'lib', 'testhook', 'validate-ui']) fs.cpSync(path.join(ROOT, 'app', d), path.join(app, d), { recursive: true });
+    for (const d of ['core', 'preview', 'camera', 'export', 'install', 'lib', 'testhook', 'texmaker', 'validate-ui']) fs.cpSync(path.join(ROOT, 'app', d), path.join(app, d), { recursive: true });
     fs.mkdirSync(path.join(app, 'test'));
     fs.copyFileSync(path.join(__dirname, TEST), path.join(app, 'test', TEST));
     fs.cpSync(path.join(ROOT, 'src'), path.join(dir, 'src'), { recursive: true });

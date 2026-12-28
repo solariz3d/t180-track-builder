@@ -506,7 +506,7 @@ test('row 20: File ▸ Open… is a list the page draws: no select in any menu, 
   const text = D.serialize(s.getState().history.present);
   // the native side's stand-in: two saved equation tracks (and a word track, which Open does not list), and the track text for open_track
   const stand = (await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__opened = null; window.__TAURI__ = { core: { invoke: (cmd, a) => cmd === 'list_tracks' ? Promise.resolve(['eq-Alpha', 'eq-Beta', 'old word track'])
-    : cmd === 'open_track' ? (window.__opened = a.name, Promise.resolve(${JSON.stringify(text)})) : /^list_/.test(cmd) ? Promise.resolve([]) : Promise.resolve(null) }, event: { listen: () => Promise.resolve(() => {}) } };` })).result.identifier;
+    : cmd === 'open_track' ? (window.__opened = a.name, Promise.resolve(${JSON.stringify(text)})) : cmd === 'textures_on_tracks' ? Promise.resolve({}) : /^list_/.test(cmd) ? Promise.resolve([]) : Promise.resolve(null) }, event: { listen: () => Promise.resolve(() => {}) } };` })).result.identifier;
   try {
     await load();
     assert.equal(await ev("return document.querySelectorAll('.more-menu select').length;"), 0, 'no native select in any menu');

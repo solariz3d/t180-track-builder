@@ -23,7 +23,7 @@ const MUTANTS = [
 const FILES = ['texture_ring_width.test.js'];
 function tree() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't180-flow-mut-'));
-  for (const d of ['src', 'tools', 'app/core', 'app/lib', 'app/camera', 'app/validate-ui']) fs.cpSync(path.join(ROOT, d), path.join(dir, d), { recursive: true });
+  for (const d of ['src', 'tools', 'app/core', 'app/lib', 'app/camera', 'app/texmaker', 'app/validate-ui']) fs.cpSync(path.join(ROOT, d), path.join(dir, d), { recursive: true });
   fs.mkdirSync(path.join(dir, 'test')); for (const f of FILES) fs.copyFileSync(path.join(__dirname, f), path.join(dir, 'test', f));
   return dir;
 }

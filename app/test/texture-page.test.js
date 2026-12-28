@@ -591,7 +591,7 @@ test('row 17b (L255): File with a 61-character saved name (64 stored, the native
   const longName = 'eq-' + 'a saved track whose name runs on for a long while and then more'.slice(0, 61), shown = longName.slice(3);
   assert.equal(longName.length, 64, 'the longest stored name the native side takes (src-tauri lib.rs valid_name: 1 to 64 characters)');
   const stand = (await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__TAURI__ = { core: { invoke: (cmd) => cmd === 'list_tracks' ? Promise.resolve(${JSON.stringify([longName, 'eq-short'])})
-    : /^list_/.test(cmd) ? Promise.resolve([]) : Promise.resolve(null) }, event: { listen: () => Promise.resolve(() => {}) } };` })).result.identifier;
+    : cmd === 'textures_on_tracks' ? Promise.resolve({}) : /^list_/.test(cmd) ? Promise.resolve([]) : Promise.resolve(null) }, event: { listen: () => Promise.resolve(() => {}) } };` })).result.identifier;
   const out = [], seen = [];
   try {
     for (const look of LOOKS) {
