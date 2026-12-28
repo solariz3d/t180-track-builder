@@ -8,11 +8,12 @@ let THREE, U;
 test.before(async () => { THREE = await import('../vendor/three/build/three.core.js'); U = await import('../home/world/upload.js'); });
 
 function hub({ webgpu = true, budget = 8192, refuse = () => false } = {}) {
-  let waiting = [], n = 0; const writes = [], whole = [], mips = [], cards = [], own = new WeakMap(), back = new WeakMap();
+  let waiting = [], n = 0; const writes = [], copies = [], whole = [], mips = [], cards = [], own = new WeakMap(), back = new WeakMap();
   const of = (map, k) => { if (!map.has(k)) map.set(k, {}); return map.get(k); };
   const backend = { isWebGPUBackend: webgpu, get: (t) => of(back, t), generateMipmaps: (t) => mips.push({ t, after: writes.length }),
     device: { queue: { writeTexture(to, data, layout, size) { if (refuse(to, n)) throw new Error('the card refused'); assert.ok(!to.texture.freed, 'written to a freed texture');
-      writes.push({ frame: n, card: to.texture, level: to.mipLevel, y: to.origin.y, data: data.slice(), layout: { ...layout }, size: { ...size } }); } } } };
+      writes.push({ frame: n, card: to.texture, level: to.mipLevel, y: to.origin.y, data: data.slice(), layout: { ...layout }, size: { ...size } }); },
+      copyExternalImageToTexture(from, to, size) { assert.ok(!to.texture.freed); copies.push({ frame: n, source: from.source, from: from.origin.y, y: to.origin.y, size: { ...size } }); } } } };
   const renderer = { backend, initTexture(t) {
     const d = of(own, t); if (d.initialized && d.version === t.version) return;
     if (t.version > 0) {
@@ -24,7 +25,7 @@ function hub({ webgpu = true, budget = 8192, refuse = () => false } = {}) {
     if (!d.initialized) { d.initialized = true; const off = () => { t.removeEventListener('dispose', off); of(back, t).texture.freed = true; own.delete(t); back.delete(t); }; t.addEventListener('dispose', off); }
     d.version = t.version; } };
   const settled = () => new Promise((r) => setImmediate(r));   // every promise answered so far has been heard
-  return { renderer, writes, whole, mips, cards, settled, waiting: () => waiting.length,
+  return { renderer, writes, copies, whole, mips, cards, settled, waiting: () => waiting.length,
     sender: U.createSender({ renderer, frame: (f) => waiting.push(f), budget }),
     async turn() { n++; const run = waiting; waiting = []; for (const f of run) f(); await settled(); return writes.filter((w) => w.frame === n); },
     async all(cap = 500) { while (waiting.length) { assert.ok(cap-- > 0, 'it never ends'); await this.turn(); } } };
@@ -164,3 +165,10 @@ test('the sender refuses what it needs and was not given, by name', () => {
   assert.throws(() => U.createSender({ ...ok, renderer: null }), /needs a renderer/); assert.throws(() => U.createSender({ ...ok, frame: null }), /needs frame\(\)/);
   assert.throws(() => U.createSender({ ...ok, budget: 0 }), /needs a budget above 0/); assert.throws(() => U.piecesOf('bc9', []), /no format 'bc9'/);
 });
+// a picture the browser decoded went whole, 67 MB in one call at 4096 a side
+test('a picture the browser decoded goes in bands too, every row once, each frame within the budget, and its mips are made after the last', async (t) => {
+  const had = globalThis.ImageBitmap; globalThis.ImageBitmap = class { constructor(w, h) { this.width = w; this.height = h; } close() {} }; t.after(() => { globalThis.ImageBitmap = had; });
+  const H = hub({ budget: 64 * 4 * 10 }), pic = new THREE.Texture(new globalThis.ImageBitmap(64, 64)); pic.generateMipmaps = true; pic.flipY = false; pic.needsUpdate = true; const h = heard(H.sender.send([pic]));
+  await H.turn(); assert.equal(h.how, null); assert.equal(H.mips.length, 0); await H.all(); assert.equal(h.how, 'whole'); assert.equal(H.mips.length, 1); assert.equal(H.whole.length, 0, 'nothing of it by three');
+  const rows = []; for (const c of H.copies) { assert.equal(c.source, pic.image); assert.equal(c.from, c.y); assert.equal(c.size.width, 64); for (let y = c.y; y < c.y + c.size.height; y++) rows.push(y); } assert.deepEqual(rows, Array.from({ length: 64 }, (_, i) => i));
+  for (const f of new Set(H.copies.map((c) => c.frame))) assert.ok(H.copies.filter((c) => c.frame === f).reduce((k, c) => k + c.size.width * c.size.height * 4, 0) <= 64 * 4 * 10); });

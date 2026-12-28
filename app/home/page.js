@@ -229,7 +229,7 @@ function showWorld() {
 // the world's load drives the tach: its 'world-progress' counts, settled when the rest of its ring is read (W.restDone), or when it fails. bindWorld (L329)
 // is the first world's wiring, made a function so the race mode's new world gets the same; a world that is no longer the page's (released) changes nothing
 const loadSettled = (w) => { if (w === world) { worldLoad.settled = true; syncTach(); } };
-function bindWorld(w) {
+function bindWorld(w, tried = false) {   // tried: one of the tries after a lost device, which are counted there (back, below)
   const wEl = $('t180-world', worldSlot);
   if (wEl) {
     Object.assign(worldLoad, { loaded: 0, total: 0, settled: false });
@@ -240,7 +240,7 @@ function bindWorld(w) {
   return w.ready.then(() => { if (w === world && !w.stub) worldSlot.dataset.placeholder = 'false'; }, (e) => {
     console.error(`the world did not load, so the Drive page keeps its placeholder: ${e && e.message ? e.message : e}`);
     try { if (typeof w.dispose === 'function') w.dispose(); } catch (d) { console.error(`the world did not close: ${d && d.message ? d.message : d}`); }
-    if (w === world) { worldSlot.replaceChildren(); worldSlot.dataset.placeholder = 'true'; }
+    if (w === world) { worldSlot.replaceChildren(); worldSlot.dataset.placeholder = 'true'; if (e && e.card && !tried) e.after = noCard(w); }
     throw e;   // the intro reads a failed load and ends at once
   });
 }
@@ -291,12 +291,12 @@ let switching = null, cover = null;
 // plain line and a button. It waits while the window is hidden, while the builder lies over the hub and while a race is out. A world a race has released has no device to lose, and one kept through a race is let go; the race's end builds either anew
 let stoodWas = null, covered = null;
 const back = window.T180WorldLost ? T180WorldLost.createReturn({
-  card: async () => !!(navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })),
+  card: () => window.T180Card.has(),
   may: () => !document.hidden && !(builder && builder.isOpen()) && !(race && race.released) && !['starting', 'waiting'].includes(home.state.launch.status),
   build: () => {
     dropWorld('after its device was lost');
     const w = world = startWorld(stoodWas), el = $('t180-world', worldSlot);
-    bindWorld(w).catch(() => null); showWorld();
+    bindWorld(w, true).catch(() => null); showWorld();
     return window.T180Intro ? T180Intro.whole({ scanned: true, ready: w.ready, el }) : w.ready;
   },
   stands: ({ tries, ms }) => { stoodWas = null; uncover(); console.info(`the hub is back, ${(ms / 1000).toFixed(1)} s after its device was lost`);
@@ -318,10 +318,24 @@ function worldLost(w) {
   dropWorld('after its device was lost'); Object.assign(worldLoad, { loaded: 0, total: 0, settled: true }); syncTach();
   coverBack(); back.lost(); showWorld();
 }
-function worldGone() {
+// THE WORLD FOUND NO GRAPHICS CARD AS IT OPENED (home/card.js has why). A browser that has none gets none while it runs, so the program starts itself again; where its tries are used up the page says so. A card that is there after all
+// is one that was lost in between: the tries within the page. -> what the intro goes on waiting for, or nothing
+async function noCard(w) {
+  if (back && await window.T180Card.has()) { if (w !== world) return null; worldLost(w); return switching; }
+  if (await window.T180Card.openAgain()) return new Promise(() => {});   // the program is on its way out: the intro stays up until then
+  if (w === world) worldGone('The graphics card did not answer, so the hub could not be drawn.');
+  return null;
+}
+// the button's way out where only a new start helps: what is not saved is asked after first, as at the X
+const leaveAgain = () => new Promise((done) => { makeCloseHandler({ destroy: () => window.T180Card.openAgain(true).then(done) }, { cleanup: () => { const f = inBuilder() && inBuilder().cleanup; return typeof f === 'function' ? f() : null; }, ...closeOpts })().then(() => done(false), () => done(false)); });
+function worldGone(why = 'The graphics card stopped drawing the hub, and it could not be started again.') {
   const box = el('div', 'world-gone'), again = el('button', '', 'Try again'); again.type = 'button'; box.setAttribute('role', 'alert');
-  box.append(el('p', '', 'The graphics card stopped drawing the hub, and it could not be started again.'), again);
-  again.onclick = () => { box.remove(); coverBack(); back.again(); showWorld(); };
+  box.append(el('p', '', why), again);
+  again.onclick = async () => {
+    again.disabled = true;
+    if (await window.T180Card.has()) { box.remove(); coverBack(); back.again(); showWorld(); return; }
+    if (!await leaveAgain()) again.disabled = false;
+  };
   worldSlot.append(box);
 }
 if (back) { document.addEventListener('visibilitychange', () => back.look()); let was = home.state.launch.status; home.subscribe((st) => { if (st.launch.status !== was) { was = st.launch.status; setTimeout(() => back.look(), 0); } }); }
@@ -407,12 +421,17 @@ scanned.catch(() => null).then(() => { choiceWas = home.state.choice; scanWas = 
 // placed and the chosen car's neighbours sharp); it ends when that is done but not before its minimum, or at its cap, and is one still frame with no
 // fade when motion is reduced or the Racing FX are off. The menus come with the world, never before it: no skip here, and the bar's tabs wait too (home.css)
 try {
-  const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: $('t180-world', worldSlot) }), still: !fxOn(), skippable: false });
+  const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: $('t180-world', worldSlot) }).catch(async (e) => { await (e && e.after); throw e; }), still: !fxOn(), skippable: false });
   document.body.dataset.opening = 'true';
   intro.done.then((r) => { delete document.body.dataset.opening; const at = performance.now(); if (window.T180Opening) r.drawn.then((d) => setTimeout(() => window.T180Opening.shown(d, at), 300)); if (r.how === 'cap') console.warn(`the intro ended at its cap (${r.ms} ms) with a load still running: the world comes in when it is ready`); });
 } catch (e) { console.error(`the intro did not start: ${e && e.message}`); worldReady.catch(() => null); }
 go((location.hash || '#drive').slice(1));
-try { if (typeof revealWindow === 'function') revealWindow(win); } catch (e) { console.error(`the window could not be shown: ${e && e.message}`); }
+// the card is asked after once more before the window is shown (home/card.js): a page without one is shown only if the program does not start itself again. An answer that is slow holds nothing up
+(async () => {
+  const card = window.T180Card, said = await Promise.race([card.look(), new Promise((r) => setTimeout(r, 500))]);
+  if (said === 'leaving' || (card.missing && await card.look() === 'leaving')) return;
+  if (typeof revealWindow === 'function') revealWindow(win);
+})().catch((e) => console.error(`the window could not be shown: ${e && e.message}`));
 // a picture is REAL when it is not one flat colour: a builder export's preview.png is a flat backdrop (src/export/trackfiles.js previewPng, 24/26/30),
 // which CM draws its outline over. Read small (32 x 18) and real when any channel spreads by more than 8 of 255 across it (addendum 9)
 function isShown(src) {

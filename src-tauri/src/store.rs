@@ -7,9 +7,13 @@
 //   - a start that finds the last one never struck out goes without the switches, by itself, and says so in the log (shader-store.log beside the state);
 //   - MISSES such starts, or FAULTS faults of the graphics, and it stays without them until the browser is another version;
 //   - a page that dies in use is seen by a watch (watch), which starts the program again without them.
+// AN OPENING WITHOUT THE GRAPHICS CARD. With the drawing inside, the browser now and then comes up with its graphics out of reach: every page of it is refused the card, for as long as it runs. It is a whole browser and a whole hub, only
+// without a picture. The page sees it at its first moment, before the window is shown (app/home/card.js), and the program starts itself again (open_again): RETRIES times, the last one with the drawing in a process of its own. That is
+// no miss of the store's: the start goes on being the same trial, struck out when the hub is drawn.
 // A state that cannot be read or written means: without. A browser that no longer knows the switches ignores them, and is only as slow as before.
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use tauri::Manager;
 
 pub const STATE_FILE: &str = "shader-store.json";
@@ -19,6 +23,14 @@ const MISSES: u32 = 2;
 const FAULTS: u32 = 2;
 /// Set by the program for itself alone, when it starts again because the browser would not open: "large" or "small" (open_window).
 const TOLD: &str = "T180_SHADER_STORE";
+/// … and when it starts again because the page found no graphics card: which start in a row this is, and the browser's process that has to be gone first, "1,4711" (open_again).
+const AGAIN: &str = "T180_OPENED_AGAIN";
+const RETRIES: u32 = 2;
+/// The old browser has so long to end. The program's next window would otherwise be given the same one, without a card as before.
+const GONE_MS: u32 = 8000;
+static RETRIED: AtomicU32 = AtomicU32::new(0);
+static WITH_LARGE: AtomicBool = AtomicBool::new(false);
+static LEAVING: AtomicBool = AtomicBool::new(false);
 /// What the window library passes when nothing is asked for (wry, webview2/mod.rs create_environment): asking for anything drops them, so they are said again.
 pub const USUAL: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 /// 128 MB: the hub and every place outside come to about 105. It is the ceiling on the disk and in memory alike.
@@ -50,6 +62,17 @@ pub fn next(was: &State, browser: &str) -> State {
 
 /// The hub is drawn: the start was a good one.
 pub fn drawn(s: &State) -> State { State { waiting: false, misses: if s.large { 0 } else { s.misses }, ..s.clone() } }
+
+/// The next start where this one has no graphics card: its number, and whether it has the switches; none when the tries are used up. asked: he pressed the button, so they count anew. Pure.
+pub fn retry(done: u32, large: bool, asked: bool) -> Option<(u32, bool)> {
+    let n = if asked { 1 } else { done + 1 };
+    if n > RETRIES { None } else { Some((n, large && n < RETRIES)) }
+}
+
+/// "1,4711" as the start's number and the process to wait for; anything else is an ordinary start.
+fn retry_of(told: Option<&str>) -> (u32, u32) {
+    told.and_then(|t| t.split_once(',')).and_then(|(n, id)| Some((n.parse().ok()?, id.parse().ok()?))).unwrap_or((0, 0))
+}
 
 /// The page died in use: the next start goes without, as after a miss.
 pub fn died(s: &State) -> State { State { waiting: true, faults: s.faults + 1, ..s.clone() } }
@@ -103,16 +126,22 @@ pub fn open_window(app: &tauri::AppHandle, dir: &Path) -> Result<tauri::WebviewW
     let conf = app.config().app.windows.iter().find(|w| w.label == "main").ok_or("tauri.conf.json names no window \"main\"")?.clone();
     // a program that could not open starts itself once more, told which set to take: within one program the window's name is taken by the first try
     let told = std::env::var(TOLD).ok(); std::env::remove_var(TOLD);
+    let (retried, old) = retry_of(std::env::var(AGAIN).ok().as_deref()); std::env::remove_var(AGAIN);
+    RETRIED.store(retried, Ordering::SeqCst);
+    if old != 0 { match ended(old, GONE_MS) { Ok(true) => {} Ok(false) => say(dir, "the browser without a graphics card is still there, as beside another window of the program"), Err(_) => {} } }   // (an error: it has ended already)
     let mine = match told.as_deref() {
         Some(t) => State { large: t == "large", waiting: false, ..read(dir) },
         None => begin(dir, &tauri::webview_version().unwrap_or_default()),
     };
+    WITH_LARGE.store(mine.large, Ordering::SeqCst);
     let window = match tauri::WebviewWindowBuilder::from_config(app, &conf)?.additional_browser_args(&switches(&mine)).build() {
         Ok(w) => w,
-        Err(e) if told.is_none() => {
+        Err(e) if told.is_none() || (1..=RETRIES).contains(&retried) => {
             say(dir, &format!("the browser would not open {} the large store, as beside another window that has it otherwise; started again the other way: {e}", if mine.large { "with" } else { "without" }));
             if mine.waiting { if let Err(e) = write(dir, &State { waiting: false, ..mine.clone() }) { say(dir, &format!("that could not be written down: {e}")); } }   // it never came to a trial
-            std::process::Command::new(std::env::current_exe()?).env(TOLD, if mine.large { "small" } else { "large" }).spawn()?;
+            let mut next = std::process::Command::new(std::env::current_exe()?); next.env(TOLD, if mine.large { "small" } else { "large" });
+            if retried > 0 { next.env(AGAIN, format!("{},0", RETRIES + 1)); }   // the last of them
+            next.spawn()?;
             std::process::exit(0);
         }
         Err(e) => return Err(e.into()),
@@ -131,9 +160,9 @@ fn watch(app: &tauri::AppHandle, window: &tauri::WebviewWindow, dir: PathBuf) {
         let mut id = 0u32;
         if let Err(e) = unsafe { page.controller().CoreWebView2().and_then(|c| c.BrowserProcessId(&mut id)) } { say(&dir, &format!("the browser's process is not known, so it is not watched: {e}")); return; }
         std::thread::spawn(move || {
-            if let Err(e) = ended(id) { say(&dir, &format!("the browser's process is not watched: {e}")); return; }
+            if let Err(e) = ended(id, u32::MAX) { say(&dir, &format!("the browser's process is not watched: {e}")); return; }
             std::thread::sleep(std::time::Duration::from_millis(500));   // a window that is being closed is gone by then
-            if app.get_webview_window(&label).is_none() { return; }
+            if LEAVING.load(Ordering::SeqCst) || app.get_webview_window(&label).is_none() { return; }
             page_died(&dir);
             app.restart();
         });
@@ -143,9 +172,40 @@ fn watch(app: &tauri::AppHandle, window: &tauri::WebviewWindow, dir: PathBuf) {
 #[cfg(not(windows))]
 fn watch(_: &tauri::AppHandle, _: &tauri::WebviewWindow, _: PathBuf) {}
 
-/// Waits until a process has ended.
+/// The process of the browser this window stands in.
 #[cfg(windows)]
-fn ended(id: u32) -> std::io::Result<()> {
+fn browser_of(window: &tauri::WebviewWindow) -> Result<u32, String> {
+    let (tell, told) = std::sync::mpsc::channel();
+    window.with_webview(move |page| {
+        let mut id = 0u32;
+        let _ = tell.send(unsafe { page.controller().CoreWebView2().and_then(|c| c.BrowserProcessId(&mut id)) }.map(|()| id).map_err(|e| e.to_string()));
+    }).map_err(|e| e.to_string())?;
+    told.recv_timeout(std::time::Duration::from_secs(3)).map_err(|e| e.to_string())?
+}
+#[cfg(not(windows))]
+fn browser_of(_: &tauri::WebviewWindow) -> Result<u32, String> { Ok(0) }
+
+/// The page has no graphics card: the program starts itself again, and this one ends. False when the tries are used up, and then the page says so.
+#[tauri::command(async)]
+pub fn open_again(app: tauri::AppHandle, window: tauri::WebviewWindow, asked: bool) -> Result<bool, String> {
+    let dir = crate::data_dir(&app)?;
+    let Some((n, large)) = retry(RETRIED.load(Ordering::SeqCst), WITH_LARGE.load(Ordering::SeqCst), asked) else {
+        say(&dir, "the browser still has no graphics card; the page says so"); return Ok(false);
+    };
+    if LEAVING.swap(true, Ordering::SeqCst) { return Ok(true); }
+    let old = browser_of(&window).unwrap_or_else(|e| { say(&dir, &format!("the browser's process is not known, so it is not waited for: {e}")); 0 });
+    let next = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).env(TOLD, if large { "large" } else { "small" }).env(AGAIN, format!("{n},{old}")).spawn());
+    if let Err(e) = next { LEAVING.store(false, Ordering::SeqCst); return Err(format!("the program could not be started again: {e}")); }
+    say(&dir, &format!("the browser came up without the graphics card; started again, try {n} of {RETRIES}, {} the large store", if large { "with" } else { "without" }));
+    app.exit(0);
+    Ok(true)
+}
+
+/// Waits until a process has ended, so many ms at most (u32::MAX: for good): whether it has.
+#[cfg(not(windows))]
+fn ended(_: u32, _: u32) -> std::io::Result<bool> { Ok(true) }
+#[cfg(windows)]
+fn ended(id: u32, most: u32) -> std::io::Result<bool> {
     #[link(name = "kernel32")]
     extern "system" {
         fn OpenProcess(access: u32, inherit: i32, id: u32) -> isize;
@@ -155,10 +215,10 @@ fn ended(id: u32) -> std::io::Result<()> {
     const SYNCHRONIZE: u32 = 0x0010_0000;
     let h = unsafe { OpenProcess(SYNCHRONIZE, 0, id) };
     if h == 0 { return Err(std::io::Error::last_os_error()); }
-    let r = unsafe { WaitForSingleObject(h, u32::MAX) };
+    let r = unsafe { WaitForSingleObject(h, most) };
     let e = std::io::Error::last_os_error();
     unsafe { CloseHandle(h) };
-    if r == 0 { Ok(()) } else { Err(e) }
+    match r { 0 => Ok(true), 0x102 => Ok(false), _ => Err(e) }   // 0x102: the time is up
 }
 
 #[tauri::command(async)]
@@ -207,9 +267,26 @@ mod tests {
     #[test]
     fn the_watch_waits_for_a_process_to_end_and_not_before() {
         let mut p = std::process::Command::new("cmd").args(["/C", "ping -n 3 127.0.0.1 >NUL"]).spawn().unwrap();
-        let t = std::time::Instant::now(); ended(p.id()).unwrap();
+        assert!(!ended(p.id(), 50).unwrap(), "it still runs");
+        let t = std::time::Instant::now(); assert!(ended(p.id(), u32::MAX).unwrap());
         assert!(t.elapsed().as_millis() > 1000 && p.try_wait().unwrap().is_some());
-        assert!(ended(0).is_err(), "no such process is an error and not an end");
+        assert!(ended(0, 50).is_err(), "no such process is an error and not an end");
+    }
+    #[test]
+    fn a_browser_without_a_card_is_begun_again_twice_and_the_second_time_without_the_switches() {
+        assert_eq!(retry(0, true, false), Some((1, true)));
+        assert_eq!(retry(1, true, false), Some((2, false)));
+        assert_eq!(retry(2, true, false), None);
+        assert_eq!(retry(RETRIES + 1, true, false), None, "a start that went the other way was the last");
+    }
+    #[test]
+    fn a_start_without_the_switches_is_not_begun_again_with_them() { assert_eq!(retry(0, false, false), Some((1, false))); }
+    #[test]
+    fn the_button_counts_the_tries_anew() { assert_eq!(retry(2, true, true), Some((1, true))); }
+    #[test]
+    fn what_a_start_was_told_is_read_or_it_is_an_ordinary_one() {
+        assert_eq!(retry_of(Some("2,4711")), (2, 4711));
+        for odd in [None, Some(""), Some("2"), Some("x,1"), Some("1,-3"), Some("1,2,3")] { assert_eq!(retry_of(odd), (0, 0), "{odd:?}"); }
     }
     #[test]
     fn no_browser_version_means_without() { assert!(!next(&State::default(), "").large); }

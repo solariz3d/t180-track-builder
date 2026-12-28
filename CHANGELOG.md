@@ -51,6 +51,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The hub opens with its world every time.** About one opening in eight, counted with no window on the screen, stood on a still picture and stayed so. The browser that draws the hub lost the graphics card in its first half second, while its window took its size, and as the drawing
+  is done inside the browser's own process it had no way to get it back: every page of it was refused the card until it was closed. The page now sees that before the window is shown, and the program starts itself again by itself (`src-tauri/src/store.rs`
+  `open_again`, `app/home/card.js`). Where two such starts do not help either, the page says that the graphics card did not answer and has a button to try again.
 - **The aqueduct has its roof of panels, near and far.** They were tipped away from the hub and from the sun, so from the hub each was seen edge on and the sand between them; further off a closed sheet stood for them, and one saw where it began. They lean to the noon sun now, and the far shape has the same panels.
 - **The blue car in the ring is blue again.** Its maker has given its paint another name, and it had come out black.
 - **The track builder opens again.** A file it shares with the program that writes the game's models asked for a module only node has, and the builder stopped before it was up (`src/export/kn5write.js`). A test now starts what the
@@ -500,6 +503,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **A skin's png or jpg goes to the graphics card in bands, as the other pictures do** (`app/home/world/upload.js`). It went in one call, up to 67 MB for 4096 a side, which held the page 17 ms the first time; a band takes a tenth of a millisecond.
 - **The three tables of what shows from the hub and in each idle shot are measured anew** (`areas/shows.json`, `outside/shotsees.json`, `outside/seen_from.json`), for the shots there are now. No shot asks for a place any more that the hub does not load for its own view.
 - **The hub no longer lends its world to the track builder.** The builder has a small map of its own now, so the loan and what stood ready for it are gone (`app/home/world/lend.js`).
 - **The three cars in the ring over the drive drive on it.** All four tyres of each touch the road and nothing else holds them; they hung before it on black blocks, leaning. A straight car on a round road would have its nose and tail in the
