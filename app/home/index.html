@@ -8,7 +8,7 @@
      and controls are the builder's (app/index.html: the title bar, the side panel, the buttons, fields and drop-down menus, the field rows), drawn by the
      builder's own one copy of its tokens and controls (../lib/tokens.css, ../lib/chrome.css, DESIGN.md), and it wears the builder's looks
      (app/themes/*.css), the hub's own (hub.css) by default (boot.js). The Build tab opens the builder in this window at once (addendum 10, his 06:41: no card in between); the builder's HUB slab brings
-     it back (nav.js). Drive, Build, Settings and Media are live (Settings is settings/page.js, L318: AC's own settings and the racing FX switch; Media is the replays, media/replays.js, L320); Textures is a mode over the stage, textures/mode.js, L321; Content is content/page.js; Paint is a plain "next" panel.
+     it back (nav.js). Drive, Build, Settings and Media are live (Settings is settings/page.js, L318: AC's own settings and the racing FX switch; Media is the replays, media/replays.js, L320); Textures is a mode over the stage, textures/mode.js, L321, and Paint one over the world, paint/mode.js; Content is content/page.js.
      DRIVE is ONE MODE LAYER over a world layer (L318): drive/layer.js puts the world slot (#drive-world, a full-bleed placeholder until the world lands)
      and the mode's few panels, at the page's edges with its centre left for the car, into the Drive page, which is empty here (drive/drive.css lays it out).
      The state and actions are controller.js and drive/session.js (no DOM); page.js mounts the layer and draws the rest. No inline script: the window's
@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="settings/settings.css">
 <link rel="stylesheet" href="textures/textures.css">
 <link rel="stylesheet" href="content/content.css">
+<link rel="stylesheet" href="paint/paint.css">
 <link rel="stylesheet" href="../themes/skyline.css">
 <link rel="stylesheet" href="../themes/skyline-night.css">
 <link rel="stylesheet" href="../themes/aurora.css">
@@ -60,10 +61,8 @@
   <section class="page" data-tab="settings"><div class="streak"></div>
     <div id="hub-settings"></div>
   </section>
-  <section class="page" data-tab="paint"><div class="streak"></div>
-    <div class="center"><div class="card"><div class="lab">Paint · next</div><span class="disp big">Livery maker</span>
-      <p>Next: paint on the 3D car and the hub puts it on the texture, so nobody unfolds UVs by hand.</p></div></div>
-  </section>
+  <!-- the Paint mode (paint/mode.js): over the world on the Drive page, whose car is painted; its tab enters it and its own ‹ HUB slab leaves it -->
+  <section id="paint-mode" hidden aria-label="Paint"></section>
   <!-- the Textures mode (L321, textures/mode.js): over the stage while it is open; its tab enters it and the ‹ HUB slab leaves it -->
   <section id="textures-mode" hidden aria-label="Textures"></section>
 

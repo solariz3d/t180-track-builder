@@ -26,7 +26,8 @@ const EASE = 'cubic-bezier(.1, .9, .2, 1)';
 const params = new URL(location.href).searchParams;
 const tauri = window.__TAURI__ && window.__TAURI__.core;
 const demo = !tauri && params.get('demo') && window.T180HomeDemo ? window.T180HomeDemo(params.get('demo')) : null;
-const invoke = tauri ? (cmd, args) => tauri.invoke(cmd, args) : demo ? demo.invoke : () => Promise.reject(new Error('not running inside the app: no native side'));
+const invoke = tauri ? (cmd, args, opts) => tauri.invoke(cmd, args, opts) :   // (opts: the headers of a large save, lib/nativefiles.js)
+ demo ? demo.invoke : () => Promise.reject(new Error('not running inside the app: no native side'));
 let store = null; try { store = window.localStorage; } catch (e) { store = null; }
 // built (L354): the worlds world/entry.js says world.js can draw; Settings ▸ The hub ▸ World offers only those (controller.js WORLDS)
 const home = H.createHomeController({ invoke, store, built: window.T180World && Array.isArray(window.T180World.worlds) ? [...window.T180World.worlds] : undefined });
@@ -37,7 +38,8 @@ const win = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.wind
 let textures = null;
 // while the builder lies over the hub (builderframe.js) the question, the save and the cleaning up are the builder's
 let builder = null, spoilt = false; const inBuilder = () => (builder && builder.asks) || null;
-const closeOpts = { ask: () => (inBuilder() ? inBuilder().ask() : textures ? textures.closeAsk() : null), save: () => (inBuilder() ? inBuilder().save() : textures ? textures.save() : true) };
+let paint3d = null; const painting = () => !!paint3d && paint3d.isOpen();   // the Paint mode (paint/mode.js), once it was entered
+const closeOpts = { ask: () => (inBuilder() ? inBuilder().ask() : painting() ? paint3d.closeAsk() : textures ? textures.closeAsk() : null), save: () => (inBuilder() ? inBuilder().save() : painting() ? paint3d.save() : textures ? textures.save() : true) };
 try { if (typeof installCloseHandler === 'function') { const r = installCloseHandler(win, () => (inBuilder() ? inBuilder().cleanup : null), closeOpts); if (r && r.catch) r.catch((e) => console.error(`close handler not registered: ${e && e.message}`)); } }
 catch (e) { console.error(`close handler not registered: ${e && e.message}`); }
 try { if (typeof wireTitlebar === 'function') wireTitlebar(document, win); } catch (e) { console.error(`title bar not wired: ${e && e.message}`); }
@@ -66,9 +68,9 @@ function syncTach(st = home.state) {
 
 // ---- THE TABS: seven; Drive, Build, Settings, Media, Content and Textures live (Media is the replays, L320), Paint a plain "next" panel ----
 // Build is not a page: its tab opens the builder at once (addendum 10, his 06:41: "it should auto open the moment you click builder"). Textures is a mode
-// the same way (L321, textures/mode.js): its tab enters it, and its ‹ HUB slab comes back. Paint keeps its "next" panel until it exists
-const ORDER = ['drive', 'media', 'content', 'settings', 'paint'];
-const OPENS = { build: () => openBuilder(), textures: () => openTextures() };
+// the same way (L321, textures/mode.js): its tab enters it, and its ‹ HUB slab comes back. So is Paint (paint/mode.js), over the car as it stands in the world
+const ORDER = ['drive', 'media', 'content', 'settings'];
+const OPENS = { build: () => openBuilder(), textures: () => openTextures(), paint: () => openPaint() };
 let tab = null;
 let loading = null;   // the loading screen (L329), mounted below
 let race = null;      // when the world is released for a race (L329 addendum 2, loading/loading.js createRaceMode), made below
@@ -139,6 +141,18 @@ function openTextures() {
   if (!textures) { const w = $('#scan-words'); w.textContent = 'Textures did not open: the mode could not start'; w.title = w.textContent; return; }
   textures.enter();
 }
+// PAINT (paint/mode.js): loaded when it is first entered, as the texture maker is. The world goes on showing under it: the car in it is what is painted
+let paintOpens = false;
+async function openPaint() {
+  if (paintOpens || painting()) return; paintOpens = true; const w = $('#scan-words');
+  try {
+    if (!world || world.stub || worldSlot.dataset.placeholder !== 'false') throw new Error('the hub does not stand yet');
+    if (!paint3d) { const [{ mountPaintMode }, { askChoice }] = await Promise.all([loadApp('app/home/paint/mode.js'), loadApp('app/askdialog.js')]);
+      paint3d = mountPaintMode({ doc: document, layer: $('#paint-mode'), head: $('header'), home, world: () => $('t180-world', worldSlot), invoke, nav: H, closer: { makeCloseHandler }, askChoice,
+        setMode: (m) => { if (m) document.body.dataset.mode = m; else delete document.body.dataset.mode; showWorld(); } }); }
+    go('drive'); await paint3d.enter();
+  } catch (e) { w.textContent = `Paint did not open: ${e && e.message ? e.message : e}`; w.title = w.textContent; } finally { paintOpens = false; }
+}
 
 // ---- DRIVE: the start lights (about 2 s) while the race is handed over, then speed lines and the wipe out; then the waiting result ----
 let lightScale = 1;
@@ -203,11 +217,12 @@ function startWorld(stood = null) {
 let world = startWorld();   // let (L329): the race mode releases it while a race is out and starts a new one when the race ends (raceMode, below)
 // THE WORLD PAUSES under a mode (L322): it draws only while it shows, on the Drive tab with no mode (Textures) over it. Settings and Media are tabs, so a tab
 // change says it (go, above) and a mode's entry and leave say it (the Textures mode's setMode); the world asks for no frame until it shows again (world/loop.js)
+const covering = () => { const m = document.body.dataset.mode; return m === 'paint' ? undefined : m; };   // Paint is a mode over the world, not one that hides it
 function showWorld() {
   if (!world || (typeof world.show !== 'function' && !switching)) return;   // (no world, but one is on its way: the stage is covered all the same)
   // L329, THE RACE MODE (his 00:52): nor while a race is out with Content Manager, the loading screen up or not (loading/loading.js worldShows)
-  const on = builder && builder.isOpen() ? false : window.T180HubLoading ? T180HubLoading.worldShows({ tab, mode: document.body.dataset.mode, loadingOn: !!(loading && loading.ctl.state.on), launch: home.state.launch.status, released: race ? race.released : undefined })
-    : tab === 'drive' && !document.body.dataset.mode;
+  const on = builder && builder.isOpen() ? false : window.T180HubLoading ? T180HubLoading.worldShows({ tab, mode: covering(), loadingOn: !!(loading && loading.ctl.state.on), launch: home.state.launch.status, released: race ? race.released : undefined })
+    : tab === 'drive' && !covering();
   try { if (typeof world.show === 'function') world.show(on); } catch (e) { console.error(`the world was not told whether it shows: ${e && e.message ? e.message : e}`); }
   if (on) coverSwitch();   // L354: a switch's load still running when the world would show is covered by the intro until it is done
 }
@@ -296,6 +311,7 @@ function dropWorld(why) {
 function uncover() { if (covered) { covered(); covered = null; } }
 function coverBack() { if (covered) return; const till = switching = new Promise((r) => { covered = r; }).then(() => { if (switching === till) switching = null; }); }
 function worldLost(w) {
+  if (paint3d) paint3d.lost();
   if (keep && keep.held) { keep.lost(); return; }
   if (!back) return;
   try { stoodWas = (typeof w.stood === 'function' && w.stood()) || stoodWas; } catch (e) { console.error(`where he stood is not known: ${e && e.message ? e.message : e}`); }
@@ -330,7 +346,7 @@ home.subscribe((st) => { if (st.world !== worldId) switchWorld(); });
 // THE DRIVE MODE (L318 C, drive/layer.js): the mode's panels over the world slot in the Drive page. It draws the choice, the session, the conditions, the
 // stats, the last result and the states that stop DRIVE, presses DRIVE (and Ctrl+G on Drive) and watches the result; the FX stay this page's, handed in
 const driveMode = T180DriveLayer.mount($('.page[data-tab="drive"]'), { home, invoke, store, cmQuickDrive: window.T180HubSettings && window.T180HubSettings.cmQuickDrive,
-  world: worldSlot, fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' });
+  world: worldSlot, fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' && !painting() });
 // THE LOADING SCREEN (L329, loading/loading.js): over the stage while the race is out with Content Manager. With the FX, DRIVE's wipe opens it (launchOut);
 // without them it opens as the launch starts waiting. It goes when the race ends (the launch stops waiting), and the world draws nothing under it
 try {
