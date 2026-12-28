@@ -13,7 +13,7 @@
 //                                        One that lies partly in it is halved each way, FINE times over, so that the edge follows the mouth's own and no gap shows beside it
 //                                        opt.lower: lowered's answer for this tile: what is hit lies so much lower there
 //                                        Near a road all of it, seen and hit, lies SUNK lower (underRoads)
-//   lowered(land, points)             -> a Map, tile to m a point: how far the land that is hit has to go down so that none of it stands over [x, y, z, x, y, z, ...], the points of the roads
+//   lowered(land, points)             -> a Map, tile to m a point: how far the land that is hit has to go down so that none of it stands over [x, y, z, x, y, z, ...], the points of the roads; SUNK is in it
 //   thinned(land, t, off, road)       -> the triangles of a tile that lie at no point of it more than `off` metres from the land, square to its face, and under a road nowhere more than `road`: as few as there can be (worldcut.js), and its skirts
 //   underRoads(land, roads)           says of every tile which of its points lie under a road, for thinned
 //   underYards(points)                [x, z, x, z, ...] of the places' yards, told before underRoads: a yard is lifted by nothing where its place stands on it, so the land under it is thinned by no more than LEVEL at any distance
@@ -133,10 +133,10 @@ function underRoads(land, roads) {
 
 function tileMeshes(land, t, S, { name = `x${t.x0}_z${t.z0}`, reach = 1, open = null, lower = null, hitOnly = false } = {}) {
   const box = [t.x0, t.lo - 1.5 - t.step * 1.6, t.z0, t.x0 + t.size, t.hi, t.z0 + t.size];
-  const sunk = sunkOf(t), down = sunk && lower ? lower.map((v, k) => v + sunk[k]) : lower || sunk;
+  const sunk = sunkOf(t);
   const steps = (hitOnly ? [] : stepsOf(t, reach)).map((p, i) => { const more = { castShadows: p.casts, lodIn: p.from, lodOut: p.to, far: p.far, join: p.join }, near = p.skin === 'near';
     return [...cut(land, t, p.off ? thinned(land, t, p.off, p.road) : 1, S, near ? (s, wall) => `${wall ? 'wall' : 'floor'}_${s}` : (s) => `far_${s}`, true, open, sunk)].map(([key, g]) => pinned(mesh(`LAND_${name}_${key}${i ? `_${i}` : ''}`, g, key.split('_')[0], more), box)); });
-  const g = cut(land, t, HIT_EVERY, { ...S, bare: true }, () => 'hit', false, open, down).get('hit');
+  const g = cut(land, t, HIT_EVERY, { ...S, bare: true }, () => 'hit', false, open, lower || sunk).get('hit');
   return { steps, near: steps[0], far: steps[steps.length - 1], hit: mesh(`1${KEY}_LAND_${name}`, g, 'hit', { visible: false, renderable: false }) };
 }
 // Two copies of one place change over at one spot only if they have one middle, and what is thinned has another: so each gets two points more, the corners of the box they share, on a triangle with no face
@@ -158,6 +158,8 @@ function lowered(land, points) {
   // the same point on two tiles' common edge goes down on both, or a gap opens between them
   const edge = new Map(), each = (f) => { for (const t of out.keys()) for (const [q, x, z] of rim(t)) f(t, q, `${x},${z}`); }, rim = (t) => { const r = []; for (let i = 0; i < n; i += k) for (const [a, b] of [[i, 0], [i, n - 1], [0, i], [n - 1, i]]) r.push([b * n + a, t.x0 + a * t.step, t.z0 + b * t.step]); return r; };
   each((t, q, key) => { const l = out.get(t)[q]; if (l > 0) edge.set(key, Math.max(edge.get(key) || 0, l)); }); for (const t of land.tiles) for (const [q, x, z] of rim(t)) { const l = edge.get(`${x},${z}`); if (!l) continue; if (!out.has(t)) out.set(t, new Float32Array(n * n)); out.get(t)[q] = Math.max(out.get(t)[q], l); }
+  // and by what all of it goes down there (SUNK), for whoever draws or hits the land by this answer alone
+  for (const t of land.tiles) { const sunk = sunkOf(t); if (!sunk) continue; if (!out.has(t)) out.set(t, new Float32Array(n * n)); const l = out.get(t); for (let j = 0; j < n; j += k) for (let i = 0; i < n; i += k) l[j * n + i] += sunk[j * n + i]; }
   return out;
 }
 

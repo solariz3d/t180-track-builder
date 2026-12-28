@@ -1,6 +1,6 @@
 // export_roadheight.test.js: node --test test/export_roadheight.test.js. A road of the world is seen where a wheel stands on it (src/export/worldwrite.js ROAD, drivenPieces), and the land keeps clear of it (worldland.js SUNK).
 const test = require('node:test'), assert = require('node:assert/strict');
-const { ROAD, LIFT, drivenPieces, paintDown, liftOf, underLane } = require('../src/export/worldwrite.js'), { joined, clearOfTar } = require('../src/export/worldjoins.js'), { roadPieces, DRIVEN } = require('../src/export/worldroads.js'), { SUNK, underRoads, tileMeshes, sheetsOf } = require('../src/export/worldland.js');
+const { ROAD, LIFT, drivenPieces, paintDown, liftOf, underLane } = require('../src/export/worldwrite.js'), { joined, clearOfTar } = require('../src/export/worldjoins.js'), { roadPieces, DRIVEN } = require('../src/export/worldroads.js'), { SUNK, lowered, underRoads, tileMeshes, sheetsOf } = require('../src/export/worldland.js');
 const BAR = 0.01 + 1e-6;   // m
 
 // a straight road from a to b, w metres wide with 2.2 m of sand on either side
@@ -28,6 +28,7 @@ async function plain() { const L = await import('../app/home/world/outside/land.
 test('the land goes down under a road, seen and hit alike, and is as it was farther off', async () => {
   const land = await plain(), t = land.tiles.find((q) => q.step === 1.25 && q.x0 === 0 && q.z0 === 0), S = sheetsOf(land), z = 80; underRoads(land, [{ w: 8, p: [[-20, z], [400, z]] }]); const m = tileMeshes(land, t, S), as = (l) => l.map((q) => ({ positions: q.positions, indices: q.indices }));
   for (const [what, l] of [['seen', as(m.steps[0])], ['hit', as([m.hit])]]) { for (const x of [3.1, 71.3, 150.2]) for (const off of [0, 3.9, -5.7]) assert.ok(Math.abs(heights(l, x, z + off)[0] - 3 + SUNK) < 0.012, `${what} at ${x}, ${off}: ${heights(l, x, z + off)[0]}`); assert.ok(Math.abs(heights(l, 71.3, z + 40)[0] - 3) < 0.005, what); }
+  const low = lowered(land, [71.3, 3, z]).get(t), told = tileMeshes(land, t, S, { lower: low, hitOnly: true }).hit, was = heights(as([m.hit]), 40.3, z)[0]; assert.ok(Math.abs(heights(as([told]), 40.3, z)[0] - was) < 1e-4, 'whoever goes by lowered alone has the same land'); assert.ok(heights(as([told]), 71.3, z)[0] <= 3 - 0.02 - SUNK + 1e-4);
   underRoads(land, []); assert.ok(Math.abs(heights(as(tileMeshes(land, t, S).steps[0]), 71.3, z)[0] - 3) < 0.005, 'no road, no hollow'); });
 test('between the tar and the land there is as much room as there was: 5 cm near by', () => assert.ok(ROAD[0].lift + SUNK >= 0.05 - 1e-9 && ROAD[0].lift <= BAR));
 
