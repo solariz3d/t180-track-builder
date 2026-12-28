@@ -36,8 +36,8 @@
 // And ASKED of the panel (the Sculpt cues), once a frame in Sculpt with no drag open:
 //   't180:sculpt-hover'   { detail: { reply(h) } }        h = { s0, r, tool, channel? } (the brush under the pointer: its station, radius and tool) or null
 //
-// THE WORLD UNDER THE ROAD: a track that lies in the hub's world says so itself (its document's `world`, 'desert'), and the world is drawn under it (app/preview/worldview.js). It follows
-// the open track with no reload: a new track, one opened or one restored brings the world or takes it away. For a track that names none, no file of the world is asked for: worldview.js is an ES module and is only ever reached by the import() below, by an address made at run time (cjs.js fetches every file a
+// THE WORLD UNDER THE ROAD: a track that lies in the hub's world says so itself (its document's `world`, 'desert'), and the world is drawn under it (app/preview/smallview.js). It follows
+// the open track with no reload: a new track, one opened or one restored brings the world or takes it away. For a track that names none, no file of the world is asked for: smallview.js is an ES module and is only ever reached by the import() below, by an address made at run time (cjs.js fetches every file a
 // require names).
 //
 // A MOUNT THAT FAILS says why, twice: the reason is left visible in the panel ("The preview could not start: …"), and
@@ -64,14 +64,9 @@ async function openOwn({ canvas, doc, world, onFail }) {
   if (!asked) throw new Error('its file is not here'); const { pieces, plain } = await asked, { openOwnView } = await import(new URL('preview/ownworld.js', doc.baseURI).href);
   return openOwnView({ canvas, pieces, plain, onFail });
 }
-/** The hub's desert. A builder that lies inside the hub's page (app/home/builderframe.js) draws the world that stands there; any other makes its own, and so does this one where the hub has none to lend. */
-async function openDesert({ below, doc, onFail }) {
-  const win = doc.defaultView, hub = win.parent && win.parent !== win ? win.parent.T180BuilderFrame : null, at = (f) => import(new URL(`preview/${f}`, doc.baseURI).href);
-  if (hub) { try { return await (await at('hubview.js')).openHubView({ canvas: below, hub, onFail }); } catch (e) { console.warn(`the hub's world is not to be had, so the builder makes its own: ${e && e.message || e}`); hub.spoilt(); } }   // (two worlds at once are too much for a card: the hub's goes while this one stands)
-  return (await at('worldview.js')).openWorldView({ canvas: below, onFail });
-}
-/** The world on a canvas of its own under the preview's: opened, then handed to the preview; what fails is said in the HUD and the builder goes on. `gone()`: the world is not wanted any more. A view may
- *  say when all of it stands (`whole`, a promise); the line stays until then. */
+/** The hub's desert: the small map of it (smallview.js), the same one whether the builder was opened from the hub or by itself. */
+async function openDesert({ below, doc, onFail }) { return (await import(new URL('preview/smallview.js', doc.baseURI).href)).openSmallView({ canvas: below, onFail }); }
+/** The world on a canvas of its own under the preview's: opened, then handed to the preview; what fails is said in the HUD and the builder goes on. `gone()`: the world is not wanted any more. */
 async function openWorld({ root, canvas, preview, doc, world, gone }) {
   const own = world !== 'desert', coming = own ? 'the environment is coming in, you can already draw' : COMING;
   const below = doc.createElement('canvas'); below.className = 'preview-world'; below.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
@@ -83,12 +78,7 @@ async function openWorld({ root, canvas, preview, doc, world, gone }) {
     const view = own ? await openOwn({ canvas: below, doc, world, onFail }) : await openDesert({ below, doc, onFail });
     if (gone() || !up) { view.dispose(); below.remove(); return; }
     if (view.first && preview.overlook) preview.overlook(view.first.eye, view.first.at);   // with no road yet he stands high over the whole land, and flies down to where he will begin
-    if (!view.whole) { preview.setWorld(view); return; }
-    preview.setWorld(view, COMING);
-    // how far it is, said twice a second while it fills
-    const say = view.count ? setInterval(() => { if (gone() || !up) return; const c = view.count(); preview.setWorld(view, `${COMING} (${c.in} of ${c.of} places)`); }, 500) : null;
-    let note = null; try { await view.whole; } catch (e) { if (gone()) return; console.error(e); note = `part of the desert is missing: ${e && e.message || e}`; } finally { clearInterval(say); }
-    if (!gone() && up) preview.setWorld(view, note);
+    preview.setWorld(view);
   } catch (e) { console.error(e); if (gone()) below.remove(); else drop(e && e.message || e); }
 }
 /** Shows the world while the open track asks for it, and takes it away when it does not. Returns stop(). */

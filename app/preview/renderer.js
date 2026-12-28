@@ -25,7 +25,7 @@
 //   extras.edge = { batches, materialOf, far }   THE EDGE: the export's apron, join and underside skin as app/preview/edgelayer.js hands them (world space, merged
 //                   as the kn5 holds them), drawn after the placed road, each batch its own chunk, whole and without road lines, where its box is nearer than `far`
 //                   to the eye (none beyond; no `far`, all). In the 'ac' look edge.materialOf(batch) gives its exported material; in 'words', the batch's colour
-//   extras.world = { tiles: [{ positions, indices, model, lo, hi }], picture? }   ANOTHER CANVAS UNDER THIS ONE draws a land and its sky (app/preview/worldview.js): this one is cleared to nothing,
+//   extras.world = { tiles: [{ positions, indices, model, lo, hi }], picture? }   ANOTHER CANVAS UNDER THIS ONE draws a land and its sky (app/preview/smallview.js, ownworld.js): this one is cleared to nothing,
 //                   draws no sky, vignette or fog of its own, and lays the tiles' surface down as DEPTH ONLY first, so rock hides the road and the road hides rock. Left out, every
 //                   call is as before. `lo` and `hi` are a tile's box in the world: one outside the view is passed over, its buffers kept
 //   extras.time = seconds, for the sky's drift (the preview hands 0 under prefers-reduced-motion)

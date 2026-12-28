@@ -14,6 +14,8 @@
 //   node tools/world-ac.cjs --lighter <track folder> --out <folder>               the same track once more, not a mesh less: second names of its files, and settings that have the game load what is near and skip what the rock hides
 //   node tools/world-ac.cjs --read <folder>[,<folder>]                                       what the files in it come to, and what is drawn of them from the hub, from each place and from the worst spot
 //   node tools/world-ac.cjs --pits <folder>                                     the pits read back out of ground.kn5: whether a car can stand at each, and whether the track's page says as many
+//   node tools/world-ac.cjs --small <folder>                                    the same world small, for the track builder to draw under its road (src/export/smallmap.js): SMALL is where the app looks for it. world-make.cjs does it after every
+//                                                                                 writing; some nine minutes, start it with --max-old-space-size=11000
 //   node tools/world-ac.cjs --whole                                               writes nothing: every tile and all nine places cut and joined, and counted
 //
 // Every number it prints about a file is read back out of that file, not remembered from writing it. It writes only into --out, and no file that is there already
@@ -197,6 +199,13 @@ function toldOf(notes) {
   out.push(`LEFT OUT, ${left.size}:`, ...[...left.values()].map((q) => `   ${q.what}: ${q.why}${q.triangles ? `, ${q.triangles} triangles` : ''}`), `GREY, ${grey.size}:`, ...[...grey].map(([k, from]) => `   ${k}: ${from}`)); return out;
 }
 
+// ---- the builder's small map ----
+const SMALL = path.join(__dirname, '../app/preview/world');
+async function small(folder, say = console.log) {
+  const w = await WHOLE.openWhole({ say }), failed = Object.entries(w.failed); if (failed.length) throw new Error(`world-ac: not built, so the small map would lack it: ${failed.map(([n, why]) => `${n} (${why})`).join(', ')}`);
+  try { const land = await openLand(w.mouths); return await require('../src/export/smallmap.js').write(w, { land, S: LAND.sheetsOf(land), open: WHOLE.openIn(w.mouths, w.W.PLAN), folder, say }); } finally { w.close(); }
+}
+
 // ---- the lighter twin ----
 const STREAM = (files) => `[KN5_STREAMING_...]\r\nFILES = ${files.join(', ')}\r\nMESHES = ?\r\nLAYOUT_SPECIFIC = 0\r\nINCLUDE_PHYSICS_MESHES = 0\r\n`;
 // the boxes worth having for what lies written: every mesh by its own two corners, seen from a driver's height at a point in every EYES metres of each paved and dirt road
@@ -287,6 +296,7 @@ async function whole(land, S) {
 async function main(argv) {
   const say = (k, d) => { const i = argv.indexOf(`--${k}`); if (i < 0) return d; if (argv[i + 1] === undefined || argv[i + 1].startsWith('--')) throw new Error(`world-ac: --${k} needs a value`); return argv[i + 1]; };
   if (argv.includes('--world')) { if (!say('out')) throw new Error('world-ac: say where with --out <folder>'); const only = say('only'); return require('./world-make.cjs').writeWorld({ out: say('out'), again: argv.includes('--again'), only: only && only.split(','), cell: Number(say('join', 640)), look: say('look'), jobs: Number(say('jobs', 1)), once: argv.includes('--once'), but: say('but', '').split(',').filter(Boolean) }); }
+  if (argv.includes('--small')) { await small(say('small')); process.exit(0); }
   if (argv.includes('--lighter')) { if (!say('out')) throw new Error('world-ac: say where with --out <folder>'); if (fs.existsSync(say('out'))) throw new Error(`world-ac: ${say('out')} is there already`); return lighter(say('lighter'), say('out'), await boxesFor(say('lighter'))); }
   if (argv.includes('--paint')) { const dots = Number(say('dots', 4096)), one = say('sheet', null); if (![1024, 2048, 4096].includes(dots)) throw new Error('world-ac: --dots 1024, 2048 or 4096'); return paint(say('paint'), dots, one === null ? null : Number(one), Number(say('jobs', 4))); }
   const land = await openLand(), S = LAND.sheetsOf(land); if (argv.includes('--whole')) return whole(land, S); if (argv.includes('--pits')) return readPits(say('pits')); if (argv.includes('--read')) return readAll(say('read'), land);
@@ -301,5 +311,5 @@ async function main(argv) {
   fs.writeFileSync(files[1], writeKn5(landScene(land, S, tileAt(land, b.d * Math.cos(a), b.d * Math.sin(a)), 'butte', dots))); tell(files[1]);
   const p = placeScene(await PLACE.openPlace(place)); fs.writeFileSync(files[2], writeKn5(p.scene)); tell(files[2]); if (p.unknown.length) console.log(`   grey, for want of a colour that could be read: ${p.unknown.join(', ')}`);
 }
-module.exports = { readBack, sceneOf, bothSides, placeMeshes, tileAt, openLand, landScene, placeScene, viewFrom, hollows, lighter, cornersOf, paintedAsNow, openHand, joinShapes, toldOf, tell, readPits, modelsOf, LIMIT };
+module.exports = { readBack, sceneOf, bothSides, placeMeshes, tileAt, openLand, landScene, placeScene, viewFrom, hollows, lighter, cornersOf, paintedAsNow, openHand, joinShapes, toldOf, tell, readPits, modelsOf, small, SMALL, LIMIT };
 if (require.main === module) main(process.argv.slice(2)).catch((e) => { console.error(e.stack); process.exitCode = 1; });
