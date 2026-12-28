@@ -6,7 +6,7 @@
 //                             A corner's dot lies at (w + du, y + dv) metres of the sheet, w: its z when alongZ, else its x, and the other way round when back
 //
 // A piece is moved by whole repeats of the rock's scan (UNIT), so the grain runs on from one piece into the next, and the painted colour is asked by the place in the world: where two pieces meet both show the same rock.
-//   halves(n)                          the triangles of a tile of n x n squares, each square cut the way the copies cut it (worldland.js thinned), with every point kept. The hub's own indexFor(1) cuts some the other way, and in a crease the
+//   halves(n)                          the triangles of a tile of n x n squares, each square cut the way the copies cut it (worldcut.js), with every point kept. The hub's own indexFor(1) cuts some the other way, and in a crease the
 //                                      two make other faces: the steep ones are laid out and painted this way, as they are drawn
 // The pieces are found on the land's finest faces alone, so every program that opens the same land lays them the same way: the one that paints and the one that writes must agree.
 'use strict';

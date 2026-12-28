@@ -7,12 +7,12 @@
 //     bound  { off, road, level, sky }                   m; m; m; share: see overOf
 //   overOf(g, bound, index) -> { shape, turn, sky, road, yard, at }     how far those triangles lie from the land at the worst point of all, each as a share of what it may be: over 1 is too far. For checks: the cut holds itself to the same
 //
-// WHAT A TRIANGLE MAY NOT DO, at any point of the land under it and wherever a side of it crosses a line between two of them (a side that runs askew over a cliff's edge would cut it off there, and no point of the land would tell):   shape   lie farther from the land than `off`, square to its face     turn   differ from the way the land looks there by more than 5 x off over its longest side
-// (what a slope is lit by, so that a wide face may turn less than a small one)     sky   differ from the soft dark there by more than `sky`     road, yard   lie higher or lower than `road` or `level` where one lies on it
+// WHAT A TRIANGLE MAY NOT DO, at any point of the land under it and wherever a side of it crosses a line between two of them (a side that runs askew over a cliff's edge would cut it off there, and no point of the land would tell):   shape   lie farther from the land than `off`, square to its face     turn   differ from the way the land looks there by more than TURN x off over its longest side
+// (what a slope is lit by, so that a wide face may turn less than a small one. At 5 the level tops of the mesas looked crumpled from afar; at this the light is nowhere farther off than the halved squares had it)     sky   differ from the soft dark there by more than `sky`     road, yard   lie higher or lower than `road` or `level` where one lies on it
 // THE EDGES are cut first, each by its own points alone, so two tiles of one size that meet keep the same ones and close without a gap. Tiles of two sizes, and two copies, have their skirts for that.
 'use strict';
 const { halves } = require('./worldwalls.js');
-const TURN = 5, ways = new Map();
+const TURN = 2.5, ways = new Map();
 
 // which way the land's walls are painted across each square (worldwalls.js halves): where both ways are as good, a crease drawn the other way would show a face the painter never saw
 function wayAcross(T) {

@@ -74,7 +74,7 @@ const mesh = (name, g, skin, more) => ({ type: 'mesh', name, skin, sheet: g.shee
   castShadows: false, visible: true, transparent: false, renderable: true, ...more });
 
 // A COPY MAY NOT BE SEEN TO CHANGE. A coarser one leaves out only points without which no place of the land moves more than PIXELS on the screen, seen from where the copy comes in: flat sand
-// goes down to a few triangles, a cliff's edge keeps its own. Taken by every second and fourth point instead, a wall's edge jumps by ten dots of the screen. AT: from how far off a copy is drawn, m from the
+// goes down to a few triangles, a cliff's edge keeps its own. Taken by every second and fourth point instead, a wall's edge jumps by ten dots of the screen. Which points stay: worldcut.js. AT: from how far off a copy is drawn, m from the
 // tile's nearest edge, by the metres between two points of the tile; the game measures from the mesh's middle, so half a diagonal is added. FINEST: m that the first copy may be off, less than a road lies over it
 //   SHADE   the game lays the sun's shadows as far as REACH and past it asks a byte each point carries (look/light.js dark). So a copy that is drawn inside the REACH casts, and one that can be seen past it
 //           is held to the full sun there (far 1), or a wall would go dark at that line; one that never is keeps the sky's own dark (0), and the one between half of either
