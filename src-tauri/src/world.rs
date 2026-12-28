@@ -3,7 +3,7 @@
 //
 //   world_car(path)  -> { kn5, skins: { <skin id>: [<file>, ...] } }: a car folder home_scan named (its `path`), its one car kn5 (the folder's .kn5 that
 //                       is not collider.kn5: an "_active" folder names its kn5 after the base car, so the name is not the folder's) and each skin's
-//                       picture files (dds, png, jpg, jpeg), every path absolute and canonical. A skin file replaces the kn5's texture of the same name.
+//                       files: its pictures (dds, png, jpg, jpeg) and its ext_config.ini, how its paint shines; every path absolute and canonical. A skin file replaces the kn5's texture of the same name.
 //   world_read(path) -> the file's bytes, raw (tauri::ipc::Response): ONLY a file world_car could have named, the car kn5 or a picture directly in
 //                       skins/<id>/, whose canonical path lies under <AC root>/content/cars/<one folder>/, that folder a T-180 car or a proto by the
 //                       scan's own test (home.rs read_car; L320 E), up to READ_MAX_BYTES. A network path is refused before it is looked up. Anything else is
@@ -26,6 +26,8 @@ pub const PIECE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// What a piece begins with, so the page can tell it from a whole file: no dds, png, jpg, kn5 or lua file starts with these bytes (world.js has the same).
 const PIECE_MAGIC: &[u8; 8] = b"\0T180pc\0";
 const PICTURE_EXT: &[&str] = &["dds", "png", "jpg", "jpeg"];
+/// A file directly in skins/<id>/ that the world reads: a picture, or the ext_config.ini that says how the paint shines (app/home/world/skinfinish.js).
+fn of_skin(p: &Path) -> bool { PICTURE_EXT.contains(&ext_of(p).as_str()) || p.file_name().and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case("ext_config.ini")).unwrap_or(false) }
 
 #[derive(serde::Serialize, Debug, PartialEq)]
 pub struct CarFiles { pub kn5: String, pub skins: std::collections::BTreeMap<String, Vec<String>> }
@@ -61,7 +63,7 @@ pub fn car_files(root: &Path, path: &Path) -> Result<CarFiles, String> {
             let sd = e.path(); if !sd.is_dir() { continue; }
             let Some(id) = sd.file_name().and_then(|n| n.to_str()).map(|n| n.to_string()) else { continue };
             let mut files: Vec<String> = fs::read_dir(&sd).map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path())
-                .filter(|p| p.is_file() && PICTURE_EXT.contains(&ext_of(p).as_str())).map(|p| s(&p)).collect()).unwrap_or_default();
+                .filter(|p| p.is_file() && of_skin(p)).map(|p| s(&p)).collect()).unwrap_or_default();
             files.sort();
             skins.insert(id, files);
         }
@@ -69,7 +71,7 @@ pub fn car_files(root: &Path, path: &Path) -> Result<CarFiles, String> {
     Ok(CarFiles { kn5: s(&kn5s[0]), skins })
 }
 
-/// The file world_read may hand over, or why not: the car kn5 of a car folder, a picture directly in one of its skins/<id>/, or its
+/// The file world_read may hand over, or why not: the car kn5 of a car folder, a picture or the ext_config.ini directly in one of its skins/<id>/, or its
 /// extension/car_coordinates.lua (L361 turbine), its own sound bank, sfx/<the car folder's name>.bank, or its ui/ui_car.json.
 pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
     not_remote(path)?;
@@ -84,8 +86,8 @@ pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
     let bank = depth == 3 && parent_is("sfx", 1) && ext_of(&p) == "bank"
         && match (p.file_stem(), p.ancestors().nth(2).and_then(|c| c.file_name())) { (Some(a), Some(b)) => a.eq_ignore_ascii_case(b), _ => false };
     let words = depth == 3 && parent_is("ui", 1) && p.file_name().and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case("ui_car.json")).unwrap_or(false);
-    let ok = (depth == 2 && is_car_kn5(&p)) || (depth == 4 && parent_is("skins", 2) && PICTURE_EXT.contains(&ext_of(&p).as_str())) || coords || bank || words;
-    if !ok { return Err(format!("refused: {} is not a car's kn5, a skin's picture, its extension\\car_coordinates.lua, its own sound bank or its ui\\ui_car.json", path.display())); }
+    let ok = (depth == 2 && is_car_kn5(&p)) || (depth == 4 && parent_is("skins", 2) && of_skin(&p)) || coords || bank || words;
+    if !ok { return Err(format!("refused: {} is not a car's kn5, a skin's picture or ext_config.ini, its extension\\car_coordinates.lua, its own sound bank or its ui\\ui_car.json", path.display())); }
     let car = p.ancestors().find(|a| a.parent() == Some(cars.as_path()));
     let t180 = car.and_then(|c| c.file_name().and_then(|n| n.to_str()).map(|id| crate::home::read_car(c, id, crate::home::PINNED_CARS).is_some()));
     if t180 != Some(true) { return Err(format!("refused: {} is not a T-180 car's file, nor a proto's (the scan's test, home.rs read_car)", path.display())); }
@@ -259,6 +261,16 @@ mod tests {
         assert!(car_files(&ac, &cars.join("t180_two")).unwrap_err().contains("2 car kn5 files"));
         assert!(car_files(&ac, &ac.join("content").join("tracks").join("t")).unwrap_err().starts_with("refused:"));
         assert!(car_files(&ac, &cars.join("t180_x_active").join("skins")).unwrap_err().starts_with("refused:"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_skins_ext_config_ini_is_listed_and_readable_and_no_other() {
+        let d = tmp("finish"); let ac = fake(&d); let car = ac.join("content").join("cars").join("t180_x_active"); let ini = car.join("skins").join("red").join("ext_config.ini");
+        put(&ini, b"[X]"); put(&car.join("skins").join("red").join("skin.ini"), b"[X]"); put(&car.join("ext_config.ini"), b"[X]"); put(&car.join("skins").join("red").join("sub").join("ext_config.ini"), b"[X]");
+        assert!(car_files(&ac, &car).unwrap().skins["red"].contains(&canon(ini.clone())));
+        assert!(readable(&ac, &ini).is_ok());
+        for bad in [car.join("skins").join("red").join("skin.ini"), car.join("ext_config.ini"), car.join("skins").join("red").join("sub").join("ext_config.ini")] { assert!(readable(&ac, &bad).unwrap_err().starts_with("refused:"), "{}", bad.display()); }
         let _ = fs::remove_dir_all(&d);
     }
 

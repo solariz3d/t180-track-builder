@@ -11,7 +11,7 @@
 //   job.pick(eye, dir)               the layer that is seen there, or null
 //   job.put({ design, spec, placement | view + hit + size, mirror, id })   a design laid on the car: a new layer, or layer `id` again
 //   job.change(id, values) order(id, above) remove(id) base(colour) part(name, { colour, finish }) undo() redo()
-//   job.pack() -> { pictures, finish, layers }      what src/paint/skin's save takes
+//   job.pack() -> { pictures, finish, layers }      what src/paint/skin's save takes (a finish of null: the skin it was opened from had one there)
 //   job.saved()                      what stands now is on the disk
 // Every edit answers { state, pieces, twice }. pieces: [{ picture, level, x, y, w, h, data }], the squares of the DESIGNS' picture that changed, smaller copies
 // and all, colour times alpha: the page writes them to the card. The body's colour and a part's are not in them: they are a number each on the page.
@@ -57,7 +57,7 @@ function grown({ width: w, height: h, rgba }, W, H) {
 
 function createJob() {
   let hidden = null;   // a layer that is in his hand just now: not in the picture meanwhile, and no step back
-  let car = null, L = null, own = null, sheets = [], maps = [], ed = null, view = null, levels = [], kept = null, waiting = null, W = 0, H = 0;
+  let car = null, L = null, own = null, sheets = [], maps = [], ed = null, view = null, levels = [], kept = null, waiting = null, W = 0, H = 0, had = new Set();   // had: the parts whose finish the opened skin's own file holds
 
   // ---- opening ----
   function open(ask) {
@@ -90,7 +90,7 @@ function createJob() {
       doc = E.createDoc({ ...doc, layers: doc.layers.filter((l) => l !== m) });
     } else doc = E.createDoc({ width: W || 1, height: H || 1, name: 'Paint', data: { kind: 't180-paint', v: 1, base: null, parts: {} } });
     for (const o of own.values()) o.full = fullOf(o);
-    ed = E.createEditor(doc); kept = doc; view = E.createView();
+    ed = E.createEditor(doc); kept = doc; had = new Set(Object.keys(doc.data.parts).filter((n) => doc.data.parts[n].finish)); view = E.createView();
     levels = sheets.map((s) => { const out = []; for (let w = s.w, h = s.h; ; w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) { out.push({ w, h, data: new Uint8Array(4 * w * h) }); if (w === 1 && h === 1) return out; } });
     return { takes: sheets.length > 0, pictures: sheets.map(({ picture, name, w, h }) => ({ picture, name, w, h })), parts: partsOf(), ...shown(),
       base: [...put].map((name) => { const o = own.get(name); return { name, width: o.width, height: o.height, rgba: o.rgba.slice() }; }) };   // the pictures the car stood in before it was painted, where the skin's file has others now
@@ -177,7 +177,7 @@ function createJob() {
   function pack() {
     const doc = ed.doc, pictures = [], finish = {}, parts = partsOf(), { base: colour, parts: worn } = doc.data;
     for (const p of parts) {
-      const w = worn[p.name] || {}, o = own.get(p.name), s = sheets.find((q) => q.name.toLowerCase() === p.name), c = p.body ? colour || w.colour : w.colour; if (w.finish) for (const m of p.materials) finish[m] = w.finish;
+      const w = worn[p.name] || {}, o = own.get(p.name), s = sheets.find((q) => q.name.toLowerCase() === p.name), c = p.body ? colour || w.colour : w.colour; if (w.finish || had.has(p.name)) for (const m of p.materials) finish[m] = w.finish || null;
       const name = L.pictures.find((q) => q.name.toLowerCase() === p.name).name;
       if (!s) { if (c) pictures.push({ name, ...tinted(o, c, o.full) }); continue; }
       const over = E.pixelsOf(doc, { x0: 0, y0: s.y, x1: s.w, y1: s.y + s.h }); let some = false; for (let i = 3; i < over.length && !some; i += 4) some = over[i] > 0; if (!some && !c) continue;
