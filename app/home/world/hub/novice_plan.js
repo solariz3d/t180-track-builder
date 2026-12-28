@@ -2,9 +2,9 @@
 // On a podium under the spiral, a little beside the first bay's line. The hub opens on that bay, and the car there turns across the whole middle of the picture, up to a metre or so over the floor behind it; past
 // its blades stand the next bays'. So this one stands a metre up: car and name are over the other's back, between the blades, whichever way that one is turned.
 //
-//   noviceSpot(S) -> { a, r, x, z, top, yaw, swing, ceil, block, via }      S: hubSizes(N)
+//   noviceSpot(S) -> { a, r, x, z, top, yaw, swing, ceil, under, block, via }      S: hubSizes(N)
 //     a, r, x, z    its middle, by angle and distance and on the floor; it is looked at from outside, along a      top    where the car stands      yaw    where its nose points: along the ring
-//     swing         how far the camera swings to each side        ceil    the lowest of the spiral over it        block   { r, along, half, deep, high }  the panel behind the car that carries its name, on the podium: along, toward the car's nose, where it is low
+//     swing         how far the camera swings to each side        ceil    the lowest of the spiral over it        under(z)    the spiral's underside z m along the ring from its middle        block   { r, along, half, deep, high }  the panel behind the car that carries its name, on the podium: along, toward the car's nose, where it is low
 //     via           [x, z] the camera's way passes behind the cars of the ring
 import { COL_R, BAY, wrap } from './sizes.js';
 import { SLAB } from './roads_shape.js';
@@ -22,7 +22,7 @@ export function noviceSpot(S) {
   const ok = (a, w) => { const [x, z] = polar(a, R); return room(a) >= TOP + HEAD && free(x, z, STEP.r) && LOOK.every((t) => free(x + EYE * Math.cos(a + t * w), z + EYE * Math.sin(a + t * w), 0)); };
   for (const [w, far] of [...SWINGS.map((v) => [v, NEAR]), [SWINGS[2], Math.PI]]) for (let k = 0; k * FINE < far; k++) for (const s of [1, -1]) { const a = first + s * k * FINE; if (!ok(a, w)) continue;
     const [x, z] = polar(a, R), way = Math.sign(near(a - bays[0])) || 1, gap = bays[0] + way * GAP / rr;
-    return { a, r: R, x, z, top: TOP, yaw: -a, swing: w, ceil: room(a), block: { r: R - PLATE_R + 0.45, along: 1.15, half: 1.5, deep: 0.08, high: 1.78 }, way, gap, via: polar(gap + (Math.sign(near(a - gap)) || 1) * 4.1 / rr, rr - 4.4) }; }
+    return { a, r: R, x, z, top: TOP, yaw: -a, swing: w, ceil: room(a), under: (z) => P.y(Math.min(wrap(a + Math.atan2(z, R) - P.a0) * P.rc, P.turn)) - SLAB, block: { r: R - PLATE_R + 0.45, along: 1.15, half: 1.5, deep: 0.08, high: 1.78 }, way, gap, via: polar(gap + (Math.sign(near(a - gap)) || 1) * 4.1 / rr, rr - 4.4) }; }
   throw new Error(`the beginners' car: no free floor for it with ${S.N} cars`);
 }
 

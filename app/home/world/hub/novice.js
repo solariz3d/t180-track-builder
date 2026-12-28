@@ -5,6 +5,7 @@ import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
 import { mergeGeometries } from '../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { noviceSpot, PLATE_R, STEP } from './novice_plan.js';
+import { SLAB } from './roads_shape.js';
 const { texture, uv, vec3, float, length, positionWorld, normalWorld, max } = TSL;
 
 const SAY = 'START HERE', WARM = [1, 0.74, 0.42], RING = { out: 0.24, in: 0.32, up: 0.004 }, W = 1024, H = 200, FOOT = 8, BAR = { down: 0.16, half: 1.7, wide: 0.09, thick: 0.05 }, POOL = 1.5;   // m in from the plate's edge; px a line of letters; px they stand off its edge; the bar's place under the spiral and its size; how bright it lies on the stone
@@ -29,7 +30,7 @@ export function build(ctx, S, mats, name) {
   const glow = (k) => { const m = mats.basic(); m.colorNode = vec3(...WARM).mul(k); return m; };
   const ring = add(new THREE.RingGeometry(PLATE_R - RING.in, PLATE_R - RING.out, 96).rotateX(-Math.PI / 2).translate(q.x, q.top + RING.up, q.z), glow(2.2), 'hub-novice-ring');
   const lamp = add(new THREE.BoxGeometry(BAR.wide, BAR.thick, 2 * BAR.half).translate(q.r, barY, 0).applyMatrix4(turn), glow(5), 'hub-novice-lamp');
-  add(mergeGeometries([new THREE.BoxGeometry(BAR.wide + 0.05, 0.05, 2 * BAR.half + 0.05).translate(q.r, barY + 0.045, 0), ...[-1, 1].map((s) => new THREE.CylinderGeometry(0.012, 0.012, 1, 6).translate(q.r, barY + 0.5, s * 1.2))], false).applyMatrix4(turn), mats.steelMat(), 'hub-novice-hanger');
+  add(mergeGeometries([new THREE.BoxGeometry(BAR.wide + 0.05, 0.05, 2 * BAR.half + 0.05).translate(q.r, barY + 0.045, 0), ...[-1.2, 1.2].map((z) => { const end = q.under(z) + SLAB / 4; return new THREE.CylinderGeometry(0.012, 0.012, end - barY, 6).translate(q.r, (barY + end) / 2, z); })], false).applyMatrix4(turn), mats.steelMat(), 'hub-novice-hanger');
   const tex = keep(letters([String(name).trim().toUpperCase(), SAY])), pos = [], uvs = [], ix = [], line = (n, x0, x1, y0, high, by = 0) => { const half = high * W / H / 2, v = pos.length / 3; for (const [t, s] of [[0, -1], [0, 1], [1, 1], [1, -1]]) { pos.push(x0 + (x1 - x0) * t, y0 + t * high, B.along + by - s * half); uvs.push((s + 1) / 2, 1 - (n + 1 - t) / 2); } ix.push(v, v + 1, v + 2, v, v + 2, v + 3); };
   const face = B.r + B.deep + 0.012; line(0, face, face, q.top + 1.22, 0.46); line(1, face, face, q.top + 0.88, 0.27, 0.42);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(ix); g.computeVertexNormals(); g.applyMatrix4(turn);
