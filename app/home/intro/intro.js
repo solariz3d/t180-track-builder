@@ -98,7 +98,7 @@ function play(host, { until, cap = CAP_MS, still = false, min = still ? 0 : MIN_
   // the still frame is the same picture, one moment of it, once a car is read; where the card cannot, the flat road's
   async function drawStill() {
     let scene = null; const { W, H, dpr } = sizeOf(); cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
-    try { if (win.T180IntroScene) { const car = await win.T180IntroKeep.pick().catch(() => null); if (over) return; scene = win.T180IntroScene.open(cv, C, { car }); if (scene) return scene.frame({ el: 0, still: true }); } } catch (e) { console.error(`the intro's road was not drawn: ${e && e.message}`); }
+    try { if (win.T180IntroScene) { const [car, steer] = await Promise.all([win.T180IntroKeep.pick().catch(() => null), import('../world/themes/wheelsteer.js')]); if (over) return; scene = win.T180IntroScene.open(cv, C, { car, steer }); if (scene) return scene.frame({ el: 0, still: true }); } } catch (e) { console.error(`the intro's road was not drawn: ${e && e.message}`); }
     if (!scene) g = cv.getContext('2d'); if (g) draw(0);
   }
   // a card that began and could not go on has spent its canvas: the flat road is drawn on a new one, here

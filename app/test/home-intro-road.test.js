@@ -11,7 +11,7 @@ test('the stretch written down is the one the builder\'s core makes, and ends th
 });
 test('the car crosses from one stretch to the next without a step', () => { for (const lap of [1, 2, 3]) { const a = R.on(lap * R.LONG - 0.01, 4), b = R.on(lap * R.LONG + 0.01, 4); assert.ok(far(a.P, b.P) < 0.03, `${far(a.P, b.P)}`); assert.ok(far(a.N, b.N) < 0.01); } });
 test('its cross-section is the builder\'s cup', () => { const c = 66, w = 24, p = cupProfile('bowl', w, c); p.u.forEach((u, i) => assert.ok(Math.abs(Math.abs(R.section(u, w, c * Math.PI / 180)[2]) - Math.abs(p.psi[i])) < 2e-3, `at ${u} m`)); });
-test('the car stays on the road for as long as an intro may last, and changes sides', () => { const v = []; for (let t = 0; t <= 60; t += 0.05) { const d = R.drive(t); v.push(d.v); assert.ok(Math.abs(d.v) < R.at(d.s).w / 2 - 2); assert.ok(Number.isFinite(d.slip)); } assert.ok(Math.min(...v) < -5 && Math.max(...v) > 5); });
+test('the car stays on the road for as long as an intro may last, and changes sides', () => { const v = [], drive = R.driver(); for (let t = 0; t <= 60; t += 0.05) { const d = drive(t); v.push(d.v); assert.ok(Math.abs(d.v) < R.at(d.s).w / 2 - 2); assert.ok(Number.isFinite(d.slip)); } assert.ok(Math.min(...v) < -5 && Math.max(...v) > 5); });
 
 test('a light copy keeps no large picture, and its own bytes', () => {
   const big = new Uint8Array(1024 * 1024 * 4).fill(90), p = K.pictureOf({ format: 'rgba8', mips: [{ width: 1024, height: 1024, data: big }] }); assert.equal(p.mips[0].width, K.SIDE); assert.equal(p.mips[0].data[5], 90);

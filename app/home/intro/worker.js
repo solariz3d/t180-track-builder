@@ -16,9 +16,12 @@ const step = (t) => {
   draw(t - t0);
   raf = requestAnimationFrame(step);
 };
+// how a wheel is turned is the hub's own (one file for both); it is a module, and this is not: it is asked for while the car is read
+const steering = import('../world/themes/wheelsteer.js').catch((e) => { console.error(`the intro's wheels stay straight: ${e && e.message}`); return null; });
 async function begin() {
   const car = await Promise.race([T180IntroKeep.pick().catch((e) => { console.warn(`the intro shows our own car: ${e && e.message}`); return null; }), new Promise((r) => setTimeout(() => r(null), PICK_MS))]);
-  try { scene = T180IntroScene.open(cv, C, { car }); } catch (e) { console.error(`the intro's road was not drawn: ${e && e.message}`); if (typeof OffscreenCanvas !== 'undefined') { postMessage({ flat: true }); return; } }
+  const steer = await steering;
+  try { scene = T180IntroScene.open(cv, C, { car, steer }); } catch (e) { console.error(`the intro's road was not drawn: ${e && e.message}`); if (typeof OffscreenCanvas !== 'undefined') { postMessage({ flat: true }); return; } }
   if (!scene) g = cv.getContext('2d'); raf = requestAnimationFrame(step);
 }
 onmessage = ({ data: d }) => {
