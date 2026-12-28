@@ -175,12 +175,12 @@ export function driftGeo(S) {
   const box = (x, z, x0, x1, hz) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(Math.abs(z) - hz, 0));   // m from a foot's outline
   const cg = Math.cos(G.a), sg = Math.sin(G.a), feet = R.pillars.map((a, i) => ({ c: Math.cos(a), s: Math.sin(a), h: 0.09 + 0.17 * hash(i, 5), lee: hash(i, 9) - 0.5 }));
   const thick = (r, a) => { const x = r * Math.cos(a), z = r * Math.sin(a), g = x * cg + z * sg, side = -x * sg + z * cg, t = Math.abs(side), n = noise(x * 0.22, z * 0.22), m = noise(x * 0.9 + 40, z * 0.9), f = noise(x * 2.6, z * 2.6 + 70);
-    const open = 1 - ease(7.2, 8.3, t), h = [(0.1 + 0.3 * n * n + 0.1 * m) * Math.exp(-Math.max(0, r - w1) / (0.4 + 0.5 * n)) * (1 - open), 0.02 + 0.07 * m * Math.exp(-(((r - paved - 0.1) / 0.5) ** 2))];   // in the wall's corner, and there is no wall in the gate's opening; banked over the paving's edge
+    const open = 1 - ease(7.2, 8.3, t), /* none on the kerbs at the piers' feet: they stand out to 7.13 m (sizes.js mouthHalf) */ h = [(0.1 + 0.3 * n * n + 0.1 * m) * Math.exp(-Math.max(0, r - w1) / (0.4 + 0.5 * n)) * (1 - open), 0.02 + 0.07 * m * Math.exp(-(((r - paved - 0.1) / 0.5) ** 2))];   // in the wall's corner, and there is no wall in the gate's opening; banked over the paving's edge
     for (const p of feet) { const u = x * p.c + z * p.s - R.pillarR, w = -x * p.s + z * p.c; if (Math.abs(w) > 3 || u < -5) continue; const d = box(u, w, -0.92, 0.42, 0.2), long = 0.3 + 0.25 * m + 0.35 * Math.max(0, Math.sign(w) * p.lee); h.push(p.h * (0.7 + 0.6 * m) * Math.exp(-d / long)); }
     h.push((0.12 + 0.16 * n) * (0.7 + 0.6 * m) * Math.exp(-box(g, t - G.pierAt, G.r0, G.r1 - 1.5, G.pierW / 2) / (0.35 + 0.3 * m)));
     const blown = 1 - ease(w1 + 0.1, w1 + 2.4, r);   // through the opening it thins out to nothing by the wall's line, within the pier's length
     const sum = Math.cbrt(h.reduce((q, v) => q + v * v * v, 0)), bare = 0.05 - 0.035 * n;
-    return (sum + (f - 0.5) * 0.022 - bare) * ease(6.3, 7.3, t) * (1 - open * blown) - 0.05 * Math.max(1 - ease(6.3, 7, t), open * blown) - 0.05 * ease(paved + 0.3, paved + 1.7, r); };
+    return (sum + (f - 0.5) * 0.022 - bare) * ease(7.1, 7.5, t) * (1 - open * blown) - 0.05 * Math.max(1 - ease(7.1, 7.4, t), open * blown) - 0.05 * ease(paved + 0.3, paved + 1.7, r); };
   // across the circle the rows stand close where the feet are; round it so do the columns
   const rs = [-HAIR, 0.06, 0.16, 0.28, 0.44, 0.65, 0.9, 1.25, 1.6, 1.9, 2.1, 2.23, 2.36, 2.6, 2.9, 3.2, 3.42, 3.57, 3.7, 3.86, 4.05, 4.3, 4.5, 4.64, 4.74, 4.9, 5.15, 5.45, 5.85, 6.3, 6.45, 6.65, 7, 7.4, 8].map((d) => w1 + d);
   const ts = [], pr = R.pillarR; for (let t = 6.2; t < 10.4; t += 0.17) ts.push(Math.asin(t / pr) + G.a);

@@ -41,7 +41,7 @@ import { openStreet } from '../roadside/street.js';
 import { openYard } from './yard.js';
 import * as roadSkins from '../roadside/skins.js';
 import { openRing } from '../roadside/ring/index.js';
-import { keptAt, paintOn, startsAt, lightOn, GLOW } from '../roadside/ring/kept.js';
+import { keptAt, paintOn, comesIn, lightOn, GLOW } from '../roadside/ring/kept.js';
 import { linesOn, gives } from '../roadside/ring/ranks.js';
 import { drawRiver, riverLook } from './riverwater.js';
 import { fallen } from './rivergate.js';
@@ -180,7 +180,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const bedRows = new Map();   // the rows each road is drawn by, kept till the small desert has read them (small, above)
   const roadLook = openRoads(), roads = new THREE.Group(); roads.name = 'desert-roads'; group.add(roads); owned.push(roadLook);
   for (const paved of [false, true]) { const m = basic(); m.positionNode = roadLift(); m.transparent = true; m.depthWrite = false;
-    m.colorNode = Fn(() => { const P = positionWorld, R = attribute('aRoad', 'vec4'), K = paved ? keptAt(P) : null, D = attribute('aDress', 'vec4'), rank = paved ? attribute('aRank', 'vec4') : null, own = K && paintOn(K, hubEdge), lines = K && linesOn(R, D.x, rank).mul(float(1).sub(K.kept)), k = roadLook.look({ P, N: normalize(normalWorld), v: R.x, s: R.y, half: R.z, paved, end: smoothstep(5, 0, R.w), ...(K ? { kept: max(K.kept, rank.x), sand: rank.y.mul(float(1).sub(K.kept)), gravel: attribute('aSide', 'vec2').y, paint: max(own.xy, lines.xy), middle: mix(lines.z, own.z, step(0.001, own.x)) } : {}) }); if (K) k.alpha = k.alpha.mul(gives(rank)).mul(step(startsAt(hubEdge), K.d).max(step(8, abs(K.v))).max(step(K.d, 0)));   // the drive's tar begins at a straight joint inside the hub's gate
+    m.colorNode = Fn(() => { const P = positionWorld, R = attribute('aRoad', 'vec4'), K = paved ? keptAt(P) : null, D = attribute('aDress', 'vec4'), rank = paved ? attribute('aRank', 'vec4') : null, own = K && paintOn(K, hubEdge), lines = K && linesOn(R, D.x, rank).mul(float(1).sub(K.kept)), k = roadLook.look({ P, N: normalize(normalWorld), v: R.x, s: R.y, half: R.z, paved, end: smoothstep(5, 0, R.w), ...(K ? { drive: K.kept, kept: max(K.kept, rank.x), sand: rank.y.mul(float(1).sub(K.kept)), gravel: attribute('aSide', 'vec2').y, paint: max(own.xy, lines.xy), middle: mix(lines.z, own.z, step(0.001, own.x)) } : {}) }); if (K) k.alpha = k.alpha.mul(gives(rank)).mul(comesIn(K.d, hubEdge).max(step(8, abs(K.v))).max(step(K.d, 0)));   // the drive's tar comes in over the hub's own lane between the gate's piers
       const c = onLand(k.alb, k.N, P); return TSL.vec4(fog(K ? c.add(k.alb.mul(vec3(...GLOW).mul(lightOn(K)).mul(smoothstep(0.35, 0.8, U.night)))) : c, P), k.alpha); })();
     const { group: some, rows } = roadsKept(strips[paved ? 1 : 0], m); for (const [name, r] of rows) bedRows.set(name, r); some.children.forEach((o) => { geos.push(o.geometry); o.renderOrder = 0.95 + 0.5 * (o.renderOrder - 0.05); }); roads.add(some); }   // over an area's scanned ground (0), under its shadows (1)
 

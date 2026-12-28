@@ -102,6 +102,7 @@ export function hubSizes(N) {
   const edge = rr + EDGE_OUT;
   const lower = { r0: edge - 2, r1: edge + 7, y0: deckY - 1.1, h: 2.4, pillarR: edge + 3.55, foot: [edge + 2.6, edge + 4.5] };
   const gate = { a: GATE_A, clear: 14, pierW: 1.5, r0: edge - 1.5, r1: lower.r1 + 1.2, lintelY0: deckY - 1.7, y1: deckY + 2, path: null, pathHalf: 3.6 };
+  gate.mouthHalf = gate.clear / 2 - 0.12;                                    // half of what is paved between the piers: as wide as the drive outside, with room for a kerb that stands out from their feet. pathHalf: the lane one drives along the middle of it
   gate.pierAt = gate.clear / 2 + gate.pierW / 2;                             // a pier's middle, across from the gate's line; its sides run along that line
   lower.n = 2 * Math.round(TAU * lower.pillarR / (gate.pierAt / 1.5) / 2);  // even, so the ring is the same on both sides of the gate
   lower.step = TAU / lower.n;

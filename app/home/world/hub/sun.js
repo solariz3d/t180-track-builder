@@ -119,7 +119,8 @@ export function createSun(ctx, S) {
   // ITS LIGHT ON THE SAND OUTSIDE: out over the wall of green and between the pillars, each of which lays a bar of dark that is soft and gone some 25 m out; whole through the
   // gate, where none stands. Spent some 90 m out, and past that nothing is worked out. Stronger than so thin a line would throw: a night picture is made of its warm lights
   const spillOn = Fn(([P, Nn]) => { const r = rOf(P).max(0.01), c = vec3(0).toVar();
-    If(r.lessThan(lower.r1 + 90).and(uRing.greaterThan(0)), () => { const way = r.sub(lower.pillarR).max(0), u = atan(P.z, P.x).sub(gate.a).div(lower.step), stands = step(1, abs(u.sub(round(u.div(lower.n)).mul(lower.n))));
+    If(r.lessThan(lower.r1 + 90).and(uRing.greaterThan(0)), () => { const way = r.sub(lower.pillarR).max(0), u = atan(P.z, P.x).sub(gate.a).div(lower.step), stands = smoothstep(1.35, 1.6, abs(u.sub(round(u.div(lower.n)).mul(lower.n))));   // (the gate's piers stand at one and a half: the light is whole from the one to the other)
+     
       const x = abs(fract(u).sub(0.5)).mul(lower.step * lower.pillarR), soft = way.mul(0.06).add(0.15), bar = smoothstep(soft.add(0.6), float(0.6).sub(soft), x).mul(exp(way.mul(-1 / 11))), sill = smoothstep(lower.r1 - 2, lower.r1 + 6, r).mul(0.5).add(0.5);
       const face = Nn.y.max(0).mul(0.7).add(0.3).sub(dot(Nn.xz, P.xz.div(r)).mul(0.6)).max(0);
       c.assign(vec3(...SPILL.col).mul(uRing).mul(exp(r.sub(lower.r1).max(0).mul(-1 / SPILL.far))).mul(fallTo(lower.r1 + 50, lower.r1 + 90, r)).mul(fallTo(6, 40, P.y)).mul(face).mul(mix(float(1), float(1).sub(bar).mul(sill), stands))); });
