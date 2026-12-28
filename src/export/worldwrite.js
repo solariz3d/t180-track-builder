@@ -61,9 +61,9 @@ function colourOf(k, table) { const t = table[k] || table[`${k}+clear`]; if (t &
 const ofItsGround = (p) => { const is = (p.is || p.materialKey).replace(/\+(both|clear)/g, ''), { style } = styleOf(is); return style === 'scan:sand' || (style === 'scan:cliff' && !/^wild-stone/.test(is)) || style === 'NOT WRITTEN'; };
 
 // the store of the shapes for one world: how much sky a copy's place sees (look/light.js open), and what a car hits (groundOf, which goes on taking it from the places themselves)
-async function openShapes(w, worth) {
+async function openShapes(w, { worth = {}, but = [] } = {}) {
   const { HALF, SKY_N: N, SKY_CELL: C } = await import('../../app/home/world/outside/land.js'), S = w.land.sky, sky = (x, z) => { const u = Math.min(N - 1.001, Math.max(0, (x + HALF) / C)), v = Math.min(N - 1.001, Math.max(0, (z + HALF) / C)), i = u | 0, j = v | 0, s = u - i, t = v - j, q = j * N + i; return Math.min(1, ((S[q] * (1 - s) + S[q + 1] * s) * (1 - t) + (S[q + N] * (1 - s) + S[q + N + 1] * s) * t) / 255); };
-  return SHAPES.openShapes({ worth, sky, staysOut: ofItsGround, solid: (p) => !p.leafy && !/\+clear$/.test(p.materialKey) && p.materialKey !== 'water' && HIT.standing([p]).length > 0 });
+  return SHAPES.openShapes({ worth, but, sky, staysOut: ofItsGround, solid: (p) => !p.leafy && !/\+clear$/.test(p.materialKey) && p.materialKey !== 'water' && HIT.standing([p]).length > 0 });
 }
 
 // one file: groups of steps, one picture of plain colours for all of it, and the roads' picture where a road is in it
