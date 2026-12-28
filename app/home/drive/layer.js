@@ -65,6 +65,7 @@ const MARKUP = `
   </div>
   <div class="dm-obj">
     <div class="lab">Track</div><span class="disp dm-name" data-k="track-name">No track</span>
+    <div class="dm-shot" data-k="track-shot" hidden></div>
     <div class="dm-row"><div class="picker"><span>Layout</span><span class="pick" data-k="layout"><span class="pick-one"></span><details class="more" hidden><summary aria-label="layout"></summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="layout"></div></div></details></span></div>
       <details class="more chooser" data-k="track-choose"><summary title="pick another T-180 track">Change track</summary><div class="more-menu"><div class="menu-rows" role="listbox" aria-label="tracks" data-k="track-rows"></div></div></details></div>
     <span class="dm-meta" data-k="track-meta"></span>
@@ -203,8 +204,19 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     if (list.dataset.read === list.dataset.key) return; const key = list.dataset.read = list.dataset.key;
     for (const img of [...list.querySelectorAll('img[data-path]')]) { const src = await home.image(img.dataset.path); if (list.dataset.key !== key) return; if (src) img.src = src; else img.classList.add('none'); }
   }
+  // a track's picture, its outline laid over it as Content Manager has it (a track the builder exported has a plain ground for its picture and the road in the outline)
+  function shotOf(track, layout) {
+    const l = layout || (track && track.layouts[0]), path = (l && l.previewPath) || (track && track.previewPath) || null, over = (l && l.outlinePath) || null;
+    return { path, over: over === path ? null : over };
+  }
+  const shots = (p) => [p.path, p.over].filter(Boolean).map((path) => { const img = el('img'); img.alt = ''; img.dataset.path = path; return img; });
+  function trackShot(track, layout) {
+    const box = $('track-shot'), p = shotOf(track, layout), key = JSON.stringify([p.path, p.over]); if (box.dataset.key === key) return;
+    box.dataset.key = key; delete box.dataset.read; box.hidden = !p.path; box.replaceChildren(...shots(p));
+    if (p.path) pictures(box).then(() => { if (box.dataset.key === key) box.hidden = ![...box.children].some((i) => !i.classList.contains('none')); });
+  }
   function rows(list, items, current, pick) {
-    const key = JSON.stringify([items.map((i) => [i.value, i.text]), current]);
+    const key = JSON.stringify([items.map((i) => [i.value, i.text, i.path || '']), current]);
     if (list.dataset.key === key) return;
     list.dataset.key = key;
     list.replaceChildren(...(items.length ? items.map((it) => rowFor(list, it, current, pick)) : [el('div', 'menu-row-none', 'nothing installed')]));
@@ -213,6 +225,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     const r = el('div', 'menu-row', it.text); r.setAttribute('role', 'option'); r.tabIndex = 0; r.dataset.value = it.value;
     r.setAttribute('aria-selected', String(it.value === current));
     r.onclick = () => { list.closest('details').open = false; pick(it.value); };
+    if ('path' in it) { const box = el('span', 'dm-shot'); box.append(...shots(it)); r.replaceChildren(box, el('span', null, it.text)); }
     return r;
   }
   // one list in headed sections, [{ name, items, pick }]: a section with nothing in it is not shown, and one alone needs no heading
@@ -231,6 +244,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // the folds (the grid, the car and the rules, the wind) are the same drop-down: one open at a time, Escape and a press outside close it
   const picks = ['skin', 'layout', 'weather', 'trackState'].map((k) => $(k).querySelector('details'));
   for (const d of picks) d.addEventListener('toggle', () => { if (d.open) pictures(d.querySelector('.menu-rows')); });
+  $('track-choose').addEventListener('toggle', () => { if ($('track-choose').open) pictures($('track-rows')); });
   const menus = [...picks, $('car-choose'), $('track-choose'), $('presets'), $('grid-fold'), $('rules-fold'), $('wind-fold')];
   for (const d of menus) {
     d.addEventListener('toggle', () => { if (!d.open) return; for (const o of menus) if (o !== d) o.open = false; const r = d.querySelector('.menu-row[aria-selected="true"]') || d.querySelector('.menu-row, input'); if (r) r.focus(); });
@@ -259,11 +273,11 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
       { name: 'Novice', items: items(st.novices), pick: (id) => home.selectProto(id) },
     ], chosen ? chosen.id : null);
     choose('skin', car ? car.skins.map((s) => ({ value: s.id, text: s.name, path: s.previewPath })) : [], proto ? st.proto.skin : st.choice.skin, (id) => { if (home.state.proto) home.selectProtoSkin(id); else home.selectSkin(id); if (fx && fx.sweep) fx.sweep(slot); });
-    rows($('track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name })), track && track.id, (id) => home.selectTrack(id));
+    rows($('track-rows'), st.tracks.map((t) => ({ value: t.id, text: t.name, ...shotOf(t, track && t.id === track.id ? layout : null) })), track && track.id, (id) => home.selectTrack(id));
     choose('layout', track ? track.layouts.map((l) => ({ value: l.id == null ? NOLAYOUT : l.id, text: l.name })) : [], layout ? (layout.id == null ? NOLAYOUT : layout.id) : null, (id) => home.selectLayout(id === NOLAYOUT ? null : id));
     $('car-name').textContent = car ? car.name : 'No car';
     $('car-meta').textContent = proto && protoWaits ? (novice ? 'Getting it ready…' : 'Getting the protos ready…') : car ? [car.brand, `${car.skins.length} skin${car.skins.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ') : '';
-    $('track-name').textContent = track ? track.name : 'No track';
+    $('track-name').textContent = track ? track.name : 'No track'; trackShot(track, layout);
     $('track-meta').textContent = track ? [`${track.layouts.length} layout${track.layouts.length === 1 ? '' : 's'}`, layout && layout.length, layout && layout.pitboxes ? `${layout.pitboxes} pit boxes` : null].filter(Boolean).join(' · ') : '';
   }
   const nameOf = (id) => (home.findCar(id) || [...home.state.protos, ...home.state.novices].find((c) => c.id === id) || {}).name || id;
