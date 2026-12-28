@@ -92,7 +92,7 @@ function movingIn(found, w, p) {
     found.moving.push({ at: o.position.clone().applyMatrix4(o.parent.matrixWorld).toArray(), axle: new THREE.Vector3(...moves.axle).transformDirection(o.parent.matrixWorld).toArray(), rate: moves.rate, sway: moves.sway || 0, place: p.name, pieces: pieces.map((q) => ({ positions: q.positions, normals: q.normals, uvs: q.uvs, indices: q.indices, both: q.both, is: q.is, colour: (table[q.materialKey] || {}).colour })) }); });
 }
 // a tongue of the camp fire, which the hub hides by day: its foot, its shape about that, and how it glows (areas/stops/motel_more.js live)
-function tongueOf(o, W) { const at = o.position.clone().applyMatrix4(o.parent.matrixWorld).toArray(), q = o.clone(false); q.scale.set(1, 1, 1); q.rotation.set(0, 0, 0); q.updateMatrix(); q.matrixWorld.multiplyMatrices(o.parent.matrixWorld, q.matrix); const geo = shapeOf(q, W); for (let i = 0; i < geo.positions.length; i++) geo.positions[i] -= at[i % 3]; const { colour, power } = o.material.worn; let tall = 0; for (let i = 1; i < geo.positions.length; i += 3) tall = Math.max(tall, geo.positions[i]); return { at, geo, colour: colour.toArray(), power, tall }; }
+function tongueOf(o, W) { const at = o.position.clone().applyMatrix4(o.parent.matrixWorld).toArray(), q = o.clone(false); q.scale.set(1, 1, 1); q.rotation.set(0, 0, 0); q.updateMatrix(); q.matrixWorld.multiplyMatrices(o.parent.matrixWorld, q.matrix); const geo = shapeOf(q, W); for (let i = 0; i < geo.positions.length; i++) geo.positions[i] -= at[i % 3]; const { colour, power } = o.material.worn; let tall = 0; for (let i = 1; i < geo.positions.length; i += 3) tall = Math.max(tall, geo.positions[i]); for (let i = 1; i < geo.positions.length; i += 3) geo.positions[i] *= LAMPS.TALLEST; return { at, geo, colour: colour.toArray(), power, tall }; }
 const apart = (list, at, by = 2) => list.every((l) => Math.hypot(...l.at.map((v, k) => v - at[k])) > by);
 async function gather(w) {
   const { W } = w, found = EMPTY(), seen = new Set(), left = new Map(), { THREE } = W;
@@ -197,4 +197,4 @@ function stopsOf(found) {
   for (const [i, a] of found.airs.entries()) see(`fx-glow${i || ''}`, off(a.at, HUB, 620, -60), a.at); for (const [i, b] of found.beams.entries()) see(`fx-beam${i || ''}`, off(b.at, HUB, 60, -4), b.at, { hour: 'night', again: 2 }); for (const [i, s] of found.shafts.entries()) see(`fx-shaft${i || ''}`, off(s.to, HUB, 38, 6), mean([s.from, s.to, s.to]));
   return out;
 }
-module.exports = { gather, dressFx, stopsOf, lampsIni, meshesOf, thrownOf, along, FAR, EMPTY, LEFT, UNSAID };
+module.exports = { tongueOf, gather, dressFx, stopsOf, lampsIni, meshesOf, thrownOf, along, FAR, EMPTY, LEFT, UNSAID };
