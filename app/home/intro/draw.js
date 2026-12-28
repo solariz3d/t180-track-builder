@@ -146,6 +146,6 @@ function frame(g, { W, H, dpr, el, still = false, C }) {
 
 /** The ink of what stands on this sky (the name). */
 const onSky = (C) => ink(inkOf(C).white);
-const api = { frame, onSky, smooth, RESOLVE_MS, LAP_MS, STILL_MS, carOf, tripOf, eye };
+const api = { frame, inkOf, onSky, smooth, RESOLVE_MS, LAP_MS, STILL_MS, carOf, tripOf, eye };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.T180IntroDraw = api;
 })(typeof self !== 'undefined' ? self : this);
