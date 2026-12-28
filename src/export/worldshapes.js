@@ -1,7 +1,7 @@
 // worldshapes.js: WHAT STANDS MANY TIMES, WRITTEN ONCE, WITH A LIST OF WHERE IT STANDS. The builders of the world stand a tree, a bush or a pump from a list of places (worldplace.js); written out, each copy is all its points
 // again. Here the copies are taken out of the world's own files and the shape goes into one file with its near and far versions, and beside it the list.
 //
-//   openShapes({ worth })     -> shapes, for one world. worldwrite.js sceneSteps takes it as `shapes`; without it the world is written as ever
+//   openShapes({ worth, but })     -> shapes, for one world. but: files, by how their names begin, that are written out all the same. worldwrite.js sceneSteps takes it as `shapes`; without it the world is written as ever
 //     shapes.whole(pieces, cut)      pieces through a step that cuts them (worldcover.js, worldjoins.js), and afterwards every triangle still says of which copy it is
 //     shapes.take(file, group, colourOf)   the group ({ name, steps }) without the copies that are kept here from now on
 //     shapes.scene(name, { dress, sceneOf, stepped, bothSides, grey })   the one file of all shapes: a node for each, named as in the list
@@ -11,12 +11,12 @@
 //
 // A COPY IS A PLACE, A TURN AND A SIZE each way of the shape's own. Nearly everything has one size all ways, and that a script, the patch's settings and its trees can all give; where a few forms are stretched (posts of two
 // heights) each is a shape of its own. Only where every copy is stretched its own way (the desert's bushes) do its three sizes differ, and the index says so. What is mirrored is a shape of its own. Every copy is held against the shape point by point before it is taken: one that is cut another way, or lies farther than OFF from where the list would put it, stays written out.
-// (Where covered faces were cut away, worldcover.js, the same cut falls into other triangles from copy to copy. There the surface is held against the shape's: as large, in one place, looking one way.)
+// (Where covered faces were cut away, worldcover.js, the same cut falls into other triangles from copy to copy. There the surface is held against the shape's: as large, in one place, looking one way, with the same normals and the same picture lying the same way. All of these are sums over the surface that no other division into triangles changes.)
 // WHAT STAYS WRITTEN OUT ALWAYS: what looks as the ground it stands in does (rock in the land's beds, bare sand), marks on the ground, water, roads.
 // WHERE NEAR AND FAR MEET. A copy measures its own distance, a square of the world its middle's. So where the next version is not a copy of the list, the copy stays until that square is there wherever in it the copy stands.
 'use strict';
 const crypto = require('node:crypto'), { coarser } = require('./worldcoarse.js'), TWIGS = require('./worldsprig.js');
-const ROW = 13, COLUMNS = ['x', 'y', 'z', 'turn x', 'turn y', 'turn z', 'turn w', 'size x', 'size y', 'size z', 'sky', 'paint u', 'paint v'], OFF = 0.003, FACES = 0.998, UVS = 2e-4;   // m: a point of the world has a millimetre at most, 8 km out; the cosine two normals may differ by; of a picture
+const ROW = 13, COLUMNS = ['x', 'y', 'z', 'turn x', 'turn y', 'turn z', 'turn w', 'size x', 'size y', 'size z', 'sky', 'paint u', 'paint v'], OFF = 0.003, FACES = 0.998, UVS = 2e-4;   // m: a point of the world has a millimetre at most, 8 km out; the cosine two normals may differ by (a cut leaves some shorter than one: they stay so); of a picture
 const FAR_END = 20000, CARRIED = ['lap', 'wear', 'homeL', 'homeT', 'hue'], OWN = ['materialKey', 'is', 'both', 'clear', 'sheet', 'order', 'leafy', 'wood', 'leafCut', 'made', 'lit', 'reach', 'twigs'];
 // worth: copies in a file; bytes a copy, so that a draw of its own is paid for; bytes saved in a file; and how open its place is to the sky at least: the soft dark is in the points, and a copy has none, so in a canyon it would shine. Of the desert's plants 2 in 100 stand where less than 0.7 is seen: they stay written out
 const WORTH = { copies: 3, each: 4000, saved: 400000, sky: 0.7 };
@@ -38,6 +38,8 @@ function quat(R) {
   const l = Math.hypot(...q) * (q[3] < 0 ? -1 : 1); return q.map((v) => v / l);
 }
 const unquat = ([x, y, z, w]) => [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+// a copy's normal in the shape's own frame, as long as it was; of a stretched copy one long
+const normalOf = ({ size: [a, b, c] }, back, N, o) => { const q = by3(back, [N[o], N[o + 1], N[o + 2]]); return a === b && b === c ? q : straight([q[0] * a, q[1] * b, q[2] * c]); };
 const straight = (v) => { const l = Math.hypot(...v) || 1; return v.map((q) => q / l); };
 const by3 = (R, v) => [R[0] * v[0] + R[1] * v[1] + R[2] * v[2], R[3] * v[0] + R[4] * v[1] + R[5] * v[2], R[6] * v[0] + R[7] * v[1] + R[8] * v[2]];
 function putBack(row, v) { const q = by3(unquat([row[3], row[4], row[5], row[6]]), v.map((c, k) => c * row[7 + k])); return [0, 1, 2].map((k) => row[k] + q[k]); }
@@ -49,7 +51,7 @@ const saidOf = (p) => OWN.map((k) => (p[k] === undefined || (p.made && k === 'ma
 // what looks as its place does, or lies on it: never kept as a copy
 const ofItsPlace = (p) => !!(p.mark || p.yard || p.lap || p.earth || p.print || /^(water|road)/.test(p.materialKey));
 
-function openShapes({ worth = {}, sky = () => 1, staysOut = () => false, solid = () => false } = {}) {
+function openShapes({ worth = {}, but = [], sky = () => 1, staysOut = () => false, solid = () => false } = {}) {
   const W = { ...WORTH, ...worth }, kept = new Map(), stayed = new Map(), files = new Set();
   const stay = (why, bytes, what) => { if (!stayed.has(why)) stayed.set(why, new Map()); const m = stayed.get(why); m.set(what, (m.get(what) || 0) + bytes); };
 
@@ -70,28 +72,30 @@ function openShapes({ worth = {}, sky = () => 1, staysOut = () => false, solid =
     const n = from.length, positions = new Float32Array(3 * n), normals = new Float32Array(3 * n), uvs = new Float32Array(2 * n), P = p.positions, N = p.normals, plain = local && !p.print; let exact = plain;
     // from the builder's own shape where the copy is that and nothing else: the world's points have lost what lies under a millimetre
     if (plain) for (const v of from) { if (v >= nv * p.stands.at.length) continue; const l = v - nv * i, q = by3(how.turn, by3(how.form, [local[3 * l], local[3 * l + 1], local[3 * l + 2]]).map((v, c) => v * how.size[c])); for (let c = 0; c < 3; c++) if (Math.abs(how.at[c] + q[c] - P[3 * v + c]) > OFF) exact = false; }
-    from.forEach((v, j) => { const l = v - nv * i, q = exact && l >= 0 && l < nv ? by3(how.form, [local[3 * l], local[3 * l + 1], local[3 * l + 2]]) : by3(back, [0, 1, 2].map((c) => P[3 * v + c] - how.at[c])).map((x, c) => x / how.size[c]), m = straight(by3(back, [N[3 * v], N[3 * v + 1], N[3 * v + 2]]).map((x, c) => x * how.size[c])); positions.set(q, 3 * j); normals.set(m, 3 * j); uvs[2 * j] = p.uvs[2 * v]; uvs[2 * j + 1] = p.uvs[2 * v + 1]; });
+    from.forEach((v, j) => { const l = v - nv * i, q = exact && l >= 0 && l < nv ? by3(how.form, [local[3 * l], local[3 * l + 1], local[3 * l + 2]]) : by3(back, [0, 1, 2].map((c) => P[3 * v + c] - how.at[c])).map((x, c) => x / how.size[c]), m = normalOf(how, back, N, 3 * v); positions.set(q, 3 * j); normals.set(m, 3 * j); uvs[2 * j] = p.uvs[2 * v]; uvs[2 * j + 1] = p.uvs[2 * v + 1]; });
     const out = { positions, normals, uvs, indices, what: p.what }; for (const k of [...OWN, 'print']) if (p[k] !== undefined) out[k] = p[k]; for (const k of [...CARRIED, 'told']) if (p[k]) { const w = p[k].length / (P.length / 3), a = new Float32Array(w * n); from.forEach((v, j) => { for (let c = 0; c < w; c++) a[w * j + c] = p[k][w * v + c]; }); out[k] = a; } return out;
   }
   // how far the farthest point of a copy lies from where the shape would put it; Infinity where it is another shape
   function farOff(s, p, tris, i, how) {
     const I = p.indices, P = p.positions, N = p.normals, U = p.uvs, a = tris.first[i], b = tris.first[i + 1], S = s.indices; if (3 * (b - a) !== S.length) return Infinity; const R = how.turn, [zx, zy, zz] = how.size, plain = zx === zy && zy === zz, [X, Y, Z] = how.at; let most = 0;
     for (let k = a, o = 0; k < b; k++) for (let c = 0; c < 3; c++, o++) { const v = I[3 * tris.list[k] + c], w = S[o], x = s.positions[3 * w] * zx, y = s.positions[3 * w + 1] * zy, q = s.positions[3 * w + 2] * zz, dx = X + R[0] * x + R[1] * y + R[2] * q - P[3 * v], dy = Y + R[3] * x + R[4] * y + R[5] * q - P[3 * v + 1], dz = Z + R[6] * x + R[7] * y + R[8] * q - P[3 * v + 2], d = dx * dx + dy * dy + dz * dz; if (d > most) { most = d; if (most > OFF * OFF) return Infinity; }
-      let nx = s.normals[3 * w], ny = s.normals[3 * w + 1], nz = s.normals[3 * w + 2]; if (!plain) { nx /= zx; ny /= zy; nz /= zz; const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= l; ny *= l; nz *= l; } if ((R[0] * nx + R[1] * ny + R[2] * nz) * N[3 * v] + (R[3] * nx + R[4] * ny + R[5] * nz) * N[3 * v + 1] + (R[6] * nx + R[7] * ny + R[8] * nz) * N[3 * v + 2] < FACES) return Infinity; if (Math.abs(s.uvs[2 * w] - U[2 * v]) > UVS || Math.abs(s.uvs[2 * w + 1] - U[2 * v + 1]) > UVS) return Infinity; }
+      let nx = s.normals[3 * w], ny = s.normals[3 * w + 1], nz = s.normals[3 * w + 2]; if (!plain) { nx /= zx; ny /= zy; nz /= zz; const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= l; ny *= l; nz *= l; } if ((R[0] * nx + R[1] * ny + R[2] * nz - N[3 * v]) ** 2 + (R[3] * nx + R[4] * ny + R[5] * nz - N[3 * v + 1]) ** 2 + (R[6] * nx + R[7] * ny + R[8] * nz - N[3 * v + 2]) ** 2 > 2 * (1 - FACES)) return Infinity; if (Math.abs(s.uvs[2 * w] - U[2 * v]) > UVS || Math.abs(s.uvs[2 * w + 1] - U[2 * v + 1]) > UVS) return Infinity; }
     return Math.sqrt(most);
   }
-  // the surface of a copy in the shape's own frame: how large, its middle, and which way it looks in the mean. corner(k): the k-th corner there
-  function surfaceOf(n, corner) { let area = 0; const mid = [0, 0, 0], way = [0, 0, 0]; for (let k = 0; k < n; k += 3) { const [a, b, c] = [corner(k), corner(k + 1), corner(k + 2)], e = b.map((v, q) => v - a[q]), f = c.map((v, q) => v - a[q]), x = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], s = Math.hypot(...x) / 2; area += s; for (let q = 0; q < 3; q++) { mid[q] += s * (a[q] + b[q] + c[q]) / 3; way[q] += x[q] / 2; } } return { area, mid: mid.map((v) => v / (area || 1)), way }; }
-  const surfaces = new WeakMap(), ofShape = (s) => { if (!surfaces.has(s)) surfaces.set(s, surfaceOf(s.indices.length, (k) => { const v = 3 * s.indices[k]; return [s.positions[v], s.positions[v + 1], s.positions[v + 2]]; })); return surfaces.get(s); };
+  // the surface of a copy in the shape's own frame, as sums over it: how large, its middle, which way it looks, its normals, and where its picture lies. corner(k): the k-th corner there, [x, y, z, normal, uv]
+  function surfaceOf(n, corner) { let area = 0; const mid = [0, 0, 0], way = [0, 0, 0], normal = [0, 0, 0], laid = new Array(8).fill(0); for (let k = 0; k < n; k += 3) { const [a, b, c] = [corner(k), corner(k + 1), corner(k + 2)], e = [0, 1, 2].map((q) => b[q] - a[q]), f = [0, 1, 2].map((q) => c[q] - a[q]), x = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], s = Math.hypot(...x) / 2; area += s; for (let q = 0; q < 3; q++) { mid[q] += s * (a[q] + b[q] + c[q]) / 3; way[q] += x[q] / 2; normal[q] += s * (a[3 + q] + b[3 + q] + c[3 + q]) / 3; }
+    // (of a picture: its mean, and its sum with the place, exact for whatever changes evenly over a triangle)
+    for (let u = 0; u < 2; u++) { const A = a[6 + u], B = b[6 + u], C = c[6 + u]; laid[u] += s * (A + B + C) / 3; for (let q = 0; q < 3; q++) laid[2 + 3 * u + q] += s * ((A + B + C) * (a[q] + b[q] + c[q]) + A * a[q] + B * b[q] + C * c[q]) / 12; } } return { area, mid: mid.map((v) => v / (area || 1)), way, normal, laid }; }
+  const surfaces = new WeakMap(), ofShape = (s) => { if (!surfaces.has(s)) surfaces.set(s, surfaceOf(s.indices.length, (k) => { const v = s.indices[k]; return [s.positions[3 * v], s.positions[3 * v + 1], s.positions[3 * v + 2], s.normals[3 * v], s.normals[3 * v + 1], s.normals[3 * v + 2], s.uvs[2 * v], s.uvs[2 * v + 1]]; })); return surfaces.get(s); };
   function sameSurface(s, p, tris, i, how) {
-    if (!p.stands.whose) return false; const back = T(how.turn), I = p.indices, P = p.positions, from = tris.first[i], a = ofShape(s), b = surfaceOf(3 * (tris.first[i + 1] - from), (k) => { const v = 3 * I[3 * tris.list[from + ((k / 3) | 0)] + k % 3]; return by3(back, [P[v] - how.at[0], P[v + 1] - how.at[1], P[v + 2] - how.at[2]]).map((x, c) => x / how.size[c]); }), most = Math.max(SURFACE * a.area, SURFACE);
-    return Math.abs(a.area - b.area) <= most && a.way.every((v, k) => Math.abs(v - b.way[k]) <= most) && Math.hypot(...a.mid.map((v, k) => v - b.mid[k])) <= OFF;
+    if (!p.stands.whose) return false; const back = T(how.turn), I = p.indices, P = p.positions, N = p.normals, from = tris.first[i], a = ofShape(s), b = surfaceOf(3 * (tris.first[i + 1] - from), (k) => { const q = I[3 * tris.list[from + ((k / 3) | 0)] + k % 3], v = 3 * q; return [...by3(back, [P[v] - how.at[0], P[v + 1] - how.at[1], P[v + 2] - how.at[2]]).map((x, c) => x / how.size[c]), ...normalOf(how, back, N, v), p.uvs[2 * q], p.uvs[2 * q + 1]]; }), most = Math.max(SURFACE * a.area, SURFACE), far = Math.max(1, Math.abs(a.laid[0] / a.area), Math.abs(a.laid[1] / a.area), ...a.mid.map(Math.abs), Math.sqrt(a.area));
+    return Math.abs(a.area - b.area) <= most && a.way.every((v, k) => Math.abs(v - b.way[k]) <= most) && a.normal.every((v, k) => Math.abs(v - b.normal[k]) <= 4 * most) && a.laid.every((v, k) => Math.abs(v - b.laid[k]) <= 4 * most * far * (k < 2 ? 1 : far)) && Math.hypot(...a.mid.map((v, k) => v - b.mid[k])) <= OFF;
   }
   const bytesOf = (s) => (s.both ? 2 : 1) * (s.positions.length / 3 * POINT + s.indices.length * CORNER);
 
   const inOf = (s, i, half) => (!i || !half ? s.from : Math.ceil(s.edge ? s.from + half : Math.max(s.from, half + 100)));   // as worldwrite.js has it (CLEAR)
   function take(file, group, colourOf = () => null) {
-    const { steps } = group, families = new Map(); steps.forEach((s, si) => s.pieces.forEach((p) => { const { stands } = p; if (!stands || (stands.at.length < 2 && !p.made)) return; if (ofItsPlace(p) || staysOut(p)) { stay('looks as the ground it stands in, or lies on it', p.indices.length / 3 * (3 * CORNER) + p.positions.length / 3 * POINT, p.what); return; }
+    if (but.some((f) => file.startsWith(f))) return group; const { steps } = group, families = new Map(); steps.forEach((s, si) => s.pieces.forEach((p) => { const { stands } = p; if (!stands || (stands.at.length < 2 && !p.made)) return; if (ofItsPlace(p) || staysOut(p)) { stay('looks as the ground it stands in, or lies on it', p.indices.length / 3 * (3 * CORNER) + p.positions.length / 3 * POINT, p.what); return; }
       const m = new Float32Array(16 * stands.at.length); stands.at.forEach((q, i) => q.elements.forEach((v, k) => { m[16 * i + k] = Math.fround(v); })); const key = `${hashOf(m)}|${p.reach || ''}`; if (!families.has(key)) families.set(key, { at: stands.at, items: [] }); families.get(key).items.push({ si, p }); }));
     const halfOf = (s) => (s.cell && s.cell !== Infinity ? s.cell * Math.SQRT1_2 : 0); let wide = null; const half = (s) => { if (halfOf(s)) return halfOf(s); if (wide === null) { const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (const q of steps) for (const { positions: P } of q.pieces) for (let i = 0; i < P.length; i += 3) { lo[0] = Math.min(lo[0], P[i]); hi[0] = Math.max(hi[0], P[i]); lo[1] = Math.min(lo[1], P[i + 2]); hi[1] = Math.max(hi[1], P[i + 2]); } wide = Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) / 2; } return wide; };
     // the copies of all families, by the shape they are
