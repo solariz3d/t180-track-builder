@@ -19,6 +19,7 @@
 //   answer is a trial (createTrial): short turns of whole and of held frames, one after the other, with the pictures kept. Holding is at fault only if every held turn is slower than the whole
 //   turn before it AND the one after it, ROUNDS times on end. One turn that is not ends the trial, the hub stays held, and it is not asked again for AGAIN s
 //   createHeld({ renderer, scene, camera, pass, lives, time, card, say, now }) -> { on(yes), look(), state(), dispose() }
+//     spare(ms): is so much left of a frame like this one (room.js)? Looking, sorting and the slices wait until it is; nothing one sees does
 //     lives() -> the groups that are always live; time: the shaders' clock (TSL.time); card: the held pictures themselves (picturesOf below; a test gives its own)
 // It leans on three's private parts: Renderer.backend.draw and .get, RenderObject.getBindings, .getNodeBuilderState and .context, the 4-sample textures, and that two targets of one format share their
 // shaders (RenderContexts.get). Look here again when three is changed.
@@ -30,6 +31,7 @@ export const CREEPS = /^(desert-land|desert-posts|desert-fence|desert-heliostats
 export const STILL = 0.15, EVERY = 0.5, SLICES = 16, SWEEP = 8, READ = 40, SORT = 1, SLOW = 0.2, WINDOW = 0.1, LEAST = 0.01;   // s; s; slices of the picture; frames for one look at every place in the scene; shaders read in a frame; ms of sorting in a frame; how far a shader's number may go in a second and still be one that creeps (the land's shadow goes over in 7 s, outside/landdraw.js RAMP)
 export const LET_GO = 3, AGAIN = 60, PACE = 40, SLOWER = 1.25;   // s; s; frames whose middle one is compared; so many times as long, held, is slower
 export const ROUNDS = 3, TURN = 12, SETTLE = 6;   // held turns of a trial that must all be slower; frames of a turn that are compared, by their middle one; frames before them that are not, while the card finds its room again
+const WORK = 1, SLICE = 0.6;   // ms: what a frame's looking and sorting take, and a slice
 const RESTLESS = 4, REST = 2, NONE = [], nothing = () => {};   // so many fresh starts within a second and it is let be for REST s
 
 /** a trial of holding: does it make the frames slower, or is the machine busy? whole(): is the coming frame to be painted whole? took(d, held): the last frame took d s and was a held one or not;
@@ -81,7 +83,7 @@ export function picturesOf(renderer, pass, say = (t) => console.warn(t)) {
       const e = B.device.createCommandEncoder({ label: 'held picture' }); from.forEach((t, i) => e.copyTextureToTexture({ texture: t }, { texture: to[i] }, [t.width, t.height])); B.device.queue.submit([e.finish()]); return true; } };
 }
 
-export function createHeld({ renderer, scene, camera, pass, lives, time, say = (t) => console.warn(t), card = picturesOf(renderer, pass, say), now = () => performance.now() / 1000 }) {
+export function createHeld({ renderer, scene, camera, pass, lives, time, say = (t) => console.warn(t), card = picturesOf(renderer, pass, say), now = () => performance.now() / 1000, spare = () => true }) {
   let on = true, eye = null, since = 0, starts = [], restUntil = 0;
   let stage = 'look', unread = [], drawn = [], things = null, live = null, lamps = null, set = [], setWas = [], setAt = 0, why = '', lampWas = null, all = null, at = 0, filled = 0, next = 0, sliceAt = 0, used = 0, was = null, pace = [], paceWhole = 0;   // 'look' -> 'read' -> 'sort' -> 'fill' -> 'held', or 'let be'
   const kind = new WeakMap(), moved = new Set(), told = new Set(), count = { whole: 0, held: 0, slices: 0, busy: 0 };   // object -> { material, live }; what was held and moved; their names
@@ -158,17 +160,18 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
     if (!on || !card.can() || !eye || differ(eye, e)) { eye = e; since = t; stage = 'look'; things = null; return whole(); }
     if (t - since < STILL || t < restUntil) return whole();
     if (stage === 'let be') return whole();
-    if (stage === 'look') { sorting = null; list(); drawn = watched(whole); unread = drawn.filter((ro) => !known(ro.object)); stage = 'read'; return undefined; }
+    if (stage === 'look') { if (!spare(WORK)) return whole(); sorting = null; list(); drawn = watched(whole); unread = drawn.filter((ro) => !known(ro.object)); stage = 'read'; return undefined; }
     if ((stage === 'read' || stage === 'sort') && came()) { stage = 'look'; return whole(); }
+    if ((stage === 'read' || stage === 'sort') && !spare(WORK)) return whole();
     if (stage === 'read') { const own = new Set(lives()); for (const ro of unread.splice(0, READ)) { const o = ro.object, r = reads(ro); kind.set(o, { material: o.material, set: r.set, live: liveOf(o, { clock: r.clock, thin: o.material.transparent, lives: own }) }); }
       if (!unread.length) stage = 'sort'; return whole(); }
     if (stage === 'sort') { sortSome(); return whole(); }
     scene.updateMatrixWorld();
     if (changed()) { afresh(t); return whole(); }
     const lamp = lampNow(), fast = goes(t); if (fast || differ(lampWas, lamp)) { if (!fast) why = 'a light'; lampWas = lamp; since = t; stage = 'fill'; filled = 0; return whole(); }   // a light goes: the whole world until it has stood as long as the eye must
-    if (stage === 'fill') { used = t; if (!card.ready()) { filled = 0; return whole(); } slice(render, filled); if (++filled === SLICES) { card.turn(); stage = 'held'; next = 0; sliceAt = t; } return whole(); }
+    if (stage === 'fill') { used = t; if (!card.ready()) { filled = 0; return whole(); } if (!spare(SLICE)) return whole(); slice(render, filled); if (++filled === SLICES) { card.turn(); stage = 'held'; next = 0; sliceAt = t; } return whole(); }
     if (trial && trial.whole()) { used = t; return whole(); }   // a whole turn of a trial: the pictures wait
-    if (t - sliceAt >= EVERY / SLICES) { slice(render, next); next = (next + 1) % SLICES; sliceAt = t; if (!next) card.turn(); }
+    if (t - sliceAt >= EVERY / SLICES && spare(SLICE)) { slice(render, next); next = (next + 1) % SLICES; sliceAt = t; if (!next) card.turn(); }
     if (!card.put()) { on = false; say('the standing world could not be held: its picture does not fit the one on the screen'); return whole(); }
     count.held++; used = t; return over(render);
   };

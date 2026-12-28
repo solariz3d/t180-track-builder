@@ -61,7 +61,7 @@ function createFrameLoop({ raf, caf, now, frame, alive = () => true } = {}) {
     if (!running || !shown || !alive()) return;
     const dt = Math.min(MAX_DT, gaps.step(t - last) / 1000), before = last; last = t;
     frames++; lastDt = dt;
-    frame(dt, Math.min(LONGEST, Math.max(0, t - before) / 1000));
+    frame(dt, Math.min(LONGEST, Math.max(0, t - before) / 1000), t);   // t: the browser's own time of this frame, ms
     if (!id && running && shown) id = raf(step);   // (not ask(): its clock restart is for a start or a show, never between two frames)
   }
   const cancel = () => { if (id) caf(id); id = 0; };

@@ -55,6 +55,9 @@ import './idlecam.js';     // L365 B: their director
 import { createIdleView } from './idleview.js';   // the same shots one by one, from a button in Settings
 import { createWalk } from './walk/walk.js';   // on foot round the hub, from a button on Drive
 import { createRecord } from './walk/record.js';   // how long the hub's frames were, and what the long ones were doing, written to a file
+import { createRoom } from './room.js';           // what a frame has left for all but the drawing, one allowance for every small job
+import { createStep } from './outside/turns.js';
+import { afterThis } from './pageturn.js';
 import { createSender } from './upload.js';       // a car's big pictures sent to the card a piece a frame
 import { makeHand } from './sound/hand.js';   // the cars' sound: his hand on the one he stands at
 import { poolSmall } from './cardpool.js';
@@ -111,7 +114,7 @@ const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole b
 // beside the frame's own work inside one refresh (4.2 ms at 240 Hz), or every frame of a compile is a late one: the stutter at a car change and after the lift
 const COMPILE_OPENING_MS = 24;   // ms a compile works per frame until then, as the builder's desert does while nobody needs its frames (app/preview/worldview.js)
 const COMPILE_PAINT_MS = 8;   // and while he waits for the car he is about to paint
-const COMPILE_SHOWN_MS = 1.5;   // ms a compile works per frame once the world is shown (W.drawnWhole)
+const COMPILE_SHOWN_MS = 1.5;   // ms a compile works per frame once the world is shown (W.drawnWhole), where no frame is drawn or he waits for a car; else it takes from the frame's one allowance (room.js)
 const SIZE_STILL_MS = 150;   // ms the window's edge must rest before the world is drawn at its new size
 const WHOLE_CAP_MS = 15000;   // ms, the longest the loop waits for the whole load before it draws (intro.js CAP_MS, the intro's own cap)
 
@@ -268,7 +271,12 @@ class T180World extends HTMLElement {
     const byThree = renderer.onDeviceLost; renderer.onDeviceLost = (info) => { byThree.call(renderer, info); this._lost(info && info.reason, info && info.message); };
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
     await this._step('renderer.init', () => renderer.init().catch((e) => { throw Object.assign(e, { card: true }); }));   // card: it was the graphics that did not come (page.js noCard)
-    offsetsFor(renderer); renderer.compileYieldInterval = COMPILE_OPENING_MS;
+    offsetsFor(renderer);
+    // ONE ALLOWANCE A FRAME (room.js) for the places, the shaders, the pictures on their way to the card and the held picture. In force once the hub is shown (W.drawnWhole); what he waits for himself does not ask it
+    const pulse = createStep(), room = W.room = createRoom({ now: () => performance.now(), step: pulse.ms }), waits = () => !!W.carFirst || !!(W.asked && W.asked()); let compileMs = COMPILE_OPENING_MS;
+    const shares = () => compileMs === COMPILE_SHOWN_MS && room.live() && !waits();
+    // three asks for its slice at each step: while the allowance is in force, all of it that is left, or nothing
+    Object.defineProperty(renderer, 'compileYieldInterval', { configurable: true, enumerable: true, get: () => (!shares() ? compileMs : room.has() ? Infinity : 0), set: (v) => { compileMs = v; } });
     const device = renderer.backend && renderer.backend.device;   // heard at the device itself too: three passes over one that was destroyed
     if (device) { device.lost.then((info) => this._lost(info.reason, info.message)); device.addEventListener('uncapturederror', (e) => { this._gpuError = String((e.error && e.error.message) || e.error).slice(0, 300); }); }
     if (renderer.backend && renderer.backend.isWebGPUBackend) whileOpen(device, () => !!(this._disposed || this._gone));
@@ -503,7 +511,7 @@ class T180World extends HTMLElement {
     // THE FRAME RECORD (walk/record.js), kept while the hub is drawn, its lines in the app's own log (append_input_log: off the main thread, the file's size
     // capped). A car is its slot's number there, never its name
     const record = this._record = createRecord({ write: (text) => this.invoke('append_input_log', { text }), now: () => performance.now() });
-    const sender = createSender({ renderer, frame: (f) => requestAnimationFrame(() => { const t = performance.now(); f(); record.event('sent', performance.now() - t); }) });
+    const sender = createSender({ renderer, frame: (f) => { const go = () => { const t = performance.now(); f(); record.event('sent', performance.now() - t); }, look = () => { if (!shares() || room.has()) go(); else ask(); }, ask = () => requestAnimationFrame(() => { if (shares()) afterThis(look); else go(); }); ask(); } });   // (after the drawing, and where the frame has room)
     this._cleanup.push(() => sender.dispose());
     const mbOf = (pics) => pics.reduce((n, p) => { const im = p.image || {}; return n + (p.isCompressedTexture ? p.mipmaps.reduce((k, m) => k + m.data.byteLength, 0) : (im.width || 0) * (im.height || 0) * 4); }, 0) / 1e6;
     const holdCar = (i) => {
@@ -665,7 +673,7 @@ class T180World extends HTMLElement {
     const pp = new THREE.RenderPipeline(renderer);
     const scenePass = makeScenePass(scene, camera, theme.samples || 0);
     pp.outputNode = theme.post(scenePass);
-    const held = W.solar && W.backend === 'webgpu' && theme.samples > 1 ? createHeld({ renderer, scene, camera, pass: scenePass, lives: () => slots.map((sl) => sl.sg), time: shaderTime }) : null;
+    const held = W.solar && W.backend === 'webgpu' && theme.samples > 1 ? createHeld({ renderer, scene, camera, pass: scenePass, lives: () => slots.map((sl) => sl.sg), time: shaderTime, spare: (ms) => !shares() || room.spare(ms) }) : null;
     if (held) { const again = setInterval(() => held.look(), 1000); this._cleanup.push(() => clearInterval(again), () => held.dispose()); } W.held = held;   // for the measuring surface; look: the card's memory given back while nothing is held
     const replay = W.solar && W.backend === 'webgpu' ? createReplay({ renderer, scene, camera, pass: scenePass }) : null; if (replay) this._cleanup.push(() => replay.dispose()); W.replay = replay;
     const size = () => {
@@ -989,9 +997,9 @@ class T180World extends HTMLElement {
     W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS;   // shown from here on: short slices (COMPILE_SHOWN_MS)
       Promise.resolve(this.invoke('hub_is_drawn')).catch((e) => console.warn(`the program was not told that the hub is drawn: ${(e && e.message) || e}`)); });   // this start's browser switches did their work (src-tauri/src/store.rs)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
-      frame: (dt, gap) => { record.beat(document.timeline.currentTime);
+      frame: (dt, gap, t) => { pulse.saw(t); record.beat(document.timeline.currentTime);
         if (whole && this.isActive() && document.visibilityState === 'visible' && this.clientWidth > 0) {
-          const t0 = performance.now(); tick(dt, gap); const t1 = performance.now(); render(); if (painter) painter.drawn(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
+          const t0 = performance.now(); room.begin(); tick(dt, gap); const t1 = performance.now(); render(); if (painter) painter.drawn(); room.drawn(); fr.render = performance.now() - t1; fr.tick = t1 - t0; tellFrame();
           if (++drawn === DRAWN_WHOLE) done().then(drawnDone, drawnDone); } } });
     this._stopLoop = () => loop.stop();
     this.show(this._shown); loop.start();

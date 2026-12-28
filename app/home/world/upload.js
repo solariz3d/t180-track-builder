@@ -10,8 +10,9 @@
 //   sender.dispose()                      every ask dropped
 //   piecesOf(format, levels, budget)      the cutting alone: 'bc1' 'bc2' 'bc3' 'bc7' 'rgba8', [{ width, height }] -> the writes, in order
 //
-// Cut in bands: a CompressedTexture (bc1 bc2 bc3 bc7) and a DataTexture (RGBA, bytes, flipY off). Anything else goes through three whole, in one piece
-// counted at 4 bytes a pixel: a picture the browser decoded (an ImageBitmap) above all. On the WebGL 2 fallback every picture does, one a frame.
+// Cut in bands: a CompressedTexture (bc1 bc2 bc3 bc7), a DataTexture (RGBA, bytes, flipY off) and a picture the browser decoded (an ImageBitmap, the same). That one went whole
+// for a long time, 67 MB in one call at 4096 a side. Anything else goes through three whole, in one piece counted at 4 bytes a pixel. On the WebGL 2 fallback every picture does,
+// one a frame.
 //
 // HOW THREE IS TOLD: it holds a picture for up to date while its own record's version is texture.version (Textures.updateTexture). With source.dataReady
 // false, initTexture makes the card's texture, writes nothing and notes the version; the bands then go into backend.get(texture).texture, and the first
@@ -42,6 +43,7 @@ export function piecesOf(format, levels, budget = BUDGET) {
 function bandsOf(t) {
   if (t.internalFormat || t.isCompressedArrayTexture || t.isCompressedCubeTexture) return null;
   if (t.isCompressedTexture) return BC[t.format] && t.mipmaps.length ? { format: BC[t.format], levels: t.mipmaps.slice() } : null;
+  if (typeof ImageBitmap !== 'undefined' && t.image instanceof ImageBitmap && !t.mipmaps.length && t.format === RGBA && t.type === BYTES && !t.flipY) return { format: 'rgba8', levels: [{ width: t.image.width, height: t.image.height }], image: t.image };
   if (t.isDataTexture && t.format === RGBA && t.type === BYTES && !t.flipY) return { format: 'rgba8', levels: t.mipmaps.length ? t.mipmaps.slice() : [t.image] };
   return null;
 }
@@ -60,9 +62,9 @@ export function createSender({ renderer, frame, budget = BUDGET } = {}) {
     const gpu = !!renderer.backend.isWebGPUBackend, b = gpu ? bandsOf(t) : null;
     if (!b) { const i = t.image || {}; job.pieces = [{ bytes: gpu ? (i.width || 1) * (i.height || 1) * (i.depth || 1) * 4 : Infinity }]; return; }   // (Infinity: a frame of its own)
     const pieces = piecesOf(b.format, b.levels, budget), ends = b.levels.map(() => 0); for (const p of pieces) ends[p.level] = p.from + p.bytes;
-    b.levels.forEach((l, k) => { if (!ArrayBuffer.isView(l.data) || l.data.byteLength < ends[k]) throw new Error(`WORLD_UPLOAD: ${name}, level ${k}: ${l.data ? l.data.byteLength : 'no'} bytes, needs ${ends[k]}`); });
+    if (!b.image) b.levels.forEach((l, k) => { if (!ArrayBuffer.isView(l.data) || l.data.byteLength < ends[k]) throw new Error(`WORLD_UPLOAD: ${name}, level ${k}: ${l.data ? l.data.byteLength : 'no'} bytes, needs ${ends[k]}`); });
     if (!pieces.length) throw new Error(`WORLD_UPLOAD: ${name} has no size`);
-    job.levels = b.levels; job.pieces = pieces;
+    job.levels = b.levels; job.pieces = pieces; job.image = b.image || null;
     job.mips = !t.isCompressedTexture && t.generateMipmaps === true && !t.mipmaps.length && t.mipmapsAutoUpdate === true;   // three's own rule for making them
   }
   // three's record made and the card's texture with it, empty when the bands follow. False: three had this version already, so there is nothing to send
@@ -78,13 +80,14 @@ export function createSender({ renderer, frame, budget = BUDGET } = {}) {
     return (job.mine = fresh);
   }
   function write(job, p) {
+    if (job.image) { renderer.backend.device.queue.copyExternalImageToTexture({ source: job.image, origin: { x: 0, y: p.y } }, { texture: job.card, mipLevel: 0, origin: { x: 0, y: p.y, z: 0 }, premultipliedAlpha: job.t.premultiplyAlpha === true }, { width: p.width, height: p.height, depthOrArrayLayers: 1 }); return; }
     const d = job.levels[p.level].data;
     renderer.backend.device.queue.writeTexture({ texture: job.card, mipLevel: p.level, origin: { x: 0, y: p.y, z: 0 } }, new Uint8Array(d.buffer, d.byteOffset + p.from, p.bytes),
       { offset: 0, bytesPerRow: p.bytesPerRow, rowsPerImage: p.rowsPerImage }, { width: p.width, height: p.height, depthOrArrayLayers: 1 });
   }
   function finish(job) {
     if (job.mine) { if (job.mips) renderer.backend.generateMipmaps(job.t); if (job.t.onUpdate) job.t.onUpdate(job.t); }
-    job.whole = true; job.levels = job.pieces = null;
+    job.whole = true; job.levels = job.pieces = job.image = null;
     for (const a of [...job.asks]) if (a.jobs.every((j) => j.whole)) settle(a, 'whole');
   }
 

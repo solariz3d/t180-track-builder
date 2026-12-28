@@ -16,7 +16,7 @@
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { modelNormalMatrix, modelWorldMatrixInverse, materialEnvIntensity, materialEnvRotation } from '../../vendor/three/build/three.tsl.js';
 
-export const SWEEP = 16, WRITE = 12;   // frames in which each thing has gone the plain way once; bundles written down in one frame at the most
+export const SWEEP = 16, WRITE = 12, WRITE_MS = 0.4;   // frames in which each thing has gone the plain way once; things looked at for the first time in one frame at the most, and ms of it after which no other is begun
 const HOOK = THREE.Object3D.prototype.onBeforeRender, AFTER = THREE.Object3D.prototype.onAfterRender;
 const OF_PLACE = new Set(['worldMatrix', 'position', 'scale', 'direction', 'radius']), VALUE = { none: 1, frame: 1, render: 1 };
 
@@ -45,7 +45,7 @@ export function sourceOf(n, turns = NONE) {
 }
 
 export function createReplay({ renderer, scene, camera, pass }) {
-  const B = renderer.backend, plain = renderer._renderObjects; let on = true, frame = 0, writes = 0, drawer = null, key = null, seenFrame = -1, aside = -1;
+  const B = renderer.backend, plain = renderer._renderObjects; let on = true, frame = 0, writes = 0, spent = 0, drawer = null, key = null, seenFrame = -1, aside = -1;
   const recs = new Map(), kins = new WeakMap(), values = new Map(), mats = new Map(), pics = new Map(), n = { played: 0, sent: 0, unknown: 0, told: 0, drawn: 0, plain: 0, written: 0, calls: 0 }; let last = { ...n };   // object -> its records; a shader's make-up; the page's numbers; the materials' numbers; the pictures
   const whys = new Map(), no = (why) => { whys.set(why, (whys.get(why) || 0) + 1); return null; };
   const N = () => renderer._nodes, nodeFrame = (ro) => N().getNodeFrameForRender(ro);
@@ -90,7 +90,7 @@ export function createReplay({ renderer, scene, camera, pass }) {
   const send = (r) => { const ro = r.ro; renderer._geometries.updateForRender(ro); N().updateForRender(ro); renderer._bindings.updateForRender(ro); };
 
   // at the beginning of the picture: the numbers and pictures that many things share, each looked at once
-  const look = (lightsNode) => { frame++; writes = 0; last = { ...n }; for (const k in n) n[k] = 0;
+  const look = (lightsNode) => { frame++; writes = spent = 0; last = { ...n }; for (const k in n) n[k] = 0;
     const k = `${N().getCacheKey(scene, lightsNode)} ${renderer.contextNode ? renderer.contextNode.id + ':' + renderer.contextNode.version : ''} ${renderer.toneMapping} ${renderer._currentRenderContext.id}`; if (k !== key) { dropAll(); key = k; }
     for (const p of [...pics.values()]) if (p.t.version !== p.version || B.get(p.t).texture !== p.card) for (const r of [...p.of]) drop(r);
     for (const v of values.values()) { if (typeOf(v.node) !== 'none') { nodeFrame(v.rep).updateNode(v.node); } if (another(v.was, v.node.value)) for (const r of v.of) r.stale = true; }
@@ -107,7 +107,7 @@ export function createReplay({ renderer, scene, camera, pass }) {
   const one = [null];
   const draws = (list, lightsNode, passId) => { const byHand = (item) => { flush(); one[0] = item; plain.call(renderer, one, camera, scene, lightsNode, passId); n.plain++; };
     for (let i = 0; i < list.length; i++) { const item = list[i], o = item.object, l = recs.get(o); let r = null; if (l) for (const x of l) if (x.material === item.material && x.group === item.group) { r = x; break; }
-      if (!r) { byHand(item); if (writes < WRITE && refused.get(o) !== item.material) { writes++; if (!recordOf(item, lightsNode)) later(o, item.material); } continue; }
+      if (!r) { byHand(item); if (writes < WRITE && spent < WRITE_MS && refused.get(o) !== item.material) { writes++; const t = performance.now(); if (!recordOf(item, lightsNode)) later(o, item.material); spent += performance.now() - t; } continue; }
       if (r.turn === frame % SWEEP || !stands(r)) { const was = r.groups.slice(), pipe = r.pipe, vertex = r.vertex; byHand(item); if (r.gone) continue; if (r.geometry !== o.geometry || r.shadow !== o.receiveShadow) { drop(r); continue; } if (r.own.some(([t, v]) => t.value !== v)) { drop(r); continue; } stamp(r); if (pipe !== r.pipe || vertex !== r.vertex || was.some((x, k) => x !== r.groups[k])) r.bundle = null; continue; }
       shared(r); if (r.mat) worn(r.mat); const ro = r.ro; if (r.hooked) { o.onBeforeRender(renderer, scene, camera, r.geometry, r.material, r.group); if (!stands(r)) { byHand(item); if (!r.gone) drop(r); continue; } }
       if (r.stale || r.always || moved(r)) { if (r.always) n.unknown++; else if (r.stale) n.told++; send(r); if (!stands(r)) { byHand(item); if (!r.gone) drop(r); continue; } stamp(r); n.sent++; }
