@@ -225,7 +225,7 @@ function shapeOf({ THIN }, g, d) {
   const own = g.attributes.aNor, N = g.attributes.normal || (own && own.itemSize === 4 && own.count === nv ? own : null), made = !N, nor = made ? facesOf(pos, ix) : read(N, 3);   // aNor, four numbers a point: the land's own, large and small (outside/landsmall.js): with ones worked out here a tile's edge would lean toward its skirt
   let uv;
   if (g.attributes.uv) uv = read(g.attributes.uv, 2); else { uv = new Float32Array(nv * 2); for (let i = 0; i < nv; i++) { const [nx, ny, nz] = [nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]], [x, y, z] = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]], [ax, ay, az] = [nx, ny, nz].map(Math.abs); uv.set(ay >= ax && ay >= az ? [x, -z] : ax >= az ? [-z * Math.sign(nx), y] : [x * Math.sign(nz), y], 2 * i); } }   // in metres, laid on from six sides, as kit/place.js geo() does
-  const s = { pos, nor, uv, ix, tris: ix.length / 3, made, wood: g.userData.wood || 0 }; if (g.attributes.aLap && g.attributes.aWear) { s.lap = read(g.attributes.aLap, 4); s.wear = read(g.attributes.aWear, 4); } if (g.attributes.tone && g.attributes.color) { s.homeL = read(g.attributes.color, 4); s.homeT = read(g.attributes.tone, 4); } else if (g.attributes.aLot && g.attributes.color) { s.homeL = read(g.attributes.color, 4); s.homeT = read(g.attributes.aLot, 4); } kept.set(k, s); return s;
+  const s = { pos, nor, uv, ix, tris: ix.length / 3, made, wood: g.userData.wood || 0, ...(g.userData.copies ? { copies: g.userData.copies } : {}) }; if (g.attributes.aLap && g.attributes.aWear) { s.lap = read(g.attributes.aLap, 4); s.wear = read(g.attributes.aWear, 4); } if (g.attributes.tone && g.attributes.color) { s.homeL = read(g.attributes.color, 4); s.homeT = read(g.attributes.tone, 4); } else if (g.attributes.aLot && g.attributes.color) { s.homeL = read(g.attributes.color, 4); s.homeT = read(g.attributes.aLot, 4); } kept.set(k, s); return s;
 }
 function cross(p, a, b, c) { const x1 = p[b] - p[a], y1 = p[b + 1] - p[a + 1], z1 = p[b + 2] - p[a + 2], x2 = p[c] - p[a], y2 = p[c + 1] - p[a + 1], z2 = p[c + 2] - p[a + 2]; return [y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2]; }
 function facesOf(pos, ix) { const n = new Float32Array(pos.length); for (let t = 0; t < ix.length; t += 3) { const q = cross(pos, 3 * ix[t], 3 * ix[t + 1], 3 * ix[t + 2]); for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) n[3 * ix[t + k] + c] += q[c]; } return n; }
@@ -249,9 +249,10 @@ function woodOf({ shape, runs, ...d }) {
   for (const r of runs) { const farm = (r.is || r.key).replace(/\+.*/, '') === 'farm-leaf', isWood = (t) => t < shape.wood || (farm && shape.uv[2 * shape.ix[3 * t]] <= -1); if (!shape.wood && !farm) { out.push(r); continue; } const all = r.pick || Array.from({ length: shape.tris }, (_, t) => t), stem = all.filter(isWood); if (!stem.length) out.push(r); else { out.push({ ...r, pick: stem, wood: true }); if (stem.length < all.length) out.push({ ...r, pick: all.filter((t) => !isWood(t)) }); } }
   return { ...d, shape, runs: out };
 }
-function piecesOf(draws) {
+// stands: with it each piece that stands more than once says so: { at: its matrices, nv: points a copy, local: the points of one in its own frame } (worldshapes.js). Its copies lie one after the other
+function piecesOf(draws, { stands = false } = {}) {
   const out = [];
-  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear, homeL, homeT, hue }, runs, what, both, clear, sheet, order, leafy, reach, mark, told } of draws.map(woodOf)) for (const { at, pick, key, is, leafCut, wood, made: own, print, proud = 0, lit } of runs) {
+  for (const { shape: { pos, nor, uv, ix, tris, made, lap, wear, homeL, homeT, hue, copies }, runs, what, both, clear, sheet, order, leafy, reach, mark, told } of draws.map(woodOf)) for (const { at, pick, key, is, leafCut, wood, made: own, print, proud = 0, lit } of runs) {
     // only the points this run uses
     const nt = pick ? pick.length : tris, id = new Map(), local = new Uint32Array(nt * 3); for (let i = 0; i < nt * 3; i++) { const v = ix[pick ? 3 * pick[(i / 3) | 0] + i % 3 : i]; let k = id.get(v); if (k === undefined) id.set(v, k = id.size); local[i] = k; }
     const vs = [...id.keys()], nv = vs.length, n = at.length, positions = new Float32Array(3 * nv * n), normals = new Float32Array(3 * nv * n), uvs = new Float32Array(2 * nv * n), indices = new Uint32Array(3 * nt * n);
@@ -265,8 +266,21 @@ function piecesOf(draws) {
     if (print) { for (let i = 0; i < uvs.length; i += 2) uvs.set(print.uv(uvs[i], uvs[i + 1]), i); if (proud) for (let i = 0; i < positions.length; i++) positions[i] += normals[i] * proud; }
     const four = (a) => { const o = new Float32Array(4 * nv * n); for (let j = 0; j < n; j++) vs.forEach((v, i) => { for (let k = 0; k < 4; k++) o[4 * (j * nv + i) + k] = a[4 * v + k]; }); return o; };
     if (both && made) for (let i = 0; i < normals.length; i += 3) if (normals[i + 1] < 0) for (let k = 0; k < 3; k++) normals[i + k] *= -1;
-    out.push({ positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet: sheet && !print, order, leafy, ...(reach ? { reach } : {}), ...(wood ? { wood } : {}), ...(print ? { print } : {}), ...(lit ? { lit } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(homeL ? { homeL: four(homeL), homeT: four(homeT) } : {}), ...(hue ? { hue: four(hue) } : {}), ...(mark ? { mark, told: told && four(told) } : {}), ...(leafCut === undefined ? {} : { leafCut }), ...(own ? { made: own } : {}) }); }
+    const piece = { positions, normals, uvs, indices, materialKey: key, is, what, both, clear, sheet: sheet && !print, order, leafy, ...(reach ? { reach } : {}), ...(wood ? { wood } : {}), ...(print ? { print } : {}), ...(lit ? { lit } : {}), ...(lap ? { lap: four(lap), wear: four(wear) } : {}), ...(homeL ? { homeL: four(homeL), homeT: four(homeT) } : {}), ...(hue ? { hue: four(hue) } : {}), ...(mark ? { mark, told: told && four(told) } : {}), ...(leafCut === undefined ? {} : { leafCut }), ...(own ? { made: own } : {}), ...(stands && (n > 1 || own) ? { stands: { at, nv, local: Float32Array.from({ length: 3 * nv }, (_, i) => pos[3 * vs[(i / 3) | 0] + i % 3]) } } : {}) }; out.push(...(stands && n === 1 && copies && !own ? relisted(piece, vs, copies, at[0]) : [piece])); }
   return out;
+}
+
+// a piece the kit joined from many copies (kit/pack.js joinRows), told apart again: those of one shape as one piece that says where they stand, and what is left
+function relisted(p, vs, copies, world) {
+  const from = [0]; for (const c of copies) from.push(from[from.length - 1] + c.of.attributes.position.count); const copyOf = (v) => { let a = 0, b = copies.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (from[m] <= v) a = m; else b = m - 1; } return a; };
+  const I = p.indices, own = new Map(); for (let t = 0; t < I.length; t += 3) { const k = copyOf(vs[I[t]]); if (!own.has(k)) own.set(k, []); own.get(k).push(t); }
+  const alike = new Map(); for (const [k, list] of own) { const { of } = copies[k]; if (!alike.has(of)) alike.set(of, new Map()); const h = list.map((t) => `${vs[I[t]] - from[k]},${vs[I[t + 1]] - from[k]},${vs[I[t + 2]] - from[k]}`).join(); if (!alike.get(of).has(h)) alike.get(of).set(h, []); alike.get(of).get(h).push([k, list]); }
+  const out = [], rest = [], more = ['lap', 'wear', 'homeL', 'homeT', 'hue', 'told'].filter((k) => p[k]);
+  for (const [of, by] of alike) for (const same of by.values()) { if (same.length < 2) { for (const [, l] of same) for (const t of l) rest.push(t); continue; }
+    const n = same.length, nt = same[0][1].length, [k0, l0] = same[0], ids = new Map(); for (const t of l0) for (let c = 0; c < 3; c++) { const v = vs[I[t + c]] - from[k0]; if (!ids.has(v)) ids.set(v, ids.size); } const nv = ids.size, indices = new Uint32Array(3 * nt * n), pick = new Uint32Array(nv * n);
+    same.forEach(([k, l], j) => l.forEach((t, i) => { for (let c = 0; c < 3; c++) { const q = I[t + c], id = ids.get(vs[q] - from[k]); indices[3 * (j * nt + i) + c] = j * nv + id; pick[j * nv + id] = q; } })); const take = (a, w) => { const o = new Float32Array(w * pick.length); for (let i = 0; i < pick.length; i++) for (let c = 0; c < w; c++) o[w * i + c] = a[w * pick[i] + c]; return o; }, P = of.attributes.position, local = new Float32Array(3 * nv); for (const [v, id] of ids) local.set([P.getX(v), P.getY(v), P.getZ(v)], 3 * id);
+    out.push({ ...p, positions: take(p.positions, 3), normals: take(p.normals, 3), uvs: take(p.uvs, 2), indices, ...Object.fromEntries(more.map((k) => [k, take(p[k], 4)])), stands: { at: same.map(([k]) => copies[k].M.clone().premultiply(world)), nv, local } }); }
+  if (rest.length) out.push({ ...p, indices: Uint32Array.from(rest.sort((a, b) => a - b).flatMap((t) => [I[t], I[t + 1], I[t + 2]])) }); return out;
 }
 
 async function openPlace(name, opts = {}) { const { near, far, ...r } = await build(name, opts); return { ...r, near: piecesOf(near), far: piecesOf(far) }; }

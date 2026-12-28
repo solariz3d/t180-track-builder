@@ -8,6 +8,7 @@
 const FEWER = 4, NEAR = 12, LOSS = 0.25, THING = 4.5, CARD = 8, LEAF = 3, OWN = ['lap', 'wear', 'homeL', 'homeT', 'hue'];   // OWN: what a point carries, four numbers each. NEAR: m, the square in which small things are counted together. CARD: a thing of no more triangles is no dearer than a card. LEAF: m, what is a small one among leaves
 
 function coarser(p, { cell = 0.6, crowd = p.leafy || p.leafCut !== undefined ? LEAF : 1.5 } = {}) {
+  if (p.stands) p = { ...p, stands: undefined };   // (what comes out is no longer a list of copies)
   const { positions: P, normals: N, indices: I } = p, n = P.length / 3, nt = I.length / 3; if (!(cell > 0)) throw new Error('worldcoarse: a cell needs a size');
   if (!nt) return null;
   // which points hang together: by a triangle, or by lying at the same place
