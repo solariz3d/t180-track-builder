@@ -1,6 +1,6 @@
 // light.js: ONE HOUR OF THE HUB'S LIGHT, worked out for the game. The hub's own numbers (outside/sky.js, outside/land.js, themes/daylight.js), none made up here.
 //
-//   openLight(land, { date })  -> { toSun, height, open(x, z), lit(x, y, z), bounce(p, n), dark(p, far) }
+//   openLight(land, { date })  -> { toSun, height, open(x, z), lit(x, y, z), bounce(p, n), dark(p, far), ground(x, z) }
 //     open     how much of the sky a place sees, 0 to 1 (the land's own 20 m grid)
 //     lit      1 in the sun, 0 in the rock's shadow, for the hour
 //     bounce   what the painted colour is multiplied by there, r g b: the light thrown back by lit sand and lit rock, over the light the game itself gives, held under MOST, and with half of its own colour (HUE). The soft dark is NOT in it: the points carry that
@@ -22,6 +22,6 @@ async function openLight(land, { date = NOON } = {}) {
   const bounce = ([x, y, z], n) => { const s = open(x, z), l = lit(x, y, z), up = n[1] * 0.5 + 0.5, face = Math.max(0, n[0] * toSun[0] + n[1] * toSun[1] + n[2] * toSun[2]) * l;
     const full = [0, 1, 2].map((c) => { const sky = air.oAmb[c] * s, back = GROUND[c] * (sun[c] * Math.max(0, toSun[1]) * (SPILL + (1 - SPILL) * l) + sky) * (1 - up) + ROCK[c] * sun[c] * (1 - s), own = sky * up + sun[c] * face; return 1 + back / Math.max(own, 1e-3); }), top = Math.max(...full); return full.map((v) => Math.min(top, MOST) * (v / top) ** HUE); };
   const dark = ([x, , z], far = false) => { const s = open(x, z); return far ? Math.max(s, FAR_SUN) : s; };
-  return { toSun, height: day.elev, air, open, lit, bounce, dark };
+  return { toSun, height: day.elev, air, open, lit, bounce, dark, ground: (x, z) => land.at(x, z) };
 }
 module.exports = { openLight, NOON, GROUND, ROCK, SPILL, FAR_SUN };
