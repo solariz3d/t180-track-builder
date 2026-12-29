@@ -163,4 +163,4 @@ function lay(folder, { reach = null } = {}) {
 }
 function nearOnly(folder, reach) { const at = path.join(folder, INI), text = fs.readFileSync(at, 'utf8'), plain = without(text); if (plain !== text) put(at, plain); if (!reach) return null; const rule = ruleOf(folder); put(at, withBlock(wornNotNamed(plain, rule), blockOf(rule, rule.stream, reach))); return rule; }
 
-module.exports = { ruleOf, blockOf, nearOf, twin, copyOf, lay, nearOnly, readModel, filterOf, without, MOST, REACH, BEFORE };
+module.exports = { ruleOf, blockOf, nearOf, twin, copyOf, lay, nearOnly, readModel, filterOf, without, wornNotNamed, MOST, REACH, BEFORE };
