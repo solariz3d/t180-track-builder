@@ -48,7 +48,7 @@ function layOn(S, design, lie, { font = null, pictures = null } = {}) {
     return { L, G, on, got, inside: (x, y) => { const q = back(G, x, y); return Math.abs(q[0]) <= w / 2 && Math.abs(q[1]) <= h / 2; } };
   };
   const first = one(false), sides = [first]; if (lie.mirror && !crosses(first.got, lie.at[0])) sides.push(one(true)); out.sides = sides.length;
-  Object.assign(out, S.pulled(first.L, first.inside), measured(S, first, w, h)); out.mid = first.on.at;
+  Object.assign(out, S.pulled(first.L, first.inside), measured(first, w, h)); out.mid = first.on.at;
   out.frame = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => corner(S, first, a * w / 2, b * h / 2));
   // all of one sheet that is of one colour is one part
   for (let i = 0, j; i < plan.length; i = j) { const p = plan[i]; for (j = i + 1; j < plan.length && plan[j].level === p.level;) j++; const list = sides.flatMap((q) => q.got.slice(i, j)), n = list.reduce((k, g) => k + g.positions.length, 0), join = (what, per) => { const o = new Float32Array(n / 3 * per); let at = 0; for (const g of list) { o.set(g[what], at); at += g[what].length; } return o; }; if (!n) continue;
@@ -69,7 +69,12 @@ function planned(all, font, pictures, out) {
 const back = (T, x, y) => { const D = T[0] * T[3] - T[1] * T[2], a = x - T[4], b = y - T[5]; return [(T[3] * a - T[2] * b) / D, (T[0] * b - T[1] * a) / D]; };
 /** Does it lie across the car's middle? Then the car shows it once, whatever was asked. */
 const crosses = (got, x) => Math.abs(x) < 0.002 || got.some((g) => { for (let i = 0; i < g.positions.length; i += 3) if (g.positions[i] * Math.sign(x) < -0.002) return true; return false; });
-function measured(S, q, w, h) { let on = 0, two = 0; const N = 24; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = put(q.G, ((i + 0.5) / N - 0.5) * w, ((j + 0.5) / N - 0.5) * h), n = S.under(q.L, p[0], p[1]).length; if (n) on++; if (n > 1) two++; } return { covered: on / N / N, twice: on ? two / on : 0 }; }
+function measured({ L, G }, w, h) {   // by 24 x 24 spots of it: how many triangles of the car each is on
+  const N = 24, n = new Uint8Array(N * N), x = new Float64Array(L.x.length), y = new Float64Array(x.length); for (let i = 0; i < x.length; i++) { const p = back(G, L.x[i], L.y[i]); x[i] = (p[0] / w + 0.5) * N - 0.5; y[i] = (p[1] / h + 0.5) * N - 0.5; }
+  for (let t = 0; t < 3 * L.n; t += 3) { const a = L.C[t], b = L.C[t + 1], c = L.C[t + 2], D = (x[b] - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (y[b] - y[a]); if (Math.abs(D) < 1e-12) continue; const x0 = Math.max(0, Math.ceil(Math.min(x[a], x[b], x[c]))), x1 = Math.min(N - 1, Math.floor(Math.max(x[a], x[b], x[c]))), y0 = Math.max(0, Math.ceil(Math.min(y[a], y[b], y[c]))), y1 = Math.min(N - 1, Math.floor(Math.max(y[a], y[b], y[c])));
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const s = ((i - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (j - y[a])) / D, r = ((x[b] - x[a]) * (j - y[a]) - (i - x[a]) * (y[b] - y[a])) / D; if (s >= 0 && r >= 0 && s + r < 1 && n[j * N + i] < 9) n[j * N + i]++; } }
+  let on = 0, two = 0; for (const v of n) { if (v) on++; if (v > 1) two++; } return { covered: on / N / N, twice: on ? two / on : 0 };
+}
 /** A corner of the graphic on the car; where the body ends before it, as far as the body goes and on from there in its direction. */
 function corner(S, q, x, y) {
   const p = put(q.G, x, y), hit = S.spot(q.L, p[0], p[1]); if (hit) return hit; let k = 1; for (let i = 1; i <= 16; i++) { k = 1 - i / 16; if (S.spot(q.L, p[0] * k, p[1] * k)) break; }

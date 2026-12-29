@@ -21,7 +21,7 @@ export function createLaying({ groups }) {
     const laid = ready.then(() => ask('lay', { design: d, lie })).then(async (l) => { for (const k in l.pictures) l.pictures[k] = await pictures.get(l.pictures[k]); return l; }), mine = last = { key, laid }; laid.catch(() => { if (last === mine) last = null; }); return laid;
   }
   let want = null, busy = false;
-  async function run() { if (busy) return; busy = true; try { while (want) { const w = want; want = null; const settle = (how, v) => { if (want) want.who.push(...w.who); else for (const q of w.who) q[how](v); }; try { settle('res', await lay(w.design, w.lie)); } catch (e) { settle('rej', e); } } } finally { busy = false; } }
+  async function run() { if (busy) return; busy = true; try { while (want) { const w = want; want = null; const settle = (how, v) => { for (const q of w.who) q[how](v); }; try { settle('res', await lay(w.design, w.lie)); } catch (e) { settle('rej', e); } } } finally { busy = false; } }
   const newest = (design, lie) => new Promise((res, rej) => { want = { design, lie, who: [...(want ? want.who : []), { res, rej }] }; run(); });
   const ready = Promise.all([ask('car', { groups }), window.loadCjs('src/paint/wrap.js', textOf)]).then(([{ sight }, W]) => { eyes = W.looking(sight); return eyes; }); ready.catch(() => {});
   return { ready, sight: () => eyes, lay, newest, sheet: (lie, w, h) => lay({ kind: 'picture', src: 'sheet', w, h }, lie), end() { gone = true; worker.terminate(); fail(new Error('Paint is closed')); } };
