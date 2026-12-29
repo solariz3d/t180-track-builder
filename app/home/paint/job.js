@@ -8,9 +8,9 @@
 //                                    -> { need: [{ name, width, height, blocks }] } BC7 pictures, which only the graphics card reads: open again with them decoded
 //                                    -> { takes, pictures, parts, state, pieces, base }
 //        parts: src/paint/parts.js's list. A LOOK in it, one material with one picture inside one part, is what takes a colour and a finish, and says here also: takes (a
-//        colour can go on it), shines (a finish can), full (the brightness of its picture that counts as the full colour), whole (its picture is one that designs lie on: a
-//        colour goes on it flat; elsewhere the look's own light and dark stay), tone (the middle colour of its picture, '#rrggbb', or null)
-//   job.hit(eye, dir)                what the pointer is on: { at, normal, paint, part, look, piece, picture, uv, far } or null; part and look are their keys
+//        colour can go on it), shines (a finish can), full (the brightness of its picture that counts as the full colour), whole (a colour goes on flat:
+//        its picture is one that designs lie on, or black all over, which would swallow any colour; elsewhere the look's own light and dark stay), tone (the middle colour of its picture, '#rrggbb', or null)
+//   job.hit(eye, dir)                what the pointer is on: { at, normal, paint, part, thing, look, piece, picture, uv, far } or null; part, thing and look are their keys
 //   job.pick(eye, dir)               the layer that is seen there, or null
 //   job.put({ design, spec, placement | view + hit + size, mirror, id })   a design laid on the car: a new layer, or layer `id` again
 //   job.change(id, values) order(id, above) remove(id) base(colour) part(looks' keys, { colour, finish }) undo() redo()
@@ -34,7 +34,7 @@ const { decodeImage } = require('../../../src/texture/image.js');
 const { carParts } = require('../../../src/paint/parts.js'), { writable } = require('../../../src/paint/skin/sections.js'), { crc32 } = require('../../../src/texture/png.js');
 const { readCar, shownPictures } = require('../world/kn5car.js'), { readDds, decodeBc } = require('../world/ddstex.js');
 
-const MAKERS = "Maker's paint", PAINT = /MultiMap/i, SIDE = 256, KEPT = 2;
+const MAKERS = "Maker's paint", PAINT = /MultiMap/i, SIDE = 256, KEPT = 2, BLACK = 2;
 const SMALL = { most: 1024, designs: 2048 };   // the longest side of a look's own small picture; with designs in it
 const FINISHES = ['gloss', 'matte', 'metallic', 'pearl', 'chrome'];
 const isDds = (b) => b.length > 4 && b[0] === 0x44 && b[1] === 0x44 && b[2] === 0x53 && b[3] === 0x20;
@@ -53,14 +53,14 @@ function pointsOf(name, bytes) {
 function fullOf({ rgba }) {
   const n = new Uint32Array(256); let all = 0; const step = Math.max(1, Math.floor(rgba.length / 4 / 65536)) * 4;
   for (let i = 0; i < rgba.length; i += step) { n[Math.round(lum(rgba[i], rgba[i + 1], rgba[i + 2]))]++; all++; }
-  let sum = 0; for (let v = 0; v < 256; v++) { sum += n[v]; if (sum >= all * 0.95) return Math.max(8, v); } return 255;
+  let sum = 0; for (let v = 0; v < 256; v++) { sum += n[v]; if (sum >= all * 0.95) return v > BLACK ? Math.max(8, v) : 0; } return 255;   // 0: black all over
 }
 /** The middle colour of a picture, from some 4096 of its points: what a look is shown by where it is one of several. */
 function toneOf({ rgba }) { const s = [0, 0, 0], step = 4 * Math.max(1, Math.floor(rgba.length / 4 / 4096)); let n = 0; for (let i = 0; i < rgba.length; i += step, n++) for (let c = 0; c < 3; c++) s[c] += rgba[i + c]; return hexOf(s.map((v) => v / n)); }
 /** A colour put on a part keeps the part's own light and dark. The page's shader does the same sum (world/painting.js). */
 function tinted({ width, height, rgba }, colour, full) {
   const c = hex(colour), out = new Uint8Array(rgba.length);
-  for (let i = 0; i < rgba.length; i += 4) { const k = Math.min(1, lum(rgba[i], rgba[i + 1], rgba[i + 2]) / full); out[i] = Math.round(c[0] * k); out[i + 1] = Math.round(c[1] * k); out[i + 2] = Math.round(c[2] * k); out[i + 3] = rgba[i + 3]; }
+  for (let i = 0; i < rgba.length; i += 4) { const k = full ? Math.min(1, lum(rgba[i], rgba[i + 1], rgba[i + 2]) / full) : 1; out[i] = Math.round(c[0] * k); out[i + 1] = Math.round(c[1] * k); out[i + 2] = Math.round(c[2] * k); out[i + 3] = rgba[i + 3]; }
   return { width, height, rgba: out };
 }
 /** As large as the painted picture is to be: each point as it was, so one flat colour stays that colour. */
@@ -152,7 +152,7 @@ function createJob() {
     const all = [...looks.values()]; for (const l of all) { l.takes = !!l.worn && (l.named || wearers(l.worn).length === 1); l.shines = l.named || all.filter((q) => q.material === l.material).length === 1; for (const n of l.pieces) of.set(`${l.material}|${n}`, l); }
     let t = 0; for (const m of shown) { t += m.indices.length / 3; ends.push([t, m.name, of.get(`${car.materials[m.material].name}|${m.name}`)]); }
   }
-  const partsNow = () => list.map((p) => ({ ...p, looks: p.looks.map((l) => { const q = looks.get(l.key); return { ...l, takes: q.takes, shines: q.shines, full: q.worn ? own.get(q.worn).full : 0, tone: q.worn ? own.get(q.worn).tone : null, whole: !!sheetOf(q.worn) }; }) }));
+  const partsNow = () => list.map((p) => ({ ...p, looks: p.looks.map((l) => { const q = looks.get(l.key); return { ...l, takes: q.takes, shines: q.shines, full: q.worn ? own.get(q.worn).full : 0, tone: q.worn ? own.get(q.worn).tone : null, whole: !!q.worn && (!!sheetOf(q.worn) || !own.get(q.worn).full) }; }) }));
   /** The pictures a colour can go on, each with its materials, in the order of the car's materials. */
   function worn() {
     const by = new Map(); car.materials.forEach((m, i) => { const all = shownPictures(m), one = all.find((s) => s.slot === 'txDetail') || all.find((s) => s.slot === 'txDiffuse'); if (!one || !own.has(one.texture.toLowerCase()) || !car.meshes.some((x) => x.visible && x.material === i)) return;
@@ -168,7 +168,7 @@ function createJob() {
   /** A kept job's colours and finishes on the looks this car has now. */
   function byLook(d) {
     let was; const all = [...looks.values()], stands = d.looks || {};
-    if (d.v === 1) { const body = bodyByPicture(); was = (l) => { const p = d.parts[l.worn] || {}; return { colour: (body.has(l.worn) && d.base) || p.colour, finish: p.finish }; }; }
+    if (d.v === 1) { const body = bodyByPicture(); was = (l) => { const p = d.parts[l.worn] || {}; return { colour: l.worn && !sheetOf(l.worn) && !fullOf(own.get(l.worn)) ? null : (body.has(l.worn) && d.base) || p.colour, finish: p.finish }; }; }
     else if (Object.keys(stands).length === all.length && all.every((l) => stands[l.key] && stands[l.key].join() === l.pieces.join())) return { kind: d.kind, v: KEPT, base: d.base, parts: d.parts };
     else {   // the pieces are told apart otherwise than when it was saved: a look takes what most of its pieces had
       const of = new Map(); for (const [key, pieces] of Object.entries(stands)) for (const n of pieces) of.set(n, key);
@@ -180,7 +180,7 @@ function createJob() {
   }
   const colourOf = (data, l) => (data.parts[l.key] || {}).colour || (l.body && data.base) || null, finishOf = (data, l) => (data.parts[l.key] || {}).finish || null;
   /** The one colour a picture itself is saved in: the body's where designs lie on it, else what all who wear it have. */
-  function colourIn(data, name) { const on = wearers(name); if (sheetOf(name)) return colourOf(data, on.find((l) => l.body) || on[0]); const c = colourOf(data, on[0]); return on.every((l) => colourOf(data, l) === c) ? c : null; }
+  function colourIn(data, name) { const on = wearers(name), body = sheetOf(name) && on.find((l) => l.body); if (body) return colourOf(data, body); const c = colourOf(data, on[0]); return on.every((l) => colourOf(data, l) === c) ? c : null; }
   function finishIn(data, material) { const on = [...looks.values()].filter((l) => l.material === material), f = finishOf(data, on[0]); return on.every((l) => finishOf(data, l) === f) ? f : null; }
 
   // ---- what stands, and what of the picture changed ----
@@ -206,7 +206,7 @@ function createJob() {
   }
 
   // ---- what the pointer is on ----
-  function hit(eye, dir) { const h = P.hitOf(L, eye, dir); if (!h) return null; let a = 0, b = ends.length - 1; while (a < b) { const m = (a + b) >> 1; if (h.triangle < ends[m][0]) b = m; else a = m + 1; } const [, piece, l] = ends[a]; return { ...h, paint: h.paint && !!maps[h.picture], part: l.part, look: l.key, piece }; }
+  function hit(eye, dir) { const h = P.hitOf(L, eye, dir); if (!h) return null; let a = 0, b = ends.length - 1; while (a < b) { const m = (a + b) >> 1; if (h.triangle < ends[m][0]) b = m; else a = m + 1; } const [, piece, l] = ends[a]; return { ...h, paint: h.paint && !!maps[h.picture], part: l.part, thing: l.thing, look: l.key, piece }; }
   function pick(eye, dir) {
     const h = hit(eye, dir); if (!h || !h.paint) return null; const s = sheets.find((q) => q.picture === h.picture), fr = (v, n) => Math.min(n - 1, Math.floor((v - Math.floor(v)) * n)), x = fr(h.uv[0], s.w), y = s.y + fr(h.uv[1], s.h), r = { x0: x, y0: y, x1: x + 1, y1: y + 1 };
     for (let i = ed.doc.layers.length - 1; i >= 0; i--) { const l = ed.doc.layers[i], d = l.data; if (!l.visible) continue;
