@@ -7,6 +7,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Graphics lie on a car as stickers of their own**, on any car, with a finish each: several can be merged into one row, taken apart again, put in order or made one picture, and each step is one step back. A saved skin takes them into the game as a small model beside it (`t180_stickers.kn5`; needs the Shaders Patch).
+  A skin saved with graphics does not open for painting in a hub from before this one; one without still does.
+- **A library of designs** for all cars (`app/home/paint/library.js`, `src-tauri/src/designs.rs`): only what is saved goes in, and what is removed goes to the Recycle Bin.
 - **One list of a car's parts, the same on every car** (`src/paint/parts.js`): Body, Wheels, Tyres, Brakes, Suspension, Steering wheel, Seat and cockpit, Glass, Lamps, Engine, Trim. Each piece is told by where it hangs in the car, then by its maker's names, then by where it lies.
   Until now a part in Paint was whatever shared one picture, so where a maker put one grey on the steering wheel and the tyres, the two were one part.
   Each part opens into the things a person would paint apart, with a word each: an engine into its turbine, pipes and exhausts, a wheel's surroundings into covers, hubs, caps and arms, a steering wheel into grips, centre, buttons and column.
@@ -77,6 +80,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- A black part with the Matte finish shone white in the sun in Assetto Corsa. A skin saved before gets the repair when it is saved again.
 - **Chrome and the other finishes mirror in Assetto Corsa.** The Shaders Patch reads from one of a material's pictures where it shines, and most of these cars' materials have none, so a chrome wheel was flat grey in the game. A skin brings a white
   one along now where the maker gave none. A skin saved before gets it when it is saved again.
 - **A colour taken off a painted skin is off in the next one saved.** The old picture came along with the rest of the skin it was made from.
