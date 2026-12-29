@@ -73,8 +73,9 @@ function filterOf(text) {
   return tests.length ? (n, m) => tests.some((t) => t(n, m)) : null;
 }
 
-// what the settings keep from being cut off at the far plane, by what it wears
-const uncutBy = (ini) => { const l = sectionsOf(ini).filter((s) => value(s, 'DISABLE_FAR_PLANE_CLIPPING') === '1' && value(s, 'MATERIALS')).map((s) => filterOf(value(s, 'MATERIALS').split(',').map((m) => `{ material:${m.trim()} }`).join(','))).filter(Boolean); return (m) => l.some((is) => is('', m)); };
+// what the settings say of a mesh by what it wears: not cut off at the far plane, throws no shade
+const wornWith = (key, says) => (ini) => { const l = sectionsOf(ini).filter((s) => value(s, key) === says && value(s, 'MATERIALS')).map((s) => filterOf(value(s, 'MATERIALS').split(',').map((m) => `{ material:${m.trim()} }`).join(','))).filter(Boolean); return (m) => l.some((is) => is('', m)); };
+const uncutBy = wornWith('DISABLE_FAR_PLANE_CLIPPING', '1'), shadelessBy = wornWith('CAST_SHADOWS', '0');
 
 // ---- the rule ----
 function ruleOf(folder) {
@@ -170,4 +171,4 @@ function lay(folder, { reach = null } = {}) {
 }
 function nearOnly(folder, reach) { const at = path.join(folder, INI), text = fs.readFileSync(at, 'utf8'), plain = without(text); if (plain !== text) put(at, plain); if (!reach) { fs.rmSync(path.join(folder, STRETCH), { force: true }); return null; } const rule = ruleOf(folder); put(path.join(folder, STRETCH), stretchOf()); put(at, withBlock(wornNotNamed(plain, rule), blockOf(rule, rule.stream, reach))); return rule; }
 
-module.exports = { ruleOf, blockOf, nearOf, twin, copyOf, lay, nearOnly, readModel, filterOf, uncutBy, without, wornNotNamed, MOST, BEFORE };
+module.exports = { ruleOf, blockOf, nearOf, twin, copyOf, lay, nearOnly, readModel, filterOf, uncutBy, shadelessBy, without, wornNotNamed, MOST, BEFORE };
