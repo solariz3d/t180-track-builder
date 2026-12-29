@@ -13,6 +13,8 @@ All notable changes to this project are recorded here. The format follows
   Its place, size and turn are numbers beside it, dragged by the track builder's own exact drag, typed, or changed with the keys R, S, W, E and the arrows. Ctrl and click takes several; the right button has a menu that says why a line cannot be used. The foot line says what the hand can do now.
   The brush goes down to 1 mm and paints on a clear sheet on the body, through a stencil too; a stroke is a graphic like any other. A picture can be pasted. Gone: See-through, and the line that said no design can lie on some cars. The wheel no longer sizes a graphic that is stuck on: it brings the eye nearer, as everywhere.
 - **A library of designs** for all cars (`app/home/paint/library.js`, `src-tauri/src/designs.rs`): only what is saved goes in, and what is removed goes to the Recycle Bin.
+- **A graphic is drawn on the car as a sheet of its own, sharp from a hand's breadth,** and the hub's parked cars wear it too. Before, it was painted into the body's picture, so it was only as sharp as that, and four cars could take none.
+- **A graphic is laid on the car like a sticker, and ripped off like one,** from the top, with its shadow and a soft sound from where it lies. Still where less motion is asked for.
 - **One list of a car's parts, the same on every car** (`src/paint/parts.js`): Body, Wheels, Tyres, Brakes, Suspension, Steering wheel, Seat and cockpit, Glass, Lamps, Engine, Trim. Each piece is told by where it hangs in the car, then by its maker's names, then by where it lies.
   Until now a part in Paint was whatever shared one picture, so where a maker put one grey on the steering wheel and the tyres, the two were one part.
   Each part opens into the things a person would paint apart, with a word each: an engine into its turbine, pipes and exhausts, a wheel's surroundings into covers, hubs, caps and arms, a steering wheel into grips, centre, buttons and column.
@@ -75,6 +77,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The wheel in Paint goes to what the pointer is on, down to 10 cm** (it was 3.2 m), so small work can be seen while it is made.
+- **The map takes about 2 GB less of the graphics card in Assetto Corsa** (`src/export/script/shapes.lua`). What stands many times (trees, tyre stacks, solar panels) was made all at once while the track loaded and hidden where it was far, and a hidden mesh takes as much as a shown one.
+  Now only what is near is made, a little before it is seen, and let go again behind you. A written map needs only its `extension/shapes.lua` replaced (`node tools/world-shapes.cjs <track folder>`).
 - **The hub no longer holds what stands beside every road before you go there.** Rails, walls, signs and loose stones near by lay in the hub's memory for all of its roads, over 400 MB, though the eye never comes near most of
   them. They are kept on this PC already; now a square of them is read as the eye comes within 150 m of needing it, and let go once it has been well away for ten seconds. Until it is there the square is drawn as from afar. Where
   nothing can be kept, or the copy turns out spoiled, all of it is worked out and held as before. The land's heights take half the room, to the same number, and shapes and pictures that nobody reads again go once the
