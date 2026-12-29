@@ -1,0 +1,6 @@
+The two sounds of a graphic on a car: cut from recordings given to the public domain by their makers (Creative Commons Zero 1.0, http://creativecommons.org/publicdomain/zero/1.0/), each licence read on its page on 2026-12-29. Taken from the site's own high quality previews (mp3).
+
+rip.wav     torn off: "SFX_STICKERRIPPER_fabric_13" by MrFossy, https://freesound.org/s/590317 (cloth torn off sticky vinyl), over "Painters Tape Peeling", https://freesound.org/s/383856
+film.wav    laid on: "Peeling Off Protective Film" by unfa, https://freesound.org/s/555695, from 16.02 s
+
+Changed here: cut to half a second, rumble and hiss taken off, let in and out softly, brought to one loudness (torn off -15 dB, laid on -27 dB at their loudest 50 ms). 48 kHz, 16 bit, one channel.

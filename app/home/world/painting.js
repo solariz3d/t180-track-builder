@@ -12,7 +12,7 @@
 //                   point(x, y) -> { at, n } | null            the body under a point of the window
 //                   held(design, lie, instead) -> its laid     the graphic in the hand; null lets go. instead: the laid one it is, which is not drawn meanwhile
 //                   lay(design, lie) -> laid                   the same sum with nothing shown; asked for what is in the hand, it is what is seen
-//                   stickers(list, feel)                       those laid on that changed: [{ id, order, parts, pictures, frame } | { id, gone: true }]
+//                   stickers(list, feel)                       those laid on that changed: [{ id, order, parts, pictures, frame } | { id, gone: true }]. feel: 'lay' the new ones are brought in and laid on, 'rip' those that are gone are torn off, 'both'; else at once
 //                   pickAt(x, y) -> id | null                  frameOf(id | 'held') -> its corners in the window, upper left first       frameAt(lie, w, h) -> the same for a lie alone
 //                   sheet(lie, w, h, canvas, finish)           a clear sheet laid on the body whose paint is that canvas (touch sends it); null takes it away       onSheet(x, y) -> [x, y] on it, 0 to 1
 //                   nearer(closer, x, y)                       the wheel: what is under the pointer stays under it       perPixel(at) -> metres a point of the window there
@@ -26,6 +26,7 @@ import { cutCar } from './carcut.js';
 import { createEye } from './painteye.js';   // the camera's sums, as near as a hand's breadth
 import { createLaying } from './laying.js';   // graphics laid on the body, off this thread
 import { createLaid } from './carstickers.js';   // and drawn
+import { shaded, readyShade } from './stickershade.js';   // the shadow of one that is on its way
 
 const STEEP = 0.12, FULLY = 0.22, NEAR = 0.01;   // src/paint/lay.js's: how far a surface may lean away
 const RAD = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -59,7 +60,8 @@ const graph = (() => {
     return sRGBTransferEOTF(out.clamp(0, 1));
   };
   const map = materialReference('map', 'texture'), under = materialReference('base', 'texture');
-  return { plain: vec4(pass(map.rgb), map.a), over: vec4(under.rgb.mul(mix(pass(map.rgb), vec3(1), under.a)), 1) };   // over: the paint lies in the detail picture, over a grey one (world.js PaintedMaterial)
+  const shade = shaded(positionGeometry, normalGeometry);   // of a graphic that is laid on or torn off just now
+  return { plain: vec4(pass(map.rgb).mul(shade), map.a), over: vec4(under.rgb.mul(mix(pass(map.rgb), vec3(1), under.a)).mul(shade), 1) };   // over: the paint lies in the detail picture, over a grey one (world.js PaintedMaterial)
 })();
 class DressedMaterial extends THREE.MeshPhysicalNodeMaterial {
   constructor(from) {
@@ -82,9 +84,9 @@ const WHITE = (() => { const t = dot1(KIND.designs, 255); t.colorSpace = THREE.S
 
 /**
  * createPainting(hooks) -> what the Paint mode holds while it is open.
- *   hooks: { renderer, camera, slot, body: a fresh whole car in the skin's own materials, which Paint cuts and stands in the slot in place of the hub's, stand, pictureOf(k) -> the kn5 name of material k's paint, reach(slot), compile(pairs), canvas, reduced(), keep(materials): takes what was worn here, for its shaders }
+ *   hooks: { renderer, camera, slot, body: a fresh whole car in the skin's own materials, which Paint cuts and stands in the slot in place of the hub's, stand, pictureOf(k) -> the kn5 name of material k's paint, reach(slot), compile(pairs), canvas, reduced(), sound(kind, at, wait): 'lay' or 'rip' heard at a place of the world, so many s from now, keep(materials): takes what was worn here, for its shaders }
  */
-export function createPainting({ renderer, camera, slot: sl, body, stand, pictureOf, reach, compile, canvas, reduced = () => false, keep = (mats) => { for (const m of mats) m.dispose(); }, ended }) {
+export function createPainting({ renderer, camera, slot: sl, body, stand, pictureOf, reach, compile, canvas, reduced = () => false, sound = () => {}, keep = (mats) => { for (const m of mats) m.dispose(); }, ended }) {
   const device = renderer.backend && renderer.backend.device; if (!device) throw new Error('Paint needs the graphics card in a way this machine did not give (WebGPU)');
   const sheets = new Map(), own = [], hubs = sl.placed; let open = true, off = null;
   const meshes = body.children.filter((m) => m.isMesh);
@@ -93,7 +95,8 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
   const of = (name) => mats.filter((m) => m.picture === name.toLowerCase());
   // ---- the graphics on it: laid by a worker, drawn here ----
   const laying = createLaying({ groups: meshes.map((m) => { const g = m.geometry, index = g.index.array; return { positions: g.attributes.position.array, normals: g.attributes.normal.array, indices: index, parts: (m.userData.parts || [{ name: '', i0: 0, ni: index.length }]).map((p) => ({ name: p.name, i0: p.i0, ni: p.ni })) }; }) });
-  const laid = createLaid({ renderer, shown: (mesh, yes) => { const i = sl.reach.indexOf(mesh); if (yes && i < 0) sl.reach.push(mesh); else if (!yes && i >= 0) sl.reach.splice(i, 1); if (yes) reach(sl); } }); laid.group.position.copy(body.position); laid.group.quaternion.copy(body.quaternion); laid.group.scale.copy(body.scale); compile(laid.pairs()).catch(() => {});
+  const laid = createLaid({ renderer, body: { hit: (eye, dir) => { const s = laying.sight(); return s && s.hit(eye, dir); }, up: () => V.up, eye: () => V.eye, floor: () => stand - body.position.y, still: reduced, scene: () => { let o = sl.sg; while (o.parent) o = o.parent; return o; },
+    sound: (kind, at, wait) => sound(kind, inWorld(at, new THREE.Vector3()).toArray(), wait) }, shown: (mesh, yes) => { const i = sl.reach.indexOf(mesh); if (yes && i < 0) sl.reach.push(mesh); else if (!yes && i >= 0) sl.reach.splice(i, 1); if (yes) reach(sl); } }); laid.group.position.copy(body.position); laid.group.quaternion.copy(body.quaternion); laid.group.scale.copy(body.scale); compile(laid.pairs()).then(() => (open ? readyShade(renderer) : null)).catch(() => {});
 
   // ---- the designs' pictures: made empty on the card, and written a square at a time ----
   function makeSheet({ name, w, h }) {
@@ -114,12 +117,12 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
   // the car turns its nose a little past the eye as it comes in, by the shorter way: its flank and its front are both to be painted from there
   const nose = sl.sg.rotation.y + sl.angle + (sl.size && sl.size.fwd < 0 ? Math.PI : 0), short = (a) => Math.atan2(Math.sin(a), Math.cos(a)), byLeft = short(bearing - EYE.turned * RAD - nose), byRight = short(bearing + EYE.turned * RAD - nose);
   const E = createEye({ middle: [-low.x, stand + EYE.target - low.y, -low.z], bearing: bearing - sl.sg.rotation.y, pitch: EYE.pitch, dist: EYE.dist, angle: sl.angle, far: EYE.far, up: EYE.up, down: EYE.down, wheel: EYE.wheel }); E.goal.angle += Math.abs(byLeft) < Math.abs(byRight) ? byLeft : byRight; laying.ready.then((s) => { E.sight = s; }, () => {});
-  let since = 0, way = 'in'; const V = { eye: [0, 0, 0], right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1], t: 1, w: 1, h: 1 };
+  let since = 0, way = 'in', passed = 0; const V = { eye: [0, 0, 0], right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1], t: 1, w: 1, h: 1 };
   const TURN = new THREE.Matrix4(), inWorld = (p, v) => v.set(p[0] + low.x, p[1] + low.y, p[2] + low.z).applyMatrix4(TURN).add(c);
   const now = new THREE.Vector3(), at = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Vector3(), ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
   function frame(dt, hub) {   // hub: { eye, target } the hub's own camera this frame; -> where the camera is
     const slow = reduced(); TURN.makeRotationY(sl.sg.rotation.y + sl.angle); inWorld(E.eyeOf(E.now), now); now.y = Math.max(stand + 0.05, now.y); inWorld(E.now.at, at);
-    since += dt * 1000; const ms = way === 'in' ? EYE.glide : EYE.back, u = slow || from.far ? 1 : clamp(since / ms, 0, 1), e = ease(u);
+    since += dt * 1000; passed = dt; const ms = way === 'in' ? EYE.glide : EYE.back, u = slow || from.far ? 1 : clamp(since / ms, 0, 1), e = ease(u);
     if (way === 'in' && u < 1) { now.lerpVectors(from.eye, now, e); at.lerpVectors(from.target, at, e); }
     if (way === 'out') { now.lerp(hub.eye, e); at.lerp(hub.target, e); if (u >= 1) { way = 'done'; const f = off; off = null; if (f) f(); } }
     return { eye: now.toArray(), target: at.toArray() };
@@ -130,7 +133,7 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
   function look() {
     const g = sl.placed; g.updateWorldMatrix(true, false); camera.updateMatrixWorld(); M.copy(g.matrixWorld).invert(); const e = camera.matrixWorld.elements;
     const dir = (x, y, z) => q.set(x, y, z).transformDirection(M).toArray(); V.eye = q.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(M).toArray(); V.right = dir(e[0], e[1], e[2]); V.up = dir(e[4], e[5], e[6]); V.forward = dir(-e[8], -e[9], -e[10]);
-    V.t = Math.tan(camera.fov * RAD / 2); V.w = canvas.clientWidth || 1; V.h = canvas.clientHeight || 1;
+    V.t = Math.tan(camera.fov * RAD / 2); V.w = canvas.clientWidth || 1; V.h = canvas.clientHeight || 1; laid.step(passed); passed = 0;
   }
   const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   look();
@@ -194,7 +197,7 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
     point(x, y) { const s = laying.sight(), h = s && s.hit(V.eye, api.ray(x, y)); return h ? { at: h.at, n: h.n, far: h.far } : null; },
     lay: (design, lie) => laying.lay(design, lie),
     held(design, lie, instead = null) { const mine = ++holds; if (!design) { dropped = mine; laid.held(null); return Promise.resolve(null); } return laying.newest(design, lie).then((l) => { if (open && mine > dropped) laid.held(l, instead); return l; }); },
-    stickers(list, feel) { void feel; if (open) laid.put(list); },
+    stickers(list, feel) { if (!open) return; if (feel === 'lay' || feel === 'both') dropped = ++holds; laid.put(list, feel); },
     pickAt(x, y) { const s = laying.sight(), d = api.ray(x, y), h = s && s.hit(V.eye, d); return laid.idAt(V.eye, d, h ? h.far + 0.012 : Infinity); },
     frameOf(id) { const s = id === 'held' ? laid.inHand() : laid.of(id); return s && s.frame ? s.frame.map((p) => api.spot(p)) : null; },
     /** A lie's corners by its middle and its directions alone, on the body where the body is. */
@@ -208,7 +211,7 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
     spot(p) { const d = add(p, V.eye, -1), z = dot3(d, V.forward); return [(dot3(d, V.right) / z / (V.t * V.w / V.h) + 1) / 2 * V.w, (1 - dot3(d, V.up) / z / V.t) / 2 * V.h]; },
     /** The next frame as a JPEG of this size, from its middle. */
     async shot(width, height) {
-      const c2 = document.createElement('canvas'); c2.width = width; c2.height = height; const was = H.opacity.value; H.opacity.value = 0; dropped = ++holds; laid.held(null); api.glow();
+      const c2 = document.createElement('canvas'); c2.width = width; c2.height = height; const was = H.opacity.value; H.opacity.value = 0; dropped = ++holds; laid.held(null); laid.settle(); api.glow();
       await new Promise((res) => { due = res; }); await new Promise((res) => { due = () => { const W = canvas.width, Hh = canvas.height, k = Math.min(W / width, Hh / height), w = width * k, h = height * k; c2.getContext('2d').drawImage(canvas, (W - w) / 2, (Hh - h) / 2, w, h, 0, 0, width, height); res(); }; });
       H.opacity.value = was; const b = await new Promise((res) => c2.toBlob(res, 'image/jpeg', 0.92)); if (!b) throw new Error('no picture of the car could be made'); return new Uint8Array(await b.arrayBuffer());
     },
@@ -228,7 +231,7 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
     },
     /** The camera goes home; then `after` is waited for (the car in its new skin, or in the one it wore) and what was made here is freed. */
     async end({ after = null } = {}) {
-      if (!open) return; open = false; H.opacity.value = 0; api.glow(); settle(); from.far = from.far || reduced(); since = 0; way = 'out';
+      if (!open) return; open = false; H.opacity.value = 0; api.glow(); laid.settle(); settle(); from.far = from.far || reduced(); since = 0; way = 'out';
       const home = new Promise((res) => { off = res; }), worn = after ? Promise.resolve().then(after) : null; await home; ended('camera');
       try { await worn; } finally {
         undo(); reach(sl); ended('dress'); heldTex.value = NO_HAND;
