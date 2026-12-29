@@ -8,6 +8,14 @@
 //   the glow      over what the pointer is on, through whatever stands before it: a brake is seen behind its wheel
 //   the camera    round the car, from the hub's own place to a nearer one and back
 //   the hand      where a point of the window is on the car and back, in the car's own metres
+//   the graphics  each a sticker of its own over the body (src/paint/sticker.js), the one in the hand too: it lies there from the first moment as it will lie. The page holds:
+//                   point(x, y) -> { at, n } | null            the body under a point of the window
+//                   held(design, lie, instead) -> its laid     the graphic in the hand; null lets go. instead: the laid one it is, which is not drawn meanwhile
+//                   lay(design, lie) -> laid                   the same sum with nothing shown; asked for what is in the hand, it is what is seen
+//                   stickers(list, feel)                       those laid on that changed: [{ id, order, parts, pictures, frame } | { id, gone: true }]
+//                   pickAt(x, y) -> id | null                  frameOf(id | 'held') -> its corners in the window, upper left first       frameAt(lie, w, h) -> the same for a lie alone
+//                   sheet(lie, w, h, canvas, finish)           a clear sheet laid on the body whose paint is that canvas (touch sends it); null takes it away       onSheet(x, y) -> [x, y] on it, 0 to 1
+//                   nearer(closer, x, y)                       the wheel: what is under the pointer stays under it       perPixel(at) -> metres a point of the window there
 //
 // THE DESIGN IN HAND IS DRAWN BY THE CARD (src/paint/place.js's own sum, a dot at a time), so it goes with the pointer at the screen's rate however large it is. It
 // asks not what stands before it: seen from where it is held, what is hidden cannot be seen. Once it is put down it is points in the picture, laid by src/paint/lay.js
@@ -15,11 +23,14 @@ import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { materialReference, uniform, uniformTexture, positionGeometry, normalGeometry, mix, vec2, vec3, vec4, float, dot, step, smoothstep, abs, max, min, uv, normalView, positionViewDirection, sRGBTransferOETF, sRGBTransferEOTF } from '../../vendor/three/build/three.tsl.js';
 import { FINISH } from './skinfinish.js';   // what a kind of finish is here, the same for the hub's cars
 import { cutCar } from './carcut.js';
+import { createEye } from './painteye.js';   // the camera's sums, as near as a hand's breadth
+import { createLaying } from './laying.js';   // graphics laid on the body, off this thread
+import { createLaid } from './carstickers.js';   // and drawn
 
 const STEEP = 0.12, FULLY = 0.22, NEAR = 0.01;   // src/paint/lay.js's: how far a surface may lean away
 const RAD = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** The camera round the car: metres, degrees, milliseconds. */
-export const EYE = Object.freeze({ target: 0.42, dist: 8.9, pitch: 18, turned: 38, near: 3.2, far: 11, up: 78, down: 2, glide: 700, back: 600, follow: 40, wheel: 1.08, radPerPx: 0.008, degPerPx: 0.25 });
+export const EYE = Object.freeze({ target: 0.42, dist: 8.9, pitch: 18, turned: 38, far: 11, up: 84, down: 2, glide: 700, back: 600, follow: 40, wheel: 1.12, radPerPx: 0.008, degPerPx: 0.25 });
 
 // ---- the one graph every painted material shares: three knows a shader again by its graph ----
 // THREE WRITES THE SHADER FOR THE KIND OF PICTURE IT FINDS (its filters, its edges): one made on a stand-in of another kind reads the real picture wrongly ever after, and on
@@ -80,6 +91,9 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
   const byMat = dressesOf(meshes, pictureOf), first = [...byMat.values()];   // these are never worn: they make the shaders while the car's files are still read
   let dressed = [], cut = null, ghosts = null, settle = null; const mats = [], byLook = new Map(), glowMat = glowMaterial(), ready = new Promise((r) => { settle = r; });   // dressed: [cut mesh, its dress]; byLook: a look's key -> its dress
   const of = (name) => mats.filter((m) => m.picture === name.toLowerCase());
+  // ---- the graphics on it: laid by a worker, drawn here ----
+  const laying = createLaying({ groups: meshes.map((m) => { const g = m.geometry, index = g.index.array; return { positions: g.attributes.position.array, normals: g.attributes.normal.array, indices: index, parts: (m.userData.parts || [{ name: '', i0: 0, ni: index.length }]).map((p) => ({ name: p.name, i0: p.i0, ni: p.ni })) }; }) });
+  const laid = createLaid({ renderer, shown: (mesh, yes) => { const i = sl.reach.indexOf(mesh); if (yes && i < 0) sl.reach.push(mesh); else if (!yes && i >= 0) sl.reach.splice(i, 1); if (yes) reach(sl); } }); laid.group.position.copy(body.position); laid.group.quaternion.copy(body.quaternion); laid.group.scale.copy(body.scale); compile(laid.pairs()).catch(() => {});
 
   // ---- the designs' pictures: made empty on the card, and written a square at a time ----
   function makeSheet({ name, w, h }) {
@@ -96,21 +110,22 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
   // ---- the camera ----
   const P0 = new THREE.Vector3(), D0 = new THREE.Vector3(), c = sl.sg.position, T = new THREE.Vector3(c.x, stand + EYE.target, c.z);
   camera.getWorldDirection(D0); P0.copy(camera.position); const from = { eye: P0.clone(), target: P0.clone().addScaledVector(D0, P0.distanceTo(T)), far: P0.distanceTo(T) > 40 };
-  const bearing = from.far ? sl.sg.rotation.y : Math.atan2(P0.x - T.x, P0.z - T.z), pose = { pitch: EYE.pitch, dist: EYE.dist }, goal = { ...pose };
+  const bearing = from.far ? sl.sg.rotation.y : Math.atan2(P0.x - T.x, P0.z - T.z), low = body.position;
   // the car turns its nose a little past the eye as it comes in, by the shorter way: its flank and its front are both to be painted from there
   const nose = sl.sg.rotation.y + sl.angle + (sl.size && sl.size.fwd < 0 ? Math.PI : 0), short = (a) => Math.atan2(Math.sin(a), Math.cos(a)), byLeft = short(bearing - EYE.turned * RAD - nose), byRight = short(bearing + EYE.turned * RAD - nose);
-  let since = 0, way = 'in', angle = sl.angle, want = sl.angle + (Math.abs(byLeft) < Math.abs(byRight) ? byLeft : byRight); const V = { eye: [0, 0, 0], right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1], t: 1, w: 1, h: 1 };
+  const E = createEye({ middle: [-low.x, stand + EYE.target - low.y, -low.z], bearing: bearing - sl.sg.rotation.y, pitch: EYE.pitch, dist: EYE.dist, angle: sl.angle, far: EYE.far, up: EYE.up, down: EYE.down, wheel: EYE.wheel }); E.goal.angle += Math.abs(byLeft) < Math.abs(byRight) ? byLeft : byRight; laying.ready.then((s) => { E.sight = s; }, () => {});
+  let since = 0, way = 'in'; const V = { eye: [0, 0, 0], right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1], t: 1, w: 1, h: 1 };
+  const TURN = new THREE.Matrix4(), inWorld = (p, v) => v.set(p[0] + low.x, p[1] + low.y, p[2] + low.z).applyMatrix4(TURN).add(c);
   const now = new THREE.Vector3(), at = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Vector3(), ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
   function frame(dt, hub) {   // hub: { eye, target } the hub's own camera this frame; -> where the camera is
-    const slow = reduced(), k = slow ? 1 : 1 - Math.exp(-dt * 1000 / EYE.follow); pose.pitch += (goal.pitch - pose.pitch) * k; pose.dist += (goal.dist - pose.dist) * k;
-    const p = pose.pitch * RAD; now.set(T.x + Math.sin(bearing) * Math.cos(p) * pose.dist, Math.max(stand + 0.12, T.y + Math.sin(p) * pose.dist), T.z + Math.cos(bearing) * Math.cos(p) * pose.dist); at.copy(T);
+    const slow = reduced(); TURN.makeRotationY(sl.sg.rotation.y + sl.angle); inWorld(E.eyeOf(E.now), now); now.y = Math.max(stand + 0.05, now.y); inWorld(E.now.at, at);
     since += dt * 1000; const ms = way === 'in' ? EYE.glide : EYE.back, u = slow || from.far ? 1 : clamp(since / ms, 0, 1), e = ease(u);
     if (way === 'in' && u < 1) { now.lerpVectors(from.eye, now, e); at.lerpVectors(from.target, at, e); }
     if (way === 'out') { now.lerp(hub.eye, e); at.lerp(hub.target, e); if (u >= 1) { way = 'done'; const f = off; off = null; if (f) f(); } }
     return { eye: now.toArray(), target: at.toArray() };
   }
   /** Before the tables are drawn: the car's angle follows the hand. */
-  function turn(dt) { const k = reduced() ? 1 : 1 - Math.exp(-dt * 1000 / (since < EYE.glide && way === 'in' ? EYE.glide / 4 : EYE.follow)); angle += (want - angle) * k; if (Math.abs(want - angle) < 1e-5) angle = want; sl.angle = angle; }
+  function turn(dt) { E.step(reduced() ? 1 : 1 - Math.exp(-dt * 1000 / (since < EYE.glide && way === 'in' ? EYE.glide / 4 : EYE.follow))); sl.angle = E.now.angle; }
   /** After the camera stands: the view in the car's own metres. */
   function look() {
     const g = sl.placed; g.updateWorldMatrix(true, false); camera.updateMatrixWorld(); M.copy(g.matrixWorld).invert(); const e = camera.matrixWorld.elements;
@@ -124,8 +139,11 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
   const warm = compile(meshes.map((m) => [m.geometry, byMat.get(m.userData.mat)])), worn = (key) => { const d = byLook.get(key); return d ? [d] : []; }; warm.catch(() => {});   // (looks() says it)
   const swap = (g) => { g.visible = sl.placed.visible; sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; };   // another car in the slot: whoever holds on to a car's meshes (rock.js, farcars.js) knows it by its group
   /** Paint's car goes. The hub has stood one of its own there by then (world.js wear), in the skin it is to show; if it could not, the one it had comes back. */
-  function undo() { if (sl.placed === body) swap(hubs); if (ghosts) ghosts.removeFromParent(); if (cut) cut.undo(); cut = null; }
+  function undo() { if (sl.placed === body) swap(hubs); if (ghosts) ghosts.removeFromParent(); laid.group.removeFromParent(); if (cut) cut.undo(); cut = null; }
 
+  /** A canvas's own picture on the card, multiplied by how much is there of each dot; what is painted on the canvas is sent by touch(). */
+  function handOf(source) { let h = hands.get(source); if (!h) { const t = KIND.hand(new THREE.DataTexture(null, source.width, source.height, THREE.RGBAFormat, THREE.UnsignedByteType)); t.needsUpdate = true; t.source.dataReady = false; renderer.initTexture(t); h = { t, card: renderer.backend.get(t).texture, key: null }; hands.set(source, h); own.push(t); } return h; }
+  let holds = 0, dropped = 0;   // a graphic let go of stays gone, though the worker answers after it
   // ---- a still of the car for the skin's preview ----
   let due = null;
   const api = {
@@ -140,7 +158,7 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
       for (const { word, mesh } of cut.cuts) { const k = mesh.userData.mat, at = word ? byLook : left, key = word || k; if (!at.has(key)) { const d = new DressedMaterial(mesh.userData.lit || mesh.material); d.picture = (pictureOf(k) || '').toLowerCase(); at.set(key, d); mats.push(d); } dressed.push([mesh, at.get(key), word]); }
       ghosts = new THREE.Group(); ghosts.position.copy(body.position); ghosts.quaternion.copy(body.quaternion); ghosts.scale.copy(body.scale); for (const [mesh, , word] of dressed) if (word) { const g = new THREE.Mesh(mesh.geometry, glowMat); g.name = word; g.visible = false; g.renderOrder = GLOW.order; ghosts.add(g); }
       const made = warm.then(() => compile([...dressed.map(([m, d]) => [m.geometry, d]), ...ghosts.children.slice(0, 1).map((g) => [g.geometry, glowMat])]));
-      made.catch(() => settle()); return made.then(() => { if (!open) return; cut.put(); for (const [m, d] of dressed) { m.material = d; m.userData.lit = undefined; } swap(body); sl.turn.add(ghosts); reach(sl); settle(); });
+      made.catch(() => settle()); return made.then(() => { if (!open) return; cut.put(); for (const [m, d] of dressed) { m.material = d; m.userData.lit = undefined; } swap(body); sl.turn.add(ghosts, laid.group); reach(sl); settle(); });
     },
     /** How much is drawn of the car: { before, now } in meshes. */
     meshes: () => ({ before: meshes.length, now: body.children.length }),
@@ -159,8 +177,7 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
     glow(keys = []) { if (ghosts) for (const g of ghosts.children) g.visible = keys.includes(g.name); },
     /** The design in hand: its picture is a canvas, sent once for each `key`; `win` the part of it that is the design (0..1). */
     hold(source, key, placement, opacity = 1, win = null) {
-      let h = hands.get(source);
-      if (!h) { const t = KIND.hand(new THREE.DataTexture(null, source.width, source.height, THREE.RGBAFormat, THREE.UnsignedByteType)); t.needsUpdate = true; t.source.dataReady = false; renderer.initTexture(t); h = { t, card: renderer.backend.get(t).texture, key: null }; hands.set(source, h); own.push(t); }
+      const h = handOf(source);
       if (h.key !== key) { h.key = key; device.queue.copyExternalImageToTexture({ source }, { texture: h.card, premultipliedAlpha: true }, [source.width, source.height]); }
       if (inHand !== h) { inHand = h; heldTex.value = h.t; } H.window.value.set(...(win || [0, 0, 1, 1])); setHeld(placement, opacity);
     },
@@ -168,16 +185,30 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
     touch(source, x, y, w, h) { const g = hands.get(source); if (g && w > 0 && h > 0) device.queue.copyExternalImageToTexture({ source, origin: [x, y] }, { texture: g.card, origin: [x, y], premultipliedAlpha: true }, [w, h]); },
     letGo() { H.opacity.value = 0; },
     // the hand on the car: a drag turns it and tips the camera, the wheel comes nearer
-    drag(dx, dy) { want += dx * EYE.radPerPx; goal.pitch = clamp(goal.pitch + dy * EYE.degPerPx, EYE.down, EYE.up); },
-    nearer(up) { goal.dist = clamp(goal.dist * (up ? 1 / EYE.wheel : EYE.wheel), EYE.near, EYE.far); },
-    still: () => Math.abs(want - angle) < 1e-4 && Math.abs(goal.dist - pose.dist) < 1e-3 && Math.abs(goal.pitch - pose.pitch) < 1e-2 && (way !== 'in' || since >= EYE.glide),
-    angle: () => angle, face(a) { want = a; }, view: () => V,
+    drag(dx, dy) { E.turn(dx * EYE.radPerPx, dy * EYE.degPerPx); },
+    nearer(closer, x = V.w / 2, y = V.h / 2) { E.nearer(closer, { eye: V.eye, dir: api.ray(x, y) }); },
+    still: () => E.still() && (way !== 'in' || since >= EYE.glide),
+    angle: () => E.now.angle, face(a) { E.goal.angle = a; }, view: () => V,
+    // the graphics
+    laid: laying.ready,   // the car is known and a graphic can be laid
+    point(x, y) { const s = laying.sight(), h = s && s.hit(V.eye, api.ray(x, y)); return h ? { at: h.at, n: h.n, far: h.far } : null; },
+    lay: (design, lie) => laying.lay(design, lie),
+    held(design, lie, instead = null) { const mine = ++holds; if (!design) { dropped = mine; laid.held(null); return Promise.resolve(null); } return laying.newest(design, lie).then((l) => { if (open && mine > dropped) laid.held(l, instead); return l; }); },
+    stickers(list, feel) { void feel; if (open) laid.put(list); },
+    pickAt(x, y) { const s = laying.sight(), d = api.ray(x, y), h = s && s.hit(V.eye, d); return laid.idAt(V.eye, d, h ? h.far + 0.012 : Infinity); },
+    frameOf(id) { const s = id === 'held' ? laid.inHand() : laid.of(id); return s && s.frame ? s.frame.map((p) => api.spot(p)) : null; },
+    /** A lie's corners by its middle and its directions alone, on the body where the body is. */
+    frameAt({ at: m, n, up, turn: by = 0, sx = 1, sy = 1 }, w, h) { let u = add(up, n, -dot3(up, n)), l = Math.hypot(...u); if (l < 0.05) { u = add([0, 0, 1], n, -n[2]); l = Math.hypot(...u) || 1; } u = u.map((v) => v / l); const r = [u[1] * n[2] - u[2] * n[1], u[2] * n[0] - u[0] * n[2], u[0] * n[1] - u[1] * n[0]], co = Math.cos(by), si = Math.sin(by);
+      return [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => { const x = a * w * sx / 2, y = b * h * sy / 2; return api.spot(add(add(m, r, co * x - si * y), u, si * x + co * y)); }); },
+    async sheet(lie, w, h, canvas2, finish = null) { if (!lie) { laid.sheetOff(); return null; } const l = await laying.sheet(lie, w, h); if (!open) return null; laid.sheet(l, handOf(canvas2).t, finish); return l; },
+    onSheet: (x, y) => laid.onSheet(V.eye, api.ray(x, y)),
+    perPixel(p) { return 2 * dot3(add(p, V.eye, -1), V.forward) * V.t / V.h; },
     /** From the eye through a point of the window (its own pixels), in the car's metres. */
     ray(x, y) { const d = add(add(V.forward, V.right, (2 * x / V.w - 1) * V.t * V.w / V.h), V.up, (1 - 2 * y / V.h) * V.t), l = Math.hypot(...d); return d.map((v) => v / l); },
     spot(p) { const d = add(p, V.eye, -1), z = dot3(d, V.forward); return [(dot3(d, V.right) / z / (V.t * V.w / V.h) + 1) / 2 * V.w, (1 - dot3(d, V.up) / z / V.t) / 2 * V.h]; },
     /** The next frame as a JPEG of this size, from its middle. */
     async shot(width, height) {
-      const c2 = document.createElement('canvas'); c2.width = width; c2.height = height; const was = H.opacity.value; H.opacity.value = 0; api.glow();
+      const c2 = document.createElement('canvas'); c2.width = width; c2.height = height; const was = H.opacity.value; H.opacity.value = 0; dropped = ++holds; laid.held(null); api.glow();
       await new Promise((res) => { due = res; }); await new Promise((res) => { due = () => { const W = canvas.width, Hh = canvas.height, k = Math.min(W / width, Hh / height), w = width * k, h = height * k; c2.getContext('2d').drawImage(canvas, (W - w) / 2, (Hh - h) / 2, w, h, 0, 0, width, height); res(); }; });
       H.opacity.value = was; const b = await new Promise((res) => c2.toBlob(res, 'image/jpeg', 0.92)); if (!b) throw new Error('no picture of the car could be made'); return new Uint8Array(await b.arrayBuffer());
     },
@@ -201,10 +232,10 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
       const home = new Promise((res) => { off = res; }), worn = after ? Promise.resolve().then(after) : null; await home; ended('camera');
       try { await worn; } finally {
         undo(); reach(sl); ended('dress'); heldTex.value = NO_HAND;
-        setTimeout(() => { keep(undress([...first, ...mats])); glowMat.dispose(); for (const t of own) t.dispose(); }, 200); }
+        laying.end(); setTimeout(() => { laid.dispose(); keep(undress([...first, ...mats])); glowMat.dispose(); for (const t of own) t.dispose(); }, 200); }
     },
     /** At once, whatever is under way: the world is let go. */
-    cut() { open = false; way = 'done'; settle(); heldTex.value = NO_HAND; if (off) { const f = off; off = null; f(); } if (due) { const f = due; due = null; f(); } undo(); for (const m of [...first, ...mats, glowMat]) m.dispose(); for (const t of own) t.dispose(); },
+    cut() { open = false; way = 'done'; settle(); heldTex.value = NO_HAND; if (off) { const f = off; off = null; f(); } if (due) { const f = due; due = null; f(); } laying.end(); undo(); laid.dispose(); for (const m of [...first, ...mats, glowMat]) m.dispose(); for (const t of own) t.dispose(); },
   };
   return api;
 }

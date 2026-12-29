@@ -52,7 +52,8 @@ function layOn(S, design, lie, { font = null, pictures = null } = {}) {
   out.frame = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => corner(S, first, a * w / 2, b * h / 2));
   // all of one sheet that is of one colour is one part
   for (let i = 0, j; i < plan.length; i = j) { const p = plan[i]; for (j = i + 1; j < plan.length && plan[j].level === p.level;) j++; const list = sides.flatMap((q) => q.got.slice(i, j)), n = list.reduce((k, g) => k + g.positions.length, 0), join = (what, per) => { const o = new Float32Array(n / 3 * per); let at = 0; for (const g of list) { o.set(g[what], at); at += g[what].length; } return o; }; if (!n) continue;
-    const part = welded(join('positions', 3), join('normals', 3), join('uvs', 2)); out.parts.push({ finish: p.finish, colour: p.colour, picture: p.picture, level: p.level, ...part }); }
+    const ni = list.reduce((k, g) => k + g.indices.length, 0), indices = n < 3 * 65536 ? new Uint16Array(ni) : new Uint32Array(ni); { let at = 0, v = 0; for (const g of list) { for (let k = 0; k < g.indices.length; k++) indices[at++] = g.indices[k] + v; v += g.positions.length / 3; } }
+    out.parts.push({ finish: p.finish, colour: p.colour, picture: p.picture, level: p.level, positions: join('positions', 3), normals: join('normals', 3), uvs: join('uvs', 2), indices }); }
   out.levels = plan.length ? plan[plan.length - 1].level + 1 : 0; return out;
 }
 /** What is to be cut, one entry a colour, with the sheet each lies on: what is of one colour and finish side by side in the order needs no second sheet. */
@@ -73,12 +74,6 @@ function measured(S, q, w, h) { let on = 0, two = 0; const N = 24; for (let j = 
 function corner(S, q, x, y) {
   const p = put(q.G, x, y), hit = S.spot(q.L, p[0], p[1]); if (hit) return hit; let k = 1; for (let i = 1; i <= 16; i++) { k = 1 - i / 16; if (S.spot(q.L, p[0] * k, p[1] * k)) break; }
   const a = S.spot(q.L, p[0] * k, p[1] * k) || q.on.at, b = S.spot(q.L, p[0] * k * 0.8, p[1] * k * 0.8) || q.on.at, l = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), far = Math.hypot(p[0], p[1]) * (1 - k); return l > 1e-5 ? a.map((v, i) => v + (a[i] - b[i]) / l * far) : a;
-}
-/** Points that are the same stand once. */
-function welded(P, N, U) {
-  const n = P.length / 3, at = new Map(), idx = new Uint32Array(n), keep = []; for (let i = 0; i < n; i++) { const k = `${Math.round(P[3 * i] * 1e5)},${Math.round(P[3 * i + 1] * 1e5)},${Math.round(P[3 * i + 2] * 1e5)},${Math.round(U[2 * i] * 16384)},${Math.round(U[2 * i + 1] * 16384)},${Math.round(N[3 * i] * 50)},${Math.round(N[3 * i + 1] * 50)},${Math.round(N[3 * i + 2] * 50)}`; let j = at.get(k); if (j === undefined) { j = keep.length; at.set(k, j); keep.push(i); } idx[i] = j; }
-  const m = keep.length, positions = new Float32Array(3 * m), normals = new Float32Array(3 * m), uvs = new Float32Array(2 * m); keep.forEach((i, j) => { for (let s = 0; s < 3; s++) { positions[3 * j + s] = P[3 * i + s]; normals[3 * j + s] = N[3 * i + s]; } uvs[2 * j] = U[2 * i]; uvs[2 * j + 1] = U[2 * i + 1]; });
-  const o = []; for (let i = 0; i < n; i += 3) if (idx[i] !== idx[i + 1] && idx[i + 1] !== idx[i + 2] && idx[i] !== idx[i + 2]) o.push(idx[i], idx[i + 1], idx[i + 2]); return { positions, normals, uvs, indices: m < 65536 ? Uint16Array.from(o) : Uint32Array.from(o) };
 }
 const sheetFor = (S, lie, w, h) => layOn(S, { kind: 'picture', src: 'sheet', w, h }, lie, { pictures: new Map([['sheet', { width: 1, height: 1, rgba: null }]]) });
 

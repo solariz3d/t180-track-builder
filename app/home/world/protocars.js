@@ -13,6 +13,7 @@
 //   cars.stand(plates)  the place is ready: [{ x, y, z, yaw }] in the world, y the plate's top, yaw where a nose points        cars.frame(by, unseen, placed, flies)  once a frame; unseen: he is where their place cannot be made out, so whatever stands may show; flies: the camera is on its way, and no full pictures are begun but those of the car it goes to; placed: their place itself is seen        cars.near(i)  the plate he is on his way to, or would go to first: its car before the others, and in its full pictures wherever he is        cars.dress(i, skin)  the car there in another skin        cars.whole  a Promise: all that will stand do        cars.stands(i)  whether plate i has its car        cars.ready(i)  whether it has it in its full pictures too, or will not get them, or has been waited for LATE ms and gets them on the way        cars.bodies()  where they stand and how large, for who walks there        cars.state()        cars.dispose()
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { materialOf, allOf, stoodIn, freed } from './skinpieces.js';
+import { createHang } from './carstickers.js';
 import { Fn, uv, vec2, vec3, float, abs, max, min, length, smoothstep, uniform, exp } from '../../vendor/three/build/three.tsl.js';
 
 const SHARP = { NEAR: 45, GONE: 90 }, ROUND = 5, SPECK = 3, BESIDE = 15, SHADE = { out: 0.55, dark: 0.92, up: 0.012 }, FOOT = { wide: 0.27, long: 0.21, dark: 0.9 };   // m: where a car takes its full pictures and gives them back; a car's reach round its middle; points long, under which nobody sees it come; m: he stands before its plate; the dark under it, and round each tyre where it stands
@@ -37,8 +38,9 @@ export function createProtoCars({ renderer, scene, camera, list, model, skin, fu
     m.opacityNode = Fn(() => { const q = abs(uv().sub(0.5)).mul(all).sub(all.mul(0.5).sub(SHADE.out + 0.08)), d = length(max(q, vec2(0))).add(min(max(q.x, q.y), float(0))); let light = float(1).sub(smoothstep(0.08 + SHADE.out, -0.12, d).mul(SHADE.dark)); const at = uv().sub(0.5).mul(all).mul(vec2(1, -1));
       for (const f of feet) { const e = at.sub(vec2(f.x, f.z)).div(vec2(FOOT.wide, FOOT.long)); light = light.mul(float(1).sub(exp(e.dot(e).negate()).mul(FOOT.dark))); } return float(1).sub(light); })();
     m.setupEnvironment = () => null; shades.push(m); const o = new THREE.Mesh(flat, m); o.scale.set(size.wid + 2 * SHADE.out, 1, size.len + 2 * SHADE.out); o.position.y = SHADE.up; o.name = 'proto-shade'; o.userData.noShadow = true; return o; };
+  const hang = createHang({ on: (sl, m, yes) => { if (yes) meshReach(m, false); }, ready: async (sl, meshes) => { const g = new THREE.Group(); for (const m of meshes) { const q = new THREE.Mesh(m.geometry, m.material); q.frustumCulled = false; g.add(q); } g.updateMatrixWorld(true); await compile(g); } });   // the graphics its skin lays on it
   const wear = (sl, set) => { const old = sl.placed, g = stoodIn(old, set, sl.fresh); if (g !== old) { sl.placed = g; if (old.parent) { sl.turn.add(g); old.removeFromParent(); } }   // (another skin may colour other single pieces: skinpieces.js)
-    if (g !== old) freed(old); for (const mesh of g.children) { const m = materialOf(mesh, set); if (m) mesh.material = m; meshReach(mesh, false); } };
+    if (g !== old) freed(old); for (const mesh of g.children) { const m = materialOf(mesh, set); if (m) mesh.material = m; meshReach(mesh, false); } hang.hang(sl, set); };
   // a set's shaders for this car, before a frame asks for them
   const ready = async (sl, set) => { const g = new THREE.Group(); for (const mesh of sl.placed.children) { const q = new THREE.Mesh(mesh.geometry, materialOf(mesh, set) || mesh.material); q.frustumCulled = false; meshReach(q, false); g.add(q); } g.updateMatrixWorld(true); await compile(g); };
 
@@ -73,11 +75,11 @@ export function createProtoCars({ renderer, scene, camera, list, model, skin, fu
       for (const sl of slots) { const d = by.position.distanceTo(sl.sg.position);
         if (!sl.sg.visible && placed) { if (!looked) { camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); looked = true; } ball.center.copy(sl.sg.position); ball.radius = ROUND; if (unseen || (sl.i === due && !flies && d < BESIDE) || sl.size.len * px / d < SPECK || !frustum.intersectsSphere(ball)) sl.sg.visible = true; }
         if (!sl.sharp && sl.skin && (sl.i === due || (!flies && sl.sg.visible && d < SHARP.NEAR))) sharpen(sl); else if (!flies && sl.sharp && !sl.owes && d > SHARP.GONE && sl.i !== due) blunt(sl); }
-      if (copies) copies.frame(by); },
+      if (copies) copies.frame(by); hang.step(slots); },
     ready: (i) => slots.some((s) => s.i === i && (!s.skin || (!!s.sharp && s.sharp.done) || performance.now() - Math.max(s.since, dueAt) > LATE)),
     missed: (i) => missed.has(i),   // its car could not be read: whoever waits for it need not
     stands: (i) => slots.some((s) => s.i === i),   // this plate has its car: the others may still be on their way
     state: () => ({ done, of: list.length, standing: slots.length, shown: slots.filter((s) => s.sg.visible).length, sharp: slots.filter((s) => s.sharp && s.sharp.on).length, far: copies ? copies.state() : null }),
-    dispose() { gone = true; if (copies) copies.dispose(); for (const sl of slots) if (sl.sharp) blunt(sl); group.removeFromParent(); flat.dispose(); shades.forEach((m) => m.dispose()); },
+    dispose() { gone = true; if (copies) copies.dispose(); for (const sl of slots) { if (sl.sharp) blunt(sl); hang.off(sl); } group.removeFromParent(); flat.dispose(); shades.forEach((m) => m.dispose()); },
   };
 }

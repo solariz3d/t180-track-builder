@@ -7,8 +7,9 @@
 //                                         w, h, turn: the sheet it is for, so no more is unrolled than it covers. edge 'over': on round every edge and across a gap between two panels;
 //                                         'stop': it ends where the panel does (another piece of the car, or an edge sharper than SHARP)
 //   S.seen(on, { up, w, h, turn, eye }) -> L         the old way: as thrown on the car from an eye straight before it
-//   S.cut(L, pieces, lift) -> { positions, normals, places }   flat convex pieces ([x, y, x, y, ...] in the sheet's metres) cut out of it, three points a triangle; places: x, y on the sheet
+//   S.cut(L, pieces, lift) -> { positions, normals, places, indices }   flat convex pieces ([x, y, x, y, ...] in the sheet's metres) cut out of it; places: x, y on the sheet
 //   S.spot(L, x, y) -> [x, y, z] | null   where on the car a place of the sheet is
+//   S.room(at, most)                      how near anything of the car is to a point, up to `most` · looking(S.sight) -> { hit, on, room }: these alone, on another thread
 //   S.pulled(L, inside) -> { off, worst } how far the sheet is stretched or squeezed there, mean and worst (0.04: four in a hundred)
 //
 // UNROLLED IN TWO STEPS: triangle after triangle over their shared edges, nearest first, which is exact where a body bends one way only; then evened out so that each triangle keeps
@@ -22,36 +23,8 @@ const WELD = 2000, GAP = 0.014, ACROSS = 0.6, SHARP = Math.cos(38 * Math.PI / 18
 const ROUNDS = 14, INNER = 12, STILL = 2e-5;   // evening out: rounds, steps of the solver in each, and when a round moved nothing (m)
 const shown = (m) => m.visible !== false;
 
-function surface(car, takes = shown) {
-  // ---- the triangles, flat ----
-  let most = 0; for (const m of car.meshes) if (takes(m)) most += m.indices.length / 3;
-  const X = new Float32Array(9 * most), N = new Float32Array(9 * most), F = new Float32Array(3 * most), V = new Int32Array(3 * most), PIECE = new Int32Array(most), A = new Float32Array(most), D2 = new Float32Array(3 * most), names = [];
-  const at = new Map(); let T = 0, nv = 0;
-  const id = (x, y, z) => { const a = Math.round(x * WELD), b = Math.round(y * WELD), c = Math.round(z * WELD), k = (a + 32768 * 2) + (b + 32768 * 2) * 131072 + (c + 32768 * 2) * 17179869184; let i = at.get(k); if (i === undefined) at.set(k, (i = nv++)); return i; };
-  car.meshes.forEach((m) => {
-    if (!takes(m)) return; const p = m.positions, n = m.normals, piece = names.push(m.name) - 1;
-    for (let k = 0; k + 2 < m.indices.length; k += 3) {
-      const a = 3 * m.indices[k], b = 3 * m.indices[k + 1], c = 3 * m.indices[k + 2], o = 9 * T;
-      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], wx = p[c] - p[a], wy = p[c + 1] - p[a + 1], wz = p[c + 2] - p[a + 2];
-      const fx = uy * wz - uz * wy, fy = uz * wx - ux * wz, fz = ux * wy - uy * wx, l = Math.hypot(fx, fy, fz), e = Math.hypot(ux, uy, uz); if (!(l > 1e-10) || !(e > 1e-7)) continue;
-      const i = id(p[a], p[a + 1], p[a + 2]), j = id(p[b], p[b + 1], p[b + 2]), q = id(p[c], p[c + 1], p[c + 2]); if (i === j || j === q || i === q) continue;
-      for (let s = 0; s < 3; s++) { X[o + s] = p[a + s]; X[o + 3 + s] = p[b + s]; X[o + 6 + s] = p[c + s]; N[o + s] = n[a + s]; N[o + 3 + s] = n[b + s]; N[o + 6 + s] = n[c + s]; }
-      F[3 * T] = fx / l; F[3 * T + 1] = fy / l; F[3 * T + 2] = fz / l; V[3 * T] = i; V[3 * T + 1] = j; V[3 * T + 2] = q; PIECE[T] = piece; A[T] = l / 2;
-      D2[3 * T] = e; D2[3 * T + 1] = (ux * wx + uy * wy + uz * wz) / e; D2[3 * T + 2] = l / e; T++;   // its corners laid flat: (0, 0), (D2, 0), (D2', D2'')
-    }
-  });
-  if (!T) throw new PaintError('NO_CAR', 'a car with nothing to lay a sheet on');
-  // ---- who shares an edge: each corner pair once, its triangles in a row ----
-  const edges = new Map(), E = new Int32Array(3 * T); let ne = 0;
-  for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) { const a = V[3 * t + k], b = V[3 * t + (k + 1) % 3], key = a < b ? a * 4194304 + b : b * 4194304 + a; let e = edges.get(key); if (e === undefined) edges.set(key, (e = ne++)); E[3 * t + k] = e; }
-  edges.clear(); at.clear(); const EA = new Int32Array(ne + 1), EL = new Int32Array(3 * T);
-  for (let i = 0; i < 3 * T; i++) EA[E[i] + 1]++; for (let e = 0; e < ne; e++) EA[e + 1] += EA[e]; { const w = EA.slice(); for (let i = 0; i < 3 * T; i++) EL[w[E[i]]++] = i; }   // EL: 3 t + k
-  // the way a corner is lifted off the body: the mean direction of all that meet there, or hair-thin gaps show between panels
-  const UP = new Float32Array(3 * nv); for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) { const v = 3 * V[3 * t + k], o = 9 * t + 3 * k; for (let s = 0; s < 3; s++) UP[v + s] += N[o + s] * A[t]; }
-  for (let v = 0; v < nv; v++) { const l = Math.hypot(UP[3 * v], UP[3 * v + 1], UP[3 * v + 2]) || 1; for (let s = 0; s < 3; s++) UP[3 * v + s] /= l; }
-  const idx = new Uint32Array(3 * T); for (let i = 0; i < idx.length; i++) idx[i] = i; const tree = treeOf(X.subarray(0, 9 * T), idx);
-
-  // ---- a look at it ----
+/** What asks only where the car is: hit, on, room, box. From flat arrays (S.sight), which a worker can hand to the page: the page then asks without making the whole of S. */
+function looking({ X, N, F, tree }) {
   function hit(eye, dir) {
     const l = Math.hypot(dir[0], dir[1], dir[2]) || 1, dx = dir[0] / l, dy = dir[1] / l, dz = dir[2] / l; let best = -1, far = Infinity, bs = 0, br = 0;
     along(tree, eye, [dx, dy, dz], (t) => {
@@ -83,7 +56,39 @@ function surface(car, takes = shown) {
   }
   /** How near anything of the car is to a point, up to `most`. */
   function room(p, most) { let d = most; box(p[0] - most, p[1] - most, p[2] - most, p[0] + most, p[1] + most, p[2] + most, (t) => { const q = nearestOn(t, p).p; d = Math.min(d, Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2])); }); return d; }
+  return { hit, on, room, box, nearestOn };
+}
 
+function surface(car, takes = shown) {
+  // ---- the triangles, flat ----
+  let most = 0; for (const m of car.meshes) if (takes(m)) most += m.indices.length / 3;
+  const X = new Float32Array(9 * most), N = new Float32Array(9 * most), F = new Float32Array(3 * most), V = new Int32Array(3 * most), PIECE = new Int32Array(most), A = new Float32Array(most), D2 = new Float32Array(3 * most), names = [];
+  const at = new Map(); let T = 0, nv = 0;
+  const id = (x, y, z) => { const a = Math.round(x * WELD), b = Math.round(y * WELD), c = Math.round(z * WELD), k = (a + 32768 * 2) + (b + 32768 * 2) * 131072 + (c + 32768 * 2) * 17179869184; let i = at.get(k); if (i === undefined) at.set(k, (i = nv++)); return i; };
+  car.meshes.forEach((m) => {
+    if (!takes(m)) return; const p = m.positions, n = m.normals, piece = names.push(m.name) - 1;
+    for (let k = 0; k + 2 < m.indices.length; k += 3) {
+      const a = 3 * m.indices[k], b = 3 * m.indices[k + 1], c = 3 * m.indices[k + 2], o = 9 * T;
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], wx = p[c] - p[a], wy = p[c + 1] - p[a + 1], wz = p[c + 2] - p[a + 2];
+      const fx = uy * wz - uz * wy, fy = uz * wx - ux * wz, fz = ux * wy - uy * wx, l = Math.hypot(fx, fy, fz), e = Math.hypot(ux, uy, uz); if (!(l > 1e-10) || !(e > 1e-7)) continue;
+      const i = id(p[a], p[a + 1], p[a + 2]), j = id(p[b], p[b + 1], p[b + 2]), q = id(p[c], p[c + 1], p[c + 2]); if (i === j || j === q || i === q) continue;
+      for (let s = 0; s < 3; s++) { X[o + s] = p[a + s]; X[o + 3 + s] = p[b + s]; X[o + 6 + s] = p[c + s]; N[o + s] = n[a + s]; N[o + 3 + s] = n[b + s]; N[o + 6 + s] = n[c + s]; }
+      F[3 * T] = fx / l; F[3 * T + 1] = fy / l; F[3 * T + 2] = fz / l; V[3 * T] = i; V[3 * T + 1] = j; V[3 * T + 2] = q; PIECE[T] = piece; A[T] = l / 2;
+      D2[3 * T] = e; D2[3 * T + 1] = (ux * wx + uy * wy + uz * wz) / e; D2[3 * T + 2] = l / e; T++;   // its corners laid flat: (0, 0), (D2, 0), (D2', D2'')
+    }
+  });
+  if (!T) throw new PaintError('NO_CAR', 'a car with nothing to lay a sheet on');
+  // ---- who shares an edge: each corner pair once, its triangles in a row ----
+  const edges = new Map(), E = new Int32Array(3 * T); let ne = 0;
+  for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) { const a = V[3 * t + k], b = V[3 * t + (k + 1) % 3], key = a < b ? a * 4194304 + b : b * 4194304 + a; let e = edges.get(key); if (e === undefined) edges.set(key, (e = ne++)); E[3 * t + k] = e; }
+  edges.clear(); at.clear(); const EA = new Int32Array(ne + 1), EL = new Int32Array(3 * T);
+  for (let i = 0; i < 3 * T; i++) EA[E[i] + 1]++; for (let e = 0; e < ne; e++) EA[e + 1] += EA[e]; { const w = EA.slice(); for (let i = 0; i < 3 * T; i++) EL[w[E[i]]++] = i; }   // EL: 3 t + k
+  // the way a corner is lifted off the body: the mean direction of all that meet there, or hair-thin gaps show between panels
+  const UP = new Float32Array(3 * nv); for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) { const v = 3 * V[3 * t + k], o = 9 * t + 3 * k; for (let s = 0; s < 3; s++) UP[v + s] += N[o + s] * A[t]; }
+  for (let v = 0; v < nv; v++) { const l = Math.hypot(UP[3 * v], UP[3 * v + 1], UP[3 * v + 2]) || 1; for (let s = 0; s < 3; s++) UP[3 * v + s] /= l; }
+  const idx = new Uint32Array(3 * T); for (let i = 0; i < idx.length; i++) idx[i] = i; const tree = treeOf(X.subarray(0, 9 * T), idx);
+
+  const sight = { X: X.slice(0, 9 * T), N: N.slice(0, 9 * T), F: F.slice(0, 3 * T), tree }, { hit, on, room, box, nearestOn } = looking(sight);
   // ---- unrolled ----
   const slot = new Int32Array(T).fill(-1), local = new Int32Array(nv).fill(-1);   // a triangle's and a corner's place in the patch being made
   const axes = (n, up) => { let u = [0, 1, 2].map((k) => up[k] - n[k] * (up[0] * n[0] + up[1] * n[1] + up[2] * n[2])), l = Math.hypot(...u); if (l < 0.05) { u = [0, 1, 2].map((k) => (k === 2 ? 1 : 0) - n[k] * n[2]); l = Math.hypot(...u); if (l < 0.05) { u = [1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]]; l = Math.hypot(...u); } } u = u.map((v) => v / l); return { u, r: [u[1] * n[2] - u[2] * n[1], u[2] * n[0] - u[0] * n[2], u[0] * n[1] - u[1] * n[0]] }; };
@@ -182,7 +187,7 @@ function surface(car, takes = shown) {
   // ---- cut out ----
   const poly = [new Float64Array(2048), new Float64Array(2048)];
   function cut(L, pieces, lift = 0.002) {
-    let P = new Float32Array(3072), M = new Float32Array(3072), U = new Float32Array(2048), n = 0; const grow = (a, k) => { const b = new Float32Array(k); b.set(a); return b; };
+    let P = new Float32Array(3072), M = new Float32Array(3072), U = new Float32Array(2048), I = new Uint32Array(3072), n = 0, ni = 0; const grow = (a, k) => { const b = new a.constructor(k); b.set(a); return b; };
     const boxes = new Float64Array(4 * pieces.length), way = new Float64Array(pieces.length); pieces.forEach((p, z) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, s = 0; for (let k = 0; k < p.length; k += 2) { const j = (k + 2) % p.length; x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); y0 = Math.min(y0, p[k + 1]); y1 = Math.max(y1, p[k + 1]); s += p[k] * p[j + 1] - p[j] * p[k + 1]; } boxes.set([x0, y0, x1, y1], 4 * z); way[z] = Math.sign(s); });
     for (let i = 0; i < L.n; i++) {
       const a = L.C[3 * i], b = L.C[3 * i + 1], c = L.C[3 * i + 2], ax = L.x[a], ay = L.y[a], bx = L.x[b], by = L.y[b], cx = L.x[c], cy = L.y[c], D = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (!(D > 1e-12)) continue;
@@ -196,15 +201,16 @@ function surface(car, takes = shown) {
           for (let v = 0; v < m; v++) { const qx = from[2 * v], qy = from[2 * v + 1], s = ex * (qy - py) - ey * (qx - px); if ((s >= 0) !== (ls >= 0)) { const h = ls / (ls - s); to[2 * g] = lx + (qx - lx) * h; to[2 * g + 1] = ly + (qy - ly) * h; g++; } if (s >= 0) { to[2 * g] = qx; to[2 * g + 1] = qy; g++; } lx = qx; ly = qy; ls = s; }
           m = g; const h = from; from = to; to = h;
         }
-        if (m < 3) continue; if (3 * (n + 3 * (m - 2)) > P.length) { const k = Math.max(2 * P.length / 3, n + 3 * m); P = grow(P, 3 * k); M = grow(M, 3 * k); U = grow(U, 2 * k); }
-        for (let v = 1; v + 1 < m; v++) for (const q of [0, v, v + 1]) {
+        if (m < 3) continue; if (3 * (n + m) > P.length) { const k = Math.max(2 * P.length / 3, n + m); P = grow(P, 3 * k); M = grow(M, 3 * k); U = grow(U, 2 * k); } if (ni + 3 * m > I.length) I = grow(I, 2 * I.length + 3 * m);
+        for (let v = 1; v + 1 < m; v++) { I[ni++] = n; I[ni++] = n + v; I[ni++] = n + v + 1; }
+        for (let q = 0; q < m; q++) {
           const x = from[2 * q], y = from[2 * q + 1], s = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / D, r = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / D, k = 1 - s - r; let ux = UP[va] * k + UP[vb] * s + UP[vc] * r, uy = UP[va + 1] * k + UP[vb + 1] * s + UP[vc + 1] * r, uz = UP[va + 2] * k + UP[vb + 2] * s + UP[vc + 2] * r; const l = lift / (Math.hypot(ux, uy, uz) || 1);
           const nx = N[o] * k + N[o + 3] * s + N[o + 6] * r, ny = N[o + 1] * k + N[o + 4] * s + N[o + 7] * r, nz = N[o + 2] * k + N[o + 5] * s + N[o + 8] * r, nl = Math.hypot(nx, ny, nz) || 1;
           P[3 * n] = X[o] * k + X[o + 3] * s + X[o + 6] * r + ux * l; P[3 * n + 1] = X[o + 1] * k + X[o + 4] * s + X[o + 7] * r + uy * l; P[3 * n + 2] = X[o + 2] * k + X[o + 5] * s + X[o + 8] * r + uz * l; M[3 * n] = nx / nl; M[3 * n + 1] = ny / nl; M[3 * n + 2] = nz / nl; U[2 * n] = x; U[2 * n + 1] = y; n++;
         }
       }
     }
-    return { positions: P.slice(0, 3 * n), normals: M.slice(0, 3 * n), places: U.slice(0, 2 * n) };
+    return { positions: P.slice(0, 3 * n), normals: M.slice(0, 3 * n), places: U.slice(0, 2 * n), indices: I.slice(0, ni) };
   }
   /** Which triangles of the patch a place of the sheet is on. */
   function under(L, x, y) { const out = []; for (let i = 0; i < L.n; i++) { const a = L.C[3 * i], b = L.C[3 * i + 1], c = L.C[3 * i + 2], D = (L.x[b] - L.x[a]) * (L.y[c] - L.y[a]) - (L.x[c] - L.x[a]) * (L.y[b] - L.y[a]); if (!(D > 1e-12)) continue; const s = ((x - L.x[a]) * (L.y[c] - L.y[a]) - (L.x[c] - L.x[a]) * (y - L.y[a])) / D, r = ((L.x[b] - L.x[a]) * (y - L.y[a]) - (x - L.x[a]) * (L.y[b] - L.y[a])) / D; if (s >= -1e-9 && r >= -1e-9 && s + r <= 1 + 1e-9) out.push([i, 1 - s - r, s, r]); } return out; }
@@ -215,6 +221,6 @@ function surface(car, takes = shown) {
       const e = D2[3 * t], g = D2[3 * t + 1], k = D2[3 * t + 2], j0 = (L.x[b] - L.x[a]) / e, j2 = (L.y[b] - L.y[a]) / e, j1 = (L.x[c] - L.x[a] - j0 * g) / k, j3 = (L.y[c] - L.y[a] - j2 * g) / k, s = j0 * j0 + j1 * j1 + j2 * j2 + j3 * j3, d = Math.abs(j0 * j3 - j1 * j2), hi = Math.sqrt((s + Math.sqrt(Math.max(0, s * s - 4 * d * d))) / 2), z = Math.max(hi, hi / Math.max(d, 1e-9)) - 1; off += z * A[t]; sum += A[t]; if (z > worst) worst = z; }
     return { off: sum ? off / sum : 0, worst };
   }
-  return { triangles: T, tree, X, N, F, V, UP, PIECE, names, hit, on, room, lay, seen, cut, under, spot, pulled, box, axes };
+  return { triangles: T, sight, PIECE, names, hit, on, room, lay, seen, cut, under, spot, pulled };
 }
-module.exports = { surface };
+module.exports = { surface, looking };
