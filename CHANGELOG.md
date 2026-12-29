@@ -88,6 +88,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The graphics stay on the car on the way out of Paint.** The hub shows its own once their shaders are made, seconds after the car is dressed, and Paint took its own away before that: a car just painted stood bare for at least four seconds. Paint now leaves them there until the hub's can be shown, or another skin is chosen (`carstickers.js` `createHang` `whole`).
 - **The car on the turntable wears the skin that is chosen, and driven.** Going from one car to another kept the choice of a skin of the same name, or went back to the car's first, but the car stood in whatever it had worn before. As Paint names the first skin of every car alike, that was met at once:
   a car stood there bare of its graphics while the list, and the race, had the skin with them. On foot nothing changes: a car is taken in the skin it stands in.
 - A black part with the Matte finish shone white in the sun in Assetto Corsa. A skin saved before gets the repair when it is saved again.

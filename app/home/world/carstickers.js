@@ -8,7 +8,7 @@
 //     step(dt)                  once a frame: whatever is on its way       settle()   all of it there at once      idAt(eye, dir, far) -> the one a look meets nearer than far       of(id) -> what was put, or null
 //     sheet(laid, canvas, card) / sheetOff()      the clear sheet of the brush, its paint in `card` (a texture)      onSheet(eye, dir) -> [x, y] on it, 0 to 1 from its upper left, or null
 //     pairs()                   [geometry, material] of each kind there is, for whoever makes the shaders first      dispose()
-//   createHang({ ready, on, ride }) -> { hang(slot, set), off(slot), step(slots) }     the parked cars': below
+//   createHang({ ready, on, ride }) -> { hang(slot, set), off(slot), step(slots), whole(slot) }     the parked cars': below
 //   stickersOf(car, { texture }) -> [{ geometry, material }]     a skin's t180_stickers.kn5 as the world's worker reads it: its finish is told by the material's name, T180_STICKER_<finish or plain>_<number>
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 import { materialReference, materialColor, normalGeometry, positionGeometry, vec3, sRGBTransferEOTF, max } from '../../vendor/three/build/three.tsl.js';
@@ -118,17 +118,18 @@ export function stickersOf(car, { texture }) {
  * The graphics of the skin a parked car wears, hung on it: hang(slot, set) each time it is dressed; set.marks is stickersOf's answer. One draw for all that share a finish and a picture.
  *   ready(meshes) -> Promise   their shaders made, before they are shown      on(mesh, yes)   the world's light and its mirrors are told of them
  *   ride(slot) -> a group in the car's own metres that leans with its body, or null: then they stand on the car as it stands      step(slots)   once a frame: a car that is not drawn whole shows none
+ *   whole(slot) -> Promise   the graphics it was last given can be shown, or it was given others since
  */
 export function createHang({ ready = async () => {}, on = () => {}, ride = () => null }) {
-  const off = (sl) => { const h = sl.marks; if (!h) return; sl.marks = null; h.group.removeFromParent(); for (const m of h.meshes) on(sl, m, false); };
+  const off = (sl) => { const h = sl.marks; if (!h) return; sl.marks = null; h.told(); h.group.removeFromParent(); for (const m of h.meshes) on(sl, m, false); };
   function hang(sl, set) {
     const h = sl.marks; if (h && h.set === set && h.placed === sl.placed) return; off(sl); if (!set || !set.marks || !set.marks.length || !sl.placed) return;
-    const group = new THREE.Group(), meshes = set.marks.map((q) => { const m = new THREE.Mesh(q.geometry, q.material); m.renderOrder = q.order; m.receiveShadow = true; return m; }), mine = sl.marks = { set, placed: sl.placed, group, meshes, rides: null }; group.visible = false; for (const m of meshes) on(sl, m, true);
-    ready(sl, meshes).catch(() => {}).then(() => { if (sl.marks !== mine) return; group.add(...meshes); mine.ready = true; });
+    const group = new THREE.Group(), meshes = set.marks.map((q) => { const m = new THREE.Mesh(q.geometry, q.material); m.renderOrder = q.order; m.receiveShadow = true; return m; }), mine = sl.marks = { set, placed: sl.placed, group, meshes, rides: null }; mine.whole = new Promise((r) => { mine.told = r; }); group.visible = false; for (const m of meshes) on(sl, m, true);
+    ready(sl, meshes).catch(() => {}).then(() => { if (sl.marks !== mine) return; group.add(...meshes); mine.ready = true; mine.told(); });
   }
   function step(slots) {
     for (const sl of slots) { const h = sl.marks; if (!h || !h.ready) continue; const to = ride(sl) || sl.turn; if (h.rides !== to) { h.rides = to; to.add(h.group); if (to === sl.turn) { h.group.position.copy(h.placed.position); h.group.quaternion.copy(h.placed.quaternion); h.group.scale.copy(h.placed.scale); } else { h.group.position.set(0, 0, 0); h.group.quaternion.identity(); h.group.scale.set(1, 1, 1); } }
       const first = h.placed.children[0]; h.group.visible = h.placed === sl.placed && h.placed.visible && !!first && first.layers.isEnabled(0); }
   }
-  return { hang, off, step };
+  return { hang, off, step, whole: (sl) => (sl.marks ? sl.marks.whole : Promise.resolve()) };
 }
