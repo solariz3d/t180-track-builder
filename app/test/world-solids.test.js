@@ -107,10 +107,10 @@ async function openSolids() {
   const { hubSizes: sizesOf } = await import('../home/world/hub/sizes.js');
   const renderer = new Proxy({}, { get: () => () => null });   // draws nothing
   const kit = await KIT.openKit({ renderer, toSun: noon, uniforms: U, shadeOf: light.shadeOf, haze: light.haze }), nearest = makeNearest(THREE), within = makeWithin(THREE), areas = new Map(), hubs = new Map();
-  const buildArea = async (name, N) => { const S = sizesOf(N);   // the round place behind the hub follows its edge and the way out at its back
+  const buildArea = async (name, N, more = {}) => { const S = sizesOf(N);   // the round place behind the hub follows its edge and the way out at its back
     const place = PLAN.AREAS[name] || PLAN.BESIDE[name], ctx = { THREE, TSL, renderer, scene: new THREE.Scene(), light, water: basic, hubEdge: S.gate.r1, hubBack: S.back.a, sun: () => ({ dir: noon.clone(), el: 50, night: 0 }), breathe: async () => {}, alive: () => true, others: {}, rooms: { [name]: new THREE.Group() }, dropPlant() {}, cast() {},
       land: { at: land.at, normalAt: land.normalAt, floorAt: land.floorAt, local: (p) => { const h = p.heading * Math.PI / 180, c = Math.cos(h), n = Math.sin(h); return (x, z) => land.floorAt(p.x + x * n + z * c, p.z - x * c + z * n) - p.y; } } };
-    const r = await (await MODULES[name]()).build(ctx, place, kit), g = r.group, near = typeof r.near === 'function' ? await r.near() : r.near;
+    const r = await (await MODULES[name]()).build(Object.assign(ctx, more.ctx), place, { ...kit, ...more.kit }), g = r.group, near = typeof r.near === 'function' ? await r.near() : r.near;
     if (r.far) r.far.removeFromParent(); if (near && near !== g) g.add(near);
     g.position.set(place.x, place.y, place.z); g.rotation.set(0, PLAN.yawOf(place), 0); const f = place.footprint, mid = new THREE.Vector3(f.cx || 0, 0, f.cz || 0).applyMatrix4((g.updateMatrixWorld(true), g.matrixWorld));
     return Object.assign(piecesOf(THREE, g, name), { swap: r.swap || place.swap, mid: mid.toArray(), built: r }); };
@@ -126,7 +126,7 @@ async function openSolids() {
     for (const o of [...d.group.children]) { let many = false; o.traverse((c) => { if (c.isInstancedMesh) many = true; }); if (many && !/^desert-(tower|heliostats|posts|fence)/.test(o.name)) wild.add(o); } return Object.assign(piecesOf(THREE, wild, 'the desert'), { built: { group: wild } }); };
   let wild = null;
   const besides = (points) => Object.entries({ ...PLAN.AREAS, ...PLAN.BESIDE }).filter(([n, p]) => { const f = p.footprint || {}, r = (f.r || Math.hypot(f.w || 0, f.d || 0) / 2) + Math.hypot(f.cx || 0, f.cz || 0) + 60; return MODULES[n] && points.some((q) => Math.hypot(q[0] - p.x, q[2] - p.z) < r); }).map(([n]) => n);
-  return { THREE, land, nearest, within, beside: besides, names: PLAN.NAMES, wild: () => (wild = wild || buildWild()), hub: (N) => { if (!hubs.has(N)) hubs.set(N, buildHub(N)); return hubs.get(N); }, area: (name, N = 14) => { const k = name === 'protos' ? `${name} ${N}` : name; if (!areas.has(k)) areas.set(k, buildArea(name, N)); return areas.get(k); } };
+  return { THREE, land, nearest, within, beside: besides, names: PLAN.NAMES, wild: () => (wild = wild || buildWild()), hub: (N) => { if (!hubs.has(N)) hubs.set(N, buildHub(N)); return hubs.get(N); }, area: (name, N = 14) => { const k = name === 'protos' ? `${name} ${N}` : name; if (!areas.has(k)) areas.set(k, buildArea(name, N)); return areas.get(k); }, build: buildArea };
 }
 module.exports = { openSolids };
 
