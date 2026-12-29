@@ -52,10 +52,11 @@ const bare = (l) => l.replace(/(^|\s);.*$/, '').trim(), value = (s, key) => (s.k
 function sectionsOf(text) { const out = []; for (const raw of text.split(/\r?\n/)) { const l = bare(raw), head = /^\[(.+)\]$/.exec(l); if (head) { out.push({ name: head[1].trim(), keys: [] }); continue; } const i = l.indexOf('='); if (i > 0 && out.length) out[out.length - 1].keys.push([l.slice(0, i).trim(), l.slice(i + 1).trim()]); } return out; }
 const listed = (v) => (v || '').split(',').map((q) => q.trim().replace(/^(['"])(.*)\1$/, '$2')).filter(Boolean);
 // all sections, with those of the files the settings take in; the patch's own common files are not the track's
-function settingsOf(folder) {
+// text: what ext_config.ini is to say, where that is not written yet
+function settingsOf(folder, text = null) {
   const ext = path.join(folder, 'extension'), seen = new Set(), out = [];
   const read = (name) => { if (seen.has(name)) return; seen.add(name); const at = path.join(ext, name); if (!fs.existsSync(at)) { if (/^common[\\/]/.test(name)) return; throw new Error(`worldstream: the settings take in ${name}, and it is not there`); }
-    for (const s of sectionsOf(fs.readFileSync(at, 'utf8'))) { const other = /^INCLUDE(?:\s*:\s*(.+))?$/i.exec(s.name); if (other) for (const f of [...listed(other[1]), ...listed(value(s, 'INCLUDE'))]) read(f); else out.push(s); } };
+    for (const s of sectionsOf(text !== null && name === 'ext_config.ini' ? text : fs.readFileSync(at, 'utf8'))) { const other = /^INCLUDE(?:\s*:\s*(.+))?$/i.exec(s.name); if (other) for (const f of [...listed(other[1]), ...listed(value(s, 'INCLUDE'))]) read(f); else out.push(s); } };
   read('ext_config.ini'); return out;
 }
 // every text in a script that could be the name of a thing: the names lie in tables as often as in the call itself. One that is put together ('LAMP_' .. i) counts by how it begins
@@ -75,7 +76,7 @@ function filterOf(text) {
 
 // what the settings say of a mesh by what it wears: not cut off at the far plane, throws no shade
 const wornWith = (key, says) => (ini) => { const l = sectionsOf(ini).filter((s) => value(s, key) === says && value(s, 'MATERIALS')).map((s) => filterOf(value(s, 'MATERIALS').split(',').map((m) => `{ material:${m.trim()} }`).join(','))).filter(Boolean); return (m) => l.some((is) => is('', m)); };
-const uncutBy = wornWith('DISABLE_FAR_PLANE_CLIPPING', '1'), shadelessBy = wornWith('CAST_SHADOWS', '0');
+const uncutBy = wornWith('DISABLE_FAR_PLANE_CLIPPING', '1'), shadelessBy = wornWith('CAST_SHADOWS', '0'), bothFacesBy = wornWith('DOUBLE_FACE_SHADOW_BIASED', '1'), clearBy = wornWith('IS_TRANSPARENT', '1');
 
 // ---- the rule ----
 function ruleOf(folder) {
@@ -171,4 +172,4 @@ function lay(folder, { reach = null } = {}) {
 }
 function nearOnly(folder, reach) { const at = path.join(folder, INI), text = fs.readFileSync(at, 'utf8'), plain = without(text); if (plain !== text) put(at, plain); if (!reach) { fs.rmSync(path.join(folder, STRETCH), { force: true }); return null; } const rule = ruleOf(folder); put(path.join(folder, STRETCH), stretchOf()); put(at, withBlock(wornNotNamed(plain, rule), blockOf(rule, rule.stream, reach))); return rule; }
 
-module.exports = { ruleOf, blockOf, nearOf, twin, copyOf, lay, nearOnly, readModel, filterOf, uncutBy, shadelessBy, without, wornNotNamed, MOST, BEFORE };
+module.exports = { ruleOf, blockOf, nearOf, twin, copyOf, lay, nearOnly, readModel, filterOf, settingsOf, uncutBy, shadelessBy, bothFacesBy, clearBy, without, wornNotNamed, MOST, BEFORE };
