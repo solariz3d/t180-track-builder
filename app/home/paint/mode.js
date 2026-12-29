@@ -16,7 +16,7 @@ const D = require('./designs.js'), { sendFiles } = require('../../lib/nativefile
 const { TOOL, FINISH, NAME, HINT, hintFor, menuFor } = require('./words.js'), { openMenu, closeMenu } = require('./menu.js'), { createRows } = require('./rows.js'), { createSheet, SIDE } = require('./sheet.js');
 
 const N = {   // CSS pixels, metres on the car, milliseconds, degrees
-  design: { size: 0.5, number: 0.45, min: 0.01, max: 8, wheel: 1.06, turn: 5 }, handles: { dot: 12, out: 14 }, brush: { size: 0.06, min: 0.001, max: 0.5, spread: 1.2, least: 0.12, most: 1.6 },
+  design: { size: 0.5, number: 0.45, min: 0.01, max: 8, wheel: 1.06, turn: 5 }, handles: { dot: 12, out: 14, bent: 0.14 }, brush: { size: 0.06, min: 0.001, max: 0.5, spread: 1.2, least: 0.12, most: 1.6 },
   slip: 5, name: 40, picture: { side: 2048, letters: 900000 }, sent: 12e6, flat: 2048, twist: [0.72, 0.8], reach: 0.3, typed: 600, said: 3500,   // sent: bytes written to the card in one frame at most; twist: how level a panel must be for a graphic to stand upright to the eye there, coming and going
 };
 const ICON = {
@@ -198,7 +198,10 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   }
 
   // ---- its handles, on the car ----
-  const cornersOf = (l) => { const f = live ? P.frameOf('held') : l.frame ? l.frame.map((p) => P.spot(p)) : P.frameOf(l.id); if (f) return f; const { right, up } = frameOn(l.lie), [w, h] = sizeOf(l); return [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => P.spot(add(add(l.lie.at, right, a * w / 2), up, b * h / 2))); };
+  /** Its four corners in the window: on the body, as it bends; but where they have gone over an edge and make no frame any more, those of the flat sheet, as it stands on its middle. */
+  function cornersOf(l) {
+    const { right, up } = frameOn(l.lie), [w, h] = sizeOf(l), flat = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => P.spot(add(add(l.lie.at, right, a * w / 2), up, b * h / 2))), f = live ? P.frameOf('held') : l.frame ? l.frame.map((p) => P.spot(p)) : P.frameOf(l.id), long = Math.hypot(flat[0][0] - flat[2][0], flat[0][1] - flat[2][1]);
+    return f && f.every((q, i) => Math.hypot(q[0] - flat[i][0], q[1] - flat[i][1]) < long * N.handles.bent) ? f : flat; }
   const facing = (lie) => { const v = P.view(), d = sub(lie.at, v.eye); return -dot(lie.n, d) / (Math.hypot(...d) || 1) > 0.08; };
   let drawn = '', box = null;
   function handles() {
@@ -235,7 +238,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   const pointAt = (e) => { const p = at(e); return { x: p[0], y: p[1] }; }, overCar = (e) => !!(e.target.closest && e.target.closest('#pt-pane, #pt-over'));
   pane.addEventListener('pointerdown', (e) => { if (!P || S.saving !== null) return; if (doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur(); const p = at(e); S.mouse = { x: p[0], y: p[1] }; press = { p, last: p, slip: false, b: e.button }; pane.setPointerCapture(e.pointerId); if (S.tool === 'brush' && !S.held && !e.button && !painting && P.point(...p)) startStroke(p); });
   win.addEventListener('pointermove', (e) => {
-    if (!open || !P) return; pointer = e; const p = at(e); if (S.over && !(e.target.closest && e.target.closest('#pt-parts, #pt-strip'))) S.over = null; if (turning) return pull(e); if (painting) { S.mouse = pointAt(e); S.on = P.point(...p); for (const q of e.getCoalescedEvents ? e.getCoalescedEvents() : [e]) stroke.push(at(q)); return; }
+    if (!open || !P) return; pointer = e; const p = at(e); if (S.over && !(e.target.closest && e.target.closest('#pt-parts, #pt-strip'))) S.over = null; if (turning) return pull(e); if (painting) { S.mouse = pointAt(e); S.on = P.point(...p); const all = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const q of all.length ? all : [e]) stroke.push(at(q)); return; }
     if (!press && !overCar(e)) { S.mouse = null; S.hit = S.on = null; lit(); if (S.held && S.held.lie.at) { S.held.lie = { ...S.held.lie, at: null }; P.held(null); hint(); } return; } S.mouse = pointAt(e);
     const a = doc.activeElement; if (S.held && a && a.id === 'pt-words' && win.performance.now() - typedAt > N.typed) a.blur();   // his word is written, his hand is on the car: the keys are the car's again
     if (!press) return; if (Math.hypot(p[0] - press.p[0], p[1] - press.p[1]) > N.slip) press.slip = true; if (press.slip) { P.drag(p[0] - press.last[0], p[1] - press.last[1]); if (S.held && S.held.lie.at) { S.held.lie = { ...S.held.lie, at: null }; P.held(null); } cursor(); lit(true); } press.last = p; });
