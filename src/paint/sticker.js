@@ -6,7 +6,7 @@
 //               w, h in metres as it is flat. A group's layers lie in its own flat metres round its middle, x right, y UP, the lowest first; mirror: that layer turned over
 //     lie       { at, n, up, turn, sx, sy, mirror, edge: 'over' | 'stop', way: 'laid' | 'straight', eye }        turn against the clock as it is seen from outside; mirror: on the car's other side too
 //     font      letters.js readFont's, for words and numbers · pictures: Map(src -> { width, height, rgba }), a picture's dots, read by whoever asks
-//     parts     [{ finish, colour, picture: null | key, level, positions, normals, uvs, indices }], the lowest first; uvs from 0 to 1 over the graphic, v DOWN as in a picture
+//     parts     [{ layer: the way to it in a group's layers ([1], [1, 0]; [] for one graphic), ink: it is a design's second colour, finish, colour, picture: null | key, level, positions, normals, uvs, indices }], the lowest first; uvs from 0 to 1 over the graphic, v DOWN as in a picture
 //     levels    how many sheets thick it is: each lies STEP over the one below it, the lowest BASE over the body · twice: how much of it lies double · covered: how much of it has car under it
 //     sides     1, or 2 where the other side has it too · frame: its corners on the car (upper left, upper right, lower right, lower left), mid: its middle
 //   stacked([{ id, levels, box }]) -> Map(id -> how many sheets lie under it)        in their order: only those that lie over one another are lifted over one another. box: boxOf(laid)
@@ -26,10 +26,10 @@ function pieces(d, font) {
   if (!p) { p = piecesOf(outlinesOf(d, font, fine)); cut.set(key, p); if (cut.size > 60) cut.delete(cut.keys().next().value); } return p;
 }
 /** A design as its leaves, the lowest first: [{ d, m: [a, b, c, d, e, f] }], (x, y) of the leaf at (a x + c y + e, b x + d y + f). */
-function leaves(d, m = [1, 0, 0, 1, 0, 0], finish = null, deep = 0, out = []) {
+function leaves(d, m = [1, 0, 0, 1, 0, 0], finish = null, deep = 0, out = [], way = []) {
   if (!d || typeof d !== 'object') throw new PaintError('BAD_DESIGN', 'there is no graphic'); const f = d.finish || finish; if (!FINISHES.includes(f)) throw new PaintError('BAD_DESIGN', `no finish ${f}`);
-  if (d.kind !== 'group') { size(d); out.push({ d, m, finish: f }); return out; } if (deep > 12) throw new PaintError('BAD_DESIGN', 'groups in groups without end');
-  for (const l of d.layers || []) { const { x = 0, y = 0, turn = 0, sx = 1, sy = 1 } = l, c = Math.cos(turn), s = Math.sin(turn), X = l.mirror ? -sx : sx, n = [c * X, s * X, -s * sy, c * sy, x, y]; leaves(l.design, times(m, n), f, deep + 1, out); } return out;
+  if (d.kind !== 'group') { size(d); out.push({ d, m, finish: f, way }); return out; } if (deep > 12) throw new PaintError('BAD_DESIGN', 'groups in groups without end');
+  for (const [i, l] of (d.layers || []).entries()) { const { x = 0, y = 0, turn = 0, sx = 1, sy = 1 } = l, c = Math.cos(turn), s = Math.sin(turn), X = l.mirror ? -sx : sx, n = [c * X, s * X, -s * sy, c * sy, x, y]; leaves(l.design, times(m, n), f, deep + 1, out, [...way, i]); } return out;
 }
 const times = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 const put = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
@@ -50,19 +50,19 @@ function layOn(S, design, lie, { font = null, pictures = null } = {}) {
   const first = one(false), sides = [first]; if (lie.mirror && !crosses(first.got, lie.at[0])) sides.push(one(true)); out.sides = sides.length;
   Object.assign(out, S.pulled(first.L, first.inside), measured(first, w, h)); out.mid = first.on.at;
   out.frame = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => corner(S, first, a * w / 2, b * h / 2));
-  // all of one sheet that is of one colour is one part
-  for (let i = 0, j; i < plan.length; i = j) { const p = plan[i]; for (j = i + 1; j < plan.length && plan[j].level === p.level;) j++; const list = sides.flatMap((q) => q.got.slice(i, j)), n = list.reduce((k, g) => k + g.positions.length, 0), join = (what, per) => { const o = new Float32Array(n / 3 * per); let at = 0; for (const g of list) { o.set(g[what], at); at += g[what].length; } return o; }; if (!n) continue;
+  // all of one sheet that is of one colour, and of one graphic, is one part
+  for (let i = 0, j; i < plan.length; i = j) { const p = plan[i]; for (j = i + 1; j < plan.length && plan[j].level === p.level && plan[j].way === p.way;) j++; const list = sides.flatMap((q) => q.got.slice(i, j)), n = list.reduce((k, g) => k + g.positions.length, 0), join = (what, per) => { const o = new Float32Array(n / 3 * per); let at = 0; for (const g of list) { o.set(g[what], at); at += g[what].length; } return o; }; if (!n) continue;
     const ni = list.reduce((k, g) => k + g.indices.length, 0), indices = n < 3 * 65536 ? new Uint16Array(ni) : new Uint32Array(ni); { let at = 0, v = 0; for (const g of list) { for (let k = 0; k < g.indices.length; k++) indices[at++] = g.indices[k] + v; v += g.positions.length / 3; } }
-    out.parts.push({ finish: p.finish, colour: p.colour, picture: p.picture, level: p.level, positions: join('positions', 3), normals: join('normals', 3), uvs: join('uvs', 2), indices }); }
+    out.parts.push({ layer: p.way, ink: !!p.ink, finish: p.finish, colour: p.colour, picture: p.picture, level: p.level, positions: join('positions', 3), normals: join('normals', 3), uvs: join('uvs', 2), indices }); }
   out.levels = plan.length ? plan[plan.length - 1].level + 1 : 0; return out;
 }
 /** What is to be cut, one entry a colour, with the sheet each lies on: what is of one colour and finish side by side in the order needs no second sheet. */
 function planned(all, font, pictures, out) {
   const plan = []; let level = -1, last = null;
-  for (const { d, m, finish } of all) {
-    if (d.kind === 'picture' || d.kind === 'brush') { const q = pictures && pictures.get(d.src); if (!q) throw new PaintError('NO_PICTURE', "a graphic's picture was not read"); let key = Object.keys(out.pictures).find((k) => out.pictures[k] === q); if (!key) out.pictures[key = `p${Object.keys(out.pictures).length}`] = q; plan.push({ m, w: d.w, h: d.h, reads: d.kind === 'picture', pieces: [[0, 0, 1, 0, 1, 1, 0, 1]], colour: null, picture: key, finish, level: ++level }); last = null; continue; }
+  for (const { d, m, finish, way } of all) {
+    if (d.kind === 'picture' || d.kind === 'brush') { const q = pictures && pictures.get(d.src); if (!q) throw new PaintError('NO_PICTURE', "a graphic's picture was not read"); let key = Object.keys(out.pictures).find((k) => out.pictures[k] === q); if (!key) out.pictures[key = `p${Object.keys(out.pictures).length}`] = q; plan.push({ m, w: d.w, h: d.h, reads: d.kind === 'picture', pieces: [[0, 0, 1, 0, 1, 1, 0, 1]], colour: null, picture: key, finish, way, level: ++level }); last = null; continue; }
     if (d.kind !== 'shape' && !READS[d.kind]) throw new PaintError('BAD_DESIGN', `there is no graphic of the kind ${d.kind}`); if (!/^#[0-9a-f]{6}$/i.test(d.colour || '')) throw new PaintError('BAD_DESIGN', 'a graphic has a colour');
-    for (const ink of pieces(d, font)) { const same = `${ink.colour}|${finish}`; if (same !== last) level++; last = same; plan.push({ m, w: d.w, h: d.h, reads: !!READS[d.kind], pieces: ink.pieces, colour: ink.colour.toLowerCase(), picture: null, finish, level }); }
+    for (const ink of pieces(d, font)) { const same = `${ink.colour}|${finish}`; if (same !== last) level++; last = same; plan.push({ m, w: d.w, h: d.h, reads: !!READS[d.kind], pieces: ink.pieces, colour: ink.colour.toLowerCase(), picture: null, finish, way, ink: ink.colour.toLowerCase() !== d.colour.toLowerCase(), level }); }
   }
   return plan;
 }
