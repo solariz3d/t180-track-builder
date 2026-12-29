@@ -17,7 +17,7 @@ const jobs = {
     const i = await createImageBitmap(new Blob([bytes])), k = Math.min(1, SIDE / Math.max(i.width, i.height)), w = Math.max(1, Math.round(i.width * k)), h = Math.max(1, Math.round(i.height * k)), g = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
     g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, w, h); i.close(); const q = { width: w, height: h, rgba: new Uint8Array(g.getImageData(0, 0, w, h).data.buffer) }; pictures.set(key, { width: w, height: h, key }); return q;
   },
-  lay({ layOn, font }, { design, lie }) { if (!S) throw new Error('there is no car yet to lay it on'); const l = layOn(S, design, lie, { font, pictures }); for (const k in l.pictures) l.pictures[k] = l.pictures[k].key; return l; },
+  lay({ layOn, font }, { design, lie }) { const t0 = performance.now(); if (!S) throw new Error('there is no car yet to lay it on'); const l = layOn(S, design, lie, { font, pictures }); for (const k in l.pictures) l.pictures[k] = l.pictures[k].key; l.took = performance.now() - t0; return l; },
 };
 let line = Promise.resolve();   // one after another, in the order they were asked
 self.onmessage = (e) => { const m = e.data;
