@@ -36,11 +36,11 @@ function openModel(b) {
 }
 const carried = (m) => m.drawn && m.shown && m.still && !m.kids && !m.layer && m.points > 0 && m.corners > 0 && m.to > m.from && (m.from > 0 || m.to <= LAST);
 
-// the points of a mesh as the patch lays them on the card. dark: a byte a point, the root of the light that is left, as the .vao-patch has it
+// the points of a mesh as the patch lays them on the card (read back in the game off meshes it had loaded itself). dark: a byte a point, the root of the light that is left, as the .vao-patch has it
 function packed(b, m, dark) {
   const n = m.points, out = Buffer.alloc(n * POINT + 2 * m.corners); b.copy(out, 0, m.pointsAt, m.pointsAt + n * POINT); b.copy(out, n * POINT, m.cornersAt, m.cornersAt + 2 * m.corners);
-  const byte = (v) => Math.max(0, Math.min(255, Math.round((v * 0.5 + 0.5) * 255)));
-  for (let i = 0, o = EXTRA; i < n; i++, o += POINT) { const p = m.pointsAt + i * POINT, x = byte(b.readFloatLE(p + 32)), y = byte(b.readFloatLE(p + 36)), z = byte(b.readFloatLE(p + 40)), d = dark ? dark[i] : 255; b.copy(out, o + 12, p + 24, p + 32); out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = 0; out.writeUInt32LE(0, o + 4); out[o + 8] = d; out[o + 9] = d; out[o + 10] = 255; out[o + 11] = 0; }
+  const byte = (v) => Math.max(0, Math.min(255, Math.floor((v * 0.5 + 0.5) * 255)));
+  for (let i = 0, o = EXTRA; i < n; i++, o += POINT) { const p = m.pointsAt + i * POINT, x = byte(b.readFloatLE(p + 32)), y = byte(b.readFloatLE(p + 36)), z = byte(b.readFloatLE(p + 40)), d = dark ? dark[i] : 255; b.copy(out, o + 12, p + 24, p + 32); out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = 0; out.writeUInt32LE(0, o + 4); out[o + 8] = d; out[o + 9] = 255; out[o + 10] = 255; out[o + 11] = 0; }
   return out;
 }
 
