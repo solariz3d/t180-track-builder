@@ -11,6 +11,9 @@ All notable changes to this project are recorded here. The format follows
   Until now a part in Paint was whatever shared one picture, so where a maker put one grey on the steering wheel and the tyres, the two were one part.
   Each part opens into the things a person would paint apart, with a word each: an engine into its turbine, pipes and exhausts, a wheel's surroundings into covers, hubs, caps and arms, a steering wheel into grips, centre, buttons and column.
   What no name tells is told by shape and place, so five tubes on a turbine are its pipes though their maker called them turbine too. A piece painted like the body that is not the body (a mirror's frame, a floor, a spoke) is no longer counted to it.
+- **A skin can colour one part of a car, and nothing else that shares its picture** (`src/paint/skin/sections.js`, `app/home/paint/job.js`). Where all who wear a picture have one colour, the picture is saved in that colour, as before. Where
+  they differ, the coloured part is named by its pieces in the skin's `ext_config.ini`, with a small picture of its own that keeps its light and dark; its finish goes the same way. Needs the Shaders Patch, as the finishes did. What another maker's
+  file holds stays letter for letter. Skins saved before open as they looked. **A skin saved now does not open in a hub from before this one:** that hub says the file is from a newer version; update it to go on with the skin. The game wears it either way.
 - **The hub's world wears its years in Assetto Corsa** (`src/export/look/worn.js`): dirt at the foot of walls, streaks, rust, dust on tops and rubbed edges, taken from the hub's own numbers for each thing, where every wall was as clean as its scan. The hall's floor lies in slabs with joints. One picture a kind of surface and place, no new shader.
 - **Sun in the air of the hall** (`src/export/look/beams.js`), **rooms behind the farms' doors that are lit by night** (`rooms.js`), **a camp fire that burns and tower lamps that pulse** (`lamps.js`), **and the ring's marble in blocks** in Assetto Corsa. The beams, the fire and the pulse need the Shaders Patch; without it they are not there, or stand still.
 - **`node src/export/look/there.js <track folder>`** says of a finished map which of these looks are really in it, and ends in an error when one was lost on the way.
@@ -74,6 +77,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Chrome and the other finishes mirror in Assetto Corsa.** The Shaders Patch reads from one of a material's pictures where it shines, and most of these cars' materials have none, so a chrome wheel was flat grey in the game. A skin brings a white
+  one along now where the maker gave none. A skin saved before gets it when it is saved again.
+- **A colour taken off a painted skin is off in the next one saved.** The old picture came along with the rest of the skin it was made from.
+- **Glass, visors and other parts that are black by their picture take a colour.** Black kept its black under any colour.
 - **The fountains' jets were black by day in Assetto Corsa** (`src/export/look/fx.js`): the settings said how bright water and the sun's shafts are by night and not that the file's own values hold by day, and the Shaders Patch then took nought.
 - **Road, rock, sand and most of the places were bright magenta in Assetto Corsa.** To make the map smaller its pictures had been put once into one file, `pictures.kn5`, for all the others to borrow. With the Shaders Patch the game does not lend them. Every file
   now has its own pictures again, and `tools/world-make.cjs` writes them so. **For a map already written:** `node tools/world-pictures.cjs <map> --each <new folder>` puts them back in under a minute and leaves the map itself alone; the models grow by about 0.4 GB.

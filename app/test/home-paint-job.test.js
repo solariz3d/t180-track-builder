@@ -3,6 +3,7 @@
 // a wheel cover whose picture runs from dark to light. node --test app/test/home-paint-job.test.js
 const test = require('node:test'), assert = require('node:assert/strict');
 const { createJob, tinted, fullOf } = require('../home/paint/job.js'), { encodePng } = require('../../src/texture/png.js'), { deflateRaw } = require('../../src/texture/deflate.js');
+const { sameBytes } = require('../../test/same.js');
 const { createHomeController } = require('../home/controller.js');
 
 const zlibOf = (raw) => { const b = deflateRaw(raw), o = new Uint8Array(b.length + 6); let s = 1, t = 0; for (const v of raw) { s = (s + v) % 65521; t = (t + s) % 65521; } o.set([0x78, 1]); o.set(b, 2); new DataView(o.buffer).setUint32(o.length - 4, ((t << 16) | s) >>> 0); return o; };
@@ -13,11 +14,13 @@ const LEFT = [0.02, 0.02, 0.48, 0.2];
 /** no layout: every corner on one point */
 function car({ layout = true } = {}) {
   const at = (r) => (layout ? r : [0.5, 0.5, 0.5, 0.5]), props = [{ name: 'useDetail', a: [0] }, { name: 'detailUVMultiplier', a: [1] }], mat = (name, shader, texture) => ({ name, shader, alphaBlend: 0, props, samplers: [{ name: 'txDiffuse', texture }] }), mesh = (name, material, q) => ({ name, material, visible: true, transparent: false, ...q });
-  return { textures: [{ name: 'One.dds', bytes: png(S, S, () => OWN) }, { name: 'two.dds', bytes: png(S, S, () => [10, 20, 30, 255]) }, { name: 'cover.dds', bytes: png(16, 16, (x) => [x * 10, x * 10, x * 10, 9]) }],
+  return { dummies: [], textures: [{ name: 'One.dds', bytes: png(S, S, () => OWN) }, { name: 'two.dds', bytes: png(S, S, () => [10, 20, 30, 255]) }, { name: 'cover.dds', bytes: png(16, 16, (x) => [x * 10, x * 10, x * 10, 9]) }],
     materials: [mat('paint_a', 'ksPerPixelMultiMap', 'One.dds'), mat('paint_b', 'ksPerPixelMultiMap', 'two.dds'), mat('wheel', 'ksPerPixel', 'cover.dds'), mat('wheel_2', 'ksPerPixel', 'cover.dds')],
     meshes: [mesh('left', 0, quad([-1.5, 0, -2], [-1.5, 0, 2], [-1.5, 1.2, 2], [-1.5, 1.2, -2], [-1, 0, 0], at(LEFT))), mesh('right', 0, quad([1.5, 0, 2], [1.5, 0, -2], [1.5, 1.2, -2], [1.5, 1.2, 2], [1, 0, 0], at([0.52, 0.02, 0.98, 0.2]))),
       mesh('front', 1, quad([-1.5, 0, 2], [1.5, 0, 2], [1.5, 1.2, 2], [-1.5, 1.2, 2], [0, 0, 1], at([0.1, 0.1, 0.9, 0.42]))), mesh('cover', 2, quad([-1.6, 2, -2], [-1.6, 2, -1], [-1.6, 3, -1], [-1.6, 3, -2], [-1, 0, 0], [0, 0, 1, 1])), mesh('cover_2', 3, quad([-1.6, 2, 1], [-1.6, 2, 2], [-1.6, 3, 2], [-1.6, 3, 1], [-1, 0, 0], [0, 0, 1, 1]))] };
 }
+/** the keys of the looks that wear a picture */
+const on = (r, picture) => r.parts.flatMap((p) => p.looks).filter((l) => l.picture.toLowerCase() === picture).map((l) => l.key);
 const opened = (o, more) => { const J = createJob(), r = J.open({ read: car(o), ...more }); return { J, r }; };
 const VIEW = { eye: [-6, 0.6, 0], right: [0, 0, 1], up: [0, 1, 0], forward: [1, 0, 0] }, plain = (c = [255, 0, 0, 255]) => ({ width: 32, height: 32, rgba: new Uint8Array(4 * 32 * 32).map((_, i) => c[i % 4]) });
 const put = (J, more = {}) => J.put({ design: plain(), spec: { kind: 'shape', design: 'block', colour: RED }, view: VIEW, hit: J.hit(VIEW.eye, VIEW.forward), w: 1, h: 0.5, ...more });
@@ -76,23 +79,23 @@ test('a click finds the design that is seen there, and none beside it', () => {
 test('both pictures of a body with two take the body colour, in one step back', () => {
   const { J } = opened(), r = J.base('#0000ff'); assert.equal(r.state.base, '#0000ff'); assert.deepEqual(points(picture(J, 'One.dds'), BESIDE).slice(0, 3), [0, 0, 255]); assert.deepEqual(points(picture(J, 'two.dds'), 0).slice(0, 3), [0, 0, 255]); assert.equal(J.undo().state.base, null);
 });
-test("a part's colour keeps the part's own light and dark, and goes to every material on that picture", () => {
-  const { J, r } = opened(), cover = r.parts.find((p) => p.name === 'cover.dds'); assert.deepEqual(cover.materials, ['wheel', 'wheel_2']); assert.equal(cover.body, false); J.part('cover.dds', { colour: '#ff8000', finish: 'chrome' });
+test("a part's colour keeps the part's own light and dark, and all who wear one picture in one colour have it in the picture itself", () => {
+  const { J, r } = opened(), cover = on(r, 'cover.dds'); assert.equal(cover.length, 2); assert.ok(r.parts.every((p) => !p.body || p.looks.every((l) => !cover.includes(l.key)))); J.part(cover, { colour: '#ff8000', finish: 'chrome' });
   const p = picture(J, 'cover.dds'), at = (x) => points(p, 4 * x); assert.deepEqual(at(0), [0, 0, 0, 9]); assert.deepEqual(at(15), [255, 128, 0, 9]); assert.ok(at(8)[0] > at(4)[0] && at(8)[0] < 255); assert.deepEqual(J.pack().finish, { wheel: 'chrome', wheel_2: 'chrome' });
 });
-test('a finish alone changes no picture', () => { const { J } = opened(); J.part(['one.dds', 'two.dds'], { finish: 'matte' }); const p = J.pack(); assert.equal(p.pictures.length, 0); assert.deepEqual(p.finish, { paint_a: 'matte', paint_b: 'matte' }); assert.equal(J.undo().state.dirty, false); });
-test('an unknown finish is refused', () => { const { J } = opened(); assert.throws(() => J.part('cover.dds', { finish: 'wet' }), /no finish wet/); });
+test('a finish alone changes no picture', () => { const { J, r } = opened(); J.part([...on(r, 'one.dds'), ...on(r, 'two.dds')], { finish: 'matte' }); const p = J.pack(); assert.equal(p.pictures.length, 0); assert.deepEqual(p.finish, { paint_a: 'matte', paint_b: 'matte' }); assert.equal(J.undo().state.dirty, false); });
+test('an unknown finish is refused', () => { const { J, r } = opened(); assert.throws(() => J.part(on(r, 'cover.dds'), { finish: 'wet' }), /no finish wet/); assert.throws(() => J.part('no such part', { finish: 'matte' }), /has no part/); });
 
 test('a kept paint job opens again to the same picture, with its layers, and the maker\'s paint under it', () => {
-  const one = opened().J; one.base('#00ff00'); put(one); one.part('cover.dds', { colour: '#ff8000' }); const was = one.pack(), baked = was.pictures.map((p) => ({ name: p.name, bytes: encodePng(p, zlibOf) }));
+  const { J: one, r: r1 } = opened(); one.base('#00ff00'); put(one); one.part(on(r1, 'cover.dds'), { colour: '#ff8000' }); const was = one.pack(), baked = was.pictures.map((p) => ({ name: p.name, bytes: encodePng(p, zlibOf) }));
   const { J, r } = opened({}, { own: baked, layers: was.layers }), now = J.pack(); assert.equal(r.state.dirty, false); assert.deepEqual(r.state.layers.map((l) => l.name), ['Design']); assert.ok(r.state.layers[0].data.placement);
-  for (const p of was.pictures) assert.deepEqual(now.pictures.find((q) => q.name === p.name).rgba, p.rgba, p.name);
-  J.base(null); J.remove(r.state.layers[0].id); J.part('cover.dds', { colour: null }); assert.deepEqual(J.pack().pictures, []); const ground = r.base.find((b) => b.name === 'one.dds'); assert.deepEqual([...ground.rgba.subarray(BESIDE, BESIDE + 4)], OWN);
+  for (const p of was.pictures) sameBytes(now.pictures.find((q) => q.name === p.name).rgba, p.rgba, p.name);
+  J.base(null); J.remove(r.state.layers[0].id); J.part(on(r, 'cover.dds'), { colour: null }); const bare = J.pack().pictures; assert.deepEqual(bare.map((p) => p.name), ['One.dds', 'two.dds', 'cover.dds']); assert.deepEqual(points(bare[0], BESIDE), OWN); assert.equal(points(bare[2], 4 * 8)[0], 80);   // the coloured ones in the old skin's folder would come along otherwise const ground = r.base.find((b) => b.name === 'one.dds'); assert.deepEqual([...ground.rgba.subarray(BESIDE, BESIDE + 4)], OWN);
   const cover = r.base.find((b) => b.name === 'cover.dds'); assert.equal(cover.rgba[4 * 8], 80);   // the model's own again, not the orange one
 });
 test('kept layers of a car whose body is laid out otherwise now are refused, not laid somewhere', () => { const a = opened().J; put(a); assert.throws(() => opened({ layout: false }, { layers: a.pack().layers }).J.put({ design: plain(), spec: {}, view: VIEW, hit: {}, w: 1, h: 1 }), /no layout|has changed/); });
 test('a car with no layout takes colour and finish and refuses a design', () => {
-  const { J, r } = opened({ layout: false }); assert.equal(r.takes, false); assert.equal(J.hit(VIEW.eye, VIEW.forward).paint, false); assert.ok(r.parts.find((p) => p.name === 'one.dds').body); J.base('#ff0000'); assert.ok(J.pack().pictures.length >= 1); assert.throws(() => put(J), /no layout/);
+  const { J, r } = opened({ layout: false }); assert.equal(r.takes, false); assert.equal(J.hit(VIEW.eye, VIEW.forward).paint, false); assert.ok(r.parts.find((p) => p.body).looks.some((l) => l.picture === 'One.dds')); J.base('#ff0000'); assert.ok(J.pack().pictures.length >= 1); assert.throws(() => put(J), /no layout/);
 });
 test('a picture only the card can read is asked for by name, and the car opens once it is given', () => {
   const dds = new Uint8Array(148 + 16), v = new DataView(dds.buffer); dds.set([0x44, 0x44, 0x53, 0x20]); v.setUint32(4, 124, true); v.setUint32(12, 4, true); v.setUint32(16, 4, true); v.setUint32(80, 4, true); dds.set([0x44, 0x58, 0x31, 0x30], 84); v.setUint32(128, 98, true); v.setUint32(132, 3, true); v.setUint32(140, 1, true);
@@ -105,4 +108,73 @@ test('a saved skin joins its car\'s one list once, and is not chosen by that', a
   const home = createHomeController({ invoke: async (cmd) => (cmd === 'home_scan' ? { ac_root: 'C:\\ac', cars: [{ id: 't180_a', skins: ['x'] }, { id: 't180_a_active', skins: ['y'] }, { id: 'p', proto: true, skins: ['z'] }], tracks: [] } : {}) }); await home.scan();
   for (const id of ['t180_a', 't180_a_active', 'p']) { home.addSkin(id, { id: 'my_skin_1', name: 'My skin 1' }); home.addSkin(id, { id: 'my_skin_1', name: 'My skin 1' }); }
   assert.deepEqual(home.findCar('t180_a').skins.map((s) => s.name), ['x', 'My skin 1']); assert.deepEqual(home.findCar('t180_a_active').skins.map((s) => s.id), ['y', 'my_skin_1']); assert.deepEqual(home.state.protos[0].skins.map((s) => s.id), ['z', 'my_skin_1']); assert.equal(home.state.choice.skin, 'x');
+});
+
+// ---- one picture on several parts, and skins saved before a part had a colour of its own ----
+/** the box again: its wheel covers' picture, and one material of theirs, are on the seat too */
+function shared({ rgba = () => [60, 60, 60, 255] } = {}) {
+  const c = car(), seat = { ...c.meshes[3], name: 'Seat.001', positions: c.meshes[3].positions.map((v, i) => (i % 3 ? v : v + 1)) }; c.textures[2].bytes = png(16, 16, rgba); c.meshes[3].name = 'rim_LF'; c.meshes[4].name = 'rim_RF'; c.meshes.push(seat); return c;
+}
+const lookOf = (r, piece) => r.parts.flatMap((p) => p.looks).find((l) => l.pieces.includes(piece)), { withSections, readSections } = require('../../src/paint/skin/sections.js');
+const inFile = (q, base = '') => readSections(withSections(base, q.sections));
+
+test('a colour on one part of a shared picture names that part\'s pieces and no other, and leaves the picture alone', () => {
+  const J = createJob(), r = J.open({ read: shared() }), seat = lookOf(r, 'Seat.001'); assert.notEqual(seat.key, lookOf(r, 'rim_LF').key); J.part(seat.key, { colour: '#ff8000', finish: 'chrome' });
+  const q = J.pack(), [s, ...more] = inFile(q); assert.deepEqual(more, []); assert.deepEqual([s.pieces, s.finish], [['Seat.001'], 'chrome']); assert.ok(!q.pictures.some((p) => p.name === 'cover.dds')); assert.deepEqual(q.finish, {});
+  const own = q.pictures.find((p) => p.name === s.picture); assert.deepEqual([own.width, own.height, ...points(own, 0)], [4, 4, 255, 128, 0, 255]);
+});
+test("a part's own light and dark, and its mask, go into its own small picture", () => {
+  const J = createJob(), r = J.open({ read: shared({ rgba: (x) => [x * 10, x * 10, x * 10, 9] }) }); J.part(lookOf(r, 'Seat.001').key, { colour: '#ff8000' }); const q = J.pack(), p = q.pictures.find((z) => z.name === inFile(q)[0].picture);
+  assert.deepEqual([p.width, points(p, 0), points(p, 4 * 15)], [16, [0, 0, 0, 9], [255, 128, 0, 9]]);
+});
+test('a skin with a part of its own opens again as it was, and a colour taken off is gone from the file', () => {
+  const A = createJob(), r = A.open({ read: shared() }), key = lookOf(r, 'Seat.001').key; A.part(key, { colour: '#ff8000', finish: 'chrome' }); const was = A.pack(), ini = withSections('[X]\nA = 1\n', was.sections);
+  const B = createJob(), s = B.open({ read: shared(), layers: was.layers }); assert.equal(s.state.dirty, false); assert.deepEqual(s.state.parts, { [key]: { colour: '#ff8000', finish: 'chrome' } }); assert.ok(!s.base.some((b) => b.name === 'cover.dds')); assert.deepEqual(B.pack().sections.put, was.sections.put);
+  B.part(key, { colour: null, finish: null }); assert.equal(withSections(ini, B.pack().sections), '[X]\nA = 1\n');
+});
+test('from one colour for all who wear a picture to one for a single part: the picture goes back to its own', () => {
+  const A = createJob(), r = A.open({ read: shared() }), all = on(r, 'cover.dds'); A.part(all, { colour: '#ff0000' }); const was = A.pack(); assert.deepEqual(was.sections.put, []); const red = was.pictures.find((p) => p.name === 'cover.dds'); assert.deepEqual(points(red, 0), [255, 0, 0, 255]);
+  const B = createJob(); B.open({ read: shared(), own: [{ name: 'cover.dds', bytes: encodePng(red, zlibOf) }], layers: was.layers }); B.part(all.filter((k) => k !== lookOf(r, 'Seat.001').key), { colour: null });
+  const q = B.pack(); assert.deepEqual(points(q.pictures.find((p) => p.name === 'cover.dds'), 0), [60, 60, 60, 255]); assert.deepEqual(inFile(q).map((s) => s.pieces), [['Seat.001']]);
+});
+test('a finish some of a material wears goes by pieces, and one the old file had by material leaves it', () => {
+  const A = createJob(), r = A.open({ read: shared() }), of = r.parts.flatMap((p) => p.looks).filter((l) => l.material === 'wheel').map((l) => l.key); assert.equal(of.length, 2); A.part(of, { finish: 'chrome' }); const was = A.pack(); assert.deepEqual([was.finish, was.sections.put], [{ wheel: 'chrome' }, []]);
+  const B = createJob(); B.open({ read: shared(), layers: was.layers }); B.part(lookOf(r, 'rim_LF').key, { finish: null }); const q = B.pack(); assert.deepEqual(q.finish, { wheel: null }); assert.deepEqual(inFile(q).map((s) => [s.pieces, s.finish]), [[['Seat.001'], 'chrome']]);
+});
+test('no piece is named twice: a colour on one of a material takes the finish of all of it along to the pieces', () => {
+  const A = createJob(), r = A.open({ read: shared() }), of = r.parts.flatMap((p) => p.looks).filter((l) => l.material === 'wheel').map((l) => l.key); A.part(of, { finish: 'chrome' }); A.part(lookOf(r, 'Seat.001').key, { colour: '#ff8000' }); const q = A.pack();
+  assert.deepEqual(q.finish, {}); assert.deepEqual(inFile(q).map((s) => [s.pieces.join(), !!s.picture, s.finish]).sort(), [['Seat.001', true, 'chrome'], ['rim_LF', false, 'chrome']]);
+});
+test("a look of the body keeps a colour of its own until the whole body is given one", () => {
+  const { J, r } = opened(), two = on(r, 'two.dds')[0]; J.base('#0000ff'); J.part(two, { colour: '#00ff00' }); assert.deepEqual(points(picture(J, 'two.dds'), 0).slice(0, 3), [0, 255, 0]); assert.deepEqual(points(picture(J, 'One.dds'), BESIDE).slice(0, 3), [0, 0, 255]);
+  J.base('#ffffff'); assert.deepEqual(points(picture(J, 'two.dds'), 0).slice(0, 3), [255, 255, 255]); assert.deepEqual(J.undo().state.parts, { [two]: { colour: '#00ff00' } });
+});
+test('the pointer says part, look and piece, on each of its triangles', () => {
+  const J = createJob(), r = J.open({ read: shared() }), l = lookOf(r, 'rim_LF');
+  for (const [y, z] of [[2.2, -1.2], [2.8, -1.8]]) { const h = J.hit([-6, y, z], [1, 0, 0]); assert.deepEqual([h.piece, h.look, h.part, h.thing], ['rim_LF', l.key, l.key.split('|')[0], l.thing]); assert.equal(J.hit([-6, y, z + 3], [1, 0, 0]).piece, 'rim_RF'); assert.equal(J.hit([-1, y, z], [1, 0, 0]).piece, 'Seat.001'); }
+});
+
+const layersFile = require('../../src/layers/index.js');
+/** a job as the first Paint kept it: colours and finishes by picture */
+function kept1(data) { const J = createJob(); J.open({ read: shared({ rgba: () => [60, 60, 60, 255] }) }); const d = layersFile.open(unversioned(J.pack().layers)); return layersFile.save(layersFile.createDoc({ ...d, data: { kind: 't180-paint', v: 1, base: null, parts: {}, flat: {}, ...data } })); }
+function unversioned(b) { const o = b.slice(), v = new DataView(o.buffer); v.setUint32(8, 1, true); v.setUint32(o.length - 4, require('../../src/texture/png.js').crc32(o, 0, o.length - 4), true); return o; }
+test('a job of the first Paint opens with its colour on every look that wore the picture, and is saved in the picture as before', () => {
+  const J = createJob(), r = J.open({ read: shared(), layers: kept1({ base: '#0000ff', parts: { 'cover.dds': { colour: '#ff0000', finish: 'chrome' } }, flat: { 'cover.dds': [60, 60, 60, 255] } }) });
+  assert.equal(r.state.dirty, false); assert.equal(r.state.base, '#0000ff'); assert.deepEqual(Object.keys(r.state.parts).sort(), on(r, 'cover.dds').sort()); const q = J.pack(); assert.deepEqual(q.sections.put, []); assert.deepEqual(points(q.pictures.find((p) => p.name === 'cover.dds'), 0), [255, 0, 0, 255]); assert.deepEqual(q.finish, { wheel: 'chrome', wheel_2: 'chrome' });
+});
+test('a body without a layout, saved in a colour by the first Paint, has its maker\'s paint again when the colour is taken off', () => {
+  const d = layersFile.createDoc({ width: 1, height: 1, name: 'Paint', data: { kind: 't180-paint', v: 1, base: '#0000ff', parts: {}, flat: {} } }), blue = png(S, S, () => [0, 0, 255, 77]), { J } = opened({ layout: false }, { layers: layersFile.save(d), own: [{ name: 'One.dds', bytes: blue }, { name: 'two.dds', bytes: blue }] });
+  assert.deepEqual(points(picture(J, 'One.dds'), 0), [0, 0, 255, 77]); J.base(null); assert.deepEqual(points(picture(J, 'One.dds'), 0), OWN);
+});
+test('a black part takes a colour now; one the first Paint coloured, and that stayed black, stays black', () => {
+  const black = () => [0, 0, 0, 25], J = createJob(), r = J.open({ read: shared({ rgba: black }) }), l = lookOf(r, 'Seat.001'); assert.equal(l.whole, true); J.part(l.key, { colour: '#ff8000' }); const q = J.pack(); assert.deepEqual(points(q.pictures.find((p) => p.name === inFile(q)[0].picture), 0), [255, 128, 0, 25]);
+  const K = createJob(), s = K.open({ read: shared({ rgba: black }), layers: kept1({ parts: { 'cover.dds': { colour: '#ff0000', finish: 'matte' } } }) }); assert.deepEqual(Object.values(s.state.parts), [{ finish: 'matte' }, { finish: 'matte' }, { finish: 'matte' }].slice(0, Object.keys(s.state.parts).length)); assert.ok(!K.pack().pictures.some((p) => p.name === 'cover.dds'));
+});
+test('a hub from before says itself that the kept job is from a newer version; one from a newer hub than this is refused in words', () => {
+  const b = opened().J.pack().layers; assert.throws(() => layersFile.open(b), /newer version/); const n = b.slice(); new DataView(n.buffer).setUint32(8, 301, true); assert.throws(() => opened({}, { layers: n }), /newer T-180 HUB/);
+  const cut = b.slice(); cut[40] ^= 1; assert.throws(() => opened({}, { layers: cut }), /broken/);
+});
+test('pieces told apart otherwise since it was saved: each keeps the colour it had', () => {
+  const A = createJob(), r = A.open({ read: shared() }), key = lookOf(r, 'Seat.001').key; A.part(key, { colour: '#ff8000' }); const d = layersFile.open(unversioned(A.pack().layers)), old = 'trim|old name|cover.dds', { [key]: pieces, ...looks } = d.data.looks;
+  const J = createJob(), s = J.open({ read: shared(), layers: layersFile.save(layersFile.createDoc({ ...d, data: { ...d.data, looks: { ...looks, [old]: pieces }, parts: { [old]: { colour: '#ff8000' } } } })) }); assert.deepEqual(s.state.parts, { [key]: { colour: '#ff8000' } });
 });
