@@ -92,9 +92,9 @@ function lighter(b, model, taken, first) {
   if (gone.has(root)) throw new Error('worldcarry: the first node is a mesh'); return { parts: out, wears };
 }
 // the list as the script reads it, all of it floats: how many paints, files and pieces; a file: its first piece, how many, its bytes; a piece: the middle and how far from it it is seen, where it lies in the file, its points, its corners, its paint, and
-// whether it throws a shade (1), lets light through (2), is a road seen from afar (4) and is not cut off at the far plane by the settings (8)
+// whether it throws a shade (1; a setting that takes the shade off what wears a paint does not reach a script's mesh, so it is asked here), lets light through (2), is a road seen from afar (4) and is not cut off at the far plane by the settings (8)
 function listOf(paints, parcels) {
-  const rows = [], heads = []; for (const q of parcels) { heads.push(rows.length / ROW, q.pieces.length, q.bytes); for (const p of q.pieces) rows.push(p.ball[0], p.ball[1], p.ball[2], p.from, p.to, p.at, p.m.points, p.m.corners, p.paint, (p.m.shade ? 1 : 0) + (p.m.clear ? 2 : 0) + (ROAD.test(p.file) && p.from > 0 ? 4 : 0) + (p.whole ? 8 : 0)); }
+  const rows = [], heads = []; for (const q of parcels) { heads.push(rows.length / ROW, q.pieces.length, q.bytes); for (const p of q.pieces) rows.push(p.ball[0], p.ball[1], p.ball[2], p.from, p.to, p.at, p.m.points, p.m.corners, p.paint, (p.m.shade && !p.shadeless ? 1 : 0) + (p.m.clear ? 2 : 0) + (ROAD.test(p.file) && p.from > 0 ? 4 : 0) + (p.whole ? 8 : 0)); }
   return Buffer.from(Float32Array.from([paints, parcels.length, rows.length / ROW, ...heads].concat(rows)).buffer);
 }
 const nameOf = (k) => `${String(k).padStart(5, '0')}.bin`;
@@ -127,12 +127,12 @@ function intoFolder(folder, { files: only = null } = {}) {
   const { rule, files } = filesOf(folder, only), at = (f) => path.join(folder, f), beside = at(BESIDE), fresh = `${beside}.new`, text = fs.readFileSync(at(INI), 'utf8'); if (text.includes(OPEN) || fs.existsSync(beside)) throw new Error(`worldcarry: ${folder} has its pieces carried already`);
   const own = fs.readdirSync(folder).filter((f) => f.endsWith('.vao-patch')), dark = new Map(); if (own.length) { const f = own.find((v) => v === `${path.basename(path.resolve(folder))}.vao-patch`) || own[0]; for (const q of readVao(fs.readFileSync(at(f)))) dark.set(q.name, q); }
   const shadeOf = (b, m) => { const q = dark.get(m.name); return q && q.bytes.length === m.points && q.first.every((v, k) => Math.abs(v - b.readFloatLE(m.pointsAt + 4 * k)) < 1e-3) ? q.bytes : null; };
-  const ini = `${S.wornNotNamed(text, rule).trimEnd()}\r\n\r\n${LINES}`, uncut = S.uncutBy(ini), laid = shapesOf(folder), all = [], changed = []; let paints = 0, dimmed = 0;
+  const ini = `${S.wornNotNamed(text, rule).trimEnd()}\r\n\r\n${LINES}`, uncut = S.uncutBy(ini), shadeless = S.shadelessBy(ini), laid = shapesOf(folder), all = [], changed = []; let paints = 0, dimmed = 0;
   fs.rmSync(fresh, { recursive: true, force: true }); fs.mkdirSync(fresh, { recursive: true });
   try {
     for (const f of files) {
       const b = fs.readFileSync(at(f)), { model, pieces, parcels } = takenFrom(f, b); if (!pieces.length) continue; const { parts, wears } = lighter(b, model, pieces, paints);
-      const whole = new Set(model.materials.map((n, i) => (uncut(n) ? i : -1))); for (const p of pieces) { p.whole = whole.has(p.m.material); p.paint = paints + wears.indexOf(p.m.material); p.at0 = p.m.at; } paints += wears.length;
+      const whole = new Set(model.materials.map((n, i) => (uncut(n) ? i : -1))); for (const p of pieces) { p.whole = whole.has(p.m.material); p.shadeless = shadeless(model.materials[p.m.material]); p.paint = paints + wears.indexOf(p.m.material); p.at0 = p.m.at; } paints += wears.length;
       const mine = parcels.map((q) => { const data = Buffer.alloc(q.bytes); for (const p of q.pieces) { const d = shadeOf(b, p.m); if (d) dimmed++; packed(b, p.m, d).copy(data, p.at); } const k = all.length; fs.writeFileSync(path.join(fresh, nameOf(k)), data); all.push(q); return { k, pieces: q.pieces }; });
       const fd = fs.openSync(at(`${f}.new`), 'w'); try { for (const part of parts) fs.writeSync(fd, part); } finally { fs.closeSync(fd); } changed.push({ f, mine });
     }

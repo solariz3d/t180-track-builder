@@ -12,10 +12,14 @@ local WIDE, MOST = 1.5, 2.5      -- how much farther all is seen than it says, a
 local INSIDE, FREE, LENS = 16, 31, 50   -- what the game itself makes of a written distance (tried with a row of boxes): so many times as far from the car's own cameras, from the free one, and below so many degrees more by LENS / fov
 local EASE, SOON, RUSH, LEAP = 0.5, 1.5, 10, 40   -- ms of a frame for making: usually; when something is due within half of AHEAD; when something is missing; after a jump, where one long frame is less than a hole
 local JUMP = 60                  -- m in one frame: no car does that
--- FROM HIGH UP the ground came through the far roads, which lie 0.3 to 1.2 m over it: the game tells depths apart by how near its near plane is, and for these meshes it seems to leave it close. Ways out, until one is seen to be right:
--- 'lift': far roads go up with the camera's height, by as much as depths run together there; 'flag': the land is not cut off at the far plane, as the settings say of it; 'root': the meshes hang where the model's own hung; 'off': nothing
+-- FROM HIGH UP the ground came through the far roads, which lie 0.3 to 1.2 m over it: the game tells depths apart by how near its near plane is, and for these meshes it leaves it close (0.1 m at 1,000 m up). So
+-- they go up with the camera's height, by as much as depths run together there. 'off': they lie where they are
 local ROADS = 'lift'
-local READS, FLYING = 6, 24e6    -- files and bytes being read at a time; four times that when something is missing
+local READS, FLYING, FLOOD = 6, 24e6, 40   -- files and bytes being read at a time; four times that when something is missing, and after a jump FLOOD times the files: what is read comes back once in a frame, so few at a time took as many frames as there were handfuls
+-- WHAT IS NEAR COST MORE HERE than the same mesh out of a model: some 1 ms of the card for a million triangles of the land's near paints, against 0.07. Ways out, until one is seen to be right: 'near': what is seen only from near hangs in a node of its own that is
+-- drawn first; 'assign': the very paint of the model's own mesh, not one found by its name; 'model': the meshes hang where the model's own hung, with distances that are never reached, or the patch drops them past some 2 km; 'back': the land's backs are left out; 'off'
+local SWIFT = 'off'
+local RINGS = { 700, 3000 }      -- m: seen no farther than this, in the first node, the second, or the last
 local STEP, ROW, HEAD = 1.1, 10, 3
 local ALWAYS = math.huge
 
@@ -35,10 +39,11 @@ local function stretch()
 end
 
 -- the node a made mesh hangs in, and how high the far roads are: twice what cannot be told apart from straight above, nothing near the ground
-local far = {}
+local far, rings = {}, {}
 local function homeOf(i, src)
   if ROADS == 'lift' and KIND[i] % 8 >= 4 then local n = LO[i] < 600 and 1 or 2; if not far[n] then far[n] = { node = root:createNode('CARRY_FAR_' .. n, false), up = 0 } end; return far[n].node end
-  return ROADS == 'root' and src.m:getParent() or root
+  if SWIFT == 'model' then return src.m:getParent() end; if SWIFT ~= 'near' then return root end
+  local n = HI[i] <= RINGS[1] and 1 or HI[i] <= RINGS[2] and 2 or 3; if not rings[1] then for q = 1, 3 do rings[q] = root:createNode('CARRY_RING_' .. q, false) end end; return rings[n]
 end
 local tick, DOWN = 0, vec3(0, -1, 0)
 local function lift(e)
@@ -113,7 +118,8 @@ local function make(p, e)
     if not ok and exact and told == 0 then exact = false; say('a buffer has only the length it was made with: ' .. tostring(m)); return end
     if ok and m then
       if exact and told == 0 then local was = m:getVertices(); if not was or was:size() ~= NV[i] then exact = false; say('a buffer has only the length it was made with'); m:dispose(); return end end
-      m:setMaterialsFrom(src.m); m:setShadows(KIND[i] % 2 == 1); if KIND[i] % 4 >= 2 then m:setTransparent(true) end; if ROADS == 'flag' and KIND[i] >= 8 then m:applyShaderReplacements('DISABLE_FAR_PLANE_CLIPPING = 1') end
+      if SWIFT == 'assign' then m:assignMaterialFrom(src.m) else m:setMaterialsFrom(src.m) end; m:setShadows(KIND[i] % 2 == 1); if KIND[i] % 4 >= 2 then m:setTransparent(true) end
+      if SWIFT == 'model' then m:applyShaderReplacements('LOD_IN = 0\nLOD_OUT = 1000000') elseif SWIFT == 'back' and src.name:find('^land_%d') then m:setCullMode(render.CullMode.Back) end
       local d = math.sqrt((e.x - X[i]) ^ 2 + (e.y - Y[i]) ^ 2 + (e.z - Z[i]) ^ 2); on[i] = d >= LO[i] * k and d < HI[i] * k; m:setVisible(on[i]); mesh[i] = m
     elseif told < 8 then say('a piece stays empty: ' .. tostring(m)) end; told = told + 1
   end
@@ -143,10 +149,10 @@ local function frame()
     if st == 'stands' or st == 'broken' then asked[i] = nil elseif near[p] > KEEP then state[p], held[p] = nil, nil; wake[p] = path; asked[i] = nil else n = n + 1; asked[i] = nil; asked[n] = p; if near[p] <= 3 * step then late = late + 1 end end end
   if late > 0 and not since then since, seen = t0, late elseif late > 0 then seen = math.max(seen, late) end
   missing = late; if n > 1 then table.sort(asked, first) end
-  local much = late > 0 and 4 or 1
+  local much = late > 0 and 4 or 1; local files = leapt and FLOOD or much
   for i = 1, n do local p = asked[i]
     if start and near[p] == 0 then if state[p] == 'asked' then state[p] = 'reading'; flying, inflight = flying + 1, inflight + BYTES[p]; got(p, io.load(fileOf(p))) end
-    elseif not start and state[p] == 'asked' then if flying >= READS * much or inflight >= FLYING * much then break end
+    elseif not start and state[p] == 'asked' then if flying >= READS * files or inflight >= FLYING * (leapt and 8 or much) then break end
       state[p] = 'reading'; flying, inflight = flying + 1, inflight + BYTES[p]; io.loadAsync(fileOf(p), function(err, text) got(p, not err and text or nil) end) end end
   local limit = start and ALWAYS or clock() + (late > 0 and (leapt and LEAP or RUSH) or n > 0 and near[asked[1]] < AHEAD / 2 and SOON or EASE) / 1000
   for i = 1, n do local p = asked[i]; while state[p] == 'read' and clock() < limit do make(p, e) end; if clock() >= limit then break end end
