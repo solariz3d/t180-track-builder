@@ -80,13 +80,14 @@ function filesOf(folder, only) {
 function staysOf(folder, keep = () => false) { const by = S.settingsOf(folder).filter((s) => /^Material_(?!ADJUSTMENT)/i.test(s.name)).flatMap((s) => s.keys.filter(([k]) => /^materials?$/i.test(k)).map(([, v]) => S.filterOf(v.split(',').map((q) => `{ material:${q.trim()} }`).join(',')) || (() => true))); return (n, m, f) => by.some((is) => is('', n)) || keep(n, m, f); }
 function takenFrom(file, b, stays) { const model = openModel(b), pieces = model.meshes.filter((m) => carried(m) && !stays(model.materials[m.material], m, file)).map((m) => ({ file, m, name: m.name, from: m.from, to: m.to, ball: m.ball, bytes: m.points * POINT + 2 * m.corners })); return { model, pieces, parcels: parcelsOf(pieces) }; }
 function planOf(folder, { files: only = null, keep } = {}) {
-  const { rule, files } = filesOf(folder, only), stays = staysOf(folder, keep), pieces = [], parcels = []; let stay = 0;
-  for (const f of files) { const t = takenFrom(f, fs.readFileSync(path.join(folder, f)), stays), taken = new Set(t.pieces.map((p) => p.m)); pieces.push(...t.pieces); parcels.push(...t.parcels); stay += t.model.meshes.filter((m) => !taken.has(m)).reduce((s, m) => s + m.points * POINT + 2 * m.corners, 0); }
+  const { rule, files } = filesOf(folder, only), stays = staysOf(folder, keep), uncut = S.uncutBy(S.wornNotNamed(fs.readFileSync(path.join(folder, INI), 'utf8'), rule)), pieces = [], parcels = []; let stay = 0;
+  for (const f of files) { const t = takenFrom(f, fs.readFileSync(path.join(folder, f)), stays), taken = new Set(t.pieces.map((p) => p.m)); for (const p of t.pieces) p.whole = uncut(t.model.materials[p.m.material]); pieces.push(...t.pieces); parcels.push(...t.parcels); stay += t.model.meshes.filter((m) => !taken.has(m)).reduce((s, m) => s + m.points * POINT + 2 * m.corners, 0); }
   return { pieces, parcels, stay: stay + rule.files.filter((f) => !files.includes(f.file)).reduce((s, f) => s + f.points, 0) };
 }
 // the rule of script/carry.lua: a file of pieces is there while one of its pieces is seen from within `room` metres; stretch: how much farther all is seen than it says
 const apart = (p, eye) => Math.hypot(p.ball[0] - eye[0], p.ball[1] - eye[1], p.ball[2] - eye[2]);
-const heldAt = (plan, eye, room = 0, stretch = 1) => plan.parcels.reduce((s, q) => s + (q.pieces.some((p) => { const d = apart(p, eye); return d >= p.from * stretch - room && d < p.to * stretch + room; }) ? q.bytes : 0), 0);
+let land = 0; const LAND = () => (land ||= Number(/^local LAND = ([\d.]+)\s/m.exec(scriptOf())[1]));   // the land's own stretch, as the script has it
+const heldAt = (plan, eye, room = 0, stretch = 1) => plan.parcels.reduce((s, q) => s + (q.pieces.some((p) => { const d = apart(p, eye), by = p.whole ? Math.max(stretch, LAND()) : stretch; return d >= p.from * by - room && d < p.to * by + room; }) ? q.bytes : 0), 0);
 
 // ---- what is written ----
 // the model without its carried meshes, and a small triangle for each material that lost one. shared: the names that other models use too; own: what such a paint is called now
