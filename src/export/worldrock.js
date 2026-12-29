@@ -1,10 +1,13 @@
 // worldrock.js: THE BROKEN ROCK AND THE STONES BESIDE A ROAD, WITH NOTHING IN THEM THAT NOBODY SEES. The hub lays them out with three points to a face, since rock breaks along planes and no two faces of it share a
 // normal (roadside/broken.js). So they are the heaviest thing there is for each face of it. That look stays: an edge one can see stays an edge.
 //
-//   laidLight(pieces, { at, deep, lean }) -> pieces     pieces (worldroads.js sidePieces) with flat faces; a piece that loses nothing comes back as it was
+//   laidLight(pieces, { at, deep, lean }) -> pieces     pieces (worldroads.js sidePieces) with flat faces; a piece that loses nothing comes back as it was. The buried faces go, and then what shared does
+//   shared(pieces, lean) -> pieces                      only that
 //     at(x, z)   the height of the land there
 //     deep       m: a face goes that lies so far under the land, or farther, all of it: every stone has its foot in the ground, and the rock runs on under it
-//     lean       degrees: faces that meet in a point and all look the same way to within so much of their middle share that point, with the normal of that middle. Two halves of one flat break do; two sides of an edge do not
+//     lean       degrees: faces that meet in a point, wear one spot of their picture there and all look the same way to within so much of their middle share that point, with the normal of that middle. Two halves of one flat break do; two sides of an edge do not
+// A DRESSED PIECE IS SHARED AFTER IT IS DRESSED (worldwrite.js stepped): the look gives each face its side of the picture and its own tint (worldlook.js rocky), so points shared before come apart there again, and faces that
+// could have shared had been kept from each other by a third one of another tint.
 //
 // Where the land lies between a face's points is asked every REACH metres along it, so that no hollow is missed.
 'use strict';
@@ -18,10 +21,14 @@ function buried(P, a, b, c, at, deep) {
 }
 
 function laidLight(pieces, { at, deep, lean }) {
-  if (!(deep >= 0) || !(lean >= 0 && lean < 45)) throw new Error(`worldrock: ${deep} m deep, a lean of ${lean} degrees`); const near = Math.cos(lean * Math.PI / 180);
+  if (!(deep >= 0)) throw new Error(`worldrock: ${deep} m deep`); return light(pieces, lean, (P, a, b, c) => buried(P, a, b, c, at, deep));
+}
+const shared = (pieces, lean) => light(pieces, lean, () => false);
+function light(pieces, lean, unseen) {
+  if (!(lean >= 0 && lean < 45)) throw new Error(`worldrock: a lean of ${lean} degrees`); const near = Math.cos(lean * Math.PI / 180);
   return pieces.map((p) => {
     const { positions: P, normals: N, uvs: U, indices: I } = p, kept = [], points = new Map();
-    for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2]; if (!buried(P, a, b, c, at, deep)) kept.push(I[t], I[t + 1], I[t + 2]); }
+    for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2]; if (!unseen(P, a, b, c)) kept.push(I[t], I[t + 1], I[t + 2]); }
     // every place has its groups of faces: what each has in it (the corners, by where they stand in `kept`) and the sum of their normals
     kept.forEach((v, i) => { const key = `${Math.round(P[3 * v] * HAIR)},${Math.round(P[3 * v + 1] * HAIR)},${Math.round(P[3 * v + 2] * HAIR)},${U[2 * v]},${U[2 * v + 1]}`, n = [N[3 * v], N[3 * v + 1], N[3 * v + 2]]; let groups = points.get(key); if (!groups) points.set(key, groups = []);
       const fits = (g) => { const s = g.sum.map((q, k) => q + n[k]), l = Math.hypot(...s); return l > 0 && [...g.normals, n].every((q) => (q[0] * s[0] + q[1] * s[1] + q[2] * s[2]) / l >= near); }, g = groups.find(fits); if (!g) groups.push({ v, sum: n.slice(), normals: [n], corners: [i] }); else { g.sum = g.sum.map((q, k) => q + n[k]); g.normals.push(n); g.corners.push(i); } });
@@ -31,4 +38,4 @@ function laidLight(pieces, { at, deep, lean }) {
     return { ...p, positions, normals, uvs, indices };
   }).filter(Boolean);
 }
-module.exports = { laidLight };
+module.exports = { laidLight, shared };
