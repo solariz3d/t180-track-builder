@@ -21,7 +21,7 @@ const partOf = (c, name) => carParts(c).filter((p) => p.looks.some((l) => l.piec
 
 test('a steering wheel, a tyre and a rim that wear one grey are three parts, and each says that the grey is not its own', () => {
   const c = car(), list = carParts(c); assert.deepEqual(list.map((p) => p.key), ['body', 'wheels', 'tyres', 'steering wheel']);
-  for (const key of ['wheels', 'tyres', 'steering wheel']) { const [l] = list.find((p) => p.key === key).looks; assert.equal(l.picture, 'Grey.dds'); assert.equal(l.key, `${key}|dark|grey.dds`); assert.equal(l.alone, false); assert.equal(l.aloneMaterial, false); }
+  for (const [key, thing] of [['wheels', 'rims'], ['tyres', 'tyres'], ['steering wheel', 'wheel']]) { const [l] = list.find((p) => p.key === key).looks; assert.equal(l.picture, 'Grey.dds'); assert.equal(l.key, `${key}|${thing}|dark|grey.dds`); assert.equal(l.alone, false); assert.equal(l.aloneMaterial, false); }
   const [paint] = list[0].looks; assert.equal(list[0].body, true); assert.equal(paint.alone, true); assert.equal(paint.aloneMaterial, true);
 });
 test('where a piece hangs goes before its name', () => { assert.deepEqual(partOf(car([piece('/WHEEL_RF', 'Lamp', 0, [-1.1, 0.2, 1.3], [-0.7, 0.6, 1.7]), piece('/WHEEL_RF', 'Tyre', 0, [-1.1, 0, 1.1], [-0.7, 0.8, 1.9])]), 'Lamp'), ['wheels']); });
@@ -29,6 +29,6 @@ test('a name goes before the paint: a turbine in the body\'s colour is the engin
 test('a windscreen is glass, and its solid frame is not', () => { const c = car([piece('', 'Windshield', 2, [-0.3, 0.8, 0], [0.3, 1, 1], { transparent: true }), piece('', 'WindshieldBase', 0, [-0.3, 0.8, 0], [0.3, 0.9, 1])]); assert.deepEqual(partOf(c, 'Windshield'), ['glass']); assert.deepEqual(partOf(c, 'WindshieldBase'), ['trim']); });
 test('every shown piece is in one look, a hidden one in none, and what nothing tells is Trim', () => {
   const c = car([piece('', 'Thing', 3, [-0.9, 0.1, -1], [0.9, 0.15, 1]), piece('', 'Ghost', 0, [0, 0, 0], [1, 1, 1], { visible: false })]), said = carParts(c).flatMap((p) => p.looks.flatMap((l) => l.pieces));
-  assert.deepEqual([...said].sort(), c.meshes.filter((m) => m.visible).map((m) => m.name).sort()); const trim = carParts(c).find((p) => p.key === 'trim'); assert.equal(trim.word, 'Trim'); assert.deepEqual(trim.looks[0], { key: 'trim|bare|', material: 'Bare', picture: '', pieces: ['Thing'], alone: false, aloneMaterial: true });
+  assert.deepEqual([...said].sort(), c.meshes.filter((m) => m.visible).map((m) => m.name).sort()); const trim = carParts(c).find((p) => p.key === 'trim'); assert.equal(trim.word, 'Trim'); assert.deepEqual(trim.looks[0], { key: 'trim|trim|bare|', thing: 'trim', thingWord: 'Trim', material: 'Bare', picture: '', pieces: ['Thing'], alone: false, aloneMaterial: true });
 });
 test('a car with nothing in it has no parts, and what is no car is refused', () => { assert.deepEqual(carParts({ meshes: [], materials: [], dummies: [] }), []); assert.throws(() => carParts(null), { code: 'NO_CAR' }); assert.equal(PARTS.length, 11); });
