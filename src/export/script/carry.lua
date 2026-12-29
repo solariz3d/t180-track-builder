@@ -1,15 +1,17 @@
 -- carry.lua: THE TRACK'S OWN PIECES, NEAR AND FAR, stood while they can be seen from where one is and let go again. worldcarry.js took them out of the models and says how they lie; here their points are copied as they are.
--- Each piece is seen between two distances from its middle, both stretched with the field of view as the game stretches those of its own meshes (stretch). Near and far versions are asked by the same stretch in the same frame.
+-- Each piece is seen between two distances from its middle, both stretched alike (stretch), and the game is told to stretch those of its own meshes the same. Near and far versions are asked by the same stretch in the same frame.
 -- A file of pieces is read AHEAD metres before one of them is to be seen and let go KEEP metres after. It knows how far the camera may go before anything about it can change (wake), and until then it is not looked at.
 -- The next one stands before the last one goes: while something that is to be seen is not there yet, nothing is hidden and nothing let go.
+-- Whatever goes wrong here is said in the game's log, in a line that begins with carry: .
 -- Buffers: the game never frees one a script made. So there is one for points and one for corners, filled again and again, and a mesh gets a copy. A list knows its length by a number of its own (_size), which is set for each piece; where
 -- the patch no longer lets that be set, there is one buffer of each length in steps of STEP, and what is over is the last corner once more.
 local clock, sim = os.preciseClock, ac.getSim()
 local function say(text) ac.log('carry: ' .. text) end
 local AHEAD, KEEP = 250, 350     -- m
+local WIDE, MOST = 1.5, 2.5      -- how much farther all is seen than it says, and the most of it through a long lens
+local INSIDE, FREE, LENS = 16, 31, 50   -- what the game itself makes of a written distance (tried with a row of boxes): so many times as far from the car's own cameras, from the free one, and below so many degrees more by LENS / fov
 local EASE, SOON, RUSH = 0.5, 1.5, 10   -- ms of a frame for making: usually; when something is due within half of AHEAD; when something is missing
 local READS, FLYING = 6, 24e6    -- files and bytes being read at a time; four times that when something is missing
-local MOST = 2                   -- the largest stretch: seen through a long lens all versions stay as if it were no longer than that
 local STEP, ROW, HEAD = 1.1, 10, 3
 local ALWAYS = math.huge
 
@@ -21,25 +23,38 @@ local asked, held = {}, {}                               -- files that are wante
 local flying, inflight = 0, 0
 local stands, bytes, most, lates, worst = 0, 0, 0, 0, 0
 
--- how much farther all is seen than it says
-local function stretch() return 1 end
+-- the stretch for the lens there is, in steps, and the same told to the game for what stays in the models: or a near piece would go here and its far one come sixteen times as far off there
+local told_m
+local function stretch()
+  local lens = math.max(1, LENS / math.max(1, sim.cameraFOV)); local s = math.min(MOST, WIDE * 1.05 ^ math.floor(math.log(lens) / math.log(1.05) + 0.5)); local m = s / (lens * (sim.cameraMode == 6 and FREE or INSIDE))
+  if m ~= told_m then told_m = m; ac.overrideLODMultiplier(m) end; return s
+end
 
 -- ---- buffers ----
+-- what is read goes into a block of our own first, a block at a time, for a script cannot copy bytes into a buffer; from there each point goes over by its parts (a place, b light, c soft dark and the picture's way, d picture)
+local POINTS, CORNERS, item = 1024, 3072, ac.StructItem
+local block, blockSize = item.combine({ v = item.array(item.struct({ a = item.vec3(), b = item.vec3(), c = item.vec3(), d = item.vec2() }), POINTS) }, true)
+local row, rowSize = item.combine({ i = item.array(item.uint16(), CORNERS) }, true)
 local points, corners, exact = nil, nil, true
 local lengths = { V = {}, I = {} }
 local function stepped(kind, n, top) local size = 24; while size < n do size = math.ceil(size * STEP / 3) * 3 end; size = math.min(size, top); local own = lengths[kind]; if not own[size] then own[size] = kind == 'V' and ac.VertexBuffer(size) or ac.IndicesBuffer(size) end; return own[size], size end
-local function filled(data, at, nv, ni)
-  local from = ffi.cast('const char*', data) + at
+local function part(text, at, size) local s = text:sub(at + 1, at + size); if #s < size then s = s .. string.rep('\0', size - #s) end; return s end
+local function filled(text, at, nv, ni)
+  local v, i, sv, si
   if exact then
     if not points then points = ac.VertexBuffer(65535) end; if not corners or corners.top < ni then corners = { top = math.max(ni, 200000) }; corners.list = ac.IndicesBuffer(corners.top) end
-    ffi.copy(points.raw, from, nv * 44); ffi.copy(corners.list.raw, from + nv * 44, ni * 2); points._size, corners.list._size = nv, ni; return points, corners.list
-  end
-  local v, sv = stepped('V', nv, 65535); local i, si = stepped('I', ni, ALWAYS); ffi.copy(v.raw, from, nv * 44); ffi.copy(i.raw, from + nv * 44, ni * 2)
-  for q = nv, sv - 1 do ffi.copy(v.raw + q, v.raw + (nv - 1), 44) end; for q = ni, si - 1 do i.raw[q] = nv - 1 end; return v, i
+    v, i, sv, si = points, corners.list, nv, ni; v._size, i._size = nv, ni
+  else v, sv = stepped('V', nv, 65535); i, si = stepped('I', ni, ALWAYS) end
+  local to, x = v.raw, i.raw
+  for from = 0, nv - 1, POINTS do ac.fillStructWithBytes(block, part(text, at + 44 * from, blockSize)); local s = block.v; for q = 0, math.min(POINTS, nv - from) - 1 do local g, p = to[from + q], s[q]; g.pos, g.normal, g.__extras, g.uv = p.a, p.b, p.c, p.d end end
+  local start = at + 44 * nv; for from = 0, ni - 1, CORNERS do ac.fillStructWithBytes(row, part(text, start + 2 * from, rowSize)); local s = row.i; for q = 0, math.min(CORNERS, ni - from) - 1 do x[from + q] = s[q] end end
+  if not exact then local z = to[nv - 1]; for q = nv, sv - 1 do local g = to[q]; g.pos, g.normal, g.__extras, g.uv = z.pos, z.normal, z.__extras, z.uv end; for q = ni, si - 1 do x[q] = nv - 1 end end
+  return v, i
 end
 
 -- ---- the list ----
 local function open()
+  if blockSize ~= 44 * POINTS or rowSize ~= 2 * CORNERS then error(string.format('a block of points takes %s and one of corners %s bytes', tostring(blockSize), tostring(rowSize))) end
   local t0 = clock(); local data = io.load(dir .. 'carry.list'); if not data then error('the list is not there') end; local byte, floor = string.byte, math.floor
   local function f(i) local a, b, c, d = byte(data, 4 * i + 1, 4 * i + 4); local e = (d % 128) * 2 + floor(c / 128); if e == 0 then return 0 end; local v = (1 + ((c % 128) * 65536 + b * 256 + a) / 8388608) * 2 ^ (e - 127); return d > 127 and -v or v end
   local nPaints, n, nPieces = f(0), f(1), f(2); if #data ~= 4 * (3 + HEAD * n + ROW * nPieces) then error('the list is cut off') end
@@ -77,12 +92,13 @@ local function make(p, e)
   local data = held[p]; local i = data.next or FIRST[p]
   local src = paint[PAINT[i]]
   if src then
-    local v, x = filled(data.text, AT[i], NV[i], NI[i]); local ok, m = pcall(function() return root:createMesh('CARRY_' .. i, src.name, v, x, false, false) end)
+    local ok, m = pcall(function() local v, x = filled(data.text, AT[i], NV[i], NI[i]); return root:createMesh('CARRY_' .. i, src.name, v, x, false, false) end)
+    if not ok and exact and told == 0 then exact = false; say('a buffer has only the length it was made with: ' .. tostring(m)); return end
     if ok and m then
       if exact and told == 0 then local was = m:getVertices(); if not was or was:size() ~= NV[i] then exact = false; say('a buffer has only the length it was made with'); m:dispose(); return end end
       m:setMaterialsFrom(src.m); m:setShadows(KIND[i] % 2 == 1); if KIND[i] >= 2 then m:setTransparent(true) end
       local d = math.sqrt((e.x - X[i]) ^ 2 + (e.y - Y[i]) ^ 2 + (e.z - Z[i]) ^ 2); on[i] = d >= LO[i] * k and d < HI[i] * k; m:setVisible(on[i]); mesh[i] = m
-    elseif told < 4 then say('a piece stays empty: ' .. tostring(m)) end; told = told + 1
+    elseif told < 8 then say('a piece stays empty: ' .. tostring(m)) end; told = told + 1
   end
   if i + 1 < FIRST[p] + COUNT[p] then data.next = i + 1 else held[p] = nil; state[p] = 'stands'; stands = stands + 1; bytes = bytes + BYTES[p]; most = math.max(most, bytes); wake[p] = path end
 end
@@ -98,9 +114,9 @@ local function fileOf(p) return string.format('%s%05d.bin', dir, p - 1) end
 local ok, said = pcall(open); say(ok and said or 'FAILED, the pieces do not stand: ' .. tostring(said))
 local last, start, since, seen = nil, true, nil, 0
 local function first(a, b) return near[a] < near[b] end
-function script.update(dt)
+local function frame()
   if nFiles == 0 then return end
-  local e, t0 = sim.cameraPosition, clock(); local s = math.min(MOST, stretch()); local step = last and math.sqrt((e.x - last.x) ^ 2 + (e.y - last.y) ^ 2 + (e.z - last.z) ^ 2) or 0; last = last or {}; last.x, last.y, last.z = e.x, e.y, e.z; path = path + step
+  local e, t0 = sim.cameraPosition, clock(); local s = stretch(); local step = last and math.sqrt((e.x - last.x) ^ 2 + (e.y - last.y) ^ 2 + (e.z - last.z) ^ 2) or 0; last = last or {}; last.x, last.y, last.z = e.x, e.y, e.z; path = path + step
   local anew = s ~= k; k = s
   if anew or step > AHEAD / 4 then   -- a jump, or another lens: what is to be seen now may not have been asked for yet, so nothing is hidden before that is known
     missing = math.max(missing, 1) end
@@ -121,3 +137,5 @@ function script.update(dt)
   if since and missing == 0 then lates = lates + 1; local ms = (clock() - since) * 1000; worst = math.max(worst, ms); if lates < 30 then say(string.format('%s: %d files stood after %.0f ms; %d files, %.0f MB there', start and 'at the start' or 'late', seen, ms, stands, bytes / 1e6)) end; since = nil end
   for _ = 1, math.min(#gone, 24) do table.remove(gone):dispose() end; start = false
 end
+local wrong = 0   -- the game itself says nothing when a script stops in the middle
+function script.update(dt) local fine, why = pcall(frame); if not fine then wrong = wrong + 1; if wrong < 8 then say('STOPPED in a frame: ' .. tostring(why)) end end end

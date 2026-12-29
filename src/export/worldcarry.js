@@ -7,14 +7,16 @@
 //   heldAt(plan, eye, room)         -> bytes on the card with the camera at eye, what comes into sight within `room` metres with it
 //   openModel(buffer)               -> { materials, nodes, meshes }                with the place of every record in the file
 //
-// A PIECE IS THE GAME'S OWN POINTS, as they lie on the card: place, light, picture, and twelve bytes the Shaders Patch packs itself when it loads a model (its public shaders say how: custom/include/common.hlsl): the way the
+// A PIECE IS THE GAME'S OWN POINTS, as they lie on the card, but for the order: place, light, twelve bytes (EXTRA), picture. A script may fill a block it laid out itself out of a file, and the kit puts what is larger first in such a
+// block; a point is then copied by its four parts. The twelve bytes are what the Shaders Patch packs itself when it loads a model (its public shaders say how: custom/include/common.hlsl): the way the
 // picture runs, and the soft dark. A script's mesh gets no soft dark from the .vao-patch, so it is packed in here (packed). The script copies the bytes and works nothing out.
 // ITS PAINT stays in the model, on a triangle nobody sees (CARRIES_<n>, one for each material that lost a mesh): pictures, and whatever the settings say of that material, are loaded as before, and the made mesh takes them over.
-// WHAT STAYS IN THE MODELS: all that worldstream.js keeps for its reasons (what is hit, what a script or a lamp finds), and every piece that is drawn from beyond LAST: it is needed nearly everywhere.
+// WHAT STAYS IN THE MODELS: all that worldstream.js keeps for its reasons (what is hit, what a script or a lamp finds), and every piece that is seen from right beside it to beyond LAST: it is needed
+// everywhere. A far version without an end is carried all the same, or it would come in by the game's own reckoning of distances and its near one go by the script's.
 // NEVER HALF A TRACK: everything is written under another name first and read again: each mesh is in its model as it was, or in the list once, whole, with its own points. Only then the names are changed.
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), S = require('./worldstream.js'), { readVao } = require('./look/vao.js');
-const LAST = 10000, MOST = 1.5e6, POINT = 44, INI = 'extension/ext_config.ini', SCRIPT = 'carry.lua', BESIDE = 'extension/carry', LIST = 'carry.list', NAME = 'CARRIES_', ROW = 10, LAID = 'extension/shapes.lua', SHAPES = 'extension/shapes/shapes.kn5';   // m; bytes in a file of pieces
+const LAST = 10000, MOST = 1.5e6, POINT = 44, INI = 'extension/ext_config.ini', SCRIPT = 'carry.lua', BESIDE = 'extension/carry', LIST = 'carry.list', NAME = 'CARRIES_', ROW = 10, EXTRA = 24, LAID = 'extension/shapes.lua', SHAPES = 'extension/shapes/shapes.kn5';   // m; bytes in a file of pieces
 const OPEN = '; >>> the pieces near the camera are stood by a script', SHUT = '; <<< the pieces near the camera are stood by a script';
 const LINES = [OPEN, '[SCRIPT_...]', `SCRIPT = ${SCRIPT}`, SHUT, ''].join('\r\n');
 
@@ -32,13 +34,13 @@ function openModel(b) {
     n.end = o; for (let k = 0; k < kids; k++) node(n, still && active); };
   node(null, true); if (o !== b.length) throw new Error(`worldcarry: ${b.length - o} bytes left over`); return { materials, nodes, meshes };
 }
-const carried = (m) => m.drawn && m.shown && m.still && !m.kids && !m.layer && m.points > 0 && m.corners > 0 && m.to > m.from && m.to <= LAST;
+const carried = (m) => m.drawn && m.shown && m.still && !m.kids && !m.layer && m.points > 0 && m.corners > 0 && m.to > m.from && (m.from > 0 || m.to <= LAST);
 
 // the points of a mesh as the patch lays them on the card. dark: a byte a point, the root of the light that is left, as the .vao-patch has it
 function packed(b, m, dark) {
   const n = m.points, out = Buffer.alloc(n * POINT + 2 * m.corners); b.copy(out, 0, m.pointsAt, m.pointsAt + n * POINT); b.copy(out, n * POINT, m.cornersAt, m.cornersAt + 2 * m.corners);
   const byte = (v) => Math.max(0, Math.min(255, Math.round((v * 0.5 + 0.5) * 255)));
-  for (let i = 0, o = 32; i < n; i++, o += POINT) { const x = byte(out.readFloatLE(o)), y = byte(out.readFloatLE(o + 4)), z = byte(out.readFloatLE(o + 8)), d = dark ? dark[i] : 255; out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = 0; out.writeUInt32LE(0, o + 4); out[o + 8] = d; out[o + 9] = d; out[o + 10] = 255; out[o + 11] = 0; }
+  for (let i = 0, o = EXTRA; i < n; i++, o += POINT) { const p = m.pointsAt + i * POINT, x = byte(b.readFloatLE(p + 32)), y = byte(b.readFloatLE(p + 36)), z = byte(b.readFloatLE(p + 40)), d = dark ? dark[i] : 255; b.copy(out, o + 12, p + 24, p + 32); out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = 0; out.writeUInt32LE(0, o + 4); out[o + 8] = d; out[o + 9] = d; out[o + 10] = 255; out[o + 11] = 0; }
   return out;
 }
 
@@ -93,7 +95,7 @@ function proved(old, file, folder, beside, list) {
   for (const m of model.meshes) {
     const p = out.get(m.at), kept = left.get(keyOf(b, m)), i = kept ? kept.findIndex((q) => q.end - q.at === m.end - m.at && same(b, m.at, c, q.at, m.end - m.at)) : -1; if (!p === (i < 0)) bad(m, p ? 'is carried and still in its model' : 'is lost'); count++;
     if (!p) { kept.splice(i, 1); continue; } const { data, r } = p, at = r[5]; if (r[6] !== m.points || r[7] !== m.corners || r[3] !== m.from || r[4] !== m.to || m.ball.slice(0, 3).some((v, q) => v !== r[q])) bad(m, 'is not whole in the list'); if (paints.get(r[8]) !== model.materials[m.material]) bad(m, 'wears another paint');
-    for (let q = 0; q < m.points; q++) if (!same(b, m.pointsAt + q * POINT, data, at + q * POINT, 32)) bad(m, `has another point ${q}`); if (!same(b, m.cornersAt, data, at + m.points * POINT, 2 * m.corners)) bad(m, 'has other corners');
+    for (let q = 0; q < m.points; q++) if (!same(b, m.pointsAt + q * POINT, data, at + q * POINT, 24) || !same(b, m.pointsAt + q * POINT + 24, data, at + q * POINT + EXTRA + 12, 8)) bad(m, `has another point ${q}`); if (!same(b, m.cornersAt, data, at + m.points * POINT, 2 * m.corners)) bad(m, 'has other corners');
   }
   const more = [...left.values()].flat(); if (more.length) bad(more[0], 'was not there before'); if (model.materials.join() !== now.materials.join()) throw new Error('worldcarry: the materials changed: nothing was changed'); return count;
 }
@@ -123,4 +125,6 @@ function intoFolder(folder, { files: only = null } = {}) {
 }
 function twin(from, to, { files = null } = {}) { filesOf(from, files); S.copyOf(from, to); try { return intoFolder(to, { files }); } catch (e) { fs.rmSync(to, { recursive: true, force: true }); throw e; } }
 
-module.exports = { intoFolder, twin, planOf, heldAt, openModel, packed, parcelsOf, listOf, scriptOf, LAST, MOST, NAME, BESIDE };
+// the figures the script goes by: said there, read here
+const rules = () => Object.fromEntries([...scriptOf().matchAll(/^local (\w+), (\w+) = ([\d.]+), ([\d.]+)\s/gm)].flatMap(([, a, b, x, y]) => [[a, Number(x)], [b, Number(y)]]));
+module.exports = { rules, intoFolder, twin, planOf, heldAt, openModel, packed, parcelsOf, listOf, scriptOf, LAST, MOST, NAME, BESIDE };

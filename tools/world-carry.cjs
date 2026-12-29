@@ -8,7 +8,7 @@
 // Every piece is read back from the disk before the new folder is finished: it is in its model or in the list, once and whole, or there is no new folder.
 'use strict';
 const C = require('../src/export/worldcarry.js'), MB = (n) => `${(n / 1e6).toFixed(0)} MB`;
-const KEEP = 350, MOST = 2, STEP = 100;   // m and how often: as in script/carry.lua, the farthest a piece is still there after it was seen, and the largest stretch. m: from one place asked to the next
+const { KEEP, WIDE, MOST } = C.rules(), STEP = 100;   // m: from one place asked to the next
 // places a car or a camera comes to: over every piece of the roads, and a grid in the air over the middle of the map
 function placesOf(plan) {
   const near = plan.pieces.filter((p) => p.file === 'roads.kn5' && !p.from), seen = new Set(), roads = near.map((p) => [p.ball[0], p.ball[1] + 1.5, p.ball[2]]).filter((e) => { const k = e.map((v) => Math.floor(v / STEP)).join(); return !seen.has(k) && seen.add(k); }), air = [];
@@ -16,7 +16,7 @@ function placesOf(plan) {
 }
 function told(plan) {
   const all = plan.parcels.reduce((s, q) => s + q.bytes, 0), out = [`CARRIED: ${plan.pieces.length} pieces in ${plan.parcels.length} files, ${MB(all)}; what stays in the models: ${MB(plan.stay)}`];
-  for (const [what, eyes] of Object.entries(placesOf(plan))) if (eyes.length) for (const stretch of [1, MOST]) { const l = eyes.map((e) => [C.heldAt(plan, e, KEEP, stretch), e]).sort((a, b) => a[0] - b[0]), [most, at] = l[l.length - 1]; out.push(`ON THE CARD ${what}${stretch > 1 ? `, seen ${stretch} times as far` : ''}: ${MB(l[l.length >> 1][0])} in the middle, at most ${MB(most)} at ${at.map((v) => v.toFixed(0)).join(', ')}; ${eyes.length} places`); }
+  for (const [what, eyes] of Object.entries(placesOf(plan))) if (eyes.length) for (const stretch of [WIDE, MOST]) { const l = eyes.map((e) => [C.heldAt(plan, e, KEEP, stretch), e]).sort((a, b) => a[0] - b[0]), [most, at] = l[l.length - 1]; out.push(`ON THE CARD ${what}${stretch > WIDE ? ' through a long lens' : ''}: ${MB(l[l.length >> 1][0])} in the middle, at most ${MB(most)} at ${at.map((v) => v.toFixed(0)).join(', ')}; ${eyes.length} places`); }
   return out.join('\n');
 }
 function main(argv) {

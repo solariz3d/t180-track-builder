@@ -5,8 +5,8 @@
 //                                                                                     streaming in extension/ext_config.ini and today's extension/shapes.lua. --files: only those, also against the rule: for trying things
 //   node tools/world-stream.cjs <written track folder> --lay                               those two files changed in the folder itself; the old ones stay beside them as .before-stream. To undo it, give them their names back
 //
-//   --reach <m>, with any of the three                                              only the pieces that are no longer drawn from <m> metres on come and go: their far versions stay loaded, for
-//                                                                                     streamed they were seen missing from about a kilometre on. 800 unless said otherwise; all: whole files, for trying things
+//   --reach <m>, with any of the three                                              only the pieces that are no longer drawn from <m> metres on come and go, and their far versions stay loaded: for trying things.
+//                                                                                     Without it, or with all, whole files, near and far versions alike
 //
 // The patch writes its cache at the first start with it, so the first start is slower than all that follow.
 'use strict';
@@ -25,7 +25,7 @@ function told(rule, files = rule.stream, reach = null) {
 }
 function main(argv) {
   const say = (k) => { const i = argv.indexOf(`--${k}`); if (i < 0) return null; const v = argv[i + 1]; if (!v || v.startsWith('--')) throw new Error(`world-stream: --${k} needs a value`); return v; };
-  const reach = say('reach') === null ? S.REACH : say('reach') === 'all' ? Infinity : Number(say('reach')); if (!(reach > 0)) throw new Error('world-stream: --reach is a distance in metres');
+  const reach = say('reach') === null || say('reach') === 'all' ? Infinity : Number(say('reach')); if (!(reach > 0)) throw new Error('world-stream: --reach is a distance in metres');
   const [folder] = argv, does = ['out', 'lay', 'tell'].filter((k) => argv.includes(`--${k}`)), files = say('files'); if (!folder || folder.startsWith('--') || does.length !== 1) throw new Error('world-stream: <written track folder>, and one of --tell, --out <new folder>, --lay');
   if (files && does[0] !== 'out') throw new Error('world-stream: --files is for trying things, with --out');
   if (does[0] === 'tell') { const rule = S.ruleOf(folder); return console.log(told(rule, rule.stream, reach)); }
