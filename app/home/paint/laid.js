@@ -2,7 +2,7 @@
 // is made of, how it is checked when it comes in, and how several of them read as one flat design.
 //
 // THREE THINGS are kept of a graphic, and they are not made from one another again:
-//   design   flat, as it would lie on a table: { kind, name, design, text, colour, src, w, h, finish }, or a group's { kind: 'group', w, h, layers: [{ x, y, turn, sx, sy, mirror, design }] }
+//   design   flat, as it would lie on a table: { kind, name, design, text, colour, src, w, h, finish, box }, box only where a brushed src covers a piece of it: [x0, y0, x1, y1], 0 to 1; or a group's { kind: 'group', w, h, layers: [{ x, y, turn, sx, sy, mirror, design }] }
 //   lie      where it is on this car: { at, n, up, turn, sx, sy, mirror, edge, way, eye }
 //   laid     the triangles it came to, as src/paint/sticker.js gives them: { parts: [{ layer, finish, colour, ink, picture, level, positions, normals, uvs, indices }], pictures: { key: { width, height, rgba } }, sides, frame }
 // What was laid stays as it was laid: a later change to the laying moves nothing on a skin that is saved.
@@ -42,8 +42,10 @@ function designChecked(d, deep = 0) {
     return { ...o, finish: null, layers: d.layers.map((l) => ({ x: isNum(l.x) ? l.x : say('a merged graphic does not say where its layers are'), y: isNum(l.y) ? l.y : say('a merged graphic does not say where its layers are'), turn: isNum(l.turn) ? l.turn : 0, sx: Math.abs(stretch(l.sx, 'width')), sy: Math.abs(stretch(l.sy, 'height')), mirror: !!l.mirror, design: designChecked(l.design, deep + 1) })) }; }
   if (!KINDS.includes(d.kind)) say(`no graphic is a ${JSON.stringify(d.kind)}`);
   if ((d.kind === 'picture' || d.kind === 'brush') && !(typeof d.src === 'string' && /^data:image\/(png|jpeg|webp|gif|bmp);base64,/.test(d.src))) say('a picture on the car has no picture in it');
-  return { ...o, design: words(d.design, 200), text: words(d.text, 200), colour: colourOr(d.colour, 'a design'), src: d.kind === 'picture' || d.kind === 'brush' ? d.src : null };
+  return { ...o, design: words(d.design, 200), text: words(d.text, 200), colour: colourOr(d.colour, 'a design'), src: d.kind === 'picture' || d.kind === 'brush' ? d.src : null, ...(d.box ? { box: boxChecked(d.box) } : {}) };
 }
+/** The piece of its w by h that a brushed picture covers, 0 to 1. */
+const boxChecked = (b) => (Array.isArray(b) && b.length === 4 && b.every((v) => isNum(v) && v >= 0 && v <= 1) && b[2] > b[0] && b[3] > b[1] ? b.slice() : say('a graphic says no piece of itself that its picture covers'));
 function lieChecked(l) {
   if (!l || typeof l !== 'object') say('a graphic does not say where it lies');
   return { at: three(l.at, 'place'), n: unit(three(l.n, 'direction')) || say("a graphic's direction is nothing"), up: unit(three(l.up, 'upper side')) || say("a graphic's upper side is nothing"), turn: isNum(l.turn) ? l.turn : 0, sx: stretch(l.sx, 'width'), sy: stretch(l.sy, 'height'),
