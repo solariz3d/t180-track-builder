@@ -4,9 +4,9 @@
 //     S         hubSizes(N): where the concrete is
 //     placeAt   places.js; echo: a node that takes one channel and gives two, told the place by echo.port.postMessage (echo.js, 'hub-echo')
 //     hides     (a, b, S) -> 0..1, how much concrete stands between two points; `blocked`, unless another is given. hall: the way into the echo, for what is to be in it once
-//     source    { at: [x, y, z], forward: [x, y, z] | null, out: AudioNode, reach = 4, fall = 1, loud = 1, box = false, share = null, early = null }   reach: m inside which it is not louder; fall: how it goes down beyond that (reachOf); loud: times its own
+//     source    { at: [x, y, z], forward: [x, y, z] | null, out: AudioNode, reach = 4, fall = 1, loud = 1, box = false, share = null, early = null, soon = false }   reach: m inside which it is not louder; fall: how it goes down beyond that (reachOf); loud: times its own
 //               level, straight and in the hall; box: a loudspeaker's
-//               own limits; share: how much of it the echo gets, hallShare if not given; early: [s, s], the waits of its two bounces held fixed (a tune's: one that changes as one walks is a swirl)
+//               own limits; share: how much of it the echo gets, hallShare if not given; early: [s, s], the waits of its two bounces held fixed (a tune's: one that changes as one walks is a swirl); soon: it is there at once and does not glide up from nothing (a thing that is over in half a second)
 //     add       -> { move(at, forward), remove() }
 //     listener  { at, forward }
 //   ceiling(x)                  the very last thing: as it was up to 0.8 of full scale, and bent over softly above, never past 0.99 however loud
@@ -76,7 +76,7 @@ export function makeSoundscape(ctx, S, { placeAt, echo, hides = blocked }) {
     else { L.setPosition(...me.at); L.setOrientation(...me.forward, 0, 1, 0); } };
   const tellRoom = (t, force) => { if (!force && t - toldAt < 0.05) return; const p = placeAt(me.at, S), key = JSON.stringify(p); toldAt = t; if (key === told) return; told = key; echo.port.postMessage(p); };
 
-  const add = ({ at, forward = null, out: from, reach = 4, fall = 1, loud = 1, box = false, share = null, early = null }) => {
+  const add = ({ at, forward = null, out: from, reach = 4, fall = 1, loud = 1, box = false, share = null, early = null, soon = false }) => {
     if (!at || !at.every(Number.isFinite)) throw new Error('soundscape: a source needs a place');
     const s = { at: [...at], forward: forward && [...forward], reach, fall, level: ctx.createGain(), dull: node('lowpass', (n) => { n.Q.value = 0.5; }), pan: ctx.createChannelMerger(2), into: ctx.createGain(), send: ctx.createGain(), made: [] };
     s.level.gain.value = 0; s.send.gain.value = share === null ? hallShare(reach, forward) : share; s.into.gain.value = loud; s.into.channelCount = 1; s.into.channelCountMode = 'explicit'; let head = s.into;
@@ -86,7 +86,7 @@ export function makeSoundscape(ctx, S, { placeAt, echo, hides = blocked }) {
     s.pan.connect(dry); head.connect(s.send); s.send.connect(send);
     s.early = [{ plane: S.floor, always: false }, { plane: S.ceil, always: false }].map((e, i) => { const n = { ...e, late: early ? early[i] : null, delay: ctx.createDelay(0.1), gain: ctx.createGain(), tone: node('lowpass', (f) => { f.frequency.value = 6000; f.Q.value = 0.5; }), pan: panner('equalpower') }; n.gain.gain.value = 0; if (n.late !== null) n.delay.delayTime.value = n.late;
       head.connect(n.delay); n.delay.connect(n.tone); n.tone.connect(n.gain); n.gain.connect(n.pan); n.pan.connect(dry); return n; });
-    list.add(s); aim(s, ctx.currentTime, GLIDE);
+    list.add(s); aim(s, ctx.currentTime, soon ? 0.001 : GLIDE);
     return { move: (p, f = s.forward) => { s.at = [...p]; s.forward = f && [...f]; aim(s, ctx.currentTime, GLIDE); },
       remove: () => { if (!list.delete(s)) return; from.disconnect(s.into); for (const n of [s.into, ...s.made, s.dull, s.level, s.pan, s.send, ...s.early.flatMap((e) => [e.delay, e.tone, e.gain, e.pan])]) n.disconnect(); } }; };
 
