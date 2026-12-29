@@ -92,6 +92,7 @@ function surface(car, takes = shown) {
   // ---- unrolled ----
   const slot = new Int32Array(T).fill(-1), local = new Int32Array(nv).fill(-1);   // a triangle's and a corner's place in the patch being made
   const axes = (n, up) => { let u = [0, 1, 2].map((k) => up[k] - n[k] * (up[0] * n[0] + up[1] * n[1] + up[2] * n[2])), l = Math.hypot(...u); if (l < 0.05) { u = [0, 1, 2].map((k) => (k === 2 ? 1 : 0) - n[k] * n[2]); l = Math.hypot(...u); if (l < 0.05) { u = [1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]]; l = Math.hypot(...u); } } u = u.map((v) => v / l); return { u, r: [u[1] * n[2] - u[2] * n[1], u[2] * n[0] - u[0] * n[2], u[0] * n[1] - u[1] * n[0]] }; };
+  const facing = (j, i) => F[3 * j] * F[3 * i] + F[3 * j + 1] * F[3 * i + 1] + F[3 * j + 2] * F[3 * i + 2];
   function lay(h, { up = [0, 1, 0], w = 0.5, h: tall = 0.5, turn = 0, edge = 'over' } = {}) {
     const ct = Math.cos(turn), st = Math.sin(turn), HW = w * 0.52 + 0.02 + tall * 0.03, HH = tall * 0.53 + 0.02 + w * 0.03, f = [F[3 * h.t], F[3 * h.t + 1], F[3 * h.t + 2]], first = axes(f, up);
     const tris = [], Q = [];   // Q: six numbers a triangle, its corners on the sheet
@@ -107,7 +108,6 @@ function surface(car, takes = shown) {
     // what waits, nearest first
     const heap = [], less = (a, b) => a[0] < b[0], push = (e) => { let i = heap.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (!less(heap[i], heap[p])) break; [heap[i], heap[p]] = [heap[p], heap[i]]; i = p; } };
     const pop = () => { const top = heap[0], e = heap.pop(); if (heap.length) { heap[0] = e; let i = 0; for (;;) { let m = i; const l = 2 * i + 1; if (l < heap.length && less(heap[l], heap[m])) m = l; if (l + 1 < heap.length && less(heap[l + 1], heap[m])) m = l + 1; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; } } return top; };
-    const facing = (j, i) => F[3 * j] * F[3 * i] + F[3 * j + 1] * F[3 * i + 1] + F[3 * j + 2] * F[3 * i + 2];
     /** Does an edge of the patch come into the sheet, and how far from the middle? */
     const reach = (ax, ay, bx, by) => { const x0 = ax * ct + ay * st, y0 = ay * ct - ax * st, x1 = bx * ct + by * st, y1 = by * ct - bx * st; if (Math.min(x0, x1) > HW || Math.max(x0, x1) < -HW || Math.min(y0, y1) > HH || Math.max(y0, y1) < -HH) return -1;
       const ex = bx - ax, ey = by - ay, l = ex * ex + ey * ey || 1e-12, s = Math.max(0, Math.min(1, -(ax * ex + ay * ey) / l)); return Math.hypot(ax + s * ex, ay + s * ey); };
@@ -148,17 +148,24 @@ function surface(car, takes = shown) {
   /** One place for each corner, and those evened out. L: { n, tris, C: the corners' numbers here, three a triangle, x, y: their places } */
   function flattened(tris, Q, still) {
     const n = tris.length, C = new Int32Array(3 * n), own = [];
-    for (let i = 0; i < n; i++) { slot[tris[i]] = -1; for (let k = 0; k < 3; k++) { const v = V[3 * tris[i] + k]; if (local[v] < 0) { local[v] = own.length; own.push(v); } C[3 * i + k] = local[v]; } } for (const v of own) local[v] = -1;
+    for (let i = 0; i < n; i++) { slot[tris[i]] = -1; for (let k = 0; k < 3; k++) { const v = V[3 * tris[i] + k]; if (local[v] < 0) { local[v] = own.length; own.push(v); } C[3 * i + k] = local[v]; } }
     const m = own.length, x = new Float64Array(m), y = new Float64Array(m), sum = new Float64Array(m);
     for (let i = 0; i < n; i++) { const o = 6 * i, d = 0.02 + Math.hypot((Q[o] + Q[o + 2] + Q[o + 4]) / 3, (Q[o + 1] + Q[o + 3] + Q[o + 5]) / 3), w = 1 / (d * d); for (let k = 0; k < 3; k++) { const c = C[3 * i + k]; x[c] += Q[o + 2 * k] * w; y[c] += Q[o + 2 * k + 1] * w; sum[c] += w; } }
     for (let c = 0; c < m; c++) { x[c] /= sum[c]; y[c] /= sum[c]; }
-    const L = { n, tris: Int32Array.from(tris), C, own: Int32Array.from(own), x, y }; if (n < 2) return L;
-    even(L, still); for (const most of TORN) if (torn(L, most)) even(L, still); return L;
+    const L = { n, tris: Int32Array.from(tris), C, own: Int32Array.from(own), x, y }; if (n > 1) { even(L, still); for (const most of TORN) if (torn(L, most)) even(L, still); filled(L); }
+    for (const v of own) local[v] = -1; return L;
   }
   /** A sheet that would have to stretch by more than half, or fold over, ends there: those triangles are taken out of the patch, and the rest evened out without them. The first stays, and the worst go first: the rest may lie well without them. */
   function torn(L, most) {
     let k = 0; const first = L.tris[0]; for (let i = 0; i < L.n; i++) { const t = L.tris[i], z = D2[3 * t] < 0.0005 || D2[3 * t + 2] < 0.0005 ? 0 : stretch(L, i); if (t === first || (z >= 0 && z < most)) { L.tris[k] = t; for (let s = 0; s < 3; s++) L.C[3 * k + s] = L.C[3 * i + s]; k++; } }
     if (k === L.n) return false; L.n = k; L.tris = L.tris.slice(0, k); L.C = L.C.slice(0, 3 * k); return true;
+  }
+  /** What was left out while nothing fitted to a hair yet, and has all its corners in the patch: it lies there now, unless it would be torn. */
+  function filled(L) {
+    const more = [], C = [], had = L.tris; for (let i = 0; i < L.n; i++) slot[had[i]] = 1;
+    for (let i = 0; i < L.n; i++) for (let k = 0; k < 3; k++) { const e = E[3 * had[i] + k]; for (let z = EA[e]; z < EA[e + 1]; z++) { const j = (EL[z] / 3) | 0; if (slot[j] >= 0 || facing(j, had[i]) < BACK) continue; const a = local[V[3 * j]], b = local[V[3 * j + 1]], c = local[V[3 * j + 2]]; if (a < 0 || b < 0 || c < 0) continue;
+      const s = stretch({ tris: [j], C: [a, b, c], x: L.x, y: L.y }, 0); if (s < 0 || (s > TORN[2] && D2[3 * j] > 0.0005 && D2[3 * j + 2] > 0.0005)) continue; slot[j] = 1; more.push(j); C.push(a, b, c); } }
+    for (let i = 0; i < L.n; i++) slot[had[i]] = -1; for (const j of more) slot[j] = -1; if (more.length) { L.n += more.length; L.tris = Int32Array.from([...L.tris, ...more]); L.C = Int32Array.from([...L.C, ...C]); }
   }
   /** How far a triangle of the patch is pulled or squeezed (0.04: four in a hundred); below nought: it lies on its back. */
   function stretch(L, i) {
