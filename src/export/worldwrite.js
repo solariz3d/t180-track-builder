@@ -22,11 +22,22 @@ const LIFT = { near: 0.04, far: 0.5 };   // m: a sheet laid on the ground, over 
 const MADE = 'made';   // the file of what was made in Blender with pictures of its own, out of every place that was asked for
 const SHOWN = { well: 1000 };   // m: a place the hub draws no farther than this, for it lies in a pit (areas/well/index.js SHOWN)
 
-// FROM FARTHER OFF than `from` a metre is half a dot: what has no end to its distance gets a last, much lighter copy there (worldcoarse.js), if that spares it a FIFTH and LEAST triangles or more
-const FARTHER = { from: 2500, fifth: 0.8, least: 5000 }, LIGHT = 40000;
+// WHAT HAS NO END TO ITS DISTANCE gets lighter and lighter copies (worldcoarse.js), or its last one would lie on the card wherever one stands. A rung is written if it spares a FIFTH and LEAST triangles or more of the one before.
+// cell, crowd, flat: a third of a dot to 2,500 m, as the copy there always had it, and two thirds past it; crowd: [what it is, what it is among leaves]; thing: how long a thing may be that becomes one card. inner: a copy that comes in so near counts
+// from the thing's nearest edge, throws its shade and lies as low as the one before it
+const RUNGS = [
+  { from: 600, inner: true, cell: 0.15, crowd: [0.36, 0.72], flat: 0.15 }, { from: 1200, inner: true, cell: 0.3, crowd: [0.72, 1.44], flat: 0.3 }, { from: 2500, cell: 0.6, crowd: [1.5, 3], flat: 0.6 },
+  { from: 5000, cell: 2.4, crowd: [4, 8], thing: 40, flat: 1.2 }, { from: 9000, cell: 5, crowd: [8, 14], thing: 80, flat: 2.4 }];
+const FARTHER = { fifth: 0.8, least: 5000, inner: 20000, apart: 1.3 }, LIGHT = 40000;   // least, inner: triangles; apart: a rung stands so many times as far off as the copy before it, or both would only lie there together
+const lighter = (pieces, { cell, crowd, thing, flat }) => pieces.map((p) => coarser(p, { cell, crowd: crowd[p.leafy || p.leafCut !== undefined ? 1 : 0], thing, flat })).filter(Boolean);
 function farther(steps) {
-  const last = steps[steps.length - 1]; if (last.to !== FAR_END || last.from >= FARTHER.from) return steps; const pieces = last.pieces.map((p) => coarser(p)).filter(Boolean), was = count(last.pieces), is = count(pieces);
-  return is > FARTHER.fifth * was || was - is < FARTHER.least ? steps : [...steps.slice(0, -1), { ...last, to: FARTHER.from }, { ...last, pieces, from: FARTHER.from, shadows: false, cell: last.wider || last.cell }];
+  const end = steps[steps.length - 1]; if (end.to !== FAR_END) return steps; const out = steps.slice(), alone = steps.length === 1, half = end.cell || !end.pieces.length ? 0 : widthOf(end.pieces) * Math.SQRT1_2;
+  for (const r of RUNGS) {
+    const last = out[out.length - 1], from = r.inner && !end.cell ? Math.ceil(r.from + half) : r.from; if (from < FARTHER.apart * last.from) continue; const was = count(last.pieces); if (was < FARTHER.least) break;
+    const pieces = lighter(last.pieces, r), is = count(pieces); if (is > FARTHER.fifth * was || was - is < (r.inner ? FARTHER.inner : FARTHER.least)) continue;
+    out[out.length - 1] = { ...last, to: from }; out.push(r.inner ? { ...last, pieces, from, edge: !!end.cell, low: alone || !!end.low } : { ...last, pieces, from, edge: false, shadows: false, cell: last.wider || last.cell });
+  }
+  return out;
 }
 // a place wider than BIG is cut in squares, or its full version would stay, all of it, until the eye is that far from its middle and more
 const widthOf = (l) => { const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (const { positions: P } of l) for (let i = 0; i < P.length; i += 3) for (const [k, c] of [[0, 0], [1, 2]]) { if (P[i + c] < lo[k]) lo[k] = P[i + c]; if (P[i + c] > hi[k]) hi[k] = P[i + c]; } return Math.max(hi[0] - lo[0], hi[1] - lo[1]); }, wideOf = (l) => widthOf(l) > BIG;
@@ -41,10 +52,17 @@ const middle = (m) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infini
 // A FARTHER COPY COMES IN BY THE EDGE OF ITS SQUARE. The game measures to the middle, and a square is wide: one that came in 200 m from the middle of 480 lay round whoever stood in its outer part, a road's second copy 25 cm
 // over the tar under the car. edge: `from` is counted from the square's nearest edge, so half a square is added; without it the copy still comes in no nearer than CLEAR to a square one stands in
 const CLEAR = 100, inOf = (s, i) => { const half = s.cell && s.cell !== Infinity ? s.cell * Math.SQRT1_2 : 0; return !i || !half ? s.from : Math.ceil(s.edge ? s.from + half : Math.max(s.from, half + CLEAR)); };
+// A LEAF'S TWO SIDES SHARE THEIR POINTS. The hub turns a leaf's normal to the eye and lets the sun through its back, so both sides of it are lit; two points that look opposite ways made one of them black, and weigh twice as much.
+// The one that is kept looks up, to the sky and the sun. TWO_SIDED off: a point for each side, as for all else that is seen from both
+const TWO_SIDED = true;
+function leafBoth(p) {
+  const normals = p.normals.slice(), n = p.indices.length, indices = new Uint32Array(2 * n); indices.set(p.indices); for (let i = 0; i < n; i += 3) indices.set([p.indices[i], p.indices[i + 2], p.indices[i + 1]], n + i);
+  for (let i = 0; i < normals.length; i += 3) if (normals[i + 1] < 0) for (let k = 0; k < 3; k++) normals[i + k] = -normals[i + k]; return { ...p, both: false, stands: undefined, normals, indices };
+}
 // steps: [{ pieces, cell, from, to, edge, shadows, apron, lean }], fine to coarse; lean: degrees, flat faces that share their points once they are dressed (worldrock.js shared); shadows 'light': a landmark's far copy goes on throwing the shade its full one threw, if it comes in inside the reach of the game's shadows and is LIGHT triangles at most; apron: how far down a square's edge goes where the same thing goes on in the next (worldjoins.js withApron); a coarser step's squares hold whole squares of the finer. -> meshes that name their distances
 function stepped(name, asked, { palette, bothSides, wear = null, same = undefined }) {
   const at = asked.map(inOf), steps = asked.map((s, i) => ({ ...s, from: at[i], to: i + 1 < asked.length && asked[i + 1].from === s.to ? at[i + 1] : Math.max(s.to, at[i] + 1) }));
-  const made = steps.map((s, i) => { const pieces = s.pieces.map((p) => bothSides({ ...lifted(p, i && !s.low ? LIFT.far : LIFT.near), clear: false, materialKey: p.materialKey.replace('+clear', '') })).flatMap((p) => (wear ? wear(p) : [p])), light = s.lean ? shared(pieces, s.lean) : pieces;
+  const turned = (p) => (TWO_SIDED && p.both && p.leafCut !== undefined ? leafBoth(p) : bothSides(p)), made = steps.map((s, i) => { const pieces = s.pieces.map((p) => turned({ ...lifted(p, i && !s.low ? LIFT.far : LIFT.near), clear: false, materialKey: p.materialKey.replace('+clear', '') })).flatMap((p) => (wear ? wear(p) : [p])), light = s.lean ? shared(pieces, s.lean) : pieces;
     const cut = PLACE.meshesOf(light, { limit: LIMIT - 2, cell: s.cell || Infinity, palette }); return (s.apron ? JOINS.withApron(cut, (m) => m.what.replace(/^.* at /, ''), s.apron) : cut).map((m, k) => { const at = / at (-?\d+),(-?\d+)$/.exec(m.what); return { name: `${name}_${i}_${k}`, material: wear || m.materialKey === 'road' ? m.materialKey : 'colours', positions: m.positions, normals: m.normals, uvs: m.uvs, indices: m.indices, lodIn: s.from, lodOut: s.to, castShadows: !!s.shadows, square: at ? [+at[1], +at[2]] : [0, 0], cell: s.cell || Infinity }; }); });
   steps.forEach((s, i) => { if (s.shadows === 'light') { const casts = s.from < LAND.REACH && count(made[i]) <= LIGHT; for (const m of made[i]) m.castShadows = casts; } });
   // where all that follows the fine version lies in squares of one size, every version of such a square gets one box: they change at one spot, and no two are there at once. Where only the first steps have one size, those do so (plants grow their squares twice), and what comes after in larger ones is met by the seal below
@@ -99,7 +117,7 @@ const PLANT = [{ d: 160, cell: SMALL, from: 0, to: 100 }, { d: 330, cell: SMALL,
 
 // THE GREEN OF WHAT IS BUILT, as the hub thins it (worldplace.js drawsOf `from`). The garden's leaves: whole to `whole` metres from the hub's middle, then as many as the hub leaves at each of `less`, the last of them for good.
 // The palms and olives round the fountain are whole only by the eye, a square at a time: from ROW.from on they are the hub's own lighter ones, which it shows from 62 m
-const GARDEN = { whole: 245, less: [245, 360, 600] }, ROW = { from: 100, cell: 60 };
+const GARDEN = { whole: 300, less: [300, 600] }, ROW = { from: 100, cell: 60 };
 const isLeaf = (p) => p.leafCut !== undefined;
 function gardenSteps(whole, at) { return [{ pieces: whole.filter(isLeaf), from: 0, to: GARDEN.whole, shadows: true }, ...GARDEN.less.map((from, i) => ({ pieces: at(from).filter(isLeaf), from, to: GARDEN.less[i + 1] || FAR_END, shadows: i + 1 < GARDEN.less.length }))]; }
 
@@ -252,4 +270,4 @@ async function groundOf(w, { leftOut = [] } = {}) {
   return { hits, spots, pits: pits.length, at: onDrive(w, 330), under, heavy };
 }
 
-module.exports = { openShapes, GREY, ofItsGround, bared, ended, MIDDLE, middlesOf, placeSteps, GARDEN, gardenSteps, LIFT, farther, allOf, onRoads, offPaint, underLane, liftOf, paintDown, drivenPieces, sceneSteps, groundOf, tarPoints, stepped, hitKinds, metOf, hitMeshes, colourOf, drivenRoads, goesTo, WHERE, ROAD, SIDE, PLANT };
+module.exports = { RUNGS, leafBoth, openShapes, GREY, ofItsGround, bared, ended, MIDDLE, middlesOf, placeSteps, GARDEN, gardenSteps, LIFT, farther, allOf, onRoads, offPaint, underLane, liftOf, paintDown, drivenPieces, sceneSteps, groundOf, tarPoints, stepped, hitKinds, metOf, hitMeshes, colourOf, drivenRoads, goesTo, WHERE, ROAD, SIDE, PLANT };
