@@ -104,15 +104,15 @@ function listOf(paints, parcels) {
   const rows = [], heads = []; for (const q of parcels) { heads.push(rows.length / ROW, q.pieces.length, q.bytes); for (const p of q.pieces) rows.push(p.ball[0], p.ball[1], p.ball[2], p.from, p.to, p.at, p.m.points, p.m.corners, p.paint, (p.m.shade && !p.shadeless ? 1 : 0) + (p.m.clear || p.clear ? 2 : 0) + (ROAD.test(p.file) && p.from > 0 ? 4 : 0) + (p.whole ? 8 : 0) + (p.both ? 16 : 0)); }
   return Buffer.from(Float32Array.from([paints, parcels.length, rows.length / ROW, ...heads].concat(rows)).buffer);
 }
-// the settings with the new names in them: again: old name -> its new ones. A section says of both or of neither, also in the files the settings take in
-function saidOfBoth(folder, text, again) {
-  const olds = [...again.keys()], out = text.split(/\r?\n/).map((l) => { const m = /^(\s*materials?\s*=\s*)([^;]*?)(\s*(?:;.*)?)$/i.exec(l); if (!m) return l; const has = m[2].split(',').map((q) => q.trim().toLowerCase()), more = olds.filter((n) => has.includes(n.toLowerCase())).map((n) => `${n}${OF}?`).filter((n) => !has.includes(n.toLowerCase())); return more.length ? `${m[1]}${[m[2], ...more].join(', ')}${m[3]}` : l; }).join('\r\n');
+// the settings with the new names in them, texts: file -> what it says, of all the track's own; again: old name -> its new ones. A section says of both or of neither
+function saidOfBoth(folder, texts, again) {
+  const olds = [...again.keys()], both = (text) => text.split(/\r?\n/).map((l) => { const m = /^(\s*materials?\s*=\s*)([^;]*?)(\s*(?:;.*)?)$/i.exec(l); if (!m) return l; const has = m[2].split(',').map((q) => q.trim().toLowerCase()), more = olds.filter((n) => has.includes(n.toLowerCase())).map((n) => `${n}${OF}?`).filter((n) => !has.includes(n.toLowerCase())); return more.length ? `${m[1]}${[m[2], ...more].join(', ')}${m[3]}` : l; }).join('\r\n'), out = new Map([...texts].map(([f, t]) => [f, both(t)]));
   for (const s of S.settingsOf(folder, out)) for (const [k, v] of s.keys) if (/^materials?$/i.test(k)) { const is = S.filterOf(v.split(',').map((q) => (/[{}]/.test(q) ? q : `{ material:${q.trim()} }`)).join(',')); if (!is) continue; for (const [n, l] of again) for (const own of l) if (is('', n) !== is('', own)) throw new Error(`worldcarry: [${s.name}] ${k} = ${v} reaches ${is('', n) ? n : own} and not ${is('', n) ? own : n}: nothing was changed`); }
   return out;
 }
 // a setting of a mesh that the script could not say again
-function knownOnly(folder, text, worn) {
-  for (const s of S.settingsOf(folder, text)) { if (!/^SHADER_REPLACEMENT/i.test(s.name)) continue; const odd = s.keys.find(([k]) => !KNOWN.test(k)), of = s.keys.find(([k]) => /^materials$/i.test(k)); if (!odd || !of) continue;
+function knownOnly(folder, texts, worn) {
+  for (const s of S.settingsOf(folder, texts)) { if (!/^SHADER_REPLACEMENT/i.test(s.name)) continue; const odd = s.keys.find(([k]) => !KNOWN.test(k)), of = s.keys.find(([k]) => /^materials$/i.test(k)); if (!odd || !of) continue;
     const is = S.filterOf(of[1].split(',').map((q) => (/[{}]/.test(q) ? q : `{ material:${q.trim()} }`)).join(',')), hit = [...worn].find((n) => !is || is('', n)); if (hit) throw new Error(`worldcarry: the settings say ${odd[0]} = ${odd[1]} of ${hit}, and a made mesh would not know it: nothing was changed`); }
 }
 const nameOf = (k) => `${String(k).padStart(5, '0')}.bin`;
@@ -146,7 +146,8 @@ function intoFolder(folder, { files: only = null } = {}) {
   const { rule, files } = filesOf(folder, only), at = (f) => path.join(folder, f), beside = at(BESIDE), fresh = `${beside}.new`, text = fs.readFileSync(at(INI), 'utf8'); if (text.includes(OPEN) || fs.existsSync(beside)) throw new Error(`worldcarry: ${folder} has its pieces carried already`);
   const own = fs.readdirSync(folder).filter((f) => f.endsWith('.vao-patch')), dark = new Map(); if (own.length) { const f = own.find((v) => v === `${path.basename(path.resolve(folder))}.vao-patch`) || own[0]; for (const q of readVao(fs.readFileSync(at(f)))) dark.set(q.name, q); }
   const shadeOf = (b, m) => { const q = dark.get(m.name); return q && q.bytes.length === m.points && q.first.every((v, k) => Math.abs(v - b.readFloatLE(m.pointsAt + 4 * k)) < 1e-3) ? q.bytes : null; };
-  const said = S.wornNotNamed(text, rule), uncut = S.uncutBy(said), shadeless = S.shadelessBy(said), both = S.bothFacesBy(said), clear = S.clearBy(said), laid = shapesOf(folder), all = [], changed = [], worn = new Set(), again = new Map(); let paints = 0, dimmed = 0, ini = null;
+  const MAIN = path.basename(INI), texts = new Map([[MAIN, S.wornNotNamed(text, rule)]]); for (const { from } of S.settingsOf(folder)) if (!texts.has(from)) texts.set(from, fs.readFileSync(at(`extension/${from}`), 'utf8'));
+  const said = [...texts.values()].join('\r\n'), uncut = S.uncutBy(said), shadeless = S.shadelessBy(said), both = S.bothFacesBy(said), clear = S.clearBy(said), others = [], laid = shapesOf(folder), all = [], changed = [], worn = new Set(), again = new Map(); let paints = 0, dimmed = 0, ini = null;
   const used = new Map(); for (const l of [...rule.files.map((f) => f.materials), ...(fs.existsSync(at(SHAPES)) ? [S.readModel(at(SHAPES)).materials] : [])]) for (const n of new Set(l)) used.set(n, (used.get(n) || 0) + 1); const shared = new Set([...used].filter(([, k]) => k > 1).map(([n]) => n));
   fs.rmSync(fresh, { recursive: true, force: true }); fs.mkdirSync(fresh, { recursive: true });
   try {
@@ -157,11 +158,11 @@ function intoFolder(folder, { files: only = null } = {}) {
       const mine = parcels.map((q) => { const data = Buffer.alloc(q.bytes); for (const p of q.pieces) { const d = shadeOf(b, p.m); if (d) dimmed++; packed(b, p.m, d).copy(data, p.at); } const k = all.length; fs.writeFileSync(path.join(fresh, nameOf(k)), data); all.push(q); return { k, pieces: q.pieces }; });
       const fd = fs.openSync(at(`${f}.new`), 'w'); try { for (const part of parts) fs.writeSync(fd, part); } finally { fs.closeSync(fd); } changed.push({ f, mine });
     }
-    if (!all.length) throw new Error('worldcarry: no piece of these models may be carried'); knownOnly(folder, said, worn); ini = `${saidOfBoth(folder, said, again).trimEnd()}\r\n\r\n${LINES}`;
+    if (!all.length) throw new Error('worldcarry: no piece of these models may be carried'); knownOnly(folder, texts, worn); const now = saidOfBoth(folder, texts, again); ini = `${now.get(MAIN).trimEnd()}\r\n\r\n${LINES}`; for (const [f, t] of now) if (f !== MAIN && again.size && t !== texts.get(f).split(/\r?\n/).join('\r\n')) others.push([`extension/${f}`, t]);
     const list = listOf(paints, all); fs.writeFileSync(path.join(fresh, LIST), list); for (const { f, mine } of changed) proved(at(f), at(`${f}.new`), fresh, mine, fs.readFileSync(path.join(fresh, LIST)), shared);
-    fs.writeFileSync(at(`${INI}.new`), ini); fs.writeFileSync(at(`extension/${SCRIPT}.new`), scriptOf()); if (laid) fs.writeFileSync(at(`${LAID}.new`), laid);
-  } catch (e) { fs.rmSync(fresh, { recursive: true, force: true }); for (const f of [...files, INI, LAID, `extension/${SCRIPT}`]) fs.rmSync(at(`${f}.new`), { force: true }); throw e; }
-  fs.renameSync(fresh, beside); for (const f of [...changed.map((q) => q.f), `extension/${SCRIPT}`, ...(laid ? [LAID] : []), INI]) fs.renameSync(at(`${f}.new`), at(f));   // the settings last: until then nothing starts the script
+    fs.writeFileSync(at(`${INI}.new`), ini); for (const [f, t] of others) fs.writeFileSync(at(`${f}.new`), t); fs.writeFileSync(at(`extension/${SCRIPT}.new`), scriptOf()); if (laid) fs.writeFileSync(at(`${LAID}.new`), laid);
+  } catch (e) { fs.rmSync(fresh, { recursive: true, force: true }); for (const f of [...files, INI, LAID, `extension/${SCRIPT}`, ...others.map(([o]) => o)]) fs.rmSync(at(`${f}.new`), { force: true }); throw e; }
+  fs.renameSync(fresh, beside); for (const f of [...changed.map((q) => q.f), `extension/${SCRIPT}`, ...(laid ? [LAID] : []), ...others.map(([o]) => o), INI]) fs.renameSync(at(`${f}.new`), at(f));   // the settings last: until then nothing starts the script
   const pieces = all.flatMap((q) => q.pieces); return { files: changed.map((q) => q.f), pieces: pieces.length, parcels: all.length, paints, dimmed, renamed: [...again.values()].flat().length, bytes: all.reduce((s, q) => s + q.bytes, 0), plan: { pieces, parcels: all } };
 }
 function twin(from, to, { files = null } = {}) { filesOf(from, files); S.copyOf(from, to); try { return intoFolder(to, { files }); } catch (e) { fs.rmSync(to, { recursive: true, force: true }); throw e; } }
