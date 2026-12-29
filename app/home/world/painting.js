@@ -122,7 +122,7 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
 
   // ---- the dresses on and off ----
   const warm = compile(meshes.map((m) => [m.geometry, byMat.get(m.userData.mat)])), worn = (key) => { const d = byLook.get(key); return d ? [d] : []; }; warm.catch(() => {});   // (looks() says it)
-  const swap = (g) => { sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; };   // another car in the slot: whoever holds on to a car's meshes (rock.js, farcars.js) knows it by its group
+  const swap = (g) => { g.visible = sl.placed.visible; sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; };   // another car in the slot: whoever holds on to a car's meshes (rock.js, farcars.js) knows it by its group
   /** Paint's car goes. The hub has stood one of its own there by then (world.js wear), in the skin it is to show; if it could not, the one it had comes back. */
   function undo() { if (sl.placed === body) swap(hubs); if (ghosts) ghosts.removeFromParent(); if (cut) cut.undo(); cut = null; }
 
