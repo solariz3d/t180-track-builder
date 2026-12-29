@@ -5,7 +5,7 @@
 //                                                                                     streaming in extension/ext_config.ini and today's extension/shapes.lua. --files: only those, also against the rule: for trying things
 //   node tools/world-stream.cjs <written track folder> --lay                               those two files changed in the folder itself; the old ones stay beside them as .before-stream. To undo it, give them their names back
 //
-//   --reach <m>, with any of the three                                              the land comes and goes whole, of all else only the pieces that are no longer drawn from <m> metres on: their far versions stay loaded, for
+//   --reach <m>, with any of the three                                              only the pieces that are no longer drawn from <m> metres on come and go: their far versions stay loaded, for
 //                                                                                     streamed they were seen missing from about a kilometre on. 800 unless said otherwise; all: whole files, for trying things
 //
 // The patch writes its cache at the first start with it, so the first start is slower than all that follow.
@@ -16,11 +16,11 @@ function told(rule, files = rule.stream, reach = null) {
   out.push(`COMES AND GOES: ${files.length} files of ${rule.files.length}, ${MB(points(files))} of points of ${MB(all)}`, ...files.map((f) => `   ${f.padEnd(28)} ${MB(by.get(f).points).padStart(8)}  ${by.get(f).worn.size} materials`));
   out.push(`STAYS: ${stays.length} files, ${MB(points(stays.map((q) => q.file)))} of points`, ...stays.map((q) => `   ${q.file.padEnd(28)} ${MB(by.get(q.file).points).padStart(8)}  ${q.why}${q.open ? '   (NOT SETTLED by the files: try it in the game)' : ''}`));
   for (const f of files) { const q = rule.not.find((v) => v.file === f); if (q) out.push(`AGAINST THE RULE, because it was named: ${f}: ${q.why}`); }
-  if (rule.again.length) out.push(`said once more of what is worn, since a name does not reach a streamed mesh: ${rule.again.map((q) => `${q.keys.map((k) => k.join(' = ')).join(', ')} (${q.worn.size} materials)`).join('; ')}`);
+  if (rule.said.length) out.push(`a setting that names meshes says what they wear instead, or they do not stream: ${rule.said.map((q) => `MESHES = ${q.by} (${q.worn.size} materials)`).join('; ')}`);
   const own = files.map((f) => by.get(f)), sum = own.reduce((n, f) => n + f.worn.size, 0), names = new Set(own.flatMap((f) => [...f.worn])).size;
   out.push(`MATERIALS: ${sum} counted file by file, ${names} by name; the patch's makers advise ${S.MOST} at most${sum > S.MOST ? `. OVER by ${sum - S.MOST}` : ''}`);
   if (files === rule.stream && rule.small.length) out.push(`   the cheapest way under it: leave out the ${rule.small.length} files that bring the least for their materials, ${MB(points(rule.small))} of points; ${rule.left} materials are left: ${rule.small.join(', ')}`);
-  if (reach !== null && reach !== Infinity) { const near = S.nearOf(rule, files, reach); out.push(`OF THOSE ${near.whole.length} WHOLE, OF THE OTHERS ONLY THE NEAR PIECES, gone by ${reach} m: ${MB(near.points)} of points in ${near.files.length} files come and go (${MB(points(near.whole))} of them whole files), by ${near.names.length} names (${near.names.join(', ').length} letters); the other ${MB(all - near.points)} stay`); }
+  if (reach !== null && reach !== Infinity) { const near = S.nearOf(rule, files, reach); out.push(`OF THOSE ONLY THE NEAR PIECES, gone by ${reach} m: ${MB(near.points)} of points in ${near.files.length} files come and go, by ${near.names.length} names (${near.names.join(', ').length} letters); the other ${MB(all - near.points)} stay`); }
   return out.join('\n');
 }
 function main(argv) {
