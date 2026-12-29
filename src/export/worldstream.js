@@ -4,11 +4,12 @@
 //
 //   ruleOf(folder)              -> { files, stream, not: [{ file, why, open }], again, materials, small, look }   files: every model with its bytes, materials and points; not: what stays, with its reason; open: nothing
 //                                  in the files settles it, so it stays until it was tried in the game; again: lines the streamed files need; materials: { sum, names } of the streamed ones; small: what to leave out to come under MOST
-//   blockOf(rule, files)        -> the lines for extension/ext_config.ini
-//   twin(from, to, { files })   -> { rule, files }     the same track once more, its big files second names of the first one's, with those lines and today's shapes.lua. The first is only read
-//   lay(folder)                 -> { rule, files, kept }   the same two files changed in the folder itself, each kept beside as <file>.before-stream. Undone by giving those two their names back
+//   blockOf(rule, files, reach) -> the lines for extension/ext_config.ini; reach: null for whole files
+//   twin(from, to, { files, reach }) -> { rule, files }     the same track once more, its big files second names of the first one's, with those lines and today's shapes.lua. The first is only read
+//   lay(folder, { reach })      -> { rule, files, kept }   the same two files changed in the folder itself, each kept beside as <file>.before-stream. Undone by giving those two their names back
 //   nearOnly(folder, on)        -> rule or null        for a folder that is being written: the lines put in anew, or taken out
-//   readModel(file)             -> { bytes, nodes, materials, meshes: [{ name, material, points, corners, drawn }] }
+//   readModel(file)             -> { bytes, nodes, materials, meshes: [{ name, material, points, corners, to, drawn }] }   to: from how far off it is no longer drawn; 0: never
+//   nearOf(rule, files, reach)  -> { files, names, points }   of those files only the pieces that are gone by `reach` metres, as names with ? in them, and the bytes that is
 //
 // WHAT STAYS, AND WHY. What is hit, and the starts and pits: a file that is streamed whole is read for its pictures only. What a script finds by name or by what it wears. What a lamp is read off. The grass that is taken out for the
 // patch's own. What wears a picture made in the settings or out of an archive: the patch does not cache it. What asks to be drawn last: the order between streamed and not is not kept.
@@ -33,7 +34,7 @@ function readModel(file) {
     const nodes = [], meshes = [], node = () => {
       const cls = i32(), name = str(), kids = i32(); o += 1;
       if (cls === 1) { o += 64; nodes.push(name); }
-      else if (cls === 2) { o += 3; const points = i32(); o += points * 44; const corners = i32(); o += corners * 2; const material = materials[i32()]; o += 28; const drawn = held[take(1)] === 1; meshes.push({ name, material, points, corners, drawn }); }
+      else if (cls === 2) { o += 3; const points = i32(); o += points * 44; const corners = i32(); o += corners * 2; const material = materials[i32()]; o += 8; const to = held.readFloatLE(take(4)); o += 16; const drawn = held[take(1)] === 1; meshes.push({ name, material, points, corners, to, drawn }); }
       else throw new Error(`${path.basename(file)} has a node of class ${cls}`);
       for (let k = 0; k < kids; k++) node(); };
     node(); if (o !== size) throw new Error(`${path.basename(file)} has ${size - o} bytes left over`); return { bytes: size, nodes, materials, meshes };
@@ -109,9 +110,25 @@ function ruleOf(folder) {
   return { files, stream: stream.map((f) => f.file), not: files.filter((f) => kept.has(f.file)).map((f) => kept.get(f.file)), again, materials, small: small.map((f) => f.file), left };
 }
 
+// ---- the near pieces alone ----
+// The names of our meshes go from the large to the small (PLACE_dam_0_17: the first, near version's 17th piece), so a beginning that only near pieces have stands for all of them. What brings less than WORTH by a name of its own is
+// left: it stays loaded, which is never wrong
+const WORTH = 1e5, bytesOf = (m) => 44 * m.points + 2 * m.corners;
+function nearOf(rule, only, reach) {
+  const all = rule.files.filter((f) => only.includes(f.file)).flatMap((f) => f.meshes.map((m) => ({ ...m, file: f.file }))), far = new Set(all.filter((m) => !(m.to > 0 && m.to <= reach)).map((m) => m.name)), names = [], files = new Set(); let points = 0;
+  const go = (head, list) => {
+    const near = list.filter((m) => !far.has(m.name)), bytes = near.reduce((n, m) => n + bytesOf(m), 0); if (bytes < WORTH) return;
+    if (near.length === list.length) { names.push(list.every((m) => m.name === list[0].name) ? list[0].name : `${head}?`); points += bytes; for (const m of near) files.add(m.file); return; }
+    const by = new Map(); for (const m of list) { const next = m.name.slice(head.length).match(/^[^_]*_?/)[0], to = head + next; if (!by.has(to)) by.set(to, []); by.get(to).push(m); }
+    // a name that ends here has the longer ones after it under its own beginning ("A_1", "A_1_L"): it is taken by itself
+    for (const [to, l] of by) { const own = l.filter((m) => m.name === to), more = l.filter((m) => m.name !== to); if (own.length) go(to, own); if (more.length) go(to, more); } };
+  go('', all); return { files: only.filter((f) => files.has(f)), names, points };
+}
+
 // ---- the lines ----
-function blockOf(rule, only = rule.stream) {
-  if (!only.length) throw new Error('worldstream: no file of this track may be streamed'); const lines = [OPEN, '[KN5_STREAMING_...]', `FILES = ${only.join(', ')}`, 'MESHES = ?', 'LAYOUT_SPECIFIC = 0', 'INCLUDE_PHYSICS_MESHES = 0'], worn = new Set(rule.files.filter((f) => only.includes(f.file)).flatMap((f) => [...f.worn]));
+function blockOf(rule, only = rule.stream, reach = null) {
+  const near = reach === null ? { files: only, names: ['?'] } : nearOf(rule, only, reach); only = near.files;
+  if (!only.length) throw new Error('worldstream: no file of this track may be streamed'); const lines = [OPEN, '[KN5_STREAMING_...]', `FILES = ${only.join(', ')}`, `MESHES = ${near.names.join(', ')}`, 'LAYOUT_SPECIFIC = 0', 'INCLUDE_PHYSICS_MESHES = 0'], worn = new Set(rule.files.filter((f) => only.includes(f.file)).flatMap((f) => [...f.worn]));
   for (const { worn: all, keys } of rule.again) { const own = [...all].filter((m) => worn.has(m)); if (own.length) lines.push('', '; said above of meshes by name, which does not reach a streamed one', '[SHADER_REPLACEMENT_...]', `MATERIALS = ${own.join(', ')}`, ...keys.map(([k, v]) => `${k} = ${v}`)); }
   return [...lines, SHUT, ''].join('\r\n');
 }
@@ -120,9 +137,9 @@ const without = (text) => { const a = text.indexOf(OPEN); if (a < 0) return text
 // a folder's files may be second names of another's: a new file takes the old name, nothing is written into the old one
 const put = (file, data) => { const t = `${file}.new`; fs.writeFileSync(t, data); fs.renameSync(t, file); };
 // both files as they shall be, worked out before anything is written
-function madeFor(folder, only) {
+function madeFor(folder, only, reach) {
   const rule = ruleOf(folder), files = only || rule.stream, no = files.filter((f) => !rule.files.some((q) => q.file === f)); if (no.length) throw new Error(`worldstream: ${no.join(', ')}: not among the track's models`);
-  const out = new Map([[INI, withBlock(fs.readFileSync(path.join(folder, INI), 'utf8'), blockOf(rule, files))]]);
+  const out = new Map([[INI, withBlock(fs.readFileSync(path.join(folder, INI), 'utf8'), blockOf(rule, files, reach))]]);
   if (fs.existsSync(path.join(folder, LUA))) { const L = require('./worldlaid.js'), shapes = path.join(folder, SHAPES); if (!fs.existsSync(shapes)) throw new Error(`worldstream: ${folder} has ${LUA} and not ${SHAPES}`); out.set(LUA, L.scriptOf(L.partsOf(fs.readFileSync(shapes)))); }
   return { rule, files, out };
 }
@@ -133,12 +150,12 @@ function copyOf(from, to) {   // the same track under another name: its soft dar
   for (const f of walk(a)) one(path.join(a, f), path.join(b, f === `${own}.vao-patch` ? `${name}.vao-patch` : f));
   const spares = LAY.sparesOf(a); if (fs.existsSync(spares)) for (const f of walk(spares)) one(path.join(spares, f), path.join(LAY.sparesOf(b), f));   // or the first one's would be taken for the twin's
 }
-function twin(from, to, { files = null } = {}) { const made = madeFor(from, files); copyOf(from, to); for (const [f, data] of made.out) put(path.join(to, f), data); return made; }
-function lay(folder) {
-  const made = madeFor(folder), kept = [...made.out.keys()].map((f) => f + BEFORE), had = kept.find((f) => fs.existsSync(path.join(folder, f))); if (had) throw new Error(`worldstream: ${had} is there already: it was laid before, or was not cleared away`);
+function twin(from, to, { files = null, reach = null } = {}) { const made = madeFor(from, files, reach); copyOf(from, to); for (const [f, data] of made.out) put(path.join(to, f), data); return made; }
+function lay(folder, { reach = null } = {}) {
+  const made = madeFor(folder, null, reach), kept = [...made.out.keys()].map((f) => f + BEFORE), had = kept.find((f) => fs.existsSync(path.join(folder, f))); if (had) throw new Error(`worldstream: ${had} is there already: it was laid before, or was not cleared away`);
   for (const f of made.out.keys()) fs.copyFileSync(path.join(folder, f), path.join(folder, f + BEFORE), fs.constants.COPYFILE_EXCL);
   for (const [f, data] of [...made.out].reverse()) put(path.join(folder, f), data); return { ...made, kept };
 }
 function nearOnly(folder, on) { const at = path.join(folder, INI), text = fs.readFileSync(at, 'utf8'), plain = without(text); if (plain !== text) put(at, plain); if (!on) return null; const rule = ruleOf(folder); put(at, withBlock(plain, blockOf(rule))); return rule; }
 
-module.exports = { ruleOf, blockOf, twin, copyOf, lay, nearOnly, readModel, filterOf, without, MOST, BEFORE };
+module.exports = { ruleOf, blockOf, nearOf, twin, copyOf, lay, nearOnly, readModel, filterOf, without, MOST, BEFORE };
