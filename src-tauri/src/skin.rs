@@ -1,7 +1,7 @@
 // skin.rs: A SAVED SKIN PUT INTO THE CAR'S FOLDER, whole or not at all. What it is made of is the page's (src/paint/skin/); this side sees to it that
 // nothing of the player's is written over and that no half skin ever lies where the game or the hub would list it.
 //
-//   skin_look(car, from)       -> { taken, ini, files }: the names a new skin may not have; the ext_config.ini of the skin `from` it is made from, and that skin's
+//   skin_look(car, from)       -> { taken, ini, kn5, files }: kn5: the car's own model's file name; the names a new skin may not have; the ext_config.ini of the skin `from` it is made from, and that skin's
 //                                 other files, which come along unless the new one brings its own of that name. Reads; and clears what a stopped save left (HALF)
 //   skin_save  (a files body: dir = the car folder, folder = the new skin's name, from; files "skin/<name>" and one "kept/layers")
 //   skin_kept(car)             -> [{ folder, there }]: whose layers the app keeps, and whether that skin still stands in the car's folder
@@ -17,12 +17,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use crate::world::{ac_root, car_dir, cars_dir, not_remote};
+use crate::world::{ac_root, car_dir, car_kn5, cars_dir, not_remote, STICKERS};
 
 const HALF: &str = "t180_half_saved";
 const LAYERS_EXT: &str = "layers";
 /// What is the new skin's own whatever it is made from: never brought along.
 const OWN: &[&str] = &["ui_skin.json", "preview.jpg", "livery.png"];
+/// (A model only of the one name world.rs STICKERS: the graphics that lie on the car. An empty one says that this skin has none, whatever it is made from.)
 const KINDS: &[&str] = &["dds", "png", "jpg", "json", "ini"];
 /// One save at a time: two would clear each other's half.
 static ONE: Mutex<()> = Mutex::new(());
@@ -56,10 +57,10 @@ pub fn valid_skin(name: &str) -> bool {
 /// One plain file name, of a kind a skin holds: nothing that is a path, a stream, a device, or that Windows would shorten to another name.
 pub fn valid_file(name: &str) -> bool {
     let ext = Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    name.len() <= 120 && !name.starts_with('.') && !name.starts_with(' ') && !name.chars().any(|c| c.is_control() || "/\\:*?\"<>|".contains(c)) && KINDS.contains(&ext.as_str()) && !device(name)
+    name.len() <= 120 && !name.starts_with('.') && !name.starts_with(' ') && !name.chars().any(|c| c.is_control() || "/\\:*?\"<>|".contains(c)) && (name == STICKERS || KINDS.contains(&ext.as_str())) && !device(name)
 }
 
-struct Car { skins: PathBuf, half: PathBuf, kept: PathBuf }
+struct Car { dir: PathBuf, skins: PathBuf, half: PathBuf, kept: PathBuf }
 
 /// The car's own places, refused unless it is a T-180 car's folder of the AC folder and its `skins` really lies in it (no link to somewhere else).
 fn car_of(root: &Path, data: &Path, car: &Path) -> Result<Car, String> {
@@ -75,7 +76,7 @@ fn car_of(root: &Path, data: &Path, car: &Path) -> Result<Car, String> {
         Err(e) => return Err(format!("refused: {}: {e}", skins.display())),
     }
     let content = cars.parent().ok_or("refused: the cars folder has no folder above it")?;
-    Ok(Car { skins, half: content.join(HALF), kept: data.join("paint").join(id) })
+    Ok(Car { dir, skins, half: content.join(HALF), kept: data.join("paint").join(id) })
 }
 
 /// The folder of a skin that is there, by its plain name.
@@ -116,7 +117,7 @@ fn kept_names(car: &Car) -> Vec<String> {
 #[derive(serde::Serialize, Debug)]
 pub struct Along { pub name: String, pub bytes: u64 }
 #[derive(serde::Serialize, Debug)]
-pub struct Look { pub taken: Vec<String>, pub ini: String, pub files: Vec<Along> }
+pub struct Look { pub taken: Vec<String>, pub ini: String, pub kn5: String, pub files: Vec<Along> }
 
 pub fn look(root: &Path, data: &Path, car: &Path, from: &str) -> Result<Look, String> {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
@@ -130,7 +131,8 @@ pub fn look(root: &Path, data: &Path, car: &Path, from: &str) -> Result<Look, St
         Some(f) => String::from_utf8_lossy(&fs::read(&f.1).map_err(|e| format!("{}: {e}", f.1.display()))?).into_owned(),
         None => String::new(),
     };
-    Ok(Look { taken, ini, files: along.into_iter().map(|(name, _, bytes)| Along { name, bytes }).collect() })
+    let kn5 = car_kn5(&car.dir).ok().and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_string)).unwrap_or_default();
+    Ok(Look { taken, ini, kn5, files: along.into_iter().map(|(name, _, bytes)| Along { name, bytes }).collect() })
 }
 
 /// Another program (a virus scanner, a thumbnail maker) may hold a file just written for a moment: a refused move is tried again for a second.
@@ -171,7 +173,7 @@ pub fn save(root: &Path, data: &Path, car: &Path, folder: &str, from: &str, file
     let kept_half = kept.with_extension("half");
     let done = (|| {
         fs::create_dir_all(&half).map_err(|e| why(&half.display().to_string(), &e))?;
-        for (name, bytes) in &mine { write(&half.join(name), bytes).map_err(|e| why(name, &e))?; }
+        for (name, bytes) in mine.iter().filter(|f| !(f.0 == STICKERS && f.1.is_empty())) { write(&half.join(name), bytes).map_err(|e| why(name, &e))?; }
         for (name, p, _) in along.iter().filter(|f| !names.contains(&f.0.to_lowercase())) {
             let bytes = fs::read(p).map_err(|e| format!("The skin was not saved: {name} of the skin {from} does not read: {e}"))?;
             write(&half.join(name), &bytes).map_err(|e| why(name, &e))?;
@@ -266,6 +268,17 @@ mod tests {
     }
 
     #[test]
+    fn the_one_model_of_graphics_goes_in_comes_along_and_is_left_behind_when_the_new_skin_has_none() {
+        let s = stand("graphics"); let model = |b: &str| { let mut f = new_skin(); f.push((format!("skin/{STICKERS}"), b.as_bytes().to_vec())); f }; let has = |n: &str| fs::read(s.car.join("skins").join(n).join(STICKERS)).ok();
+        go(&s, "one", "", &model("model"), &mut to_disk).unwrap(); assert_eq!(has("one").unwrap(), b"model");
+        go(&s, "same", "one", &new_skin(), &mut to_disk).unwrap(); assert_eq!(has("same").unwrap(), b"model");
+        go(&s, "other", "one", &model("new"), &mut to_disk).unwrap(); assert_eq!(has("other").unwrap(), b"new");
+        go(&s, "none", "one", &model(""), &mut to_disk).unwrap(); assert_eq!(has("none"), None);
+        for p in ["skin/other.kn5", "skin/T180_stickers.kn5", "skin/t180_stickers.kn5.kn5", "skin/a/t180_stickers.kn5", "skin/collider.kn5"] { let mut f = new_skin(); f.push((p.to_string(), b"x".to_vec())); assert!(go(&s, "red", "", &f, &mut to_disk).is_err(), "{p}"); }
+        put(&s.car.join("skins").join("plain").join("theirs.kn5"), "x"); go(&s, "red", "plain", &new_skin(), &mut to_disk).unwrap(); assert!(!s.car.join("skins").join("red").join("theirs.kn5").exists(), "another model does not come along");
+    }
+
+    #[test]
     fn a_name_that_is_taken_is_refused_and_what_is_there_is_not_touched() {
         let s = stand("taken"); fs::create_dir_all(s.car.join("skins").join("empty")).unwrap(); put(&s.car.join("skins").join("afile"), "x"); fs::rename(s.car.join("skins").join("plain"), s.car.join("skins").join("Plain")).unwrap();
         let before = all(&s.d);
@@ -342,6 +355,7 @@ mod tests {
     fn a_look_says_what_is_taken_and_what_comes_along() {
         let s = stand("look"); put(&s.data.join("paint").join("t180_x").join("gone.layers"), "x");
         let l = look(&s.ac, &s.data, &s.car, "plain").unwrap();
+        assert_eq!(l.kn5, "", "a car folder without a model"); put(&s.car.join("body.kn5"), "k"); put(&s.car.join("collider.kn5"), "k"); assert_eq!(look(&s.ac, &s.data, &s.car, "").unwrap().kn5, "body.kn5");
         assert_eq!(l.taken, ["gone", "plain"]); assert_eq!(l.ini, "[X]\r\nA = 1"); assert_eq!(l.files.iter().map(|f| (f.name.as_str(), f.bytes)).collect::<Vec<_>>(), [("Gloves.dds", 6), ("body.dds", 8), ("ext_config.ini", 10)]);
     }
 }

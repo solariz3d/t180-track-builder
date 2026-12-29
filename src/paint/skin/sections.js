@@ -4,7 +4,8 @@
 //
 //   sectionsFor(looks)          looks: [{ pieces: [mesh name], slot, colour, picture, finish, white }] -> the block's text, '' for none
 //                               slot: the picture's place in the material, txDiffuse or txDetail; colour '#rrggbb' or null; picture: a file beside the ini, or null; finish: a kind of KINDS, or null
-//                               white: the pieces' material has no txMaps of its own, so the finish brings a white one (WHITE)
+//                               white: the pieces' material has no txMaps of its own, so the finish brings one (mapsFor)
+//   linesFor(looks)             the same as lines, without the block round them
 //   readSections(text)          -> that list again, of our block alone. Anything else, a file of another maker's or none at all: []
 //   withSections(text, { put, off, had })   had: looks another file held, which come along. The file with the looks `put` in it; a piece named in `put` or in `off` leaves what our block held of it before
 //   outside(text)               the file without our block, letter for letter
@@ -19,7 +20,8 @@ const KINDS = { gloss: 'Solid', metallic: 'Metallic', metal: 'Metal', pearl: 'Pe
 const PAINTS = 'common/materials_carpaint.ini', INCLUDE = `[INCLUDE: ${PAINTS}]`, hasInclude = (text) => new RegExp(`^\\s*\\[\\s*INCLUDE\\s*:[^\\]]*${PAINTS.replace('.', '\\.')}`, 'im').test(text);
 
 // THE PATCH'S PAINTS MIRROR NOTHING on a material that has no txMaps: its picture says where a car shines, and none is black. Seen in the game with chrome: with a white one it mirrors.
-const WHITE = ['RESOURCE_1 = txMaps', 'RESOURCE_COLOR_1 = 1, 1, 1'];
+// Matte is the one that a white one spoils: its wide shine then turns a black part white in the sun, so it gets a black one (seen at noon beside 0.1 and 0.3: with those a black part is slate and grey; a light one is the same with all three).
+const WHITE = ['RESOURCE_1 = txMaps', 'RESOURCE_COLOR_1 = 1, 1, 1'], DARK = ['RESOURCE_1 = txMaps', 'RESOURCE_COLOR_1 = 0, 0, 0'], mapsFor = (finish) => (finish === 'matte' ? DARK : WHITE);
 
 const FROM = '; T-180 pieces: from here', TO = '; T-180 pieces: to here';
 const KIND = new Map(Object.entries(KINDS).map(([kind, word]) => [word.toLowerCase(), kind]));
@@ -34,7 +36,7 @@ function item(name) { if (!writable(name)) throw new Error(`the piece ${JSON.str
 const numbers = (c) => { if (!/^#[0-9a-f]{6}$/i.test(c)) throw new Error(`${JSON.stringify(c)} is no colour`); return [1, 3, 5].map((i) => +(parseInt(c.slice(i, i + 2), 16) / 255).toFixed(4)).join(', '); };
 function colourOf(value) { const n = value.split(',').map((v) => (v.trim() ? Number(v) : NaN)); return n.length >= 3 && n.slice(0, 3).every((v) => v >= 0 && v <= 1) ? '#' + n.slice(0, 3).map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('') : null; }
 
-function sectionsFor(looks) {
+function linesFor(looks) {
   const out = [];
   for (const { pieces, slot = 'txDiffuse', colour = null, picture = null, finish = null, white = false } of looks) {
     if (!Array.isArray(pieces) || !pieces.length) throw new Error('a section of a skin needs its pieces');
@@ -45,11 +47,12 @@ function sectionsFor(looks) {
     // (the patch's paints go by material when none is named for them: an empty one keeps this to its pieces)
     out.push(...(finish ? [`[Material_CarPaint_${KINDS[finish]}]`, 'CarPaintMaterial ='] : ['[SHADER_REPLACEMENT_...]']), `MESHES = ${pieces.map(item).join(', ')}`);
     if (picture) out.push(`RESOURCE_0 = ${slot}`, `RESOURCE_FILE_0 = ${picture}`); else if (colour) out.push(`RESOURCE_0 = ${slot}`, `RESOURCE_COLOR_0 = ${numbers(colour)}`);
-    if (finish && white) out.push(...WHITE);
+    if (finish && white) out.push(...mapsFor(finish));
     out.push('');
   }
-  return out.length ? [FROM, ...out, TO, ''].join('\n') : '';
+  return out;
 }
+const sectionsFor = (looks) => { const out = linesFor(looks); return out.length ? [FROM, ...out, TO, ''].join('\n') : ''; };
 
 /** The lines of a file, and which of them are ours: [from, to), or null. A block whose end is gone is ours to the next block's start or the file's end. */
 function split(text) {
@@ -89,7 +92,7 @@ function withSections(text, { put = [], off = [], had = [] } = {}) {
   return `${rest}${rest && !rest.endsWith('\n') ? '\n' : ''}${ours.replace(`${FROM}\n`, `${FROM}\n${head}`)}`;
 }
 
-const api = { sectionsFor, readSections, withSections, outside, writable, KINDS, INCLUDE, hasInclude, WHITE };
+const api = { sectionsFor, linesFor, mapsFor, readSections, withSections, outside, writable, KINDS, INCLUDE, hasInclude, WHITE };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof self !== 'undefined') self.T180SkinSections = api;
 })();
