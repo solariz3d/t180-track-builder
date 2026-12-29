@@ -80,11 +80,13 @@ import { H as TOP_Y, R as TOP_R } from './ringlayout.js';
 import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 import { finishesOf, finished } from './skinfinish.js';   // how a skin's paint shines, from its own file
+import { piecesOf, materialOf, allOf, stoodIn, freed } from './skinpieces.js';   // the single pieces a skin colours by themselves
+import '../../../src/paint/skin/sections.js';   // which those are, from the same file
 import { whileOpen } from './shaderline.js';   // shaders asked for as the world is let go
 import { createPainting, readyDresses } from './painting.js';   // the chosen car while it is painted (app/home/paint/)
 import { createRest } from './rest.js';   // and the largest groups of them, with a watch that nothing in them moves
 
-const { skinOverrides, shownPictures } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, ratioFor, watchRatio, whenStill } = window.T180WorldPixels;
+const { skinOverrides, shownPictures } = window.T180WorldKn5, { createCarCache } = window.T180WorldCache, { readSections } = window.T180SkinSections, { createFrameLoop, holdClock } = window.T180WorldLoop, { createTurn, createTables } = window.T180WorldTurn, { fit, ratioFor, watchRatio, whenStill } = window.T180WorldPixels;
 const { createIdle, isInput } = window.T180IdleCam, { createNoclip } = window.T180Noclip;
 const PAD_DEAD = 0.25;   // a pad's stick past this, or any button down, is input to the idle clock (L365)
 const HERE = (p) => new URL(p, import.meta.url).href;
@@ -139,6 +141,7 @@ async function texFromImage(bytes, srgb, count) {
   return finish(t, srgb, count);
 }
 function finish(t, srgb, count) { t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; if (count.made) count.made(t); return t; }
+const flatPicture = (colour) => { const t = new THREE.DataTexture(new Uint8Array([...[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)), 255]), 1, 1); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; return finish(t, true, {}); };   // one colour, as a picture of the same kind as the one it takes the place of: the shader stays the same
 const isDds = (b) => b.length >= 4 && b[0] === 0x44 && b[1] === 0x44 && b[2] === 0x53 && b[3] === 0x20;
 
 // ---- an AC material to a physical one (the prototype's mapping, from the kn5's own numbers) ----
@@ -383,14 +386,19 @@ class T180World extends HTMLElement {
         // the skin's own textures are read first, then the materials made with them
         const worn = new Set(); model.materials.forEach((m) => { for (const s of shownPictures(m)) { tex(s.texture, s.srgb); worn.add(s.texture.toLowerCase()); } });
         for (const m of model.materials) for (const s of m.samplers) if (/^tx(Diffuse|Detail)$/.test(s.name) && over.has(s.texture.toLowerCase()) && !worn.has(s.texture.toLowerCase())) console.warn(`a colour picture of a skin is worn by nothing: ${s.texture} (${m.name})`);
+        // how it shines and which single pieces it colours, from the skin's own file: without it a chrome part stands pale and dull. One that cannot be read costs the car that and no more
+        const ini = list.find((p) => /[\\/]ext_config\.ini$/i.test(p)), names = model.materials.map((m) => m.name), dyed = new Map(); let shine = new Map(), own = [];
+        if (ini) try { const text = new TextDecoder().decode(await wholeFile(ini)); shine = finishesOf(text); own = readSections(text); } catch (e) { console.error(`the finish of a skin was not read (${id}, ${skinId}): ${(e && e.message) || e}`); }
+        for (const s of own) if (s.picture && !dyed.has(s.picture)) { dyed.set(s.picture, null); const file = list.find((p) => p.split(/[\\/]/).pop().toLowerCase() === s.picture.toLowerCase());
+          pending.push((file ? skinTex(file, true, small) : Promise.reject(new Error("it is not in the skin's folder"))).then((t) => { dyed.set(s.picture, t); local.set(`piece|${s.picture}`, t); }, (e) => paintMissed(id, skinId, s.picture, e))); }
         await Promise.all(pending);
         if (forIntro) (async () => { const pics = {}; for (const n in forIntro) { const p = await forIntro[n]; if (p) pics[n] = p; }
           await parse('skin', null, { car: id, skin: skinId, pics }); const k = light.get(id); if (k) k.skin = skinId; })().catch((e) => console.warn(`the intro's small pictures of a skin were not kept: ${e && e.message}`));
-        // how it shines, from the skin's own file: without it a chrome part stands pale and dull. One that cannot be read costs the car its shine and no more
-        const ini = list.find((p) => /[\\/]ext_config\.ini$/i.test(p)); let shine = new Map(); if (ini) try { shine = finishesOf(new TextDecoder().decode(await wholeFile(ini))); } catch (e) { console.error(`the finish of a skin was not read (${id}, ${skinId}): ${(e && e.message) || e}`); }
-        return { materials: finished(model.materials.map((m) => pbrFor(m, tex)), shine, model.materials.map((m) => m.name)), textures: [...local.values()] };
+        const materials = finished(model.materials.map((m) => pbrFor(m, tex)), shine, names), flat = (c) => { const k = `colour|${c}`; if (!local.has(k)) local.set(k, flatPicture(c)); return local.get(k); };
+        const pieces = piecesOf(own, { groups: model.group.children.filter((m) => m.isMesh).map((m) => ({ mat: m.userData.mat, names: (m.userData.parts || []).map((p) => p.name) })), materials, picture: (f) => dyed.get(f), flat });
+        return { materials, pieces, textures: [...local.values()] };
       },
-      onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of v.materials || []) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); } },   // (L338: and each material's unlit copy)
+      onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of allOf(v)) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); } },   // (L338: and each material's unlit copy)
     };
     // a car's full set read for one who walks up to it is handed to the cache when he takes that car (takeCar), not read again: `<car>|<skin>` -> its promise
     const handed = new Map();
@@ -453,14 +461,20 @@ class T180World extends HTMLElement {
       const set = skin ? await cache.skin(sl.car.id, sharp ? skin : skin + SMALL) : { materials: model.materials.map((m) => pbrFor(m, model.kn5Tex)) };
       if (sending.has(set)) await sending.get(set);
       if (ask !== sl.asks && sl.placed) return;
-      upload(set.materials);
-      // a slot first placed, or now wearing another version (L361): that version's own model, in place of the one it wore
-      if (!sl.placed || sl.placedId !== sl.car.id) { const g = bodyOf(model); if (sl.placed) sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; sl.placedId = sl.car.id; sized(sl, model); }
-      for (const mesh of sl.placed.children) mesh.material = set.materials[mesh.userData.mat] || carDark;
+      upload(allOf(set));
+      // a slot first placed, or now wearing another version (L361): that version's own model, in place of the one it wore. The same where the skin colours other single pieces than the last (skinpieces.js)
+      const old = sl.placed, g = stoodIn(sl.placedId === sl.car.id ? old : null, set, () => bodyOf(model));
+      if (g !== old) { if (old) old.removeFromParent(); sl.turn.add(g); sl.placed = g; sl.placedId = sl.car.id; sized(sl, model); }
+      sl.set = set; sl.fresh = () => bodyOf(model); for (const mesh of g.children) mesh.material = materialOf(mesh, set) || carDark;
       slotReach(sl, sl.i === theme.lit());   // L338: a set put on takes the light set only in the lit slot
       if (theme.wear) theme.wear(sl, sl.placed);   // L361, THE HOOK (plan_hub_themes section 5): a world that dresses a car's materials its own way (reflection.js) is told each time they are set
+      if (old && old !== g) freed(old);
       sl.skin = skin; sl.sharp = sharp || !skin;
     };
+    // for Paint: a car whose skin colours single pieces stands cut for them, and in those colours. bare(sl) -> null where it does not; else the whole car in the skin's plain materials, not shown yet, for
+    // Paint to cut its own way: { group, stand() } stands it in the other's place. The next wear stands the car its skin asks for again
+    const bare = (sl) => { if (!sl.set || !sl.set.pieces) return null; const group = sl.fresh(); for (const m of group.children) m.material = sl.set.materials[m.userData.mat] || carDark;
+      return { group, stand() { const old = sl.placed; group.visible = old.visible; sl.turn.add(group); old.removeFromParent(); sl.placed = group; freed(old); } }; };
     const place = (sl, sharp) => (sl.car ? wear(sl, skinFor(sl), sharp).catch((e) => failedCar(sl, e)) : Promise.resolve());
 
     const isNear = (i) => { const d = Math.abs(i - chosen) % N; return Math.min(d, N - d) <= SHARP; };
@@ -468,7 +482,7 @@ class T180World extends HTMLElement {
     // the chosen one first, so a full garage's files are never all in memory at once. One that fails here is asked for again as it is placed, and is told of there
     const outward = [...new Set([0, ...Array.from({ length: N }, (_, k) => [k + 1, -(k + 1)]).flat()].map((d) => ((chosen + d) % N + N) % N))];
     const ahead = (() => { const left = [...outward], next = async () => { while (left.length && !this._disposed) { const i = left.shift(), car = variantIn(i, st0.choice.car); if (!car) continue;
-      const skin = skinFor({ car }); try { if (skin) upload((await cache.skin(car.id, isNear(i) ? skin : skin + SMALL)).materials); else await cache.model(car.id); } catch (e) { /* asked for again by place(), which says it */ } } };
+      const skin = skinFor({ car }); try { if (skin) upload(allOf(await cache.skin(car.id, isNear(i) ? skin : skin + SMALL))); else await cache.model(car.id); } catch (e) { /* asked for again by place(), which says it */ } } };
       return Promise.all(Array.from({ length: AHEAD }, next)); })();
     // the cars from before, for the place behind the hub (protocars.js): the place asks here how many plates it needs and whose names, and says when it stands. Nothing of them is read before the hub is shown
     const protos = st0.protos.slice(0, PROTOS_MOST).map((c) => ({ id: c.id, name: c.name, skin: c.skins.length ? c.skins[0].id : null })); let protoCars = null, protosMay = null, plates = null; const protosStand = () => { if (protoCars && plates) protoCars.stand(plates).catch((e) => console.error(`the cars from before do not stand: ${e && e.message}`)); };   // whichever is there first, the place or its cars
@@ -515,10 +529,10 @@ class T180World extends HTMLElement {
         record.event('asked', 0, 0, i + 1);
         x.set = await (x.read = carReads.read('skin', id, skin)); if (x.gone) return;
         // a piece a frame, and nothing of the set compiled before it is whole on the card (upload.js says why)
-        const pics = [...new Set(x.set.materials.flatMap(picturesOf))]; record.event('read', 0, mbOf(pics), i + 1);
+        const pics = [...new Set(allOf(x.set).flatMap(picturesOf))]; record.event('read', 0, mbOf(pics), i + 1);
         x.ask = sender.send(pics); sending.set(x.set, x.ask.done.catch(() => {})); const sent = await x.ask.done; if (x.gone) return;
         if (sent.dropped) throw new Error('its pictures were let go while they were sent');
-        const pairs = []; for (const mesh of placed.children) { const b = x.set.materials[mesh.userData.mat]; if (b) pairs.push([mesh.geometry, b], [mesh.geometry, unlit(b)]); }
+        const pairs = []; for (const mesh of placed.children) { const b = materialOf(mesh, x.set); if (b) pairs.push([mesh.geometry, b], [mesh.geometry, unlit(b)]); }
         const g = new THREE.Group(); for (const [geo, mat] of pairs) { const q = new THREE.Mesh(geo, mat); q.frustumCulled = false; g.add(q); } g.updateMatrixWorld(true);
         await compileInPass(g); if (x.gone) return;
         const mirrored = theme.mirror && theme.mirror.make ? await theme.mirror.make(pairs) : true; if (x.gone) return;
@@ -528,10 +542,10 @@ class T180World extends HTMLElement {
     const carReady = (i) => { const sl = slots[i], x = extras.get(i); return !!sl.placed && (x ? x.state === 'ready' : !!sl.sharp); };
     const putOn = (i) => { const x = extras.get(i), sl = slots[i]; if (!x || x.state !== 'ready' || x.on) return; x.on = true; const t0 = performance.now();
       x.was = sl.placed.children.map((mesh) => baseOf(mesh));
-      for (const mesh of sl.placed.children) { const b = x.set.materials[mesh.userData.mat]; if (b) mesh.material = b; }
+      for (const mesh of sl.placed.children) { const b = materialOf(mesh, x.set); if (b) mesh.material = b; }
       slotReach(sl, sl.i === theme.lit()); record.event('put on', performance.now() - t0, 0, i + 1); };
     const takeOff = (i) => { const x = extras.get(i), sl = slots[i]; if (!x || !x.on) return; x.on = false; if (!sl.placed) return;
-      sl.placed.children.forEach((mesh, k) => { if (x.was[k] && x.set.materials.includes(baseOf(mesh))) mesh.material = x.was[k]; });   // only where it still wears the set
+      sl.placed.children.forEach((mesh, k) => { if (x.was[k] && allOf(x.set).includes(baseOf(mesh))) mesh.material = x.was[k]; });   // only where it still wears the set
       slotReach(sl, sl.i === theme.lit()); };
     const letGo = (i) => { const x = extras.get(i); if (!x || --x.uses > 0) return; takeOff(i); extras.delete(i); x.gone = true; if (x.state !== 'making') setTimeout(() => { const t0 = performance.now(); freeExtra(x); record.event('let go', performance.now() - t0, 0, i + 1); }, 100); else if (x.ask) x.ask.drop(); };
     this._cleanup.push(() => { for (const x of extras.values()) { x.gone = true; if (x.state !== 'making') freeExtra(x); } extras.clear(); });
@@ -716,7 +730,7 @@ class T180World extends HTMLElement {
     const farCars = theme.wear ? null : createFarCars({ renderer, slots, camera, meshReach, lit: () => theme.lit(), compile: compileInPass, mirror: theme.mirror, layer: MIRROR.LAYER, tall: (eye, x, z, px) => topsTall(eye, [[x, z]], TOP_Y, TOP_R, px), hidden });
     if (farCars) this._cleanup.push(() => farCars.dispose());
     W.farCars = farCars;   // for the measuring surface
-    const freeSet = (v) => { for (const m of v.materials) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures) x.dispose(); };
+    const freeSet = (v) => { for (const m of allOf(v)) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures) x.dispose(); };
     const standing = (list, after, more = {}) => createProtoCars({ ...more, renderer, scene, camera, list, after, meshReach, compile: compileInPass, far: createFarCars, model: (id) => cache.model(id),
       skin: async (id, skin) => { if (skin) return cache.skin(id, skin + SMALL); const m = await cache.model(id); return { materials: m.materials.map((x) => pbrFor(x, m.kn5Tex)) }; }, full: (id, skin) => carReads.read('skin', id, skin), free: freeSet,
       send: async (materials) => { const pics = [...new Set(materials.flatMap(picturesOf))], sent = await sender.send(pics).done; if (sent.dropped) throw new Error('its pictures were let go while they were sent'); } });
@@ -804,7 +818,7 @@ class T180World extends HTMLElement {
         if (x && x.read && walkHeld.has(i) && x.state !== 'failed') { handed.set(key, x.read); x.freed = x.gone = true; extras.delete(i); walkHeld.delete(i); }   // the cache's from here: letGo has nothing to take off or free
         const mine = onFoot = { i, worn: null };
         try { home.selectCar(sl.car.id); if (chosen === i && sl.skin && home.state.choice.skin !== sl.skin) { skinShown = sl.skin; home.selectSkin(sl.skin); } } finally { onFoot = null; }
-        Promise.resolve(mine.worn).finally(() => { const left = handed.get(key); if (left) { handed.delete(key); left.then((set) => { if (!sl.placed.children.some((m) => set.materials.includes(baseOf(m)))) carReads.onDrop(set); }, () => {}); } });   // the cache had one of its own
+        Promise.resolve(mine.worn).finally(() => { const left = handed.get(key); if (left) { handed.delete(key); left.then((set) => { if (!sl.placed.children.some((m) => allOf(set).includes(baseOf(m)))) carReads.onDrop(set); }, () => {}); } });   // the cache had one of its own
       }
       flyOff(); };
     const viewOff = this._viewOff = () => { if (!viewLine) return; viewDue = false; if (view.on()) renderer.toneMappingExposure = view.close(); viewLine.parentNode.remove(); viewLine = null; idle.input(); sayWalk(); };
