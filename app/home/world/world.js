@@ -465,16 +465,12 @@ class T180World extends HTMLElement {
       // a slot first placed, or now wearing another version (L361): that version's own model, in place of the one it wore. The same where the skin colours other single pieces than the last (skinpieces.js)
       const old = sl.placed, g = stoodIn(sl.placedId === sl.car.id ? old : null, set, () => bodyOf(model));
       if (g !== old) { if (old) old.removeFromParent(); sl.turn.add(g); sl.placed = g; sl.placedId = sl.car.id; sized(sl, model); }
-      sl.set = set; sl.fresh = () => bodyOf(model); for (const mesh of g.children) mesh.material = materialOf(mesh, set) || carDark;
+      sl.set = set; for (const mesh of g.children) mesh.material = materialOf(mesh, set) || carDark;
       slotReach(sl, sl.i === theme.lit());   // L338: a set put on takes the light set only in the lit slot
       if (theme.wear) theme.wear(sl, sl.placed);   // L361, THE HOOK (plan_hub_themes section 5): a world that dresses a car's materials its own way (reflection.js) is told each time they are set
       if (sl.stood && sl.stood !== g) freed(sl.stood); sl.stood = g;   // (the last car stood here, and not whatever stands: Paint puts one of its own in between, and may put this one back)
       sl.skin = skin; sl.sharp = sharp || !skin;
     };
-    // for Paint: a car whose skin colours single pieces stands cut for them, and in those colours. bare(sl) -> null where it does not; else the whole car in the skin's plain materials, not shown yet, for
-    // Paint to cut its own way: { group, stand() } stands it in the other's place. The next wear stands the car its skin asks for again
-    const bare = (sl) => { if (!sl.set || !sl.set.pieces) return null; const group = sl.fresh(); for (const m of group.children) m.material = sl.set.materials[m.userData.mat] || carDark;
-      return { group, stand() { const old = sl.placed; group.visible = old.visible; sl.turn.add(group); old.removeFromParent(); sl.placed = group; } }; };
     const place = (sl, sharp) => (sl.car ? wear(sl, skinFor(sl), sharp).catch((e) => failedCar(sl, e)) : Promise.resolve());
 
     const isNear = (i) => { const d = Math.abs(i - chosen) % N; return Math.min(d, N - d) <= SHARP; };
