@@ -217,12 +217,11 @@ pub fn open_again(app: tauri::AppHandle, window: tauri::WebviewWindow, asked: bo
         say(&dir, "the browser still has no graphics card; the page says so"); return Ok(false);
     };
     if LEAVING.swap(true, Ordering::SeqCst) { return Ok(true); }
-    let mut large = large;
-    if back.is_some() && WITH_LARGE.load(Ordering::SeqCst) {
+    let (mut large, shows) = (large, window.is_visible().unwrap_or(false));
+    if back.is_some() && shows && WITH_LARGE.load(Ordering::SeqCst) {   // (a return that came up without the card, before it showed, is the same loss)
         let s = lost(&read(&dir)); large = large && s.faults < FAULTS;
         if let Err(e) = write(&dir, &s) { say(&dir, &format!("the loss could not be written down: {e}")); }
     }
-    let shows = window.is_visible().unwrap_or(false);
     let old = browser_of(&window).unwrap_or_else(|e| { say(&dir, &format!("the browser's process is not known, so it is not waited for: {e}")); 0 });
     let next = std::env::current_exe().and_then(|exe| {
         let mut c = std::process::Command::new(exe); c.env(TOLD, if large { "large" } else { "small" }).env(AGAIN, format!("{n},{old}"));

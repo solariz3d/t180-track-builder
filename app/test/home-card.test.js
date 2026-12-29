@@ -4,10 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createCard } = require('../home/card.js');
 
-function bench({ adapter = async () => null, webgl = () => null, again = async () => true } = {}) {
-  const asked = [], errors = [];
-  const card = createCard({ adapter, webgl, again: (a) => { asked.push(a); return again(a); }, onError: (e) => errors.push(e.message) });
-  return { card, asked, errors };
+function bench({ adapter = async () => null, webgl = () => null, again = async () => true, brought = null } = {}) {
+  const asked = [], errors = [], handed = [];
+  const card = createCard({ adapter, webgl, brought, again: (a, back) => { asked.push(a); handed.push(back); return again(a); }, onError: (e) => errors.push(e.message) });
+  return { card, asked, errors, handed };
 }
 
 test('an opening with the card leaves the program alone', async () => {
@@ -45,4 +45,8 @@ test('after a refusal the button asks anew', async () => {
 test('a card lost after the first question is missed at the second', async () => {
   let there = true; const b = bench({ adapter: async () => (there ? {} : null) });
   assert.equal(await b.card.look(), true); there = false; assert.equal(await b.card.look(), 'leaving'); assert.deepEqual(b.asked, [false]);
+});
+test('a return that comes up without the card hands on what it was to come back to', async () => {
+  const b = bench({ brought: 'his place' }); await b.card.look(); assert.deepEqual(b.handed, ['his place']);
+  const c = bench({ brought: 'his place' }); await c.card.openAgain(true, 'a newer place'); assert.deepEqual(c.handed, ['a newer place']);
 });
