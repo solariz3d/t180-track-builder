@@ -116,7 +116,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
         let r = await run('open', [{ kn5, own: skin, ...(kept ? { layers: kept } : {}) }], [kn5.buffer, ...new Set(skin.map((s) => s.bytes.buffer))]);
         if (r.need) { const decoded = []; for (const n of r.need) decoded.push(await P.points(n)); r = await run('open', [{ decoded }], decoded.map((d) => d.rgba.buffer)); }
         if (!open) return; S.takes = r.takes; S.kept = !!kept; S.parts = r.parts; S.pictures = r.pictures; S.base = r.base;
-        const made = dress(), slow = win.setTimeout(() => sayIt('Making the paint ready. This can take a few seconds more.'), 1500); try { await made; } finally { win.clearTimeout(slow); } await toCard(r.pieces); stuck.clear(); away.clear(); stick(r.stickers); for (const l of r.state.layers) { const d = l.design || l.data; if (d) await D.ready(d).catch(() => null); } shelfNow().then(refresh, (e) => log(`paint: my designs were not read: ${e && e.message ? e.message : e}`));
+        const made = dress(), slow = win.setTimeout(() => sayIt('Making the paint ready. This can take a few seconds more.'), 1500); try { await made; await (P && P.laid); } finally { win.clearTimeout(slow); } await toCard(r.pieces); stuck.clear(); away.clear(); stick(r.stickers); for (const l of r.state.layers) { const d = l.design || l.data; if (d) await D.ready(d).catch(() => null); } shelfNow().then(refresh, (e) => log(`paint: my designs were not read: ${e && e.message ? e.message : e}`));
         took(r); told = ''; refresh();
       } catch (e) { const m = String((e && e.message) || e); failed(e); if (!P) { await wait(1800); if (open) { exit(); const t = doc.querySelector('#scan-words'); if (t) { t.textContent = `Paint did not open: ${m}`; t.title = m; } } } }
     })());
@@ -127,17 +127,20 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   // ---- a graphic that is changed, by whatever: shown at once, and given to the worker when the hand lets go ----
   let live = null, turning = null;   // live: { id, ids, design, lie }: one that lies on the car and is being changed; turning: the key, or the handle, that is held
   /** What the strip, the keys and the handles are about: the one in the hand, or the one that is chosen. */
-  const target = () => { if (S.held) return S.held; if (live) return live; const l = one(); return l && l.lie && l.design ? l : null; };
-  function begin(l) { if (live && live.id === l.id) return live; live = { id: l.id, ids: ownsOf(l), design: l.design, lie: l.lie }; hideOn(live.ids); P.held(live.design, live.lie); return live; }
+  const target = () => { if (S.held) return S.held; if (live) return live; const l = one(); return l && l.lie && l.design ? (put1 && put1.id === l.id ? { ...l, design: put1.design, lie: put1.lie } : l) : null; };
+  let put1 = null;   // one the worker is just being given: what is asked of it meanwhile starts from there
+  const inHand = (design, lie) => { Promise.resolve(P.held(design, lie)).catch(failed); };
+  function begin(l) { if (live && live.id === l.id) return live; live = { id: l.id, ids: ownsOf(layerOf(l.id)), design: l.design, lie: l.lie }; hideOn(live.ids); inHand(live.design, live.lie); return live; }
   /** A new lie, or another design, for the target. */
   function set(lie, design) {
     if (S.held) { const h = S.held; if (design) h.design = design; h.lie = { ...h.lie, ...lie }; h.stale = true; return; }
-    const l = target(); if (!l) return; const g = begin(l); if (design) g.design = design; g.lie = { ...g.lie, ...lie }; P.held(g.design, g.lie); drawn = ''; }
+    const l = target(); if (!l) return; const g = begin(l); if (design) g.design = design; g.lie = { ...g.lie, ...lie }; inHand(g.design, g.lie); drawn = ''; }
   async function settle(key) {
-    const g = live; if (!g) return; live = null; const was = layerOf(g.id);
+    const g = live; if (!g) return; live = null; put1 = g; const was = layerOf(g.id);
     try { if (!was) return; if (JSON.stringify([was.design, was.lie]) === JSON.stringify([g.design, g.lie])) return; const laid = await P.lay(g.design, g.lie); if (!laid.parts.length) { sayIt('Nothing of it would lie on the car there.'); return; }
-      for (const id of g.ids) away.delete(id); const r = await edit('change', [[g.id], { design: g.design, lie: g.lie, laid }, key]); if (r.twice > 0.03) sayIt('It folds over itself there. Make it smaller, or move it a little.');
-    } catch (e) { failed(e); } finally { showOn(g.ids); if (!live && !S.held && P) P.held(null); drawn = ''; refresh(); }
+      if (g.lie.mirror && !was.lie.mirror && laid.sides === 1) sayIt('It lies across the middle, so the car shows it once. Moved to a side, it will be on both.');
+      const r = await edit('change', [[g.id], { design: g.design, lie: g.lie, laid }, key]); if (r.twice > 0.03) sayIt('It folds over itself there. Make it smaller, or move it a little.');
+    } catch (e) { failed(e); } finally { if (put1 === g) put1 = null; if (!live || live.id !== g.id) showOn(g.ids); if (!live && !S.held && P) P.held(null); drawn = ''; refresh(); }
   }
   /** One change that needs no hand on it: another word, a side, a number typed. */
   const change = (lie, design, key) => { const l = target(); if (!l) return; if (S.held) { set(lie, design); return refresh(); } set(lie, design); return settle(key); };
@@ -190,12 +193,12 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   function frame() {
     if (!open || !P) return; raf = win.requestAnimationFrame(frame); const m = S.mouse, h = S.held, moved = m !== S.onAt || !P.still(), slip = press && press.slip;
     if (S.takes !== null && m && !turning && !grab && !painting && moved) { S.onAt = m; if (S.tool === 'parts') aim(); else { const p = slip ? null : P.point(m.x, m.y); S.on = p; if (h) { if (p) { const v = P.view(), u = upFor(p.n, v, h.level); h.level = u.level; h.lie = { ...h.lie, at: p.at, n: p.n, up: u.up, eye: h.lie.way === 'straight' ? v.eye.slice() : null }; h.stale = true; } else if (h.lie.at) { h.lie = { ...h.lie, at: null }; P.held(null); } } else if (p && !S.tool && !slip) p.id = P.pickAt(m.x, m.y); cursor(); hint(); } }
-    if (h && h.stale && h.lie.at) { h.stale = false; P.held(h.design, h.lie); numbersNow(); }
+    if (h && h.stale && h.lie.at) { h.stale = false; inHand(h.design, h.lie); numbersNow(); }
     if (painting) paintOn(); if (told) hint(); handles();
   }
 
   // ---- its handles, on the car ----
-  const cornersOf = (l) => { const f = live ? P.frameOf('held') : l.kind === 'group' ? null : P.frameOf(l.id); if (f) return f; const { right, up } = frameOn(l.lie), [w, h] = sizeOf(l); return [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => P.spot(add(add(l.lie.at, right, a * w / 2), up, b * h / 2))); };
+  const cornersOf = (l) => { const f = live ? P.frameOf('held') : l.frame ? l.frame.map((p) => P.spot(p)) : P.frameOf(l.id); if (f) return f; const { right, up } = frameOn(l.lie), [w, h] = sizeOf(l); return [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => P.spot(add(add(l.lie.at, right, a * w / 2), up, b * h / 2))); };
   const facing = (lie) => { const v = P.view(), d = sub(lie.at, v.eye); return -dot(lie.n, d) / (Math.hypot(...d) || 1) > 0.08; };
   let drawn = '', box = null;
   function handles() {
@@ -210,7 +213,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
       t.textContent = HANDLE[k]; g.append(t, ...(bar1 ? [sv('rect', { x: -5, y: -5, width: 10, height: 10 })] : [sv('circle', { r: N.handles.dot }), sv('path', { d: GLYPH[k], class: k === 'mirror' ? 'full' : '' })])); svg.append(g); }
   }
   const ALL = { step: 0.01, min: N.design.min * 100, max: N.design.max * 100, snap: 1 };
-  /** A hold on the target, by a key or a handle: what the hand's way since then means. ways: [{ of(dx, dy) pixels, value, to(v) }] */
+  /** A hold on the target, by a key or a handle: what the hand's way since then means. mid: the middle of the frame, for a handle, which goes with the hand */
   function holdOn(k, e, mid) {
     const l = target(); if (!l || !l.lie.at || turning) return false; if (!S.held) begin(l); const t = target(), [w, h] = sizeOf(t), px = pixel(t) * 100, c = mid && [e.clientX - mid[0], e.clientY - mid[1]], r = c ? Math.max(12, Math.hypot(...c)) : 1, u = c ? c.map((v) => v / r) : null, cm = (value, per) => makeValue({ ...ALL, value: value * 100, per });
     const turnBy = makeValue({ value: -t.lie.turn / RAD, step: 0.01, per: c ? 1 / r / RAD : 0.45, snap: 5 }), wide = cm(w, c ? w * 100 / r : px * 2), high = cm(h, c ? h * 100 / r : px * 2); let gone = [0, 0];
@@ -251,7 +254,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   async function idAt(p) { const id = P.pickAt(...p), l = id && rowOf(id); if (l) return l.id; return S.takes ? run('pick', [P.view().eye, P.ray(...p)]) : null; }
   /** A row chosen: alone, one more with Ctrl, all between with Shift. */
   function take(id, { ctrl = false, shift = false } = {}) {
-    const all = S.state.layers.map((l) => l.id), last = S.picked.at(-1); S.held = null; S.tool = null; closeSheet(); if (P) P.held(null);
+    const all = S.state.layers.map((l) => l.id), last = S.picked.at(-1); S.held = null; S.tool = null; closeSheet(); S.film = null; if (P) P.held(null);
     if (shift && last) { const [a, b] = [all.indexOf(last), all.indexOf(id)].sort((x, y) => x - y); S.picked = [...new Set([...S.picked, ...all.slice(a, b + 1)])].filter((x) => x !== id).concat(id); } else if (ctrl) S.picked = S.picked.includes(id) ? S.picked.filter((x) => x !== id) : [...S.picked, id]; else S.picked = [id]; if (!ctrl) S.adding = false; refresh(); }
 
   // ---- the right button ----
@@ -271,7 +274,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
     async lift() { const l = one(); if (!l || !l.design) return; await D.ready(l.design); hold(l.design, { from: l.id, lie: { ...flatLie(), mirror: !!(l.data && l.data.mirror) } }); },
   };
   /** The same again, in the hand; of several, each where it lies. */
-  async function twin(ls) { if (!ls.length) return; if (ls.length === 1) { const l = ls[0]; await D.ready(l.design); const { turn, sx, sy, mirror, edge, way } = l.lie || flatLie(); return hold(l.design, { lie: { ...flatLie(), turn, sx, sy, mirror, edge, way } }); } const r = await edit('copy', [ls.map((l) => l.id).filter(layerOf)]); if (r.ids) S.picked = r.ids; refresh(); }
+  async function twin(ls) { if (!ls.length) return; if (ls.length === 1) { const l = ls[0]; await D.ready(l.design); const { turn, sx, sy, mirror, edge, way } = l.lie || flatLie(); return hold(l.design, { lie: { ...flatLie(), turn, sx, sy, mirror, edge, way } }); } const r = await edit('copy', [ls.map((l) => l.id).filter(layerOf)]); if (r.ids) S.picked = r.ids; refresh(); sayIt('The copies lie exactly over the first ones. Merge them, and they move as one.'); }
   async function remove() { if (!S.picked.length) return; const ids = S.picked; if (live) { const g = live; live = null; showOn(g.ids); P.held(null); } S.picked = []; S.adding = false; await edit('remove', [ids], 'rip').catch(failed); sayIt('Removed. Undo brings it back.'); }
   const undo = async (what) => { if (S.busy || turning || painting || !S.state[what]) return; if (S.held) letFall(); await edit(what, []).catch(failed); };
 
@@ -280,14 +283,15 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   const holdNew = (spec, size = S.size) => hold(D.make({ colour: S.col, name: NAME[spec.kind], ...spec }, size)), letFall = () => { S.held = null; if (P) P.held(null); };
   async function drop() {
     const h = S.held; if (h.busy) return; h.busy = true; const lie = h.lie, laid = await P.lay(h.design, lie); if (S.held !== h) return; if (!laid.parts.length) { h.busy = false; return sayIt('Nothing of it would lie on the car there.'); }
-    letFall(); if (h.stencil) return layStencil(h); S.tool = null; const r = await edit('put', [{ design: h.design, lie, laid }], 'lay').catch((e) => { hold(h.design, { lie: h.lie, from: h.from }); throw e; }); S.picked = r.id ? [r.id] : []; if (h.from) await edit('remove', [[h.from]]); refresh();
+    if (h.stencil) { letFall(); return layStencil(h); } S.held = null; S.tool = null; const r = await edit('put', [{ design: h.design, lie, laid }], 'lay').catch((e) => { hold(h.design, { lie: h.lie, from: h.from }); throw e; }); if (!S.held && P) P.held(null);   // (it goes as the real one comes, with nothing between)
+    S.picked = r.id ? [r.id] : []; if (h.from) await edit('remove', [[h.from]]); refresh();
     if (r.twice > 0.03) sayIt('It folds over itself there. Make it smaller, or move it a little.');
   }
   const otherSide = () => { const l = target(); if (!l) return; const mirror = !l.lie.mirror; sayIt(mirror ? 'It is on the other side too.' : 'On this side only.'); return change({ mirror }); }, atEdge = () => { const l = target(); if (l) return change({ edge: l.lie.edge === 'stop' ? 'over' : 'stop' }); };
   const straight = () => { const l = target(); if (!l) return; const way = l.lie.way === 'straight' ? 'laid' : 'straight'; return change({ way, eye: way === 'straight' ? P.view().eye.slice() : null }); };
 
   // ---- the brush: it paints on a clear sheet that lies on the body, and what is painted is a graphic as any other ----
-  let stroke = [], down = false, keeping = Promise.resolve();   // stroke: the hand's way that is not painted yet; down: the brush is on the sheet
+  let stroke = [], down = false, owed = 0, keeping = Promise.resolve();   // stroke: the hand's way that is not painted yet; down: the brush is on the sheet; owed: strokes the worker has not answered yet: till then the sheet knows better
   const strokeLook = () => ({ colour: S.brushCol, size: S.brush, rub: S.rub });
   /** A sheet round this spot, as large as what is seen of the car there, so that a dot of it is as fine as the eye can tell. */
   function sheetAt(p) { closeSheet(); const v = P.view(), side = clamp(P.perPixel(p.at) * Math.max(v.w, v.h) * N.brush.spread, N.brush.least, N.brush.most); sheet.lay(P, { ...flatLie(), at: p.at, n: p.n, up: upFor(p.n, v).up, mirror: S.brushMirror }, side, side).catch((e) => { painting = false; stroke = []; failed(e); }); }
@@ -302,13 +306,13 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   async function endStroke() { while (painting && stroke.length && sheet.now() && !sheet.now().ready) await frames(); paintOn(); painting = false; stroke = []; if (sheet.end()) keepSheet(); await keeping; }
   /** What is on the sheet goes to the worker, a step back for each stroke; while the sheet lies there it is what is seen. */
   function keepSheet() {
-    const s = sheet.now(), was = sheet.design(); keeping = keeping.then(async () => { const design = await was; if (!design) { if (s.id) { const id = s.id; s.id = null; await edit('remove', [[id]]); } return; }
-      const laid = await P.lay(design, s.lie); if (!laid.parts.length) return; if (!s.id) { S.busy++; try { const r = await run('put', [{ design: { ...design, name: NAME.brush }, lie: s.lie, laid }]); s.id = r.id; s.lost = null; if (sheet.now() === s) away.add(r.id); await toCard(r.pieces); stick(r.stickers); took(r); } finally { S.busy--; } } else await edit('change', [[s.id], { design: { ...design, name: NAME.brush }, laid }]); }).catch(failed); }
+    const s = sheet.now(), was = sheet.design(); owed++; keeping = keeping.then(async () => { const design = await was; if (!design) { if (s.id) { const id = s.id; s.id = null; await edit('remove', [[id]]); } return; }
+      const laid = await P.lay(design, s.lie); if (!laid.parts.length) return; if (!s.id) { S.busy++; try { const r = await run('put', [{ design: { ...design, name: NAME.brush }, lie: s.lie, laid }]); s.id = r.id; s.lost = null; if (sheet.now() === s) away.add(r.id); await toCard(r.pieces); stick(r.stickers); took(r); } finally { S.busy--; } } else await edit('change', [[s.id], { design: { ...design, name: NAME.brush }, laid }]); }).catch(failed).finally(() => { owed--; }); }
   function closeSheet() { const s = sheet.now(); if (!s) return; if (P) sheet.off(P); keeping = keeping.then(() => { if (s.id) showOn([s.id]); else if (s.lost) away.delete(s.lost); }); }
   /** After a step back: the sheet as the worker has it now. */
-  function follow() { const s = sheet.now(); if (!s || painting) return; if (!s.id && s.lost && layerOf(s.lost)) { s.id = s.lost; s.lost = null; } const l = s.id && layerOf(s.id); if (s.id && !l) { sheet.show(null).catch(failed); s.lost = s.id; s.id = null; } else if (l && l.design) sheet.show(l.design).catch(failed); }
+  function follow() { const s = sheet.now(); if (!s || painting || owed) return; if (!s.id && s.lost && layerOf(s.lost)) { s.id = s.lost; s.lost = null; } const l = s.id && layerOf(s.id); if (s.id && !l) { sheet.show(null).catch(failed); s.lost = s.id; s.id = null; } else if (l && l.design) sheet.show(l.design).catch(failed); }
   async function stencil(design) { await D.ready(design); const f = D.filmOf(design, 1024), src = f.film.toDataURL('image/png'); await D.imageOf(src); closeSheet(); hold({ kind: 'picture', name: '', design: '', text: '', colour: '#ffffff', src, w: f.w, h: f.h, finish: null }, { stencil: design }); }
-  function layStencil(h) { S.tool = 'brush'; S.rub = false; sheet.lay(P, { ...h.lie, sx: sign(h.lie.sx), sy: sign(h.lie.sy) }, h.design.w * Math.abs(h.lie.sx), h.design.h * Math.abs(h.lie.sy), D.filmOf(h.stencil, SIDE)); S.film = h.stencil; S.around = false; refresh(); }
+  function layStencil(h) { S.tool = 'brush'; S.rub = false; sheet.lay(P, { ...h.lie, sx: sign(h.lie.sx), sy: sign(h.lie.sy) }, h.design.w * Math.abs(h.lie.sx), h.design.h * Math.abs(h.lie.sy), D.filmOf(h.stencil, SIDE)).catch(failed); S.film = h.stencil; S.around = false; refresh(); }
   const noStencil = () => { closeSheet(); S.film = null; refresh(); };
 
   // ---- the tools, the strip under the car, the list ----
@@ -320,6 +324,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   function stripNow(force) {
     const h = S.held, ls = picked(), l = h || (ls.length === 1 && ls[0].design ? ls[0] : null), d = l && l.design, kids = [], whole = body() ? body().looks.filter((q) => q.shines).map((q) => q.key) : [], finishOf = (keys) => { const f = keys.map((k) => (S.state.parts[k] || {}).finish || null); return f.length && f.every((x) => x === f[0]) ? f[0] : null; };
     const what = [S.tool, S.picked.join(), S.part, S.thing, !!h, h && h.stencil ? 'film' : '', d && d.kind].join('/'), now = JSON.stringify([what, S.takes, d && [d.design, d.colour, d.finish, d.text, d.w, d.h], l && l.lie && (h ? [l.lie.mirror, l.lie.edge, l.lie.way] : l.lie), ls.map((q) => [q.finish, q.kind]), S.state.base, S.state.parts, S.col, S.brushCol, S.brush, S.brushMirror, S.rub, !!S.film, S.around, S.keep, shelf.map((q) => [q.id, q.name])]); if (!force && now === stripWas) return; stripWas = now;
+    if (scrubbing) { stripWas = ''; return numbersNow(); }   // a number is under his hand: it is not taken away from there
     if (strip.contains(doc.activeElement) && /^(INPUT|SELECT)$/.test(doc.activeElement.tagName) && doc.activeElement.type !== 'button' && stripFor === what) return numbersNow();   // he is at a field of it: it stays under his hand
     boxes = {}; const stuckOn = l && !h, lies = l && l.lie, old = stuckOn && l.kind === 'old';
     if (S.tool === 'shapes') kids.push(row(...D.SHAPES.map((q) => { const b = button('', !!h && d.design === q.id, () => holdNew({ kind: 'shape', design: q.id })); b.className = 'pt-btn pt-pick'; b.id = `pt-d-${q.id}`; b.title = q.name; b.setAttribute('aria-label', q.name); b.append(D.thumb({ kind: 'shape', design: q.id, colour: S.col }, 72, 52)); return b; })), ...(h ? [] : [colours(S.col, (c) => { S.col = c; refresh(); })]));
@@ -328,7 +333,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
     else if (l && !old) {
       if (d.kind === 'text' || d.kind === 'number') { const i = el('input', { type: 'text', id: 'pt-words', value: d.text, maxLength: d.kind === 'number' ? 3 : 24, autocomplete: 'off' }), key = `words ${Math.random()}`; i.setAttribute('aria-label', TOOL[d.kind]); i.oninput = () => { const t = i.value.toUpperCase(); typedAt = win.performance.now(); if (h) S[d.kind] = t; wish('words', () => change({}, redesigned(target().design, { text: t }), key)); };
         kids.push(row(i, choice('style', d.kind === 'text' ? D.LETTERS : D.NUMBERS, d.design, (v) => change({}, redesigned(target().design, { design: v })), 'pt-style'))); }
-      if (d.kind === 'shape' || d.kind === 'text' || d.kind === 'number') kids.push(colours(d.colour, (c, key) => { S.col = c; wish('colour', () => change({}, { ...target().design, colour: c }, key)); }));
+      if (d.kind === 'shape' || d.kind === 'text' || d.kind === 'number') kids.push(colours(d.colour, (c, key) => { S.col = c; wish('colour', () => (S.held ? change({}, { ...S.held.design, colour: c }) : edit('change', [[l.id], { colour: c }, key]))); }));
       kids.push(finishes(h ? d.finish : l.kind === 'group' ? sameOf(l) : l.finish, (k) => (h ? change({}, { ...d, finish: k }) : edit('change', [[l.id], { finish: k }])))); if (lies) kids.push(numbers(l));
       const more = []; if (lies) more.push(withKey(button('Other side too', l.lie.mirror, otherSide, 'pt-mirror'), 'M'), withKey(button('Stop at the edge', l.lie.edge === 'stop', atEdge, 'pt-edge'), 'E'), titled(button('Straight on', l.lie.way === 'straight', straight, 'pt-straight'), 'Thrown on from where you look, not bent round the curves'));
       if (stuckOn) { if (l.kind === 'group') more.push(withKey(button('Take apart', null, DO.apart, 'pt-apart'), 'Ctrl+Shift+G')); more.push(withKey(button('Duplicate', null, DO.twin, 'pt-copy'), 'Ctrl+D'), titled(button('More…', null, () => { const r = strip.querySelector('#pt-more').getBoundingClientRect(), o = layer.getBoundingClientRect(); menuFrom(l.id, r.left - o.left, r.top - o.top - 8); }, 'pt-more'), 'The same as a right click')); } kids.push(row(...more));
@@ -346,15 +351,15 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   function brushStrip() {
     const size = number({ id: 'pt-n-brush', word: 'Size', unit: 'mm', value: S.brush * 1000, step: 0.1, places: 1, snap: 5, min: N.brush.min * 1000, max: N.brush.max * 1000, per: () => Math.max(0.1, S.brush * 1000 / 60), show: (v) => { S.brush = v / 1000; drawn = ''; }, done: () => refresh() }), paint = row(button('Paint', !S.rub, () => { S.rub = false; refresh(); }, 'pt-paint'), button('Rub out', S.rub, () => { S.rub = true; refresh(); }, 'pt-rub'));
     const film = S.film ? row(button('Paint inside', !S.around, () => { S.around = false; sheet.around(false); refresh(); }, 'pt-inside'), button('Paint around it', !!S.around, () => { S.around = true; sheet.around(true); refresh(); }, 'pt-around'), button('Take the stencil off', null, noStencil, 'pt-nofilm'))
-      : row(titled(choice('stencil', [['', 'Stencil: none'], ...D.SHAPES.map((q) => [`s:${q.id}`, q.name]), ['t', 'A word…'], ['p', 'A picture…'], ...shelf.map((q) => [`d:${q.id}`, q.name])], '', stencilFrom, 'pt-stencil'), 'Lay a shape on the car and paint through it'));
+      : row(titled(choice('stencil', [['', 'Stencil: none'], ...D.SHAPES.map((q) => [`s:${q.id}`, q.name]), ['t', 'A word…'], ['p', 'A picture…'], ...shelf.filter((q) => !q.trouble).map((q) => [`d:${q.id}`, q.name])], '', stencilFrom, 'pt-stencil'), 'Lay a shape on the car and paint through it'));
     return [...(S.rub ? [] : [colours(S.brushCol, (c) => { S.brushCol = c; refresh(); })]), size, paint, ...(S.film ? [] : [button('Other side too', S.brushMirror, () => { S.brushMirror = !S.brushMirror; refresh(); })]), film];
   }
   async function stencilFrom(v) { if (!v) return; if (v === 'p') { file.pick = 'stencil'; return file.click(); } if (v === 't') return stencil(D.make({ kind: 'text', design: 'wide', text: S.text || 'SPEED' }, S.size)); const id = v.slice(2); return stencil(v[0] === 's' ? D.make({ kind: 'shape', design: id }, S.size) : await library.read(id)); }
   /** What was saved for any car: a click and it is in the hand. */
   function shelfRow(h) {
-    return [row(...shelf.map((q) => { const b = button('', !!h && h.shelf === q.id, async () => { const d = await library.read(q.id); await D.ready(d); hold(d, { shelf: q.id }); }), i = el('img', { src: q.thumb, alt: '', draggable: false }); b.className = 'pt-btn pt-pick pt-kept'; b.title = `${q.name}. Right click: rename or remove.`; b.setAttribute('aria-label', q.name); b.dataset.design = q.id; b.append(i, el('span', { textContent: q.name }));
-      b.oncontextmenu = (e) => { e.preventDefault(); e.stopPropagation(); const [x, y] = at(e); openMenu(doc, layer, { x, y, lines: [{ do: 'name', word: 'Rename', key: '' }, { do: 'gone', word: 'Remove from My designs', key: '' }], pick: (k) => { (k === 'name' ? shelfName(b, q) : shelfGone(q)).catch(failed); } }); }; return b; }))]; }
-  async function shelfGone(q) { const yes = await askChoice(doc, { title: `Remove “${q.name}”?`, message: 'It goes from My designs. What is stuck on your cars stays.', cancelValue: 'no', buttons: [{ label: 'Cancel', value: 'no' }, { label: 'Remove', value: 'yes', kind: 'main' }] }); if (yes !== 'yes') return; await library.remove(q.id); await shelfNow(); refresh(); }
+    return [row(...shelf.map((q) => { const b = button('', !!h && h.shelf === q.id, async () => { const d = await library.read(q.id); await D.ready(d); hold(d, { shelf: q.id }); }), i = q.thumb && !q.trouble ? el('img', { src: q.thumb, alt: '', draggable: false }) : el('small', { textContent: 'cannot be read' }); b.className = `pt-btn pt-pick pt-kept${q.trouble ? ' off' : ''}`; b.title = q.trouble || `${q.name}. Right click: rename or remove.`; b.setAttribute('aria-label', q.name); b.dataset.design = q.id; b.append(i, el('span', { textContent: q.name }));
+      b.oncontextmenu = (e) => { e.preventDefault(); e.stopPropagation(); const [x, y] = at(e); openMenu(doc, layer, { x, y, lines: [{ do: 'name', word: 'Rename', key: '', off: !!q.trouble, why: q.trouble ? 'it cannot be read' : '' },{ do: 'gone', word: 'Remove from My designs', key: '' }], pick: (k) => { (k === 'name' ? shelfName(b, q) : shelfGone(q)).catch(failed); } }); }; return b; }))]; }
+  async function shelfGone(q) { const yes = await askChoice(doc, { title: `Remove “${q.name}”?`, message: 'It goes to the Recycle Bin. What is stuck on your cars stays.', cancelValue: 'no', buttons: [{ label: 'Cancel', value: 'no' }, { label: 'Remove', value: 'yes', kind: 'main' }] }); if (yes !== 'yes') return; await library.remove(q.id); await shelfNow(); refresh(); }
   function shelfName(b, q) { return new Promise((res) => { const i = el('input', { type: 'text', value: q.name, maxLength: 40, className: 'pt-rename' }); i.setAttribute('aria-label', 'its name'); let over = false; const end = (keep) => { if (over) return; over = true; const t = i.value.trim(); (keep && t && t !== q.name ? library.rename(q.id, t).then(shelfNow) : Promise.resolve()).catch(failed).then(() => { stripWas = ''; refresh(); res(); }); }; i.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); }; i.onblur = () => end(true); b.replaceWith(i); i.focus(); i.select(); }); }
   /** What is chosen, a thing or a whole part: its word, and what can be done to it. The whole body's colour is the car's own, as under Colour. */
   function partStrip(p, finishOf) {

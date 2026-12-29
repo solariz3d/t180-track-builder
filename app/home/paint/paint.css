@@ -80,6 +80,7 @@ body[data-paint="in"] :is(#pt-tools, #pt-layers, #pt-foot) { transform: none; op
 body.pt-scrub, body.pt-scrub * { cursor: none !important; }
 #pt-strip .pt-kept { width: 86px; height: 72px; }
 #pt-strip .pt-kept img { width: 72px; height: 52px; display: block; margin: 0 auto; }
+#pt-strip .pt-kept small { display: block; height: 52px; line-height: 52px; color: var(--dim); }
 #pt-strip .pt-kept span { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #pt-strip .pt-row { flex-wrap: wrap; justify-content: center; }
 #pt-strip .pt-pick { width: 74px; height: 56px; padding: 0; }
