@@ -290,15 +290,15 @@ mod win {
         fn IsWindow(h: isize) -> i32; fn IsWindowVisible(h: isize) -> i32; fn IsZoomed(h: isize) -> i32; fn IsIconic(h: isize) -> i32; fn GetParent(h: isize) -> isize;
         fn GetWindowRect(h: isize, r: *mut Rect) -> i32; fn GetWindowThreadProcessId(h: isize, id: *mut u32) -> u32;
         fn SetWindowPos(h: isize, after: isize, x: i32, y: i32, w: i32, t: i32, flags: u32) -> i32; fn ShowWindow(h: isize, how: i32) -> i32;
-        fn EnumWindows(f: extern "system" fn(isize, isize) -> i32, p: isize) -> i32; fn EnumChildWindows(h: isize, f: extern "system" fn(isize, isize) -> i32, p: isize) -> i32;
+        fn EnumWindows(f: unsafe extern "system" fn(isize, isize) -> i32, p: isize) -> i32; fn EnumChildWindows(h: isize, f: unsafe extern "system" fn(isize, isize) -> i32, p: isize) -> i32;
         fn InvalidateRect(h: isize, r: *const Rect, erase: i32) -> i32; fn UpdateWindow(h: isize) -> i32;
         fn MonitorFromWindow(h: isize, how: u32) -> isize; fn GetMonitorInfoW(m: isize, i: *mut Monitor) -> i32;
     }
-    extern "system" fn hide(h: isize, top: isize) -> i32 { unsafe { if GetParent(h) == top { ShowWindow(h, 0); } } 1 }
-    extern "system" fn bring(h: isize, top: isize) -> i32 { unsafe { if GetParent(h) == top { ShowWindow(h, 8); } } 1 }
+    unsafe extern "system" fn hide(h: isize, top: isize) -> i32 { unsafe { if GetParent(h) == top { ShowWindow(h, 0); } } 1 }
+    unsafe extern "system" fn bring(h: isize, top: isize) -> i32 { unsafe { if GetParent(h) == top { ShowWindow(h, 8); } } 1 }
     /// What stands in the window put away, so that its own dark ground shows (tauri.conf.json backgroundColor), or brought back.
     pub fn dark(top: isize, on: bool) { if top != 0 { unsafe { EnumChildWindows(top, if on { hide } else { bring }, top); InvalidateRect(top, std::ptr::null(), 1); UpdateWindow(top); } } }
-    extern "system" fn seek(h: isize, p: isize) -> i32 {
+    unsafe extern "system" fn seek(h: isize, p: isize) -> i32 {
         let s = unsafe { &mut *(p as *mut Seek) }; let (mut id, mut r) = (0u32, Rect::default());
         unsafe { GetWindowThreadProcessId(h, &mut id); }
         if id == s.process && unsafe { IsWindowVisible(h) } != 0 && unsafe { GetWindowRect(h, &mut r) } != 0 && r.r - r.l > 200 && r.b - r.t > 200 { s.found = true; return 0; }
