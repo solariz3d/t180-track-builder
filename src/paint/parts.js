@@ -1,9 +1,11 @@
 // parts.js: WHAT EACH PIECE OF A CAR IS, in words a person uses, the same words in the same order on every car.
 //
-//   carParts(car) -> [{ key, word, body, looks: [{ key, material, picture, pieces: [mesh name], alone, aloneMaterial }] }]      car: kn5car.js readCar's
-//       a part the car has not got is not in the list. A LOOK is one material with one picture inside one part; alone: no other part wears that picture;
-//       aloneMaterial: no other part wears that material. picture '' where a material shows none. The body's looks are in the order of what is painted most:
-//       the first is the paint, the second its second colour. Every shown piece is in one look.
+//   carParts(car) -> [{ key, word, body, looks: [{ key, thing, thingWord, material, picture, pieces: [mesh name], alone, aloneMaterial }] }]      car: kn5car.js readCar's
+//       a part the car has not got is not in the list. A THING is what somebody painting the car would want in another colour than
+//       what is beside it (the pipes, the turbine): thing its key, thingWord its word; the four corners are one thing, and the things stand in one order. A LOOK is one
+//       material with one picture inside one thing, its key part|thing|material|picture; alone: no other part wears that picture;
+//       aloneMaterial: no other part wears that material. picture '' where a material shows none. Inside a thing the looks are in the order of what is painted
+//       most: the body's first look is the paint. Every shown piece is in one look.
 //   PARTS -> [[key, word]]          the eleven, in their order
 //
 // No car is known by name. A piece is told by the first of these that says something:
@@ -18,6 +20,10 @@ const { PaintError } = require('./errors.js');
 const { assemblyOf, shownPictures } = require('../../app/home/world/kn5car.js');
 
 const PARTS = [['body', 'Body'], ['wheels', 'Wheels'], ['tyres', 'Tyres'], ['brakes', 'Brakes'], ['suspension', 'Suspension'], ['steering wheel', 'Steering wheel'], ['cockpit', 'Seat and cockpit'], ['glass', 'Glass'], ['lamps', 'Lamps'], ['engine', 'Engine'], ['trim', 'Trim']];
+
+// the things of each part, in their order; the first is what a piece is when nothing says more
+const THINGS = { body: ['Body', 'Second colour', 'Wings and fins'], wheels: ['Rims', 'Wheel caps'], tyres: ['Tyres'], brakes: ['Discs', 'Calipers'], suspension: ['Wheel covers', 'Arms', 'Struts'], 'steering wheel': ['Wheel', 'Buttons', 'Display', 'Column'],
+  cockpit: ['Tub', 'Seat', 'Dash', 'Switches', 'Mirrors'], glass: ['Windshield'], lamps: ['Front lamps', 'Rear lamps', 'Lamp housings'], engine: ['Turbine', 'Pipes', 'Exhaust'], trim: ['Trim', 'Windshield frame', 'Intakes', 'Grilles', 'Floor'] };
 
 // a name in plain words: "TaillightRim_SUB0" -> "taillight rim"; the corner, the number and the exporter's tail are no words
 const words = (s) => String(s || '').replace(/_SUB\d+/gi, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/[^a-zA-Z]+/g, ' ').replace(/ (LF|RF|LR|RR|L|R)(?= |$)/g, '').trim().toLowerCase();
@@ -78,15 +84,32 @@ function carParts(car) {
     return 'trim';
   };
   for (const q of shown) if (!q.part) q.part = placed(q);
+  for (const q of shown) q.thing = thingOf(q);
 
   const by = new Map(PARTS.map(([key]) => [key, new Map()]));
   for (const q of shown) {
-    const part = q.part, key = `${part}|${q.mat.name.toLowerCase()}|${q.picture.toLowerCase()}`, looks = by.get(part);
-    if (!looks.has(key)) looks.set(key, { key, material: q.mat.name, picture: q.picture, pieces: [], area: 0 }); const l = looks.get(key); l.pieces.push(q.m.name); l.area += q.area;
+    const part = q.part, key = `${part}|${q.thing.toLowerCase()}|${q.mat.name.toLowerCase()}|${q.picture.toLowerCase()}`, looks = by.get(part);
+    if (!looks.has(key)) looks.set(key, { key, thing: q.thing.toLowerCase(), thingWord: q.thing, material: q.mat.name, picture: q.picture, pieces: [], area: 0 }); const l = looks.get(key); l.pieces.push(q.m.name); l.area += q.area;
   }
   const wearers = (of) => { const w = new Map(); for (const [part, looks] of by) for (const l of looks.values()) { const k = l[of].toLowerCase(); if (!w.has(k)) w.set(k, new Set()); w.get(k).add(part); } return w; }, pictures = wearers('picture'), materials = wearers('material');
-  return PARTS.filter(([key]) => by.get(key).size).map(([key, word]) => ({ key, word, body: key === 'body', looks: [...by.get(key).values()].sort((a, b) => b.area - a.area)
+  return PARTS.filter(([key]) => by.get(key).size).map(([key, word]) => ({ key, word, body: key === 'body', looks: [...by.get(key).values()].sort((a, b) => THINGS[key].indexOf(a.thingWord) - THINGS[key].indexOf(b.thingWord) || b.area - a.area)
     .map(({ area, ...l }) => ({ ...l, alone: !!l.picture && pictures.get(l.picture.toLowerCase()).size === 1, aloneMaterial: materials.get(l.material.toLowerCase()).size === 1 })) }));
+}
+/** the thing a piece is, inside its part: by its name, the names above it, then its material */
+function thingOf(q) {
+  const say = [q.name, ...q.all.slice(1), q.stuff], is = (re) => say.some((s) => re.test(s));
+  switch (q.part) {
+    case 'body': return WING.test(q.name) ? 'Wings and fins' : 'Body';
+    case 'wheels': return is(/\bcaps?\b|center ?lock/) ? 'Wheel caps' : 'Rims';
+    case 'brakes': return is(/call?iper/) ? 'Calipers' : 'Discs';
+    case 'suspension': return is(/\barms?\b|wishbone|\baxle|drive ?shaft/) ? 'Arms' : is(/\bshocks?\b|\bstruts?\b|damper|spring/) ? 'Struts' : 'Wheel covers';
+    case 'steering wheel': return is(/button|\bboton|switch/) ? 'Buttons' : is(/display|screen/) ? 'Display' : is(/column/) ? 'Column' : 'Wheel';
+    case 'cockpit': return is(/\bmirror/) ? 'Mirrors' : is(/\bseats?\b|couch|headrest|cushion|\bbelts?\b|harness/) ? 'Seat' : is(/switch|button|\bboton|quick ?save|lights ?high/) ? 'Switches' : is(/\bdash|gauge|display|\bscreen|\blabels?\b/) ? 'Dash' : 'Tub';
+    case 'lamps': return is(/shroud|\brim\b|housing|\bbase\b/) ? 'Lamp housings' : q.mid[2] > 0 ? 'Front lamps' : 'Rear lamps';
+    case 'engine': return is(/exhaust|escape|silencer|nozzle|afterburn/) ? 'Exhaust' : is(/\bpip(e|es|ing)\b/) ? 'Pipes' : 'Turbine';
+    case 'trim': return is(/intake/) ? 'Intakes' : is(/grill/) ? 'Grilles' : is(/floor|under ?body/) ? 'Floor' : is(/windshield|windscreen/) ? 'Windshield frame' : 'Trim';
+    default: return THINGS[q.part][0];
+  }
 }
 const steers = (q) => [q.m.name, ...q.above].some((s) => /^STEER_/i.test(s));
 const join = (list) => { const lo = [0, 1, 2].map((a) => Math.min(...list.map((q) => q.lo[a]))), hi = [0, 1, 2].map((a) => Math.max(...list.map((q) => q.hi[a]))); return { lo, hi, mid: lo.map((v, a) => (v + hi[a]) / 2) }; };
