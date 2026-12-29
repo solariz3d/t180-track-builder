@@ -2,8 +2,9 @@
 // (index.js) and the material (finish.js) cannot tell them apart; a section that names the pieces can. All of ours stand in one block between two lines of comment, at the
 // end of the file: what stands outside it is somebody else's and is never touched, and only what stands inside it is read back.
 //
-//   sectionsFor(looks)          looks: [{ pieces: [mesh name], slot, colour, picture, finish }] -> the block's text, '' for none
+//   sectionsFor(looks)          looks: [{ pieces: [mesh name], slot, colour, picture, finish, white }] -> the block's text, '' for none
 //                               slot: the picture's place in the material, txDiffuse or txDetail; colour '#rrggbb' or null; picture: a file beside the ini, or null; finish: a kind of KINDS, or null
+//                               white: the pieces' material has no txMaps of its own, so the finish brings a white one (WHITE)
 //   readSections(text)          -> that list again, of our block alone. Anything else, a file of another maker's or none at all: []
 //   withSections(text, { put, off, had })   had: looks another file held, which come along. The file with the looks `put` in it; a piece named in `put` or in `off` leaves what our block held of it before
 //   outside(text)               the file without our block, letter for letter
@@ -16,6 +17,9 @@
 
 const KINDS = { gloss: 'Solid', metallic: 'Metallic', metal: 'Metal', pearl: 'Pearl', matte: 'Matte', chrome: 'Chrome', chameleon: 'Chameleon', rainbow: 'Rainbow', old: 'Old' };
 const PAINTS = 'common/materials_carpaint.ini', INCLUDE = `[INCLUDE: ${PAINTS}]`, hasInclude = (text) => new RegExp(`^\\s*\\[\\s*INCLUDE\\s*:[^\\]]*${PAINTS.replace('.', '\\.')}`, 'im').test(text);
+
+// THE PATCH'S PAINTS MIRROR NOTHING on a material that has no txMaps: its picture says where a car shines, and none is black. Seen in the game with chrome: with a white one it mirrors.
+const WHITE = ['RESOURCE_1 = txMaps', 'RESOURCE_COLOR_1 = 1, 1, 1'];
 
 const FROM = '; T-180 pieces: from here', TO = '; T-180 pieces: to here';
 const KIND = new Map(Object.entries(KINDS).map(([kind, word]) => [word.toLowerCase(), kind]));
@@ -32,7 +36,7 @@ function colourOf(value) { const n = value.split(',').map((v) => (v.trim() ? Num
 
 function sectionsFor(looks) {
   const out = [];
-  for (const { pieces, slot = 'txDiffuse', colour = null, picture = null, finish = null } of looks) {
+  for (const { pieces, slot = 'txDiffuse', colour = null, picture = null, finish = null, white = false } of looks) {
     if (!Array.isArray(pieces) || !pieces.length) throw new Error('a section of a skin needs its pieces');
     if (!colour && !picture && !finish) continue;
     if (!SLOTS.includes(slot)) throw new Error(`a skin's picture has no place ${JSON.stringify(slot)}`);
@@ -41,6 +45,7 @@ function sectionsFor(looks) {
     // (the patch's paints go by material when none is named for them: an empty one keeps this to its pieces)
     out.push(...(finish ? [`[Material_CarPaint_${KINDS[finish]}]`, 'CarPaintMaterial ='] : ['[SHADER_REPLACEMENT_...]']), `MESHES = ${pieces.map(item).join(', ')}`);
     if (picture) out.push(`RESOURCE_0 = ${slot}`, `RESOURCE_FILE_0 = ${picture}`); else if (colour) out.push(`RESOURCE_0 = ${slot}`, `RESOURCE_COLOR_0 = ${numbers(colour)}`);
+    if (finish && white) out.push(...WHITE);
     out.push('');
   }
   return out.length ? [FROM, ...out, TO, ''].join('\n') : '';
@@ -63,11 +68,12 @@ function readSections(text) {
   for (const [a, b] of ours) {
     for (const raw of lines.slice(a, b)) {
       const line = raw.replace(/;.*$/, '').trim(), section = line.match(/^\[\s*(.*?)\s*\]$/);
-      if (section) { done(); const m = section[1].match(/^Material_CarPaint_(\w+)$/i); if (m || /^SHADER_REPLACEMENT_/i.test(section[1])) now = { pieces: [], slot: 'txDiffuse', colour: null, picture: null, finish: m ? KIND.get(m[1].toLowerCase()) || null : null }; continue; }
+      if (section) { done(); const m = section[1].match(/^Material_CarPaint_(\w+)$/i); if (m || /^SHADER_REPLACEMENT_/i.test(section[1])) now = { pieces: [], slot: 'txDiffuse', colour: null, picture: null, finish: m ? KIND.get(m[1].toLowerCase()) || null : null, white: false }; continue; }
       const m = now && line.match(/^(\w+)\s*=\s*(.*)$/); if (!m) continue; const key = m[1].toUpperCase();
       if (key === 'MESHES') now.pieces = m[2].split(',').map((s) => s.trim()).filter(Boolean);
       else if (key === 'RESOURCE_0') now.slot = SLOTS.find((s) => s.toLowerCase() === m[2].toLowerCase()) || now.slot;
       else if (key === 'RESOURCE_COLOR_0') now.colour = colourOf(m[2]);
+      else if (key === 'RESOURCE_1') now.white = !!now.finish && m[2].toLowerCase() === 'txmaps';
       else if (key === 'RESOURCE_FILE_0') now.picture = PICTURE.test(m[2]) ? m[2] : null;
     }
     done();
@@ -83,7 +89,7 @@ function withSections(text, { put = [], off = [], had = [] } = {}) {
   return `${rest}${rest && !rest.endsWith('\n') ? '\n' : ''}${ours.replace(`${FROM}\n`, `${FROM}\n${head}`)}`;
 }
 
-const api = { sectionsFor, readSections, withSections, outside, writable, KINDS, INCLUDE, hasInclude };
+const api = { sectionsFor, readSections, withSections, outside, writable, KINDS, INCLUDE, hasInclude, WHITE };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof self !== 'undefined') self.T180SkinSections = api;
 })();

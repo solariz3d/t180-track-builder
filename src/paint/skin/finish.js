@@ -1,15 +1,16 @@
 // finish.js: HOW A SKIN'S PAINT SHINES, as the game's shader patch reads it: ext_config.ini in the skin's folder.
 //
-//   iniFor(finish, base)   finish: { <material of the model>: <kind> }; base: the ext_config.ini of the skin this one was made from, or ''. The file's
+//   iniFor(finish, base, bare)   finish: { <material of the model>: <kind> }; base: the ext_config.ini of the skin this one was made from, or ''. The file's
 //                          text, '' where there is nothing to say. A material that gets a kind here is taken out of the base's own lists of car paints and
 //                          inside materials, so it is not dressed twice; everything else in the base stays letter for letter. A kind of null: the
 //                          material had one in the base and has none now, so it is only taken out
+//                          bare: the materials without a txMaps of their own; they get a white one with their finish, or they would shine nowhere (sections.js WHITE)
 //   KINDS                  our word for a kind -> the patch's template (extension/config/cars/common/materials_carpaint.ini, "Material_CarPaint_…")
 //
 // The paint's COLOUR is not here: it goes by the picture (a small flat one will do). A finish on some of a material's pieces only is sections.js's.
 'use strict';
 
-const { KINDS, INCLUDE, hasInclude } = require('./sections.js');
+const { KINDS, INCLUDE, hasInclude, WHITE } = require('./sections.js');
 const OWNS = /^(\s*(?:CarPaintMaterial|Materials)\s*=)([^;]*)(.*)$/i;
 
 /** A material's name as one item of a list in the file: what would end the item, the line or the list cannot be written. */
@@ -35,8 +36,8 @@ function without(text, names) {
   }).flat().join('\n');
 }
 
-function iniFor(finish = {}, base = '') {
-  const by = new Map(), off = [];
+function iniFor(finish = {}, base = '', bare = []) {
+  const none = new Set(bare.map((n) => n.toLowerCase())), by = new Map(), off = [];
   for (const [name, kind] of Object.entries(finish || {})) {
     if (kind === null) { off.push(item(name)); continue; }
     if (!Object.hasOwn(KINDS, kind)) throw new Error(`${JSON.stringify(kind)} is no finish: ${Object.keys(KINDS).join(', ')}`);
@@ -45,7 +46,7 @@ function iniFor(finish = {}, base = '') {
   if (!by.size) return off.length ? without(base, off) : base;
   const old = without(base.replace(/^\uFEFF/, ''), [...off, ...[...by.values()].flat()]).trimEnd(), out = old ? [old, ''] : [];
   if (!hasInclude(old)) out.push(INCLUDE);
-  for (const [kind, names] of by) out.push(`[Material_CarPaint_${KINDS[kind]}]`, `CarPaintMaterial = ${names.join(', ')}`, '');
+  for (const [kind, names] of by) for (const white of [false, true]) { const list = names.filter((n) => none.has(n.toLowerCase()) === white); if (list.length) out.push(`[Material_CarPaint_${KINDS[kind]}]`, `CarPaintMaterial = ${list.join(', ')}`, ...(white ? WHITE : []), ''); }
   return out.join('\n').trimEnd() + '\n';
 }
 

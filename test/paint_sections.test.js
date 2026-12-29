@@ -3,7 +3,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const { sectionsFor, readSections, withSections, outside } = require('../src/paint/skin/sections.js'), { iniFor } = require('../src/paint/skin/finish.js');
 
-const WHEEL = { pieces: ['Steer_SUB0', 'Cube.001'], slot: 'txDiffuse', colour: '#ff8001', picture: null, finish: null }, SEAT = { pieces: ['Seat 2'], slot: 'txDetail', colour: null, picture: 't180_part_ab12.dds', finish: 'chrome' }, ARM = { pieces: ['Arm-L'], slot: 'txDiffuse', colour: null, picture: null, finish: 'matte' };
+const WHEEL = { pieces: ['Steer_SUB0', 'Cube.001'], slot: 'txDiffuse', colour: '#ff8001', picture: null, finish: null, white: false }, SEAT = { pieces: ['Seat 2'], slot: 'txDetail', colour: null, picture: 't180_part_ab12.dds', finish: 'chrome', white: true }, ARM = { pieces: ['Arm-L'], slot: 'txDiffuse', colour: null, picture: null, finish: 'matte', white: false };
 const MAKER = '[INCLUDE: common/materials_carpaint.ini]\r\n[Material_CarPaint_Chrome]\r\nCarPaintMaterial = rims ; his\r\n[SHADER_REPLACEMENT_7]\r\nMESHES = Steer_SUB0\r\nRESOURCE_0 = txDiffuse\r\nRESOURCE_COLOR_0 = 0, 0, 0\r\n';
 
 test('what is written is read back: pieces, colour, picture, finish', () => { assert.deepEqual(readSections(sectionsFor([WHEEL, SEAT, ARM])), [WHEEL, SEAT, ARM]); });
@@ -22,6 +22,11 @@ test("the patch's paints are taken into the file once, and only for a finish", (
 test('a name that could end the list, or mean other pieces too, is refused', () => { for (const n of ['a,b', 'a;b', 'a]b', 'door?', '{x}', 'a:b', '!a', 'a\nb', ' a', '', '"a"', "a'b", 'a=b', '$a']) assert.throws(() => sectionsFor([{ ...WHEEL, pieces: ['ok', n] }]), /cannot be named/, n); });
 test('a colour, finish or file that is none is refused; a section that says nothing is not written', () => {
   assert.throws(() => sectionsFor([{ ...WHEEL, colour: 'red' }]), /no colour/); assert.throws(() => sectionsFor([{ ...ARM, finish: 'wet' }]), /no finish/); assert.throws(() => sectionsFor([{ ...SEAT, picture: '../a.dds' }]), /not a picture beside/); assert.throws(() => sectionsFor([{ ...WHEEL, pieces: [] }]), /needs its pieces/); assert.equal(sectionsFor([{ pieces: ['a'] }]), '');
+});
+test('a finish on a material that has no txMaps brings a white one, by piece and by material; one with its own keeps it', () => {
+  assert.match(sectionsFor([SEAT]), /RESOURCE_1 = txMaps\nRESOURCE_COLOR_1 = 1, 1, 1/); assert.ok(!sectionsFor([ARM]).includes('txMaps')); assert.ok(!sectionsFor([{ ...WHEEL, white: true }]).includes('txMaps'));
+  assert.equal(iniFor({ a: 'chrome', b: 'chrome' }, '', ['B']), '[INCLUDE: common/materials_carpaint.ini]\n[Material_CarPaint_Chrome]\nCarPaintMaterial = a\n\n[Material_CarPaint_Chrome]\nCarPaintMaterial = b\nRESOURCE_1 = txMaps\nRESOURCE_COLOR_1 = 1, 1, 1\n');
+  assert.ok(!iniFor({ b: null, a: 'matte' }, iniFor({ a: 'matte', b: 'chrome' }, '', ['b'])).includes('txMaps'));   // taken off, it goes with its section
 });
 test('a file somebody cut or edited does not stop the reading', () => {
   const t = sectionsFor([WHEEL, ARM]); assert.deepEqual(readSections(t.slice(0, t.indexOf('; T-180 pieces: to'))), [WHEEL, ARM]); assert.deepEqual(readSections(t.replace(/\n/g, '\r\n')), [WHEEL, ARM]); assert.deepEqual(readSections(t.replace('1, 0.502, 0.0039', 'x, 2')), [ARM]);
