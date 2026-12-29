@@ -1,19 +1,16 @@
 // store.rs: THE LARGE SHADER STORE, and the way back from it.
-// The browser keeps built shaders from one opening to the next, 6 MB of them; the hub's own are three times that, so every opening built them all again. The size
-// can be raised only by two of the browser's own switches together: the size itself (it reaches the store on the disk), and the drawing done inside the browser's
-// process (else the drawing process keeps its 6 MB and throws out the rest). Neither is promised to stay, and with the drawing inside, a fault of the graphics
-// takes the whole page with it. So a start with them is on trial each time:
+// The browser keeps built shaders from one opening to the next, 6 MB of them; the hub's own are three times that, so every opening built them all again. Two of the browser's own switches give more: the size on the disk, and a feature
+// that doubles it and what the drawing process holds in memory as well, 12 MB there. Neither is promised to stay, so a start with them is on trial each time:
 //   - it is written down before the window is made (State.waiting) and struck out when the hub is drawn (hub_drawn, called by the page);
 //   - a start that finds the last one never struck out goes without the switches, by itself, and says so in the log (shader-store.log beside the state);
 //   - MISSES such starts, or FAULTS faults of the graphics, and it stays without them until the browser is another version;
 //   - a page that dies in use is seen by a watch (watch), which starts the program again without them.
-// AN OPENING WITHOUT THE GRAPHICS CARD. With the drawing inside, the browser now and then comes up with its graphics out of reach: every page of it is refused the card, for as long as it runs. It is a whole browser and a whole hub, only
-// without a picture. The page sees it at its first moment, before the window is shown (app/home/card.js), and the program starts itself again (open_again): RETRIES times, the last one with the drawing in a process of its own. That is
-// no miss of the store's: the start goes on being the same trial, struck out when the hub is drawn.
-// THE CARD LOST WHILE THE HUB STANDS. The same fault comes when the window changes its size, as when it is dragged from full size to another screen: the browser's page drawing fails to take the new size, and with the drawing inside,
-// nothing begins it again (Chromium, gpu_service_impl.cc MaybeExitOnContextLost). The window is white from then on, whatever the page does. The page sees it (app/home/world/lost.js) and asks for open_again with what it is to come back
-// to. This window then goes dark and stays where it is until the next program's stands on its place, taken over at the last moment (stand_in_place), so there is no gap and no white. Such a loss is a fault of the graphics in use, and
-// counts as one: at the FAULTS-th the program goes on with the drawing in a process of its own, where the page can mend it alone.
+// NOT THE DRAWING INSIDE THE BROWSER'S PROCESS (--in-process-gpu), though it alone gives the memory the whole size and has the places outside in twice as soon. There the browser draws its page by a way of its own, without
+// DirectComposition, and that cannot change its size once it has drawn (skia_output_device_dawn_d3d11_blt_mode.cc, "ResizeBuffers failed", seen with 159.0.4402.78): the first time a full window was taken by its bar and became small,
+// every page of the browser lost the graphics card for good, and the hub stood white. In a process of its own forty changes in a row did nothing, and one that falls is begun again by the browser.
+// NO GRAPHICS CARD. Where every page of a browser is refused the card, for as long as it runs, the page asks for a new start (open_again), RETRIES times, the last one without the switches. At an opening it sees that at its first moment,
+// before the window is shown (app/home/card.js); that is no miss of the store's, the start goes on being the same trial. Where the hub stands already (app/home/world/lost.js) it says what it is to come back to; this window then goes
+// dark and stays where it is until the next program's stands on its place, taken over at the last moment (stand_in_place), so there is no gap and no white. Such a loss is a fault of the graphics in use, and counts as one.
 // A state that cannot be read or written means: without. A browser that no longer knows the switches ignores them, and is only as slow as before.
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -44,8 +41,8 @@ static WITH_LARGE: AtomicBool = AtomicBool::new(false);
 static LEAVING: AtomicBool = AtomicBool::new(false);
 /// What the window library passes when nothing is asked for (wry, webview2/mod.rs create_environment): asking for anything drops them, so they are said again.
 pub const USUAL: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
-/// 128 MB: the hub and every place outside come to about 105. It is the ceiling on the disk and in memory alike.
-pub const LARGE: &str = "--gpu-disk-cache-size-kb=131072 --in-process-gpu";
+/// 64 MB, doubled by the feature: the hub and every place outside come to about 105. It is the ceiling on the disk.
+pub const LARGE: &str = "--gpu-disk-cache-size-kb=65536 --enable-features=AggressiveShaderCacheLimits";
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
@@ -176,8 +173,7 @@ pub fn open_window(app: &tauri::AppHandle, dir: &Path) -> Result<tauri::WebviewW
     Ok(window)
 }
 
-/// With the drawing inside the browser's process, a fault of the graphics ends the page and leaves a black window without a way to close it, and the window library
-/// says nothing of it. So the browser's own process is waited on: when it ends and the window still stands, the program starts again. A page that is only busy is
+/// A browser that ends leaves a black window without a way to close it, and the window library says nothing of it. So the browser's own process is waited on: when it ends and the window still stands, the program starts again. A page that is only busy is
 /// never taken for a dead one.
 #[cfg(windows)]
 fn watch(app: &tauri::AppHandle, window: &tauri::WebviewWindow, dir: PathBuf) {
@@ -274,8 +270,9 @@ pub fn go_dark(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn stand_in_place(window: tauri::WebviewWindow) -> Option<bool> {
     let old = OLD_WINDOW.swap(0, Ordering::SeqCst); if old == 0 { return None; }
+    // it is made full size (tauri.conf.json), and one that is full size cannot be put anywhere; asking for its handle after that waits until it is done
     #[cfg(windows)]
-    return win::take_place(old, place_of(&window)?);
+    return window.unmaximize().ok().and_then(|()| place_of(&window)).and_then(|mine| win::take_place(old, mine));
     #[cfg(not(windows))]
     { let _ = window; None }
 }
@@ -409,7 +406,7 @@ mod tests {
         for odd in [None, Some(""), Some("2"), Some("x,1"), Some("1,-3"), Some("1,2,3")] { assert_eq!(retry_of(odd), (0, 0), "{odd:?}"); }
     }
     #[test]
-    fn a_card_lost_in_use_is_a_fault_and_the_second_ends_the_drawing_inside() {
+    fn a_card_lost_in_use_is_a_fault_and_the_second_ends_the_switches() {
         let s = lost(&drawn(&next(&State::default(), B))); assert!(!s.waiting && s.misses == 0);
         assert!(next(&s, B).large); assert!(!next(&lost(&s), B).large);
     }
@@ -421,6 +418,8 @@ mod tests {
         for bad in ["", "alert(1)", "{"] { assert!(script_of(bad).is_none(), "{bad:?}"); }
         assert!(script_of(&format!("\"{}\"", "x".repeat(BACK_MOST))).is_none());
     }
+    #[test]
+    fn the_page_is_never_drawn_inside_the_browsers_process() { for s in [State { large: true, ..State::default() }, State::default()] { assert!(!switches(&s).contains("in-process-gpu"), "the hub goes white when its window changes size"); } }
     #[test]
     fn no_browser_version_means_without() { assert!(!next(&State::default(), "").large); }
     #[test]
