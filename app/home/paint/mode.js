@@ -276,7 +276,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   /** The same again, in the hand; of several, each where it lies. */
   async function twin(ls) { if (!ls.length) return; if (ls.length === 1) { const l = ls[0]; await D.ready(l.design); const { turn, sx, sy, mirror, edge, way } = l.lie || flatLie(); return hold(l.design, { lie: { ...flatLie(), turn, sx, sy, mirror, edge, way } }); } const r = await edit('copy', [ls.map((l) => l.id).filter(layerOf)]); if (r.ids) S.picked = r.ids; refresh(); sayIt('The copies lie exactly over the first ones. Merge them, and they move as one.'); }
   async function remove() { if (!S.picked.length) return; const ids = S.picked; if (live) { const g = live; live = null; showOn(g.ids); P.held(null); } S.picked = []; S.adding = false; await edit('remove', [ids], 'rip').catch(failed); sayIt('Removed. Undo brings it back.'); }
-  const undo = async (what) => { if (S.busy || turning || painting || !S.state[what]) return; if (S.held) letFall(); await edit(what, []).catch(failed); };
+  const undo = async (what) => { if (S.busy || turning || painting || !S.state[what]) return; if (S.held) letFall(); told = ''; await edit(what, []).catch(failed); };
 
   // ---- a graphic in the hand, and stuck on ----
   function hold(design, more = {}) { S.picked = []; S.adding = false; S.held = { design, lie: flatLie(), level: false, stale: true, ...more }; S.onAt = null; if (S.mouse) S.mouse = { ...S.mouse }; refresh(); }
