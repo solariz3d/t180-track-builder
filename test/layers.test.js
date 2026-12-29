@@ -166,7 +166,7 @@ function forged(f, fn, runs = (b) => b) {
   o.set(f.slice(0, 12)); w.setUint32(12, t.length, true); o.set(t, 16); o.set(body, 16 + t.length); w.setUint32(o.length - 4, crc32(o, 0, o.length - 4), true); return o;
 }
 test('file: a newer version is refused as newer, before anything else in it is looked at', () => {
-  const f = L.save(everything().doc); f[8] = 2; refused(() => L.open(f), 'BAD_VERSION', 'version 2'); f[8] = 0; refused(() => L.open(f), 'BAD_FILE', 'version 0');
+  const f = L.save(everything().doc); assert.equal(f[8], 1); f[8] = 3; refused(() => L.open(f), 'BAD_VERSION', 'version 3'); f[8] = 0; refused(() => L.open(f), 'BAD_FILE', 'version 0');
 });
 test('file: whole by its sum but holding what no engine wrote, it is refused and nothing is half opened', () => {
   const f = L.save(everything().doc); L.open(forged(f, () => {}));

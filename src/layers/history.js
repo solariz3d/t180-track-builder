@@ -15,8 +15,8 @@ const { FULL, NONE } = require('./tiles.js');
 
 const HISTORY_BYTES = 512 * 1024 * 1024, STEP_BYTES = 1024;
 /** What of a picture takes room: its sheets, and the pictures placed in it. */
-function holders(doc) { const o = new Set(); if (doc.selection) o.add(doc.selection); every(doc.layers, (l) => { if (l.sheet) o.add(l.sheet); if (l.mask) o.add(l.mask.sheet); if (l.picture) o.add(l.picture); }); return o; }
-const buffers = (h) => (h.tiles ? [...h.tiles.values()].filter((t) => t !== FULL && t !== NONE) : [h.rgba]);
+function holders(doc) { const o = new Set(); if (doc.selection) o.add(doc.selection); every(doc.layers, (l) => { if (l.sheet) o.add(l.sheet); if (l.mask) o.add(l.mask.sheet); if (l.picture) o.add(l.picture); if (l.bytes) for (const b of Object.values(l.bytes)) o.add(b); }); return o; }
+const buffers = (h) => (h instanceof Uint8Array ? [h] : h.tiles ? [...h.tiles.values()].filter((t) => t !== FULL && t !== NONE) : [h.rgba]);
 function bytesOf(doc) { const all = new Set(); for (const h of holders(doc)) for (const b of buffers(h)) all.add(b); let n = 0; for (const b of all) n += b.length; return n; }
 
 const EDITS = { add: D.add, remove: D.remove, move: D.moveTo, change: D.change, retext: D.retext, duplicate: D.duplicate, group: D.group, ungroup: D.ungroup, toPixels: D.toPixels, mergeDown: D.mergeDown, flatten: D.flatten,

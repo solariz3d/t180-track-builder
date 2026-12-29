@@ -12,12 +12,18 @@
 //        its picture is one that designs lie on, or black all over, which would swallow any colour; elsewhere the look's own light and dark stay), tone (the middle colour of its picture, '#rrggbb', or null)
 //   job.hit(eye, dir)                what the pointer is on: { at, normal, paint, part, thing, look, piece, picture, uv, far } or null; part, thing and look are their keys
 //   job.pick(eye, dir)               the layer that is seen there, or null
-//   job.put({ design, spec, placement | view + hit + size, mirror, id })   a design laid on the car: a new layer, or layer `id` again
-//   job.change(id, values) order(id, above) remove(id) base(colour) part(looks' keys, { colour, finish }) undo() redo()
+//   job.put({ design, lie, laid, id })   a graphic laid on the car (src/paint/sticker.js laid it): a new layer, or layer `id` again
+//   job.change(ids, { finish, colour, name, shown, design, lie, laid })   of one or several; a list of values: one for each id
+//   job.merge(ids, name) apart(id) flatten(id, { design, laid })   several as one row, back again, and as one picture for good
+//   job.copy(ids) order(id, above) remove(ids) flat(id)            above: null is the lowest; flat: the design as it goes into the library
+//   job.put({ design, spec, placement | view + hit + size, mirror, id })   a design in the body's own picture, as the first Paints did
+//   job.base(colour) part(looks' keys, { colour, finish }) undo() redo()
 //        base: the whole body's colour; a look of the body with a colour of its own keeps that until base is given again
 //   job.pack() -> { pictures, finish, bare, sections, layers }      what src/paint/skin's save takes (a finish of null: the skin it was opened from had one there)
 //   job.saved()                      what stands now is on the disk
-// Every edit answers { state, pieces, twice }. pieces: [{ picture, level, x, y, w, h, data }], the squares of the DESIGNS' picture that changed, smaller copies
+// Every edit answers { state, stickers, pieces, twice }. stickers: [{ id, order, levels, parts, pictures } | { id, gone: true }], only those that changed, single graphics also where several are merged;
+// order: a number to sort by, the lowest first; it need not be whole, and stays when another graphic comes or goes.
+// pieces: [{ picture, level, x, y, w, h, data }], the squares of the DESIGNS' picture that changed, smaller copies
 // and all, colour times alpha: the page writes them to the card. The body's colour and a part's are not in them: they are a number each on the page.
 //
 // HOW A COLOUR GETS INTO THE SKIN. All who wear a picture in one colour: the picture itself, in that colour. Several colours on one picture: on a picture designs lie on, the
@@ -25,19 +31,22 @@
 // their own: four points a side for one flat colour. (A colour in numbers is there too; whether the game takes a middle one as a picture's is not known, so none is written.) A finish the same: by the material where all who wear it have the one finish, else by pieces;
 // and by pieces as soon as one of them has a section for its colour, so that no piece is named in two of ours: how the game joins two is not known.
 //
-// A KEPT JOB is of version 2: its colours go by look. Version 1 kept them by picture: opened, each goes to every look that wears the picture, so it is seen and saved as it was.
+// A GRAPHIC ON THE CAR (laid.js) is a layer of its own and in no picture of the car. A design of an earlier Paint lies in the body's picture and stays there: it is always under them.
+//
+// A KEPT JOB is of version 3 where graphics lie on the car, else of version 2, which a hub from before reads: its colours go by look. Version 1 kept them by picture: opened, each goes to every look that wears the picture, so it is seen and saved as it was.
 //
 // ONE PICTURE FOR THE LAYERS: a car whose body wears two pictures has them one below the other in the engine's one picture, so one step back is one step back.
 'use strict';
 
-const P = require('../../../src/paint/index.js'), E = require('../../../src/layers/index.js'), { isLayerFile, VERSION } = require('../../../src/layers/file.js');
+const P = require('../../../src/paint/index.js'), E = require('../../../src/layers/index.js'), { isLayerFile } = require('../../../src/layers/file.js');
 const { decodeImage } = require('../../../src/texture/image.js');
 const { carParts } = require('../../../src/paint/parts.js'), { writable } = require('../../../src/paint/skin/sections.js'), { crc32 } = require('../../../src/texture/png.js');
+const G = require('./laid.js');
 const { readCar, shownPictures } = require('../world/kn5car.js'), { readDds, decodeBc } = require('../world/ddstex.js');
 
-const MAKERS = "Maker's paint", PAINT = /MultiMap/i, SIDE = 256, KEPT = 2, BLACK = 2;
+const MAKERS = "Maker's paint", PAINT = /MultiMap/i, SIDE = 256, KEPT = 2, NEWEST = 3, BLACK = 2;   // KEPT: how colours are kept; NEWEST: the newest kept job read here
 const SMALL = { most: 1024, designs: 2048 };   // the longest side of a look's own small picture; with designs in it
-const FINISHES = ['gloss', 'matte', 'metallic', 'pearl', 'chrome'];
+const { FINISHES } = G;
 const isDds = (b) => b.length > 4 && b[0] === 0x44 && b[1] === 0x44 && b[2] === 0x53 && b[3] === 0x20;
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const hexOf = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
@@ -95,7 +104,7 @@ function versioned(bytes, version) {
 }
 function openKept(bytes) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), version = isLayerFile(b) ? versionOf(b) : 0, ours = Math.floor(version / 100);
-  if (ours > KEPT) throw new Error('This skin was painted in a newer T-180 HUB than this one. It opens once this one is updated.');
+  if (ours > NEWEST) throw new Error('This skin was painted in a newer T-180 HUB than this one. It opens once this one is updated.');
   const doc = E.open(ours ? versioned(b, version % 100) : b), d = doc.data; if (!d || d.kind !== 't180-paint') throw new Error('these layers are not of the Paint page');
   if (d.v !== 1 && d.v !== KEPT) throw new Error('This skin was painted in a newer T-180 HUB than this one. It opens once this one is updated.'); return doc;
 }
@@ -103,6 +112,7 @@ function openKept(bytes) {
 function createJob() {
   let hidden = null;   // a layer that is in his hand just now: not in the picture meanwhile, and no step back
   let car = null, L = null, own = null, sheets = [], maps = [], ed = null, view = null, levels = [], kept = null, waiting = null, W = 0, H = 0;
+  let shownNow = new Map();   // the graphics as the card has them: id -> { layer, order }
   let list = [], looks = new Map(), ends = [], first = null;   // the car's parts; key -> look; the last triangle of each shown piece, and whose it is; what the opened skin was saved from, or null
 
   // ---- opening ----
@@ -136,7 +146,7 @@ function createJob() {
       doc = E.createDoc({ ...doc, layers: doc.layers.filter((l) => l !== m), data: byLook(d) });
     } else doc = E.createDoc({ width: W || 1, height: H || 1, name: 'Paint', data: { kind: 't180-paint', v: KEPT, base: null, parts: {} } });
     for (const o of own.values()) { o.full = fullOf(o); o.tone = toneOf(o); }
-    ed = E.createEditor(doc); kept = doc; first = q.layers ? doc : null; view = E.createView();
+    ed = E.createEditor(doc); kept = doc; first = q.layers ? doc : null; view = E.createView(); shownNow = new Map(); hidden = null;
     levels = sheets.map((s) => { const out = []; for (let w = s.w, h = s.h; ; w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) { out.push({ w, h, data: new Uint8Array(4 * w * h) }); if (w === 1 && h === 1) return out; } });
     return { takes: sheets.length > 0, pictures: sheets.map(({ picture, name, w, h }) => ({ picture, name, w, h })), parts: partsNow(), ...shown(),
       base: [...put].map((name) => { const o = own.get(name); return { name, width: o.width, height: o.height, rgba: o.rgba.slice() }; }) };   // the pictures the car stood in before it was painted, where the skin's file has others now
@@ -185,10 +195,40 @@ function createJob() {
   function finishIn(data, material) { const on = [...looks.values()].filter((l) => l.material === material), f = finishOf(data, on[0]); return on.every((l) => finishOf(data, l) === f) ? f : null; }
 
   // ---- what stands, and what of the picture changed ----
-  const stateNow = () => ({ layers: ed.doc.layers.map((l) => ({ id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, data: l.data })), base: ed.doc.data.base, parts: ed.doc.data.parts, undo: ed.at > 0, redo: ed.at < ed.steps.length - 1, dirty: ed.doc !== kept });
+  const stateNow = () => ({ layers: ed.doc.layers.map(rowOf), base: ed.doc.data.base, parts: ed.doc.data.parts, undo: ed.at > 0, redo: ed.at < ed.steps.length - 1, dirty: ed.doc !== kept });
+  const rows = new WeakMap(), isGroup = (l) => l.type === 'group' && !!l.data && !!l.data.merged, isOld = (l) => !isGroup(l) && !G.isLaid(l);
+  /** A layer as the page lists it. */
+  function rowOf(l) {
+    let o = rows.get(l); if (o) return o; const own = G.isLaid(l), g = isGroup(l), d = l.data, flat = own ? G.designOf(l) : g ? (d.lie ? flatDesign(l) : null) : oldDesign(l);
+    o = { id: l.id, kind: own ? 'sticker' : g ? 'group' : 'old', name: l.name, design: flat, lie: own || g ? d.lie : null, frame: own || g ? d.frame : null, finish: own ? d.design.finish : null, shown: l.visible, layers: g ? l.layers.map(rowOf) : null, keep: flat ? { ok: true, why: '' } : { ok: false, why: g ? d.why : G.WHY.old }, visible: l.visible, opacity: l.opacity, data: own || g ? null : d };
+    rows.set(l, o); return o;
+  }
+  /** The flat design of several merged: how each lies in it is in its own data. */
+  const flatDesign = (l) => ({ kind: 'group', name: l.name, w: l.data.w, h: l.data.h, finish: null, layers: l.layers.filter((c) => c.data.in).map((c) => ({ ...c.data.in, design: isGroup(c) ? flatDesign(c) : G.designOf(c) })) });
+  function oldDesign(l) { const d = l.data; if (!d || !d.placement || d.kind === 'brush') return null; const { w, h } = d.placement; try { return G.designChecked({ kind: d.kind, name: l.name, design: d.design, text: d.text, colour: d.colour, src: d.src, w, h, finish: null }); } catch { return null; } }
+
+  /** The graphics that are seen, the lowest first. */
+  function laidNow(doc = ed.doc) { const out = [], go = (ls) => { for (const l of ls) { if (!l.visible || (hidden && hidden.has(l.id))) continue; if (isGroup(l)) go(l.layers); else if (G.isLaid(l)) out.push(l); } }; go(doc.layers); return out; }
+  /** Numbers to sort them by: those they had where these are still in order, so that one more or less changes no other. */
+  function numbered(now) {
+    const had = now.map((l) => (shownNow.has(l.id) ? shownNow.get(l.id).order : null)), best = [], from = []; let end = -1;   // the longest run that is in order already
+    had.forEach((v, i) => { if (v === null) return; best[i] = 1; from[i] = -1; for (let j = 0; j < i; j++) if (had[j] !== null && had[j] < v && best[j] + 1 > best[i]) { best[i] = best[j] + 1; from[i] = j; } if (end < 0 || best[i] > best[end]) end = i; });
+    const stays = new Set(); for (let i = end; i >= 0; i = from[i]) stays.add(i); const out = had.map((v, i) => (stays.has(i) ? v : null));
+    for (let i = 0; i < out.length; i++) { if (out[i] !== null) continue; let j = i; while (j < out.length && out[j] === null) j++; const lo = i ? out[i - 1] : null, hi = j < out.length ? out[j] : null, n = j - i;
+      if (lo !== null && hi !== null && (hi - lo) / (n + 1) < 1e-6) return now.map((_, k) => k + 1);   // no room left between two: all anew
+      for (let k = 0; k < n; k++) out[i + k] = lo === null ? (hi === null ? k + 1 : hi - n + k) : hi === null ? lo + k + 1 : lo + (hi - lo) * (k + 1) / (n + 1); }
+    return out;
+  }
+  const sameDress = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);   // the engine hands on a copy of a layer's data when anything in it changes
+  function changedStickers() {
+    const now = laidNow(), order = numbered(now), next = new Map(), out = [];
+    now.forEach((l, i) => { const was = shownNow.get(l.id); next.set(l.id, { layer: l, order: order[i] }); if (was && was.order === order[i] && was.layer.bytes === l.bytes && sameDress(was.layer.data.parts, l.data.parts)) return;
+      out.push({ id: l.id, order: order[i], levels: G.levelsOf(l), parts: G.partsOf(l).map(({ ink: _i, ...p }) => ({ ...p, positions: p.positions.slice(), normals: p.normals.slice(), uvs: p.uvs.slice(), indices: p.indices.slice() })), pictures: Object.fromEntries(Object.entries(G.picturesOf(l)).map(([k, p]) => [k, { ...p, rgba: p.rgba.slice() }])) }); });
+    for (const id of shownNow.keys()) if (!next.has(id)) out.push({ id, gone: true }); shownNow = next; return out;
+  }
   function shown(more) {
-    const pieces = []; if (sheets.length) { const v = view.update(hidden && ed.doc.layers.some((l) => l.id === hidden) ? E.change(ed.doc, hidden, { visible: false }) : ed.doc); for (const r of v.dirty) sheets.forEach((s, k) => piece(pieces, k, r, v.rgba)); }
-    return { state: stateNow(), pieces, ...more };
+    const pieces = []; if (sheets.length) { let d = ed.doc; if (hidden) for (const l of ed.doc.layers) if (hidden.has(l.id) && isOld(l)) d = E.change(d, l.id, { visible: false }); const v = view.update(d); for (const r of v.dirty) sheets.forEach((s, k) => piece(pieces, k, r, v.rgba)); }
+    return { state: stateNow(), stickers: changedStickers(), pieces, ...more };
   }
   function piece(out, k, r, rgba) {
     const s = sheets[k], x0 = r.x0, x1 = Math.min(r.x1, s.w), y0 = Math.max(r.y0, s.y) - s.y, y1 = Math.min(r.y1, s.y + s.h) - s.y; if (x0 >= x1 || y0 >= y1) return;
@@ -210,7 +250,7 @@ function createJob() {
   function hit(eye, dir) { const h = P.hitOf(L, eye, dir); if (!h) return null; let a = 0, b = ends.length - 1; while (a < b) { const m = (a + b) >> 1; if (h.triangle < ends[m][0]) b = m; else a = m + 1; } const [, piece, l] = ends[a]; return { ...h, paint: h.paint && !!maps[h.picture], part: l.part, thing: l.thing, look: l.key, piece }; }
   function pick(eye, dir) {
     const h = hit(eye, dir); if (!h || !h.paint) return null; const s = sheets.find((q) => q.picture === h.picture), fr = (v, n) => Math.min(n - 1, Math.floor((v - Math.floor(v)) * n)), x = fr(h.uv[0], s.w), y = s.y + fr(h.uv[1], s.h), r = { x0: x, y0: y, x1: x + 1, y1: y + 1 };
-    for (let i = ed.doc.layers.length - 1; i >= 0; i--) { const l = ed.doc.layers[i], d = l.data; if (!l.visible) continue;
+    for (let i = ed.doc.layers.length - 1; i >= 0; i--) { const l = ed.doc.layers[i], d = l.data; if (!l.visible || !isOld(l)) continue;
       // a word is taken by its whole frame, the gaps between its letters too; anything else by what of it is there
       if (d && d.reads && d.placement) { if (P.spotIn(d.placement, h.at) || (d.mirror && P.spotIn(P.mirrored(d.placement, true), h.at))) return l.id; } else { const px = E.pixelsOf({ ...ed.doc, layers: [{ ...l, opacity: 1 }] }, r); if (px[3] > 25) return l.id; } }
     return null;
@@ -231,7 +271,73 @@ function createJob() {
     for (let i = 0; i < out.length; i += 4) { const a = over[i + 3] / 255, b = under[i + 3] / 255 * (1 - a), t = a + b; if (!t) continue; for (let c = 0; c < 3; c++) out[i + c] = Math.round((over[i + c] * a + under[i + c] * b) / t); out[i + 3] = Math.round(t * 255); }
     return out;
   }
-  function put({ design, spec, name = 'Design', placement, view: eye, hit: at, w, h, turn = 0, flat = false, reach, mirror = false, reads = false, id = null, onto = null, key = null }) {
+  const ids = (x) => { const all = [...new Set([].concat(x))]; if (!all.length) throw new Error('nothing is chosen'); return all; }, step = (name, fn, key) => { hidden = null; if (key) ed.joined(key, fn, name); else ed.edit(name, fn); };
+  const swapped = (d, l, more) => (l.type === 'own' ? E.change(d, l.id, more) : E.change(d, l.id, { data: more.data }));
+  /** A graphic with the triangles, and the place, it was laid to now; of several merged each one with its own. */
+  function relaid(d, l, { design, lie, laid }) {
+    if (G.isLaid(l)) { const own = G.designOf(l), q = G.checked({ design: { ...own, ...design }, lie: { ...l.data.lie, ...lie }, laid }), keep = l.data.in ? { in: l.data.in } : {}; return E.change(d, l.id, G.layerFrom(q.design, q.lie, dressedParts(q), keep)); }
+    if (!isGroup(l)) throw new Error('This was painted into the car by an earlier version and stays where it is.'); if (!l.data.lie) throw new Error(l.data.why);
+    const q = G.checked({ design: flatDesign(l), lie: { ...l.data.lie, ...lie }, laid }); if (q.laid.parts.some((p) => !p.layer.length)) throw new Error('a merged graphic was laid without saying which of its layers each part is'); return spread(d, l, q.lie, q.laid);
+  }
+  const dressedParts = (q) => ({ ...q.laid, parts: q.laid.parts.map((p) => ({ ...p, finish: q.design.finish })) });
+  function spread(d, l, lie, laid) {
+    d = E.change(d, l.id, { data: { ...l.data, lie, frame: laid.frame || G.frameOf(L, lie, l.data.w, l.data.h) } });
+    l.layers.forEach((c, i) => { const parts = laid.parts.filter((p) => p.layer[0] === i).map((p) => ({ ...p, layer: p.layer.slice(1) })), at = G.lieOf(L, lie, c.data.in, parts);
+      if (isGroup(c)) d = spread(d, c, at, { ...laid, parts, frame: null }); else { const flat = G.designOf(c), q = { design: flat, laid: { ...laid, parts, frame: G.frameOf(L, at, flat.w, flat.h) } }; d = E.change(d, c.id, G.layerFrom(G.designChecked(q.design), at, dressedParts(q), { in: c.data.in })); } });
+    return d;
+  }
+  function laidOn({ design, lie, laid, id = null, key = null, name }) {
+    if (id) return change(id, { design, lie, laid, ...(name ? { name } : {}) }, key);
+    if (design && design.kind === 'group') return putGroup({ design, lie, laid, name, key });
+    const q = G.checked({ design, lie, laid }); if (!q.laid.parts.length) return shown({ id: null, area: 0, twice: 0 });   // nothing of it on the body: no layer, and no step back
+    let mine; step(name || q.design.name || 'Graphic', (d) => { mine = `L${d.next}`; return E.add(d, { type: 'own', name: name || q.design.name || 'Graphic', ...G.layerFrom(q.design, q.lie, dressedParts(q)) }); }, key); return shown({ id: mine, area: 1, twice: q.laid.twice });
+  }
+  /** A merged design from the library, or a copy of one, laid as a whole: it comes as the layers it is made of. */
+  function putGroup({ design, lie, laid, name, key }) {
+    const q = G.checked({ design, lie, laid }); if (!q.laid.parts.length) return shown({ id: null, area: 0, twice: 0 }); if (q.laid.parts.some((p) => !p.layer.length)) throw new Error('a merged graphic was laid without saying which of its layers each part is');
+    const none = { parts: [], pictures: {}, off: 0, worst: 0, twice: 0 }, specOf = (g, at) => ({ type: 'group', id: 'L1', name: g.name || 'Merged', data: { merged: 1, lie: q.lie, frame: null, why: '', w: g.w, h: g.h, ...(at ? { in: at } : {}) },
+      layers: g.layers.map(({ design: c, ...pl }) => (c.kind === 'group' ? specOf(c, pl) : { type: 'own', name: c.name || 'Graphic', ...G.layerFrom(c, q.lie, none, { in: pl }), bytes: c.src ? { src: new TextEncoder().encode(c.src) } : {} })) });
+    let mine; step(name || q.design.name || 'Graphic', (d) => { mine = `L${d.next}`; const n = E.add(d, specOf({ ...q.design, name: name || q.design.name })); return spread(n, E.layerOf(n, mine), q.lie, q.laid); }, key); return shown({ id: mine, area: 1, twice: q.laid.twice });
+  }
+  /** One value of a graphic, or of each in a merged one. */
+  function dress(d, l, v) {
+    if (isGroup(l)) { for (const c of l.layers) d = dress(d, E.layerOf(d, c.id), v); return d; }
+    return G.isLaid(l) ? E.change(d, l.id, { data: G.dressed(l.data, v) }) : d;
+  }
+  function changed1(d, id, v) {
+    let l = E.layerOf(d, id); if (v.laid) d = relaid(d, l, v); else if (v.text !== undefined || v.lie || (v.design && typeof v.design === 'object')) throw new Error('a graphic of another shape or place has to be laid again');
+    const plain = {}; for (const k of ['name', 'opacity', 'visible']) if (v[k] !== undefined) plain[k] = v[k]; if (v.shown !== undefined) plain.visible = v.shown; if (isOld(l) && v.data !== undefined) plain.data = v.data; if (Object.keys(plain).length) d = E.change(d, id, plain);
+    if (v.finish !== undefined || v.colour !== undefined) { l = E.layerOf(d, id); if (isOld(l)) throw new Error('This was painted into the car by an earlier version: it has no colour or finish of its own.'); d = dress(d, l, { finish: v.finish, colour: v.colour }); }
+    return d;
+  }
+  /** Several as one row. Each keeps its own finish, its place and its triangles; where they have a flat shape together, that is worked out here. */
+  function merge(which, name = 'Merged') {
+    const all = ids(which); if (all.length < 2) throw new Error('Choose two or more to merge.'); let mine;
+    step('Merge', (d) => {
+      const f = all.map((id) => E.find(d, id)); if (f.some((q) => isOld(q.layer))) throw new Error('One of these was painted into the car by an earlier version. It cannot be merged.'); if (f.some((q) => q.group)) throw new Error('One of these is in a merged graphic already. Take that apart first.');
+      mine = `L${d.next}`; const low = d.layers.filter((l) => all.includes(l.id)), flat = G.flatOf(L, low.map((l) => ({ lie: l.data.lie, why: l.data.why, w: isGroup(l) ? l.data.w : l.data.design.w, h: isGroup(l) ? l.data.h : l.data.design.h })));
+      low.forEach((l, i) => { const { in: _in, ...data } = l.data; d = E.change(d, l.id, { data: flat.lie ? { ...data, in: flat.at[i] } : data }); });
+      return E.group(d, all, { name, data: { merged: 1, lie: flat.lie || null, frame: flat.lie ? G.frameOf(L, flat.lie, flat.w, flat.h) : null, why: flat.why || '', w: flat.w || 0, h: flat.h || 0 } });
+    }); return shown({ id: mine });
+  }
+  function apart(id) {
+    let back = []; step('Take apart', (d) => { const g = E.layerOf(d, id); if (!isGroup(g)) throw new Error('This is one graphic. There is nothing to take apart.'); back = g.layers.map((l) => l.id);
+      for (const l of g.layers) { const { in: _in, ...data } = l.data; d = E.change(d, l.id, { data, ...(g.visible ? {} : { visible: false }) }); } return E.ungroup(d, id); }); return shown({ ids: back });
+  }
+  /** A merged one as one picture, for good. */
+  function flatten(id, { design, laid, lie }) {
+    let mine; step('Flatten', (d) => { const g = E.layerOf(d, id); if (!isGroup(g)) throw new Error('This is one graphic already.'); if (!g.data.lie) throw new Error(g.data.why); if (E.find(d, id).group) throw new Error('This is in a merged graphic. Take that apart first.');
+      const q = G.checked({ design, lie: { ...g.data.lie, ...lie }, laid }); if (q.design.kind === 'group') throw new Error('a flattened graphic is one picture'); if (!q.laid.parts.length) throw new Error('nothing of the flattened graphic lies on the body'); mine = `L${d.next}`;
+      return E.remove(E.add(d, { type: 'own', name: g.name, visible: g.visible, ...G.layerFrom(q.design, q.lie, dressedParts(q)) }, { above: id }), id); }); return shown({ id: mine });
+  }
+  function copy(which) { const back = []; step('Copy', (d) => { for (const id of ids(which)) { if (isOld(E.layerOf(d, id))) throw new Error('This was painted into the car by an earlier version. Take the graphic anew from the list.'); back.push(`L${d.next}`); d = E.duplicate(d, id); } return d; }); return shown({ ids: back, id: back[0] }); }
+  /** The design of a graphic as it goes into the library: flat, with its stretch in its size, and never its place or bend. */
+  function flat(id) {
+    const o = rowOf(E.layerOf(ed.doc, id)); if (!o.keep.ok) throw new Error(o.keep.why); const l = o.lie, d = { ...o.design, name: o.name }; if (!l || (l.sx === 1 && l.sy === 1)) return d; const w = d.w * Math.abs(l.sx), h = d.h * Math.abs(l.sy), flip = l.sx * l.sy < 0;
+    if (d.kind !== 'group' && !flip) return { ...d, w, h }; return { kind: 'group', name: o.name, w, h, finish: null, layers: [{ x: 0, y: 0, turn: 0, sx: Math.abs(l.sx), sy: Math.abs(l.sy), mirror: flip, design: d }] };
+  }
+  function put(q) { return q.laid ? laidOn(q) : painted(q); }
+  function painted({ design, spec, name = 'Design', placement, view: eye, hit: at, w, h, turn = 0, flat = false, reach, mirror = false, reads = false, id = null, onto = null, key = null }) {
     if (!sheets.length) throw new Error('this car has no layout for a design');
     const p = placement || P.place(L, eye, at, { w, h, turn, flat, ...(reach ? { reach } : {}) }), data = { ...spec, placement: p, mirror, reads }; let twice = 0, area = 0, sides = 1, mine = id || onto;
     const step = (doc) => { let d = doc; if (!mine) { mine = `L${d.next}`; d = E.add(d, { type: 'pixels', name }); } const g = laid(d, mine, { design, placement: p, mirror, reads }, data, !!onto); twice = g.twice; area = g.area; sides = g.sides; if (!(area > 0) && !id) { mine = onto; return doc; } return g.doc; };   // nothing of it on the paint: no layer, and no step back
@@ -241,9 +347,14 @@ function createJob() {
   const PLACES = { moved: (p, a) => P.moved(L, p, a.view, a.hit), sized: (p, a) => P.sized(p, a.w, a.h), turned: (p, a) => P.turned(p, a.by), flat: (p, a) => P.place(L, a.view, a.hit, { w: p.w, h: p.h, flat: a.flat }) };
   /** The same design somewhere else: its placement alone. */
   function placed(p, how, ask) { if (!PLACES[how]) throw new Error(`a design is not ${how}`); return PLACES[how](p, ask); }
-  const change = (id, values, key) => { if (key) ed.joined(key, (d) => E.change(d, id, values)); else ed.change(id, values); return shown(); };
-  function order(id, above) { if (above) ed.move(id, { above }); else ed.move(id, { index: 0 }); return shown(); }
-  const remove = (id) => { ed.remove(id); return shown(); };
+  function change(which, values, key) { const all = ids(which); if (Array.isArray(values) && values.length !== all.length) throw new Error('not one value for each graphic'); step('Change', (d) => all.reduce((q, id, i) => changed1(q, id, Array.isArray(values) ? values[i] : values), d), key); return shown({ id: all[0] }); }
+  /** What an earlier Paint put into the body's picture stays under every graphic: it is so on the car, and the list says it. */
+  function order(id, above = null) {
+    step('Order', (d) => { const f = E.find(d, id), olds = d.layers.filter(isOld); if (above !== null && E.find(d, above).group !== f.group) throw new Error('A graphic stays in the merged one it belongs to. Take that apart first.');
+      if (f.group) return above === null ? E.moveTo(d, id, { into: f.group.id, index: 0 }) : E.moveTo(d, id, { above }); const old = isOld(f.layer);
+      if (old && above !== null && !isOld(E.layerOf(d, above))) above = olds.at(-1).id; if (!old && olds.length && (above === null || isOld(E.layerOf(d, above)))) above = olds.at(-1).id; return above === null ? E.moveTo(d, id, { index: 0 }) : E.moveTo(d, id, { above }); }); return shown();
+  }
+  function remove(which) { step('Remove', (d) => { for (const id of ids(which)) { let f = E.find(d, id); while (f.group && f.group.layers.length === 1) f = E.find(d, f.group.id); d = E.remove(d, f.layer.id); } return d; }); return shown(); }
   const setData = (fn, key) => { const step = (d) => E.createDoc({ ...d, data: fn(d.data) }); if (key) ed.joined(key, step); else ed.edit('Colour', step); return shown(); };
   /** The whole body in one colour: what a look of it had of its own goes in the same step. */
   const base = (colour, key) => setData((d) => { const parts = { ...d.parts }; for (const l of looks.values()) if (l.body && parts[l.key]) { const { colour: _c, ...p } = parts[l.key]; if (Object.keys(p).length) parts[l.key] = p; else delete parts[l.key]; } return { ...d, base: colour, parts }; }, key);
@@ -276,8 +387,9 @@ function createJob() {
     for (const m of new Set([...[...by.values()].flat(), ...[...looks.values()].map((l) => l.material)])) {
       const f = [...put.keys()].some((l) => l.material === m) ? null : finishIn(data, m); if (f) finish[m] = f; else { if (first && finishIn(first.data, m)) finish[m] = null; for (const l of looks.values()) if (l.material === m && finishOf(data, l)) say(l, { finish: finishOf(data, l) }); }
     }
-    return { pictures, finish, bare: [...new Set([...looks.values()].filter((l) => l.white).map((l) => l.material))], sections: { put: [...looks.values()].filter((l) => put.has(l)).map((l) => put.get(l)), off: first ? [...looks.values()].flatMap((l) => l.pieces) : [] }, layers: versioned(E.save(whole()), 100 * KEPT + VERSION) };
+    return { pictures, finish, bare: [...new Set([...looks.values()].filter((l) => l.white).map((l) => l.material))], sections: { put: [...looks.values()].filter((l) => put.has(l)).map((l) => put.get(l)), off: first ? [...looks.values()].flatMap((l) => l.pieces) : [] }, layers: kept_() };
   }
+  function kept_() { const b = E.save(whole()); return versioned(b, 100 * (ed.doc.layers.some((l) => !isOld(l)) ? NEWEST : KEPT) + versionOf(b)); }
   /** The picture as it is kept: the maker's paint goes along, hidden, so that the skin opens again though the one it was made from is gone. */
   function whole() {
     const doc = ed.doc; let d = doc; const flat = {}, dyed = [...worn().keys()].filter((k) => !sheetOf(k) && colourIn(doc.data, k));   // dyed: the pictures the skin's file has in another colour
@@ -288,10 +400,10 @@ function createJob() {
   }
   /** What the pointer is on, and with `lie` { w, h, turn } where a design lies there flat on its panel. */
   function aim(eye, dir, { view: v, lie } = {}) { const h = hit(eye, dir); return { hit: h, placement: h && h.paint && lie ? P.place(L, v, h, { ...lie, flat: true }) : null }; }
-  const lift = (id) => { hidden = id; return shown(); };
+  const lift = (which) => { hidden = which === null || which === undefined ? null : new Set([].concat(which)); return shown(); };
   /** Everything again, for a card that has nothing of it yet. */
-  function all() { view = E.createView(); for (const l of levels) for (const q of l) q.data.fill(0); hidden = null; return shown(); }
-  return { open, hit, aim, lift, all, pick, put, placed, change, order, remove, base, part, undo: () => { ed.undo(); return shown(); }, redo: () => { ed.redo(); return shown(); }, pack, saved: () => { kept = ed.doc; return { state: stateNow(), pieces: [] }; }, state: stateNow };
+  function all() { view = E.createView(); for (const l of levels) for (const q of l) q.data.fill(0); hidden = null; shownNow = new Map(); return shown(); }
+  return { open, hit, aim, lift, all, pick, put, placed, change, merge, apart, flatten, copy, flat, order, remove, base, part, undo: () => { hidden = null; ed.undo(); return shown(); }, redo: () => { hidden = null; ed.redo(); return shown(); }, pack, saved: () => { kept = ed.doc; return { state: stateNow(), stickers: [], pieces: [] }; }, state: stateNow };
 }
 
 module.exports = { createJob, FINISHES, tinted, fullOf, SIDE };

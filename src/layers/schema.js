@@ -13,6 +13,7 @@
 //   picture    { picture: { width, height, rgba }, place }
 //   made       { texture, cut }                        a texture maker's text; `cut`: only what its one layer adds, without the base
 //   adjust     { adjust: levels | hue | blur, … }      acts on what is under it in its group
+//   own        { bytes: { name: Uint8Array } }         something of the page's own that has its place among the layers and puts nothing into the picture
 //   group      { layers }                              blend `through`: its layers meet what is under the group; any other: made alone first
 // A colour is '#rrggbbaa'. `stroke` is null or { colour, width }: beside a fill it lies outside the edge and is `width` wide; with
 // colour null (no fill) it is centred on the edge. `place`: { x, y, scaleX, scaleY, angle, skew }, the middle of the thing in the picture.
@@ -23,7 +24,7 @@ const { T, sheet, emptySheet, keyOf } = require('./tiles.js');
 const { BLENDS } = require('./blend.js');
 const maker = require('../texmaker/index.js');
 
-const MAX = Object.freeze({ side: 8192, layers: 500, deep: 8, text: 2000, points: 4000, blur: 100, data: 1 << 20 });
+const MAX = Object.freeze({ side: 8192, layers: 500, deep: 8, text: 2000, points: 4000, blur: 100, data: 1 << 20, own: 1 << 28 });
 const say = (v) => { const s = JSON.stringify(v); return s === undefined ? String(v) : s.length > 60 ? `${s.slice(0, 60)}…` : s; };
 
 const num = (lo, hi) => (v, at) => (typeof v === 'number' && v >= lo && v <= hi ? v + 0 || 0 : bad('BAD_PARAM', `${at}: ${say(v)} is not a number from ${lo} to ${hi}`));
@@ -101,6 +102,16 @@ function mask(v, at, doc) {
   return kept.has(v) ? v : keep(Object.freeze({ on: flag(v.on === undefined ? true : v.on, `${at}.on`), sheet: s }));
 }
 
+/** Bytes of the page's own, by name; each run is copied once and then shared by every state that has it. */
+function ownBytes(v, at) {
+  if (kept.has(v)) return v; if (!isObject(v)) bad('BAD_PARAM', `${at}: no bytes by name`); const o = {}; let n = 0;
+  for (const k of Object.keys(v)) {
+    const b = v[k]; if (!/^[\w.:-]{1,80}$/.test(k) || k === '__proto__') bad('BAD_PARAM', `${at}: ${say(k)} is no name for bytes`); if (!(b instanceof Uint8Array) || !b.length) bad('BAD_PARAM', `${at}.${k}: no bytes`);
+    n += b.length; if (n > MAX.own) bad('BAD_SIZE', `${at}: more than ${MAX.own} bytes`); o[k] = kept.has(b) ? b : keep(new Uint8Array(b));
+  }
+  return keep(Object.freeze(o));
+}
+
 const middle = (doc) => ({ x: doc.width / 2, y: doc.height / 2 });
 const ADJUST = {
   levels: { black: [int(0, 255), 0], white: [int(0, 255), 255], gamma: [num(0.1, 10), 1], outBlack: [int(0, 255), 0], outWhite: [int(0, 255), 255] },
@@ -118,9 +129,10 @@ const TYPES = {
   picture: { picture: [picture], place: [place, middle] },
   made: { texture: [texture], cut: [flag, false] },
   adjust: { adjust: [one(Object.keys(ADJUST))] },
+  own: { bytes: [ownBytes, {}] },
   group: { layers: null },
 };
-const NAMES = { pixels: 'Paint', fill: 'Colour', shape: 'Shape', text: 'Text', picture: 'Picture', made: 'Made', adjust: 'Adjustment', group: 'Group' };
+const NAMES = { pixels: 'Paint', fill: 'Colour', shape: 'Shape', text: 'Text', picture: 'Picture', made: 'Made', adjust: 'Adjustment', own: 'Own', group: 'Group' };
 const COMMON = ['id', 'type', 'name', 'visible', 'opacity', 'blend', 'mask', 'data'];
 
 /** Check one layer and fill in what is not said. `doc` gives the size (and, for a new layer, the middle it is put at). */

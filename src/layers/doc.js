@@ -67,17 +67,19 @@ function ungroup(doc, id) { const l = layerOf(doc, id); if (l.type !== 'group') 
 
 /** RGBA bytes the size of a rect → a sheet. */
 const sheetFrom = (doc, rgba, rect = whole(doc)) => S.write(S.emptySheet(4), rect, rgba);
+/** What would be lost if this layer became pixels. */
+const holdsOwn = (l) => { let has = false; every([l], (c) => { if (c.type === 'own') has = true; }); return has; };
 const plain = (l) => ({ id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, blend: l.blend === 'through' ? 'normal' : l.blend, mask: l.mask, data: l.data });
 /** Turn any layer that puts something down into painted pixels; it looks the same (a group that lets through is made alone first). */
 function toPixels(doc, id) {
-  const l = layerOf(doc, id); if (l.type === 'pixels') return doc; if (l.type === 'adjust') bad('WRONG_KIND', 'an adjustment has no pixels of its own');
+  const l = layerOf(doc, id); if (l.type === 'pixels') return doc; if (l.type === 'adjust') bad('WRONG_KIND', 'an adjustment has no pixels of its own'); if (holdsOwn(l)) bad('WRONG_KIND', `${id} holds something that is not in the picture`);
   const bare = layer({ ...l, visible: true, opacity: 1, mask: null, blend: 'normal' }, doc);
   return swap(doc, id, layer({ ...plain(l), type: 'pixels', sheet: sheetFrom(doc, make([bare], doc)) }, doc));
 }
 /** A layer and the one under it become one painted layer, which keeps the name and blend of the lower. */
 function mergeDown(doc, id) {
   const f = find(doc, id); if (!f.index) bad('WRONG_KIND', `nothing lies under ${id}`);
-  const low = f.list[f.index - 1]; if (low.type === 'adjust') bad('WRONG_KIND', 'an adjustment cannot be merged into');
+  const low = f.list[f.index - 1]; if (low.type === 'adjust') bad('WRONG_KIND', 'an adjustment cannot be merged into'); if (holdsOwn(low) || holdsOwn(f.layer)) bad('WRONG_KIND', `${id} or what lies under it is not in the picture`);
   const base = layer({ ...low, visible: true, blend: 'normal' }, doc);
   const one = layer({ ...plain(low), opacity: 1, mask: null, type: 'pixels', sheet: sheetFrom(doc, make([base, f.layer], doc)) }, doc);
   return listOf(doc, f, (list) => list.filter((l) => l !== f.layer).map((l) => (l === low ? one : l)));
