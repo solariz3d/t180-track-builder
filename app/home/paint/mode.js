@@ -21,9 +21,12 @@ const ICON = { colour: 'M13 2 C13 2 5 11 5 16.5 A8 8 0 0 0 21 16.5 C21 11 13 2 1
 const GLYPH = { size: 'M-5 5 L5 -5 M0 -5 L5 -5 L5 0 M-5 0 L-5 5 L0 5', turn: 'M5 -1 A5.4 5.4 0 1 0 3.6 4 M5.6 -5.4 L5.2 -0.8 L0.8 -1.6', mirror: 'M0 -6 L0 6 M-2.5 -4 L-6 4 L-2.5 4 Z M2.5 -4 L6 4 L2.5 4 Z', del: 'M-4 -4 L4 4 M4 -4 L-4 4' };
 const HINT = { colour: 'The whole body.', shapes: 'Pick one, then point at the car.', brush: 'Paint on the car. Drag beside it, or with the right button, to turn it.', picture: 'A picture of your own, PNG or JPG. You can also drop it on the car.', parts: 'Click a part of the car, or its word.' };
 const ASK = [{ label: "Don't save", value: 'discard', kind: 'quiet' }, { label: 'Cancel', value: 'cancel' }, { label: 'Save', value: 'save', kind: 'main', default: true }];
+const INSIDE = new Set(['steering wheel', 'cockpit']);   // the parts that are looked at through glass (src/paint/parts.js)
 const RAD = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => add(a, b, -1);
 /** What of a part a colour can be put on (src/paint/parts.js looks, as the worker answers them). */
 const takers = (looks) => looks.filter((l) => l.takes);
+/** A part's THINGS, what a person would want in a colour of its own: the pipes and the turbine of an engine. Of one or more looks, which take their colour together. */
+const thingsOf = (p) => { const by = new Map(); for (const l of p.looks) { const k = l.thing || l.key; if (!by.has(k)) by.set(k, { key: k, word: l.thingWord || p.word, looks: [] }); by.get(k).looks.push(l); } return [...by.values()]; };
 const shapeOf = (spec, size) => { const w = D.wideOf(spec); return [size * Math.sqrt(w), size / Math.sqrt(w)].map((v) => clamp(v, 0.01, 11)); };
 const reachOf = (w, h) => Math.min(1.2, 0.25 + Math.max(w, h) / 2);
 /** src/paint/place.js's place for a design held before the car, with no car needed for it. */
@@ -44,10 +47,10 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
 
   // ---- what is going on ----
   let P = null, worker = null, asks = new Map(), askId = 0, open = false, entering = null, S = null, stash = null, raf = 0, going = null;
-  const fresh = () => ({ car: null, from: '', takes: null, parts: [], pictures: [], state: { layers: [], base: null, parts: {}, undo: false, redo: false, dirty: false }, tool: null, held: null, sel: null, part: null, look: null, over: null, mouse: null, hit: null, far: 9, col: COLOURS[0], brushCol: COLOURS[4], brush: N.brush.size, brushMirror: false, size: N.design.size, flat: false, text: 'SPEED', number: '7', saved: null, saving: null, words: '', busy: 0 });
+  const fresh = () => ({ car: null, from: '', takes: null, parts: [], pictures: [], state: { layers: [], base: null, parts: {}, undo: false, redo: false, dirty: false }, tool: null, held: null, sel: null, part: null, thing: null, over: null, mouse: null, hit: null, far: 9, col: COLOURS[0], brushCol: COLOURS[4], brush: N.brush.size, brushMirror: false, size: N.design.size, flat: false, text: 'SPEED', number: '7', saved: null, saving: null, words: '', busy: 0 });
   const sayIt = (t) => { say.textContent = t || ''; };
   const failed = (e) => { const m = String((e && e.message) || e); log(`paint: ${e && e.stack ? e.stack : e}`); sayIt(m); };
-  const sel = () => S.state.layers.find((l) => l.id === S.sel) || null, specOf = (l) => l && l.data, partOf = (k) => S.parts.find((p) => p.key === k) || null, body = () => S.parts.find((p) => p.body) || null, keysOf = (p, look = null) => (p ? p.looks.filter((l) => !look || l.key === look).map((l) => l.key) : []);
+  const sel = () => S.state.layers.find((l) => l.id === S.sel) || null, specOf = (l) => l && l.data, partOf = (k) => S.parts.find((p) => p.key === k) || null, body = () => S.parts.find((p) => p.body) || null, looksOf = (p, thing = null) => (thing && thingsOf(p).find((t) => t.key === thing) || p).looks;
 
   // ---- the worker, and what it says to the card ----
   function begin() {
@@ -105,23 +108,29 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   const spotOf = (d) => add(P.view().eye, d, S.far);
   async function aim() {
     if (aiming || !P || S.takes === null) return; aiming = true; const m = S.mouse, h = S.held;
-    try { const v = P.view(), [w, hh] = h ? shapeOf(h.spec, h.size) : [0, 0], r = await run('aim', [v.eye, P.ray(m.x, m.y), h && h.flat ? { view: v, lie: { w, h: hh, turn: h.turn } } : {}]); if (!open) return;
-      S.hit = r.hit; S.hitAt = m; if (r.hit) S.far = r.hit.far; if (S.held === h && h) h.lie = r.placement; pointed(); } catch (e) { failed(e); } finally { aiming = false; if (S.mouse !== m && S.mouse) aim(); }
+    try { const v = P.view(), [w, hh] = h ? shapeOf(h.spec, h.size) : [0, 0], dir = P.ray(m.x, m.y), r = await run('aim', [v.eye, dir, h && h.flat ? { view: v, lie: { w, h: hh, turn: h.turn } } : {}]), at = S.tool === 'parts' && r.hit ? await through(r.hit, dir) : r.hit; if (!open) return;
+      S.hit = at; S.hitAt = m; if (r.hit) S.far = r.hit.far; if (S.held === h && h) h.lie = r.placement; pointed(); } catch (e) { failed(e); } finally { aiming = false; if (S.mouse !== m && S.mouse) aim(); }
   }
+  /** What is seen through a clear pane is what is pointed at: the steering wheel behind the windshield. Where nothing of the cockpit lies behind it, the pane itself. */
+  async function through(pane, dir) { for (let n = 0, h = pane; n < 4 && h && P && P.clear(h.look); n++) { h = await run('hit', [add(h.at, dir, 0.01), dir]); if (h && INSIDE.has(h.part) && !P.clear(h.look)) return h; } return pane; }
   function pointed() {   // what the last answer means
     const h = S.hit, turning = press && press.slip, over = S.held && h && (h.paint || !S.held.flat); pane.style.cursor = turning ? 'grabbing' : over ? 'none' : S.held ? 'not-allowed' : S.tool === 'brush' && h && h.paint ? 'none' : S.tool === 'parts' && h && h.part ? 'pointer' : 'grab';
     lit(turning);
     if (S.held && !turning) sayIt(over ? 'Click to put it there. Wheel: size. Shift and wheel: turn.' : h ? 'Not here: this part has no layout. Any of the painted body will do.' : 'Point at the car.');
   }
-  /** What a click would take lights up, on the car and in the list, and its word stands beside the pointer. Under the pointer lies a part whole; in the part that is chosen, one look of it. */
+  /** What of the car a hit is: its part, and the thing in it where the part has several. */
+  const thingAt = (h) => { const p = partOf(h && h.part), things = p ? thingsOf(p) : [], t = things.length > 1 ? things.find((q) => q.looks.some((l) => l.key === h.look)) : null; return { p, thing: t ? t.key : null }; };
+  const wordsOf = (p, thing) => { const t = thing && thingsOf(p).find((q) => q.key === thing); return t && t.word !== p.word ? [t.word, p.word] : [p.word]; };
+  const named = (e, w) => { e.replaceChildren(w[0], ...w.slice(1).map((x) => el('small', { textContent: x }))); return e; };
+  /** What a click would take lights up, on the car and in the list, and its word stands beside the pointer. */
   function lit(turning) {
-    const on = S.tool === 'parts' && P && !turning && S.saving === null, h = on && !S.over && S.mouse ? S.hit : null, p = on ? partOf(S.over ? S.over.part : h && h.part) : null, look = S.over ? S.over.look : p && p.key === S.part && p.looks.length > 1 ? h.look : null;
-    if (P) P.glow(p && (S.over || p.key !== S.part || (look && look !== S.look)) ? keysOf(p, look) : []);
-    for (const b of words.children) b.classList.toggle('lit', !!p && b.dataset.k === p.key); for (const b of strip.querySelectorAll('[data-look]')) b.classList.toggle('lit', !!look && b.dataset.look === look);
-    tip.hidden = !(p && h); if (!tip.hidden) { tip.textContent = p.word + (takers(look ? p.looks.filter((l) => l.key === look) : p.looks).length ? '' : ': takes no colour'); tip.style.translate = `${Math.round(S.mouse.x + 16)}px ${Math.round(S.mouse.y + 18)}px`; }
+    const on = S.tool === 'parts' && P && !turning && S.saving === null, h = on && !S.over && S.mouse ? S.hit : null, { p, thing } = !on ? { p: null, thing: null } : S.over ? { p: partOf(S.over.part), thing: S.over.thing } : thingAt(h);
+    if (P) P.glow(p && (S.over || p.key !== S.part || thing !== S.thing) ? looksOf(p, thing).map((l) => l.key) : []);
+    const shows = p && thing && p.key === S.part ? thing : null; for (const b of words.children) b.classList.toggle('lit', !!p && b.dataset.k === p.key && (b.dataset.t || null) === shows);
+    tip.hidden = !(p && h); if (!tip.hidden) { named(tip, wordsOf(p, thing)); if (!takers(looksOf(p, thing)).length) tip.append(el('small', { textContent: 'takes no colour' })); tip.style.translate = `${Math.round(S.mouse.x + 16)}px ${Math.round(S.mouse.y + 18)}px`; }
   }
-  const over = (b, part, look = null) => { const mine = { part, look }; b.onpointerenter = b.onfocus = () => { S.over = mine; lit(); }; b.onpointerleave = b.onblur = () => { if (S.over && S.over.part === part && S.over.look === look) { S.over = null; lit(); } }; return b; };
-  function choose(part, look = null) { S.part = part; S.look = look; refresh(); lit(); }
+  const over = (b, part, thing = null) => { const mine = { part, thing }; b.onpointerenter = b.onfocus = () => { S.over = mine; lit(); }; b.onpointerleave = b.onblur = () => { if (S.over && S.over.part === part && S.over.thing === thing) { S.over = null; lit(); } }; return b; };
+  function choose(part, thing = null) { S.part = part; S.thing = thing; refresh(); lit(); }
   const canvases = new Map();
   /** A design's picture, drawn once for each look of it. */
   function canvasOf(spec) { const key = [spec.kind, spec.design, spec.text, spec.colour, spec.src].join('|'); let c = canvases.get(key); if (!c) { c = D.drawLayer(spec, el('canvas', { width: D.SIDE, height: D.SIDE })); canvases.set(key, c); if (canvases.size > 24) canvases.delete(canvases.keys().next().value); } return [c, key]; }
@@ -179,7 +188,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
     P.nearer(up); }, { passive: false });
   async function click(p) {
     S.mouse = { x: p[0], y: p[1] }; if (S.takes === null) return; while (aiming) await frames(); await aim();
-    if (S.held) { if (S.hit && (S.hit.paint || !S.held.flat)) await drop(); return; } if (S.tool === 'parts') { const h = S.hit, p = partOf(h && h.part); return choose(p && p.key, p && p.key === S.part && p.looks.length > 1 ? h.look : null); } if (S.tool !== 'brush') await pick(p);
+    if (S.held) { if (S.hit && (S.hit.paint || !S.held.flat)) await drop(); return; } if (S.tool === 'parts') { const { p, thing } = thingAt(S.hit); return choose(p && p.key, thing); } if (S.tool !== 'brush') await pick(p);
   }
   async function pick(p) { const id = S.takes ? await run('pick', [P.view().eye, P.ray(...p)]) : null; S.sel = id; if (id) S.tool = null; refresh(); if (id) sayIt('Pull its frame to move it. Its corners size, turn, mirror and remove it.'); }
 
@@ -218,7 +227,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
 
   // ---- the tools, the strip under the car, the layers ----
   function tool(t) {
-    if (S.saving !== null) return; S.held = null; S.sel = null; S.part = S.look = S.over = null; S.tool = S.tool === t ? null : t; lit(); sayIt(HINT[S.tool] || '');
+    if (S.saving !== null) return; S.held = null; S.sel = null; S.part = S.thing = S.over = null; S.tool = S.tool === t ? null : t; lit(); sayIt(HINT[S.tool] || '');
     if (S.tool === 'text') hold({ kind: 'text', design: 'slant', text: S.text }); else if (S.tool === 'number') hold({ kind: 'number', design: 'roundel', text: S.number }, { size: N.design.number }); else refresh(); if (S.tool === 'brush' && P) glassReady();
   }
   const row = (...k) => el('div', { className: 'pt-row' }, ...k), label = (t) => el('span', { className: 'lab', textContent: t });
@@ -230,8 +239,8 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   let stripWas = '', stripFor = '';
   function stripNow(force) {
     const l = sel(), d = specOf(l), h = S.held, words = l ? d : h && READS[h.spec.kind] && h.spec.kind !== 'picture' ? h.spec : null, kids = [], first = () => (S.mouse ? (S.mouse = { ...S.mouse }) : 0), whole = body() ? body().looks.filter((l) => l.shines).map((l) => l.key) : [], finishOf = (keys) => { const f = keys.map((k) => (S.state.parts[k] || {}).finish || null); return f.length && f.every((x) => x === f[0]) ? f[0] : null; };
-    const now = JSON.stringify([S.takes, S.tool, S.sel, S.part, S.look, h && [h.spec.kind, h.spec.design, h.spec.colour, h.flat], d && [d.design, d.colour, d.mirror, d.placement && d.placement.flat], S.state.base, S.state.parts, S.col, S.brushCol, S.brush, S.brushMirror]); if (!force && now === stripWas) return; stripWas = now;
-    if (strip.contains(doc.activeElement) && /^(INPUT|SELECT)$/.test(doc.activeElement.tagName) && doc.activeElement.type !== 'button' && stripFor === [S.tool, S.sel, S.part, S.look].join()) return;   // he is at a field of it: it stays under his hand
+    const now = JSON.stringify([S.takes, S.tool, S.sel, S.part, S.thing, h && [h.spec.kind, h.spec.design, h.spec.colour, h.flat], d && [d.design, d.colour, d.mirror, d.placement && d.placement.flat], S.state.base, S.state.parts, S.col, S.brushCol, S.brush, S.brushMirror]); if (!force && now === stripWas) return; stripWas = now;
+    if (strip.contains(doc.activeElement) && /^(INPUT|SELECT)$/.test(doc.activeElement.tagName) && doc.activeElement.type !== 'button' && stripFor === [S.tool, S.sel, S.part, S.thing].join()) return;   // he is at a field of it: it stays under his hand
     if (words && (words.kind === 'text' || words.kind === 'number')) {
       const i = el('input', { type: 'text', id: 'pt-words', value: words.text, maxLength: words.kind === 'number' ? 3 : 24 }), key = `words ${Math.random()}`; i.setAttribute('aria-label', WORD[words.kind]);
       i.oninput = () => { const t = i.value.toUpperCase(); if (l) wish('words', () => again({ text: t }, key)); else { h.spec = { ...h.spec, text: t }; S[words.kind] = t; first(); } }; kids.push(i, choice('style', words.kind === 'text' ? D.LETTERS : D.NUMBERS, words.design, (v) => { if (l) return again({ design: v }); h.spec = { ...h.spec, design: v }; first(); return refresh(); }, 'pt-style'));
@@ -246,22 +255,28 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
     else if (S.tool === 'picture') kids.push(button('Choose a picture…', null, () => file.click(), 'pt-file'));
     else if (S.tool === 'parts' && partOf(S.part)) kids.push(...partStrip(partOf(S.part), finishOf));
     if (S.takes === false && !(S.tool === 'parts' && S.part) && S.tool !== 'colour') kids.unshift(el('p', { className: 'pt-no', id: 'pt-no-layout', textContent: "This car's maker gave its body no layout, so a design cannot lie on it. Colour and finish can, part by part: click one." }));
-    const forWhat = [S.tool, S.sel, S.part, S.look].join(), fresh1 = forWhat !== stripFor; stripFor = forWhat; strip.replaceChildren(...kids); if (fresh1 && kids.length) { strip.classList.remove('in'); void strip.offsetWidth; strip.classList.add('in'); }
+    const forWhat = [S.tool, S.sel, S.part, S.thing].join(), fresh1 = forWhat !== stripFor; stripFor = forWhat; strip.replaceChildren(...kids); if (fresh1 && kids.length) { strip.classList.remove('in'); void strip.offsetWidth; strip.classList.add('in'); }
     if (h && fresh1) { const i = strip.querySelector('#pt-words'); if (i) { i.focus(); i.select(); } }
   }
-  /** The chosen part: its word, its looks where it has several, and what can be done to it or to the one look taken out of it. */
+  /** What is chosen, a thing or a whole part: its word, and what can be done to it. The whole body's colour is the car's own, as under Colour. */
   function partStrip(p, finishOf) {
-    const mine = p.looks.filter((l) => !S.look || l.key === S.look), can = takers(mine), shine = mine.filter((l) => l.shines).map((l) => l.key), all = p.body && !S.look, now = can.map((l) => colourOf(p, l)), kids = [el('span', { className: 'disp pt-part', textContent: p.word })];
-    if (p.looks.length > 1) { const whole = button('All', !S.look, () => choose(p.key)); whole.id = 'pt-look-all';
-      kids.push(row(over(whole, p.key), ...p.looks.map((l, i) => { const c = colourOf(p, l) || l.tone, b = button(c || !l.takes ? '' : String(i + 1), S.look === l.key, () => choose(p.key, l.key)); b.className = `pt-btn pt-sw pt-look${l.takes ? '' : ' none'}`; b.dataset.look = l.key; b.title = l.takes ? 'this one alone' : 'takes no colour'; b.setAttribute('aria-label', `${p.word} ${i + 1} of ${p.looks.length}`); if (c || !l.takes) { const q = el('i'); if (c) q.style.background = c; b.append(q); } return over(b, p.key, l.key); }))); }
+    const mine = looksOf(p, S.thing), can = takers(mine), shine = mine.filter((l) => l.shines).map((l) => l.key), all = p.body && !S.thing, now = can.map((l) => colourOf(p, l)), kids = [named(el('span', { className: 'disp pt-part' }), wordsOf(p, S.thing))];
     const some = can.map((l) => l.key), put = (c, key) => wish('part', () => (all ? edit('base', c, key) : edit('part', some, { colour: c }, key)));
     kids.push(can.length ? colours(now.every((c) => c === now[0]) ? now[0] : null, put) : el('p', { className: 'pt-no', id: 'pt-no-colour', textContent: 'Takes no colour: its maker gave it no picture.' }));
     if (shine.length) kids.push(finishes(finishOf(shine), (k) => edit('part', shine, { finish: k }))); if (!can.length && !shine.length) return kids;
     return [...kids, button('As it was', null, async () => { if (all) await edit('base', null); await edit('part', mine.map((l) => l.key), { colour: null, finish: null }); }, 'pt-was')];
   }
   let wordsWas = '';
-  /** The parts the car has, by their words. */
-  function wordsNow() { const on = S.tool === 'parts' && S.takes !== null, key = JSON.stringify([on, S.part, on && S.parts.map((p) => p.key)]); if (key === wordsWas) return; wordsWas = key; words.hidden = !on; if (!on) return words.replaceChildren(); words.replaceChildren(...S.parts.map((p) => { const b = button(p.word, S.part === p.key, () => choose(S.part === p.key ? null : p.key)); b.dataset.k = p.key; return over(b, p.key); })); }
+  /** The parts the car has, by their words; under the one that is chosen its things, each with the colour it has. */
+  function wordsNow() {
+    const on = S.tool === 'parts' && S.takes !== null, key = JSON.stringify([on, S.part, S.thing, on && S.parts.map((p) => p.key), S.state.parts, S.state.base]); if (key === wordsWas) return; wordsWas = key; words.hidden = !on; if (!on) return words.replaceChildren();
+    const had = words.contains(doc.activeElement) ? doc.activeElement.dataset : null, rows = [];
+    for (const p of S.parts) {
+      const mine = S.part === p.key, things = thingsOf(p), b = button(p.word, mine && !S.thing, () => choose(mine && !S.thing ? null : p.key)); b.dataset.k = p.key; rows.push(over(b, p.key)); if (!mine || things.length < 2) continue;
+      for (const t of things) { const c = t.looks.map((l) => colourOf(p, l) || l.tone).find(Boolean), q = button('', S.thing === t.key, () => choose(p.key, t.key)), i = el('i'); if (c) i.style.background = c; q.classList.add('pt-thing'); q.classList.toggle('none', !takers(t.looks).length); q.append(i, t.word); q.dataset.k = p.key; q.dataset.t = t.key; rows.push(over(q, p.key, t.key)); }
+    }
+    words.replaceChildren(...rows); const again = had && rows.find((b) => b.dataset.k === had.k && b.dataset.t === had.t); if (again) again.focus();
+  }
   function copy() { const l = sel(); if (!l) return; const { placement: p, mirror, reads: _r, ...spec } = specOf(l), wide = D.wideOf(spec); hold(spec, { size: Math.min(N.design.max, p.w / Math.sqrt(wide)), mirror }); }
   function toolsNow() { layer.querySelector('#pt-tools').replaceChildren(...Object.keys(WORD).filter((t) => S.takes !== false || t === 'colour' || t === 'parts').map((t) => { const b = button('', S.tool === t, () => tool(t), `pt-t-${t}`); b.disabled = S.takes === null; b.innerHTML = `<svg viewBox="0 0 26 26" aria-hidden="true"><path fill-rule="evenodd" d="${ICON[t]}"/></svg>${WORD[t]}`; return b; })); }
   let layersWas = '';
@@ -305,7 +320,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   slab.onclick = leave; bar.querySelector('#pt-undo').onclick = () => undo('undo'); bar.querySelector('#pt-redo').onclick = () => undo('redo'); bar.querySelector('#pt-save').onclick = () => { save(); };
   win.addEventListener('keydown', (e) => {
     if (!open || doc.querySelector('.ask-veil')) return; const a = doc.activeElement, typing = a && a.tagName === 'INPUT' && a.type === 'text', c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(); if (c && k === 's') { e.preventDefault(); save(); return; } if (S.saving !== null) return;
-    if (k === 'escape') { e.preventDefault(); if (a && a !== doc.body) a.blur(); if (S.held) { S.held = null; S.tool = null; } else if (S.sel) S.sel = null; else if (S.tool) { S.tool = null; S.part = S.look = S.over = null; lit(); } else return void leave(); sayIt(''); return refresh(); }
+    if (k === 'escape') { e.preventDefault(); if (a && a !== doc.body) a.blur(); if (S.held) { S.held = null; S.tool = null; } else if (S.sel) S.sel = null; else if (S.tool) { S.tool = null; S.part = S.thing = S.over = null; lit(); } else return void leave(); sayIt(''); return refresh(); }
     if (typing) { if (k === 'enter') a.blur(); return; }
     if (c && k === 'z') { e.preventDefault(); undo(e.shiftKey ? 'redo' : 'undo'); } else if (c && k === 'y') { e.preventDefault(); undo('redo'); } else if (c && k === 'd') { e.preventDefault(); copy(); } else if (k === 'delete' || k === 'backspace') remove(); else if (k === 'm' && sel() && specOf(sel()).kind !== 'brush') again({ mirror: !specOf(sel()).mirror }).catch(failed);
     else if (k.startsWith('arrow') && sel() && specOf(sel()).placement && specOf(sel()).kind !== 'brush') { e.preventDefault(); const n = e.shiftKey ? 10 : 1, dx = n * ((k === 'arrowright') - (k === 'arrowleft')), dy = n * ((k === 'arrowdown') - (k === 'arrowup')); wish('nudge', async () => { const l = sel(), d = specOf(l), [x, y] = P.spot(d.placement.at), v = P.view(), r = await run('aim', [v.eye, P.ray(x + dx, y + dy), {}]); if (r.hit && r.hit.paint) await lay(d, await run('placed', [d.placement, 'moved', { view: v, hit: r.hit }]), { id: l.id, key: `nudge ${l.id}` }); }); }

@@ -153,6 +153,8 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
     tint(key, colour, { whole = false, full = 255 } = {}) { for (const m of worn(key)) { m.full = full / 255; if (!colour) m.tint.set(1, 1, 1, 0); else m.tint.set(...[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255), whole ? 1 : 2); } },
     /** A finish, or null for none: then as the car came in, or (own: its finishes are this skin's own, and he has taken this one off) as the model alone has it. */
     finish(key, kind, own = false) { for (const m of worn(key)) Object.assign(m, kind && FINISH[kind] ? FINISH[kind] : own ? m.plain : m.was); },
+    /** Is a look seen through, as glass is? */
+    clear: (key) => worn(key).some((m) => m.transparent),
     /** These looks alone lit up; none: nothing is. */
     glow(keys = []) { if (ghosts) for (const g of ghosts.children) g.visible = keys.includes(g.name); },
     /** The design in hand: its picture is a canvas, sent once for each `key`; `win` the part of it that is the design (0..1). */
