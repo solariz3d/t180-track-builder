@@ -153,7 +153,7 @@ const km = (m) => (m == null ? '–' : `${(m / 1000).toLocaleString('en', { maxi
 const minutesOf = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const fmt = (v) => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
 
-function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = null, active = null, world = null, backdrop = null } = {}) {
+function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = null, active = null, world = null, backdrop = null, ask = null } = {}) {
   if (!host || !host.ownerDocument) throw new Error('DRIVE_MOUNT: mount needs the Drive page\'s element');
   const doc = host.ownerDocument;
   const session = D().createDriveSession({ home, invoke, store, cmQuickDrive });
@@ -205,6 +205,20 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
     for (const r of list.children) { r.setAttribute('aria-selected', String(r.dataset.value === current)); r.onclick = () => { menu.open = false; head.focus(); pick(r.dataset.value); }; }
     if (menu.open) pictures(list);
   }
+  // a skin made in Paint has a Delete in its row; one that came with the car has none, and the native side refuses it too (src-tauri/src/skin.rs)
+  const shownCar = () => { const p = home.state.proto; return p ? [...home.state.protos, ...home.state.novices].find((c) => c.id === p.car) || null : home.car(); };
+  async function ownSkins() {
+    const car = shownCar(), root = home.state.scan.acRoot; if (!ask || !car || !root) return; const dir = `${root.replace(/[\\/]+$/, '')}\\content\\cars\\${car.id}`;
+    let mine; try { mine = new Set((await invoke('skin_kept', { car: dir })).filter((k) => k.there).map((k) => k.folder)); } catch (e) { console.error(`which skins were made in Paint was not read: ${(e && e.message) || e}`); return; }
+    const now = shownCar(); if (!now || now.id !== car.id) return;
+    for (const r of $('skin').querySelectorAll('.menu-row')) { if (!mine.has(r.dataset.value) || r.querySelector('.skin-delete')) continue; const skin = car.skins.find((s) => s.id === r.dataset.value), b = el('button', 'skin-delete', 'Delete'); b.type = 'button'; b.setAttribute('aria-label', `delete ${skin ? skin.name : r.dataset.value}`); b.onclick = (e) => { e.stopPropagation(); deleteSkin(car, dir, r.dataset.value, skin ? skin.name : r.dataset.value, b); }; r.append(b); }
+  }
+  async function deleteSkin(car, dir, id, name, button) {
+    const yes = await ask({ title: `Delete “${name}”?`, message: `It goes to the Recycle Bin, and ${car.name} loses it in Assetto Corsa too.`, cancelValue: 'no', buttons: [{ label: 'Cancel', value: 'no' }, { label: 'Delete', value: 'yes', kind: 'main' }] }); if (yes !== 'yes' || button.disabled) return;
+    button.disabled = true; let left;
+    try { left = await invoke('skin_delete', { car: dir, folder: id }); } catch (e) { button.disabled = false; await ask({ title: 'The skin was not deleted', message: String((e && e.message) || e), cancelValue: 'ok', buttons: [{ label: 'OK', value: 'ok' }] }); return; }
+    home.removeSkin(car.id, id); if ($('skin').querySelector('details').open) ownSkins(); if (left) await ask({ title: 'Deleted, with something left', message: left, cancelValue: 'ok', buttons: [{ label: 'OK', value: 'ok' }] });
+  }
   // one after another, so a car with thirty skins does not ask for thirty files at once; the list may have been filled anew meanwhile
   async function pictures(list) {
     if (list.dataset.read === list.dataset.key) return; const key = list.dataset.read = list.dataset.key;
@@ -250,6 +264,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   // the folds (the grid, the car and the rules, the wind) are the same drop-down: one open at a time, Escape and a press outside close it
   const picks = ['skin', 'layout', 'weather', 'trackState'].map((k) => $(k).querySelector('details'));
   for (const d of picks) d.addEventListener('toggle', () => { if (d.open) pictures(d.querySelector('.menu-rows')); });
+  $('skin').querySelector('details').addEventListener('toggle', (e) => { if (e.target.open) ownSkins(); });
   $('track-choose').addEventListener('toggle', () => { if ($('track-choose').open) pictures($('track-rows')); });
   const menus = [...picks, $('car-choose'), $('track-choose'), $('presets'), $('session-fold'), $('grid-fold'), $('rules-fold'), $('cond-fold'), $('wind-fold')];
   const listOf = (d) => (d.dataset.list ? $(d.dataset.list) : d.querySelector('.menu-rows'));   // a menu's own list, not that of a menu inside it

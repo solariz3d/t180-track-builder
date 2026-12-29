@@ -6,6 +6,7 @@
 //   skin_save  (a files body: dir = the car folder, folder = the new skin's name, from; files "skin/<name>" and one "kept/layers")
 //   skin_kept(car)             -> [{ folder, there }]: whose layers the app keeps, and whether that skin still stands in the car's folder
 //   skin_layers(car, folder)   -> those bytes
+//   skin_delete(car, folder)   -> what is left to say, or ''. Only a skin whose layers the app keeps, so one made here; its folder and its layers go to the Recycle Bin
 //
 // HOW IT GOES IN. Everything is written into <AC>/content/t180_half_saved/ first: the same drive as the cars, so that it can be moved in one step, and a place
 // neither the game nor the hub looks into. Then the layers go to <app data>/paint/<car>/<folder>.layers, and last the whole folder is moved into the car's
@@ -17,6 +18,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::replays::{plain, Os, RealOs};
 use crate::world::{ac_root, car_dir, car_kn5, cars_dir, not_remote, STICKERS};
 
 const HALF: &str = "t180_half_saved";
@@ -27,6 +29,9 @@ const OWN: &[&str] = &["ui_skin.json", "preview.jpg", "livery.png"];
 const KINDS: &[&str] = &["dds", "png", "jpg", "json", "ini"];
 /// One save at a time: two would clear each other's half.
 static ONE: Mutex<()> = Mutex::new(());
+/// The folders of the skins deleted since the start, in small letters. The hub's world still holds their pictures under that name, so no new skin takes it before the next start.
+static GONE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+fn gone() -> std::sync::MutexGuard<'static, Vec<PathBuf>> { GONE.lock().unwrap_or_else(|e| e.into_inner()) }
 
 /// How a file gets its bytes: the disk, or a test's disk that fails.
 type Write<'a> = &'a mut dyn FnMut(&Path, &[u8]) -> io::Result<()>;
@@ -125,6 +130,7 @@ pub fn look(root: &Path, data: &Path, car: &Path, from: &str) -> Result<Look, St
     clear(&car.half);
     let mut taken: Vec<String> = fs::read_dir(&car.skins).map_err(|e| format!("{}: {e}", car.skins.display()))?.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     taken.extend(kept_names(&car));
+    taken.extend(gone().iter().filter(|p| p.parent() == Some(&car.skins)).filter_map(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_string)));
     taken.sort(); taken.dedup();
     let along = if from.is_empty() { Vec::new() } else { comes_along(&skin_dir(&car, from)?)? };
     let ini = match along.iter().find(|f| f.0.eq_ignore_ascii_case("ext_config.ini")) {
@@ -204,6 +210,22 @@ pub fn layers(root: &Path, data: &Path, car: &Path, folder: &str) -> Result<Vec<
     fs::read(&p).map_err(|e| format!("the layers of {folder} do not read: {e}"))
 }
 
+/// A skin made here into the Recycle Bin, then its layers. A skin that came with the car, or from anybody else, has no layers here and is refused.
+/// Ok holds what the player has to know, or nothing.
+pub fn delete(root: &Path, data: &Path, car: &Path, folder: &str, os: &dyn Os) -> Result<String, String> {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    if !valid_skin(folder) { return Err(format!("{folder:?} is not a name for a skin's folder")); }
+    let car = car_of(root, data, car)?;
+    let layers = car.kept.join(format!("{folder}.{LAYERS_EXT}"));
+    if !layers.is_file() { return Err(format!("refused: the skin {folder} was not made in Paint")); }
+    let dir = skin_dir(&car, folder)?;
+    if dir.file_name().and_then(|n| n.to_str()) != Some(folder) { return Err(format!("refused: {folder:?} is not that skin's own name")); }
+    os.recycle(&plain(&dir))?;
+    if fs::symlink_metadata(&dir).is_ok() { return Err(format!("{} is still there: it was not moved to the Recycle Bin", plain(&dir).display())); }
+    gone().push(dir);
+    Ok(match os.recycle(&plain(&layers)) { Ok(()) => String::new(), Err(e) => format!("The skin is in the Recycle Bin. What Paint kept of it stayed behind: {e}") })
+}
+
 /// Off the page's thread: a skin is tens of megabytes.
 async fn aside<T: Send + 'static>(app: tauri::AppHandle, work: impl FnOnce(PathBuf, PathBuf) -> Result<T, String> + Send + 'static) -> Result<T, String> {
     let (root, data) = (ac_root(&app)?, crate::data_dir(&app)?);
@@ -222,6 +244,8 @@ pub async fn skin_save(app: tauri::AppHandle, staged: tauri::State<'_, crate::St
 pub async fn skin_kept(app: tauri::AppHandle, car: String) -> Result<Vec<Kept>, String> { aside(app, move |root, data| kept(&root, &data, Path::new(&car))).await }
 #[tauri::command]
 pub async fn skin_layers(app: tauri::AppHandle, car: String, folder: String) -> Result<tauri::ipc::Response, String> { aside(app, move |root, data| layers(&root, &data, Path::new(&car), &folder)).await.map(tauri::ipc::Response::new) }
+#[tauri::command]
+pub async fn skin_delete(app: tauri::AppHandle, car: String, folder: String) -> Result<String, String> { aside(app, move |root, data| delete(&root, &data, Path::new(&car), &folder, &RealOs)).await }
 
 #[cfg(test)]
 mod tests {
@@ -265,6 +289,36 @@ mod tests {
         assert!(!s.ac.join("content").join(HALF).exists());
         assert_eq!(kept(&s.ac, &s.data, &s.car).unwrap(), [Kept { folder: "red".into(), there: false }]);
         assert!(go(&s, "red", "", &new_skin(), &mut to_disk).unwrap_err().contains("already"), "layers whose skin was deleted are his too");
+    }
+
+    /// A Recycle Bin of the test's own: what goes in is moved beside, or stays where it is and is refused.
+    struct Bin { to: PathBuf, refuses: Option<&'static str> }
+    impl Os for Bin {
+        fn recycle(&self, f: &Path) -> Result<(), String> { if self.refuses.is_some_and(|r| f.to_string_lossy().ends_with(r)) { return Err("held".into()); } fs::create_dir_all(&self.to).unwrap(); fs::rename(f, self.to.join(f.file_name().unwrap())).map_err(|e| e.to_string()) }
+        fn reveal(&self, _: &Path) -> Result<(), String> { unreachable!() }
+        fn play(&self, _: &Path, _: &Path) -> Result<(), String> { unreachable!() }
+    }
+
+    #[test]
+    fn a_skin_made_here_goes_to_the_bin_with_its_layers_and_any_other_is_refused() {
+        let s = stand("delete"); let bin = Bin { to: s.d.join("bin"), refuses: None }; let before = all(&s.car);
+        go(&s, "red", "plain", &new_skin(), &mut to_disk).unwrap(); go(&s, "blue", "plain", &new_skin(), &mut to_disk).unwrap();
+        for n in ["plain", "nowhere", "", "..", "../plain", "a/b", "RED", "con"] { assert!(delete(&s.ac, &s.data, &s.car, n, &bin).is_err(), "{n:?}"); }
+        assert!(!bin.to.exists(), "a refused one moves nothing");
+        for n in ["red", "blue"] { assert_eq!(delete(&s.ac, &s.data, &s.car, n, &bin).unwrap(), ""); }
+        assert_eq!(all(&s.car), before, "the car's own skin is as it was");
+        assert!(kept(&s.ac, &s.data, &s.car).unwrap().is_empty());
+        assert_eq!((fs::read(bin.to.join("red").join("body.dds")).unwrap(), fs::read(bin.to.join("red.layers")).unwrap()), (b"new body".to_vec(), b"LAYERS".to_vec()));
+        assert!(look(&s.ac, &s.data, &s.car, "").unwrap().taken.contains(&"red".to_string()), "its name waits for the next start");
+    }
+
+    #[test]
+    fn a_skin_the_bin_does_not_take_stays_whole_and_layers_left_behind_are_said() {
+        let s = stand("held"); go(&s, "red", "", &new_skin(), &mut to_disk).unwrap(); let before = all(&s.d);
+        assert_eq!(delete(&s.ac, &s.data, &s.car, "red", &Bin { to: s.d.join("bin"), refuses: Some("red") }).unwrap_err(), "held");
+        assert_eq!(all(&s.d), before);
+        assert!(delete(&s.ac, &s.data, &s.car, "red", &Bin { to: s.d.join("bin"), refuses: Some(".layers") }).unwrap().contains("stayed behind"));
+        assert!(!s.car.join("skins").join("red").exists());
     }
 
     #[test]

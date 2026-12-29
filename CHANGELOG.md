@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **A skin made in Paint can be deleted**, in the car's list of skins. It asks first; the skin and what Paint kept of it go to the Recycle Bin. A skin that came with the car, or from anybody else, has no Delete and is never touched.
+  Until now one had to find the folder in Assetto Corsa by hand, and its name stayed taken.
 - **The map can keep only what is near on the graphics card in Assetto Corsa** (`tools/world-stream.cjs`; `tools/world-make.cjs --near <m>`, off by itself). All of its 5 GB of shapes lay there, wherever one drove. Now the near pieces can come and go with the driver, by the Shaders Patch's own streaming;
   what a script, a lamp or the wheels need stays, and so do the far versions. Seen in the game for the rock and stones beside the roads; the land itself has not been seen to come and go yet, which is why it is off. To undo it, give the two `.before-stream` files their names back.
 - **Graphics lie on a car as stickers of their own**, on any car, with a finish each: several can be merged into one row, taken apart again, put in order or made one picture, and each step is one step back. A saved skin takes them into the game as a small model beside it (`t180_stickers.kn5`; needs the Shaders Patch).

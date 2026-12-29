@@ -263,6 +263,12 @@ test('the Drive mode\'s files load only the app\'s own scripts and name no nativ
   const dir = path.join(__dirname, '..', 'home', 'drive');
   const js = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   const cmds = new Set([...js.matchAll(/invoke\(\s*'([a-z_]+)'/g)].map((m) => m[1]));
-  assert.deepEqual([...cmds].sort(), ['home_stats', 'race_look', 'settings_cm_values']);
+  assert.deepEqual([...cmds].sort(), ['home_stats', 'race_look', 'settings_cm_values', 'skin_delete', 'skin_kept']);   // (a skin made in Paint is deleted from the car's list)
   assert.ok(!/require\(|import\s/.test(js.replace(/\/\/[^\n]*/g, '')), 'no module system in the page\'s scripts');
+});
+
+test('a skin that is deleted leaves its car\'s list, and the chosen one gives way to the first', async () => {
+  const { home } = await setup(); home.selectCar('t180_a'); home.selectSkin('blue');
+  home.removeSkin('t180_b', 'blue'); assert.equal(home.state.choice.skin, 'blue', 'another car\'s');
+  home.removeSkin('t180_a', 'blue'); assert.deepEqual(home.car().skins.map((s) => s.id), ['red']); assert.equal(home.state.choice.skin, 'red');
 });

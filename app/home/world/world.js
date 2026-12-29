@@ -769,6 +769,7 @@ class T180World extends HTMLElement {
       if (k < 0) { startTo = null; sayProtos(); if (isAway() && (i < 0 || i === chosen)) go(chosen); }   // (another car of the ring: straight to that one, below)
       else if (!was || was.car !== p.car || !isAway()) this.toProto(k); };
     this._cleanup.push(home.subscribe((st) => {   // (a rescan that finds other cars leaves the ring as it opened: it is rebuilt when the hub reopens)
+      for (const c of st.cars) for (const now of [c, c.active]) { const i = now ? slotOf(now.id) : -1, v = i >= 0 ? variantIn(i, now.id) : null; if (v && v.id === now.id) v.skins = now.skins.map((s) => s.id); }   // a car the glide passes wears the first skin of its list: never one that was deleted
       const i = st.choice.car ? slotOf(st.choice.car) : -1; followProto(st, i);
       // L361: the chosen slot wears the version picked, worn at once (in its full pictures) whether or not a glide to it starts with it
       const sl = i >= 0 ? slots[i] : null, v = sl ? variantIn(i, st.choice.car) : null;

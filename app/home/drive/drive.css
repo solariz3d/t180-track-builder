@@ -138,6 +138,7 @@ body[data-tab="drive"] #stage { grid-column: 1 / -1; }
 .dm .pick summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dm .pick .more-menu { left: 0; right: auto; min-width: 200px; }
 .dm .pick .menu-row { display: flex; gap: 10px; align-items: center; flex: none; }
+.dm .pick .skin-delete { flex: none; margin-left: auto; }
 .dm .pick-on { flex: none; width: 1em; visibility: hidden; }
 .dm [aria-selected="true"] > .pick-on { visibility: visible; }
 .dm .pick .menu-row img { width: 96px; height: 54px; object-fit: cover; border-radius: var(--r1); background: var(--raise); }

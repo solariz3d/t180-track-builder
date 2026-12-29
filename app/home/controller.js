@@ -28,6 +28,7 @@
 //   home.selectProto(id)       a proto to be driven instead, by its id, or null for none again; home.selectProtoSkin(id). choice stays the T-180s' own, and picking one there
 //                              (selectCar) ends it. driven() is the car and skin a race takes: { car, skin }
 //   home.addSkin(carId, skin)  a skin just saved, { id, name }, into its car's own list, once, without a new scan; it is not chosen by that
+//   home.removeSkin(carId, id) a skin just deleted, out of that list; where it was the chosen one, the car's first is
 //   home.stepCar(side)         'left' or 'right': the car standing on that side of the chosen one on screen, round at both ends (L342); it goes car to car,
 //                              each in the version last picked for it this session (Normal until one is), never through the active versions (L361)
 //   home.findCar(id)           any installed car by its id, a car's active version too (L361), or null
@@ -325,6 +326,11 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     if (!str(id)) return state; const put = (c) => (!c ? c : c.id === carId && !c.skins.some((s) => s.id === id) ? { ...c, skins: [...c.skins, { id, name: str(name) || id, preview: null, previewPath: null }] } : c.active && c.active.id === carId ? { ...c, active: put(c.active) } : c);
     return set({ cars: state.cars.map(put), protos: state.protos.map(put), novices: state.novices.map(put) }, false);
   }
+  function removeSkin(carId, id) {
+    let first = null; const put = (c) => { if (!c) return c; if (c.id !== carId) return c.active && c.active.id === carId ? { ...c, active: put(c.active) } : c; const skins = c.skins.filter((s) => s.id !== id); first = skins[0] ? skins[0].id : null; return { ...c, skins }; };
+    const lists = { cars: state.cars.map(put), protos: state.protos.map(put), novices: state.novices.map(put) }, p = state.proto;
+    return set({ ...lists, ...(state.choice.car === carId && state.choice.skin === id ? { choice: { ...state.choice, skin: first } } : {}), ...(p && p.car === carId && p.skin === id ? { proto: { ...p, skin: first } } : {}) });
+  }
   // THE FIRST TRACK SHOWN (addendum 9, P's live run): a builder export's preview.png is a flat backdrop (src/export/trackfiles.js previewPng: CM
   // lays outline.png over it), so a hub that opens on the first track by name may open on a blank panel. When the track was picked by default
   // (nothing saved, or the saved one gone), this moves to the first track, in the list's order, whose picture shown() says is real; with none,
@@ -530,7 +536,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   return {
     get state() { return state; },
     subscribe(fn) { if (typeof fn !== 'function') throw new Error('HOME_SUBSCRIBE: needs a function'); subs.add(fn); return () => subs.delete(fn); },
-    scan, media, selectCar, selectProto, selectProtoSkin, driven, stepCar, selectSkin, addSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setWind, setHeat, setAir, setMusic, readTunes, pickTunes, playTunes, stopTunes, nextTune, tuneFailed, song, setWorld, worlds,
+    scan, media, selectCar, selectProto, selectProtoSkin, driven, stepCar, selectSkin, addSkin, removeSkin, selectTrack, selectLayout, setMode, setTime, setAi, setLaps, setMinutes, setAiLevel, setWeather, setFx, setSound, setWind, setHeat, setAir, setMusic, readTunes, pickTunes, playTunes, stopTunes, nextTune, tuneFailed, song, setWorld, worlds,
     blocked, spec, drive, poll, stopWaiting, setCmPath, welcomed, carView, trackView, trackLabel, grid, image, imageError, preferShownTrack,
     car: () => car(), track: () => track(), layout, aiMax,
     findCar: (id) => car(id), carEntry: (id = state.choice.car) => entryOf(id), shownVariant,
