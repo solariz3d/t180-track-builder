@@ -104,8 +104,9 @@ function ruleOf(folder) {
   }
   const stream = files.filter((f) => !kept.has(f.file)), count = (l) => ({ sum: l.reduce((n, f) => n + f.worn.size, 0), names: new Set(l.flatMap((f) => [...f.worn])).size }), materials = count(stream);
   // over MOST: what brings the fewest bytes for each of its materials goes out first
-  const small = []; let left = materials.sum; for (const f of [...stream].sort((a, b) => a.points / a.worn.size - b.points / b.worn.size)) { if (left <= MOST) break; small.push(f.file); left -= f.worn.size; }
-  return { files, stream: stream.map((f) => f.file), not: files.filter((f) => kept.has(f.file)).map((f) => kept.get(f.file)), again, materials, small, left };
+  const small = []; let left = materials.sum; for (const f of [...stream].sort((a, b) => a.points / a.worn.size - b.points / b.worn.size)) { if (left <= MOST) break; small.push(f); left -= f.worn.size; }
+  for (const f of [...small].sort((a, b) => b.points - a.points)) if (left + f.worn.size <= MOST) { small.splice(small.indexOf(f), 1); left += f.worn.size; }   // and what fits after all comes back
+  return { files, stream: stream.map((f) => f.file), not: files.filter((f) => kept.has(f.file)).map((f) => kept.get(f.file)), again, materials, small: small.map((f) => f.file), left };
 }
 
 // ---- the lines ----

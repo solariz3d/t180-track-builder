@@ -207,7 +207,6 @@ async function small(folder, say = console.log) {
 }
 
 // ---- the lighter twin ----
-const STREAM = (files) => `[KN5_STREAMING_...]\r\nFILES = ${files.join(', ')}\r\nMESHES = ?\r\nLAYOUT_SPECIFIC = 0\r\nINCLUDE_PHYSICS_MESHES = 0\r\n`;
 // the boxes worth having for what lies written: every mesh by its own two corners, seen from a driver's height at a point in every EYES metres of each paved and dirt road
 const EYES = 700, ROADS_IN = 'roads.kn5';
 async function boxesFor(from) {
@@ -219,12 +218,7 @@ async function boxesFor(from) {
 function* cornersOf(land) { const n = (land.TILE_N + 1) ** 2; for (const t of land.tiles) { const P = land.meshOf(t).position; for (let i = 0; i < n; i++) yield [P[3 * i] + t.x0, P[3 * i + 1], P[3 * i + 2] + t.z0]; } }
 const modelsOf = (dir) => [...fs.readFileSync(path.join(dir, 'models.ini'), 'utf8').matchAll(/^FILE=(.+?)\s*$/gm)].map((m) => m[1]);
 function lighter(from, out, boxes) {
-  const own = path.basename(path.resolve(from)), name = path.basename(path.resolve(out)); if (fs.existsSync(out)) throw new Error(`world-ac: ${out} is there already`); const models = modelsOf(from);
-  const walk = (d) => fs.readdirSync(path.join(from, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])); if (!models.length) throw new Error(`world-ac: ${from} lists no models`);
-  for (const f of walk('')) { const to = path.join(out, f === `${own}.vao-patch` ? `${name}.vao-patch` : f); fs.mkdirSync(path.dirname(to), { recursive: true }); if (/\.ini$/.test(f)) fs.copyFileSync(path.join(from, f), to); else fs.linkSync(path.join(from, f), to); }
-  const LAY = require('../src/export/fxlay.js'), spares = LAY.sparesOf(from); if (fs.existsSync(spares)) for (const n of fs.readdirSync(spares)) { fs.mkdirSync(LAY.sparesOf(out), { recursive: true }); fs.linkSync(path.join(spares, n), path.join(LAY.sparesOf(out), n)); }   // the twin has spares of its own, or the first one's would be taken for it
-  // what is hit is loaded whole either way, so its file is not among those that are streamed
-  const ini = path.join(out, 'extension/ext_config.ini'); fs.writeFileSync(ini, [fs.readFileSync(ini, 'utf8').trimEnd(), STREAM(models.filter((f) => f !== 'ground.kn5')), HIDE.blockersIni(boxes)].join('\r\n\r\n')); console.log(`${out}: ${models.length} models, the same files; ${models.length - 1} of them streamed, ${boxes.length} boxes`);
+  const { rule, files } = require('../src/export/worldstream.js').twin(from, out), ini = path.join(out, 'extension/ext_config.ini'); fs.writeFileSync(ini, [fs.readFileSync(ini, 'utf8').trimEnd(), HIDE.blockersIni(boxes)].join('\r\n\r\n')); console.log(`${out}: ${rule.files.length} models, the same files; ${files.length} of them streamed, ${boxes.length} boxes`);
 }
 
 // what is drawn from a spot, of all that the files hold: a mesh is there between its two distances, measured to the middle the file gives it, and in view as soon as any of its
