@@ -140,13 +140,14 @@ pub fn page_died(dir: &Path) {
 /// The program's one window, with this start's switches. The browser takes one set of switches at a time for its folder: beside another window of the program that
 /// has the other set it refuses to open at all, so then the other set is the right one, and is taken.
 pub fn open_window(app: &tauri::AppHandle, dir: &Path) -> Result<tauri::WebviewWindow, Box<dyn std::error::Error>> {
-    let conf = app.config().app.windows.iter().find(|w| w.label == "main").ok_or("tauri.conf.json names no window \"main\"")?.clone();
+    let mut conf = app.config().app.windows.iter().find(|w| w.label == "main").ok_or("tauri.conf.json names no window \"main\"")?.clone();
     // a program that could not open starts itself once more, told which set to take: within one program the window's name is taken by the first try
     let told = std::env::var(TOLD).ok(); std::env::remove_var(TOLD);
     let (retried, old) = retry_of(std::env::var(AGAIN).ok().as_deref()); std::env::remove_var(AGAIN);
     RETRIED.store(retried, Ordering::SeqCst);
     let (back, place) = (std::env::var(BACK).ok(), std::env::var(PLACE).ok()); std::env::remove_var(BACK); std::env::remove_var(PLACE);
     OLD_WINDOW.store(place.as_deref().and_then(|p| p.parse().ok()).unwrap_or(0), Ordering::SeqCst);
+    if OLD_WINDOW.load(Ordering::SeqCst) != 0 { conf.maximized = false; }   // one made full size can be put nowhere; the page makes it so where the old one was (stand_in_place)
     if old != 0 { match ended(old, GONE_MS) { Ok(true) => {} Ok(false) => say(dir, "the browser without a graphics card is still there, as beside another window of the program"), Err(_) => {} } }   // (an error: it has ended already)
     let mine = match told.as_deref() {
         Some(t) => State { large: t == "large", waiting: false, ..read(dir) },
@@ -268,13 +269,16 @@ pub fn go_dark(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
 
 /// Just before the page shows its window: it takes the place of the dark one, wherever that has been moved to by now. Whether that one fills its screen, so that this one does too; none where there is none.
 #[tauri::command(async)]
-pub fn stand_in_place(window: tauri::WebviewWindow) -> Option<bool> {
+pub fn stand_in_place(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Option<bool> {
     let old = OLD_WINDOW.swap(0, Ordering::SeqCst); if old == 0 { return None; }
-    // it is made full size (tauri.conf.json), and one that is full size cannot be put anywhere; asking for its handle after that waits until it is done
     #[cfg(windows)]
-    return window.unmaximize().ok().and_then(|()| place_of(&window)).and_then(|mine| win::take_place(old, mine));
+    {
+        let full = place_of(&window).and_then(|mine| win::take_place(old, mine));
+        if let Ok(dir) = crate::data_dir(&app) { say(&dir, match full { Some(true) => "the window takes the dark one's screen, full size", Some(false) => "the window takes the dark one's place", None => "the dark window was gone or put away, so this one opens as always" }); }
+        full
+    }
     #[cfg(not(windows))]
-    { let _ = window; None }
+    { let _ = (app, window); None }
 }
 
 #[cfg(windows)]
