@@ -16,7 +16,7 @@
 // NEVER HALF A TRACK: everything is written under another name first and read again: each mesh is in its model as it was, or in the list once, whole, with its own points. Only then the names are changed.
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), S = require('./worldstream.js'), { readVao } = require('./look/vao.js');
-const LAST = 10000, MOST = 1.5e6, POINT = 44, INI = 'extension/ext_config.ini', SCRIPT = 'carry.lua', BESIDE = 'extension/carry', LIST = 'carry.list', NAME = 'CARRIES_', ROW = 10, EXTRA = 24, LAID = 'extension/shapes.lua', SHAPES = 'extension/shapes/shapes.kn5';   // m; bytes in a file of pieces
+const LAST = 10000, MOST = 1.5e6, POINT = 44, INI = 'extension/ext_config.ini', SCRIPT = 'carry.lua', BESIDE = 'extension/carry', LIST = 'carry.list', NAME = 'CARRIES_', ROW = 10, EXTRA = 24, ROAD = /^(roads|marks)\.kn5$/, LAID = 'extension/shapes.lua', SHAPES = 'extension/shapes/shapes.kn5';   // m; bytes in a file of pieces
 const OPEN = '; >>> the pieces near the camera are stood by a script', SHUT = '; <<< the pieces near the camera are stood by a script';
 const LINES = [OPEN, '[SCRIPT_...]', `SCRIPT = ${SCRIPT}`, SHUT, ''].join('\r\n');
 
@@ -36,9 +36,24 @@ function openModel(b) {
 }
 const carried = (m) => m.drawn && m.shown && m.still && !m.kids && !m.layer && m.points > 0 && m.corners > 0 && m.to > m.from && (m.from > 0 || m.to <= LAST);
 
+// THE ORDER OF THE TRIANGLES: the card works a point out again if it was not among the last few, and the game puts the meshes it loads itself in an order that spares that; a script's mesh stays as it comes. So it is done here (Sander, Nehab
+// and Barczak's way, "Tipsify": go round a point, then on to the neighbour that is still at hand): the same triangles, each turned as it was. ours came at 2.4 points a triangle, and go at some 0.7
+const HAND = 16;
+function ordered(b, m) {
+  const n = m.corners, tris = n / 3, c = new Uint16Array(n); for (let i = 0; i < n; i++) c[i] = b.readUInt16LE(m.cornersAt + 2 * i); if (!Number.isInteger(tris)) return c;
+  const live = new Int32Array(m.points), first = new Int32Array(m.points + 1); for (let i = 0; i < n; i++) live[c[i]]++; for (let v = 0; v < m.points; v++) first[v + 1] = first[v] + live[v];
+  const at = first.slice(0, m.points), round = new Int32Array(n), seen = new Int32Array(m.points), gone = new Uint8Array(tris), out = new Uint16Array(n), dead = []; for (let i = 0; i < n; i++) round[at[c[i]]++] = (i / 3) | 0;
+  let time = HAND + 1, next = 0, o = 0, v = c[0];
+  while (v >= 0) {
+    const near = []; for (let k = first[v]; k < first[v + 1]; k++) { const t = round[k]; if (gone[t]) continue; gone[t] = 1; for (let q = 0; q < 3; q++) { const w = c[3 * t + q]; out[o++] = w; dead.push(w); near.push(w); live[w]--; if (time - seen[w] > HAND) seen[w] = time++; } }
+    let best = -1, most = -1; for (const w of near) if (live[w] > 0) { const old = time - seen[w], p = old + 2 * live[w] <= HAND ? old : 0; if (p > most) { most = p; best = w; } }
+    if (best < 0) while (dead.length) { const w = dead.pop(); if (live[w] > 0) { best = w; break; } } if (best < 0) { while (next < m.points && !live[next]) next++; best = next < m.points ? next : -1; } v = best;
+  }
+  return out;
+}
 // the points of a mesh as the patch lays them on the card (read back in the game off meshes it had loaded itself). dark: a byte a point, the root of the light that is left, as the .vao-patch has it
 function packed(b, m, dark) {
-  const n = m.points, out = Buffer.alloc(n * POINT + 2 * m.corners); b.copy(out, 0, m.pointsAt, m.pointsAt + n * POINT); b.copy(out, n * POINT, m.cornersAt, m.cornersAt + 2 * m.corners);
+  const n = m.points, out = Buffer.alloc(n * POINT + 2 * m.corners); b.copy(out, 0, m.pointsAt, m.pointsAt + n * POINT); const c = ordered(b, m); for (let i = 0; i < c.length; i++) out.writeUInt16LE(c[i], n * POINT + 2 * i);
   const byte = (v) => Math.max(0, Math.min(255, Math.floor((v * 0.5 + 0.5) * 255)));
   for (let i = 0, o = EXTRA; i < n; i++, o += POINT) { const p = m.pointsAt + i * POINT, x = byte(b.readFloatLE(p + 32)), y = byte(b.readFloatLE(p + 36)), z = byte(b.readFloatLE(p + 40)), d = dark ? dark[i] : 255; b.copy(out, o + 12, p + 24, p + 32); out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = 0; out.writeUInt32LE(0, o + 4); out[o + 8] = d; out[o + 9] = 255; out[o + 10] = 255; out[o + 11] = 0; }
   return out;
@@ -77,13 +92,18 @@ function lighter(b, model, taken, first) {
   if (gone.has(root)) throw new Error('worldcarry: the first node is a mesh'); return { parts: out, wears };
 }
 // the list as the script reads it, all of it floats: how many paints, files and pieces; a file: its first piece, how many, its bytes; a piece: the middle and how far from it it is seen, where it lies in the file, its points, its corners, its paint, and
-// whether it throws a shade (1) and lets light through (2)
+// whether it throws a shade (1), lets light through (2), is a road seen from afar (4) and is not cut off at the far plane by the settings (8)
 function listOf(paints, parcels) {
-  const rows = [], heads = []; for (const q of parcels) { heads.push(rows.length / ROW, q.pieces.length, q.bytes); for (const p of q.pieces) rows.push(p.ball[0], p.ball[1], p.ball[2], p.from, p.to, p.at, p.m.points, p.m.corners, p.paint, (p.m.shade ? 1 : 0) + (p.m.clear ? 2 : 0)); }
+  const rows = [], heads = []; for (const q of parcels) { heads.push(rows.length / ROW, q.pieces.length, q.bytes); for (const p of q.pieces) rows.push(p.ball[0], p.ball[1], p.ball[2], p.from, p.to, p.at, p.m.points, p.m.corners, p.paint, (p.m.shade ? 1 : 0) + (p.m.clear ? 2 : 0) + (ROAD.test(p.file) && p.from > 0 ? 4 : 0) + (p.whole ? 8 : 0)); }
   return Buffer.from(Float32Array.from([paints, parcels.length, rows.length / ROW, ...heads].concat(rows)).buffer);
 }
 const nameOf = (k) => `${String(k).padStart(5, '0')}.bin`;
 
+// the same triangles, in whatever order, each turned the same way round
+function sameFaces(a, i, b, j, n) {
+  const keys = (x, o) => { const l = new Float64Array(n / 3); for (let t = 0; t < l.length; t++) { const p = x.readUInt16LE(o + 6 * t), q = x.readUInt16LE(o + 6 * t + 2), r = x.readUInt16LE(o + 6 * t + 4); l[t] = p * 4294967296 + q * 65536 + r; } return l.sort(); }; if (n % 3) return a.compare(b, j, j + 2 * n, i, i + 2 * n) === 0;
+  const x = keys(a, i), y = keys(b, j); for (let t = 0; t < x.length; t++) if (x[t] !== y[t]) return false; return true;
+}
 // read again from the disk: every mesh of the old model is in the new one as it was, or once among the pieces, whole and with its own points
 function proved(old, file, folder, beside, list) {
   const b = fs.readFileSync(old), model = openModel(b), c = fs.readFileSync(file), now = openModel(c), L = new Float32Array(new Uint8Array(list).buffer), [, nParcels] = L, rows = 3 + 3 * nParcels, left = new Map(), same = (x, a, y, d, n) => x.compare(y, d, d + n, a, a + n) === 0; let count = 0;
@@ -95,7 +115,7 @@ function proved(old, file, folder, beside, list) {
   for (const m of model.meshes) {
     const p = out.get(m.at), kept = left.get(keyOf(b, m)), i = kept ? kept.findIndex((q) => q.end - q.at === m.end - m.at && same(b, m.at, c, q.at, m.end - m.at)) : -1; if (!p === (i < 0)) bad(m, p ? 'is carried and still in its model' : 'is lost'); count++;
     if (!p) { kept.splice(i, 1); continue; } const { data, r } = p, at = r[5]; if (r[6] !== m.points || r[7] !== m.corners || r[3] !== m.from || r[4] !== m.to || m.ball.slice(0, 3).some((v, q) => v !== r[q])) bad(m, 'is not whole in the list'); if (paints.get(r[8]) !== model.materials[m.material]) bad(m, 'wears another paint');
-    for (let q = 0; q < m.points; q++) if (!same(b, m.pointsAt + q * POINT, data, at + q * POINT, 24) || !same(b, m.pointsAt + q * POINT + 24, data, at + q * POINT + EXTRA + 12, 8)) bad(m, `has another point ${q}`); if (!same(b, m.cornersAt, data, at + m.points * POINT, 2 * m.corners)) bad(m, 'has other corners');
+    for (let q = 0; q < m.points; q++) if (!same(b, m.pointsAt + q * POINT, data, at + q * POINT, 24) || !same(b, m.pointsAt + q * POINT + 24, data, at + q * POINT + EXTRA + 12, 8)) bad(m, `has another point ${q}`); if (!sameFaces(b, m.cornersAt, data, at + m.points * POINT, m.corners)) bad(m, 'has other corners');
   }
   const more = [...left.values()].flat(); if (more.length) bad(more[0], 'was not there before'); if (model.materials.join() !== now.materials.join()) throw new Error('worldcarry: the materials changed: nothing was changed'); return count;
 }
@@ -107,12 +127,12 @@ function intoFolder(folder, { files: only = null } = {}) {
   const { rule, files } = filesOf(folder, only), at = (f) => path.join(folder, f), beside = at(BESIDE), fresh = `${beside}.new`, text = fs.readFileSync(at(INI), 'utf8'); if (text.includes(OPEN) || fs.existsSync(beside)) throw new Error(`worldcarry: ${folder} has its pieces carried already`);
   const own = fs.readdirSync(folder).filter((f) => f.endsWith('.vao-patch')), dark = new Map(); if (own.length) { const f = own.find((v) => v === `${path.basename(path.resolve(folder))}.vao-patch`) || own[0]; for (const q of readVao(fs.readFileSync(at(f)))) dark.set(q.name, q); }
   const shadeOf = (b, m) => { const q = dark.get(m.name); return q && q.bytes.length === m.points && q.first.every((v, k) => Math.abs(v - b.readFloatLE(m.pointsAt + 4 * k)) < 1e-3) ? q.bytes : null; };
-  const ini = `${S.wornNotNamed(text, rule).trimEnd()}\r\n\r\n${LINES}`, laid = shapesOf(folder), all = [], changed = []; let paints = 0, dimmed = 0;
+  const ini = `${S.wornNotNamed(text, rule).trimEnd()}\r\n\r\n${LINES}`, uncut = S.uncutBy(ini), laid = shapesOf(folder), all = [], changed = []; let paints = 0, dimmed = 0;
   fs.rmSync(fresh, { recursive: true, force: true }); fs.mkdirSync(fresh, { recursive: true });
   try {
     for (const f of files) {
       const b = fs.readFileSync(at(f)), { model, pieces, parcels } = takenFrom(f, b); if (!pieces.length) continue; const { parts, wears } = lighter(b, model, pieces, paints);
-      for (const p of pieces) { p.paint = paints + wears.indexOf(p.m.material); p.at0 = p.m.at; } paints += wears.length;
+      const whole = new Set(model.materials.map((n, i) => (uncut(n) ? i : -1))); for (const p of pieces) { p.whole = whole.has(p.m.material); p.paint = paints + wears.indexOf(p.m.material); p.at0 = p.m.at; } paints += wears.length;
       const mine = parcels.map((q) => { const data = Buffer.alloc(q.bytes); for (const p of q.pieces) { const d = shadeOf(b, p.m); if (d) dimmed++; packed(b, p.m, d).copy(data, p.at); } const k = all.length; fs.writeFileSync(path.join(fresh, nameOf(k)), data); all.push(q); return { k, pieces: q.pieces }; });
       const fd = fs.openSync(at(`${f}.new`), 'w'); try { for (const part of parts) fs.writeSync(fd, part); } finally { fs.closeSync(fd); } changed.push({ f, mine });
     }
