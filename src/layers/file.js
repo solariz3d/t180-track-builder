@@ -9,15 +9,15 @@
 // Nothing is lost: what comes out is, to the byte, what went in.
 //
 // A NEWER FILE IS REFUSED, not guessed at. When something is added to a layer that an older engine would not know, VERSION goes up,
-// and `open` here must still take every version before it.
+// and `open` here must still take every version before it. Version 2 has layers with bytes of the page's own; a picture without one is still written as version 1.
 'use strict';
 
 const { LayerError, bad } = require('./errors.js');
 const { T, FULL, NONE, sheet, isAll } = require('./tiles.js');
-const { checkDoc, MAX } = require('./schema.js');
+const { checkDoc, every, MAX } = require('./schema.js');
 const { crc32 } = require('../texture/png.js');
 
-const MAGIC = 'T180LAYR', VERSION = 1, HEAD = 16;
+const MAGIC = 'T180LAYR', VERSION = 2, HEAD = 16;
 
 // ── packing ──
 function bytesOut(n) { let b = new Uint8Array(n), o = 0; return { put(v) { if (o === b.length) { const c = new Uint8Array(b.length * 2); c.set(b); b = c; } b[o++] = v; }, done: () => b.slice(0, o) }; }
@@ -74,19 +74,24 @@ function openMask(s, size) {
   if (i !== s.length) broken(); return out;
 }
 
+/** The page's own bytes: as colours where that makes them smaller, else as they are: [run, length, how]. */
+const packRaw = (b) => { if (b.length % 4 === 0) { const c = packColour(b.byteOffset % 4 ? b.slice() : b); if (c.length < b.length) return c; } return b; };
+
 // ── the file ──
+/** The version a picture is written in: the oldest that knows all that is in it. */
+function versionFor(doc) { let v = 1; every(doc.layers, (l) => { if (l.type === 'own') v = 2; }); return v; }
 function save(doc) {
   const d = checkDoc(doc), runs = [], known = new Map(), keep = (b, pack) => { let i = known.get(b); if (i === undefined) { known.set(b, i = runs.length); runs.push(pack(b)); } return i; };
   const sheetOut = (s) => ({ base: s.base, tiles: [...s.tiles].sort((a, b) => a[0] - b[0]).map(([key, t]) => [key, s.ch === 1 && isAll(t, 255) ? 'full' : s.ch === 1 && isAll(t, 0) ? 'none' : keep(t, s.ch === 1 ? packMask : packColour)]) });
   const layerOut = (l) => {
     const o = { ...l }; if (l.sheet) o.sheet = sheetOut(l.sheet); if (l.mask) o.mask = { on: l.mask.on, sheet: sheetOut(l.mask.sheet) };
-    if (l.picture) o.picture = { width: l.picture.width, height: l.picture.height, rgba: keep(l.picture.rgba, packColour) }; if (l.layers) o.layers = l.layers.map(layerOut); return o;
+    if (l.picture) o.picture = { width: l.picture.width, height: l.picture.height, rgba: keep(l.picture.rgba, packColour) }; if (l.bytes) o.bytes = Object.fromEntries(Object.keys(l.bytes).sort().map((k) => { const b = l.bytes[k], i = keep(b, packRaw); return [k, [i, b.length, runs[i].length < b.length ? 'colour' : 'plain']]; })); if (l.layers) o.layers = l.layers.map(layerOut); return o;
   };
   const list = { width: d.width, height: d.height, wrap: d.wrap, name: d.name, data: d.data, next: d.next, layers: d.layers.map(layerOut) };
   const text = new TextEncoder().encode(JSON.stringify({ ...list, runs: runs.map((r) => r.length) }));
   const out = new Uint8Array(HEAD + text.length + runs.reduce((n, r) => n + r.length, 0) + 4), v = new DataView(out.buffer);
   for (let i = 0; i < 8; i++) out[i] = MAGIC.charCodeAt(i);
-  v.setUint32(8, VERSION, true); v.setUint32(12, text.length, true); out.set(text, HEAD); let o = HEAD + text.length; for (const r of runs) { out.set(r, o); o += r.length; }
+  v.setUint32(8, versionFor(d), true); v.setUint32(12, text.length, true); out.set(text, HEAD); let o = HEAD + text.length; for (const r of runs) { out.set(r, o); o += r.length; }
   v.setUint32(o, crc32(out, 0, o), true); return out;
 }
 const isLayerFile = (b) => b.length >= HEAD && [...MAGIC].every((c, i) => b[i] === c.charCodeAt(0));
@@ -104,6 +109,7 @@ function open(bytes) {
     throw e;
   }
 }
+const openPlain = (s, size) => (s.length === size ? s.slice() : broken());
 function read(b, n, end) {
   const { runs, ...list } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(HEAD, HEAD + n))), at = [], opened = new Map(); let o = HEAD + n;
   if (!Array.isArray(runs) || 'selection' in list) broken();
@@ -118,6 +124,7 @@ function read(b, n, end) {
     if (deep > MAX.deep) bad('TOO_MANY', 'too many groups in one another');
     const o = { ...l }; if (l.sheet) o.sheet = sheetIn(l.sheet, 4); if (l.mask) o.mask = { ...l.mask, sheet: sheetIn(l.mask.sheet, 1) };
     if (l.picture) { const { width: w, height: h, rgba } = l.picture; if (!(w >= 1 && w <= MAX.side && h >= 1 && h <= MAX.side)) broken(); o.picture = { width: w, height: h, rgba: run(rgba, openColour, w * h) }; }
+    if (l.bytes) { o.bytes = {}; for (const [k, v] of Object.entries(l.bytes)) { if (!Array.isArray(v) || v.length !== 3 || !Number.isInteger(v[1]) || v[1] < 1 || v[1] > MAX.own || (v[2] !== 'plain' && (v[2] !== 'colour' || v[1] % 4))) broken(); o.bytes[k] = v[2] === 'colour' ? run(v[0], openColour, v[1] / 4) : run(v[0], openPlain, v[1]); } }
     if (l.layers) o.layers = l.layers.map((c) => layerIn(c, deep + 1)); return o;
   };
   if (list.layers.length > MAX.layers) bad('TOO_MANY', `${list.layers.length} layers`);
@@ -125,4 +132,4 @@ function read(b, n, end) {
   if (opened.size !== at.length) broken(); return doc;
 }
 
-module.exports = { save, open, isLayerFile, VERSION, packColour, openColour, packMask, openMask };
+module.exports = { save, open, isLayerFile, versionFor, VERSION, packColour, openColour, packMask, openMask };

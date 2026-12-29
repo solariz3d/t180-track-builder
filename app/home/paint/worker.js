@@ -20,7 +20,7 @@ let line = Promise.resolve();   // one after another, in the order they were ask
 self.onmessage = (e) => {
   const m = e.data; if (m.answer) { const a = asks.get(m.answer); asks.delete(m.answer); if (a) (m.ok ? a.res(m.out) : a.rej(new Error(m.out))); return; }
   line = line.then(async () => {
-    try { const job = await jobs; if (m.do !== 'save' && typeof job[m.do] !== 'function') throw new Error(`the painter has no ${m.do}`); const out = m.do === 'save' ? await save(job, ...m.args) : job[m.do](...m.args); self.postMessage({ id: m.id, ok: true, out }, [...buffersOf((out && [out.pieces, out.base]) || [])].filter((b) => b.byteLength)); }
+    try { const job = await jobs; if (m.do !== 'save' && typeof job[m.do] !== 'function') throw new Error(`the painter has no ${m.do}`); const out = m.do === 'save' ? await save(job, ...m.args) : job[m.do](...m.args); self.postMessage({ id: m.id, ok: true, out }, [...buffersOf((out && [out.pieces, out.stickers, out.base]) || [])].filter((b) => b.byteLength)); }
     catch (err) { self.postMessage({ id: m.id, ok: false, message: String((err && err.message) || err) }); }
   });
 };

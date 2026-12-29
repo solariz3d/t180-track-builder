@@ -171,7 +171,7 @@ test('a black part takes a colour now; one the first Paint coloured, and that st
   const K = createJob(), s = K.open({ read: shared({ rgba: black }), layers: kept1({ parts: { 'cover.dds': { colour: '#ff0000', finish: 'matte' } } }) }); assert.deepEqual(Object.values(s.state.parts), [{ finish: 'matte' }, { finish: 'matte' }, { finish: 'matte' }].slice(0, Object.keys(s.state.parts).length)); assert.ok(!K.pack().pictures.some((p) => p.name === 'cover.dds'));
 });
 test('a hub from before says itself that the kept job is from a newer version; one from a newer hub than this is refused in words', () => {
-  const b = opened().J.pack().layers; assert.throws(() => layersFile.open(b), /newer version/); const n = b.slice(); new DataView(n.buffer).setUint32(8, 301, true); assert.throws(() => opened({}, { layers: n }), /newer T-180 HUB/);
+  const b = opened().J.pack().layers; assert.throws(() => layersFile.open(b), /newer version/); const n = b.slice(); new DataView(n.buffer).setUint32(8, 401, true); assert.throws(() => opened({}, { layers: n }), /newer T-180 HUB/);
   const cut = b.slice(); cut[40] ^= 1; assert.throws(() => opened({}, { layers: cut }), /broken/);
 });
 test('pieces told apart otherwise since it was saved: each keeps the colour it had', () => {

@@ -122,6 +122,7 @@ function sourceOf(l, r, doc) {
     }
     case 'made': { const b = madeOf(l, doc), w = r.x1 - r.x0, src = new Uint8Array(size(r) * 4); for (let y = r.y0; y < r.y1; y++) { const a = (y * doc.width + r.x0) * 4; src.set(b.subarray(a, a + w * 4), (y - r.y0) * w * 4); } return src; }
     case 'group': return stack(l.layers, l.layers.length, r, doc, nothing);
+    case 'own': return null;
     default: throw new Error(`render: no layer ${l.type}`);
   }
 }
@@ -189,6 +190,7 @@ const pixelsOf = (doc, rect) => make(doc.layers, doc, rect);
 function boundsOf(l, doc) {
   if (l.type === 'pixels') return [...l.sheet.tiles.keys()].map((k) => S.tileBox(k, doc.width, doc.height));
   if (l.type === 'group') return l.layers.flatMap((c) => boundsOf(c, doc));
+  if (l.type === 'own') return [];
   if (l.type === 'fill' || l.type === 'made' || l.type === 'adjust') return [whole(doc)];
   const b = outlinesOf(l).box; return b ? S.pieces(b, doc) : [];
 }
