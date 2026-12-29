@@ -47,11 +47,11 @@ body[data-mode="paint"] header #winctl { order: 1; }   /* the window's own butto
 #pt-tools .pt-eyes button { width: 31px; height: 28px; padding: 0; place-items: center; align-content: center; }
 #pt-tools .pt-eyes svg { width: 16px; height: 16px; }
 /* the right button's menu */
-#pt-menu { position: absolute; z-index: 3; display: grid; width: 250px; padding: 4px; background: var(--panel); border: 1px solid var(--line); pointer-events: auto; outline: none; }
-#pt-menu button { display: grid; grid-template-columns: 1fr auto; column-gap: 24px; align-items: baseline; text-align: left; min-height: 28px; padding: 4px 10px; background: transparent; border-color: transparent; }
-#pt-menu button:focus { background: var(--accent-dim); outline: none; }
-#pt-menu button.gap { margin-top: 9px; position: relative; }
-#pt-menu button.gap::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; border-top: 1px solid var(--line); }
+#pt-menu { position: absolute; z-index: 3; display: grid; width: 250px; padding: 4px; background: var(--panel); border: 1px solid var(--line); pointer-events: auto; }
+#pt-menu .pt-btn { display: grid; grid-template-columns: 1fr auto; column-gap: 24px; align-items: baseline; text-align: left; min-height: 28px; padding: 4px 10px; background: transparent; border-color: transparent; }
+#pt-menu .pt-btn:focus { background: var(--accent-dim); }
+#pt-menu .gap { margin-top: 9px; position: relative; }
+#pt-menu .gap::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; border-top: 1px solid var(--line); }
 #pt-menu kbd { font: inherit; font-size: 12px; color: var(--dim); }
 #pt-menu small { grid-column: 1 / -1; font-size: 12px; color: var(--dim); }
 #pt-menu [aria-disabled="true"] > span { opacity: .45; }
