@@ -7,9 +7,9 @@ const EYE = 'M2 9 C5 4 13 4 16 9 C13 14 5 14 2 9 Z M9 6.4 A2.6 2.6 0 1 0 9 11.6 
 
 function createRows({ doc, box, D, on }) {
   let was = '', naming = null, list = []; const thumbs = new Map(), el = (t, p = {}, ...kids) => { const e = Object.assign(doc.createElement(t), p); e.append(...kids); return e; };
-  const wordOf = (l) => l.name || NAME[l.design ? l.design.kind : 'brush'] || 'Graphic', drawnOf = (l) => l.design || l.data || { kind: 'brush', colour: '#8b8f9c' };
+  const wordOf = (l) => (l.design && l.design.text && l.name === NAME[l.design.kind] ? l.design.text : l.name) || NAME[l.design ? l.design.kind : 'brush'] || 'Graphic', drawnOf = (l) => l.design || l.data || { kind: 'brush', colour: '#8b8f9c' };
   /** Its small picture, drawn once for each look of it; a picture that is not read yet is drawn when it is. */
-  function thumbOf(l) { const d = drawnOf(l), had = thumbs.get(l.id), make = () => D.thumb(D.trimmed(d), ...THUMB); if (had && had.of === d) return had.c; const q = { of: d, c: make() }; thumbs.set(l.id, q); if (l.design) D.ready(d).then((r) => { if (r.length && thumbs.get(l.id) === q) { const c = make(); q.c.replaceWith(c); q.c = c; } }, () => null); return q.c; }
+  function thumbOf(l) { const d = drawnOf(l), had = thumbs.get(l.id), make = () => D.thumb(d, ...THUMB); if (had && had.of === d) return had.c; const q = { of: d, c: make() }; thumbs.set(l.id, q); if (l.design) D.ready(d).then((r) => { if (r.length && thumbs.get(l.id) === q) { const c = make(); q.c.replaceWith(c); q.c = c; } }, () => null); return q.c; }
   function rename(id) {
     const r = [...box.children].find((x) => x.dataset.id === id), l = list.find((x) => x.id === id); if (!r || !l) return; const i = el('input', { type: 'text', value: wordOf(l), maxLength: 40, className: 'pt-rename' }); i.setAttribute('aria-label', 'its name'); naming = id;
     const end = (keep) => { if (naming !== id) return; naming = null; was = ''; const t = i.value.trim(); if (keep && t && t !== l.name) on.named(id, t); else draw(list, r.classList.contains('on') ? [id] : []); };

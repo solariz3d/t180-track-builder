@@ -47,7 +47,7 @@ body[data-mode="paint"] header #winctl { order: 1; }   /* the window's own butto
 #pt-tools .pt-eyes button { width: 31px; height: 28px; padding: 0; place-items: center; align-content: center; }
 #pt-tools .pt-eyes svg { width: 16px; height: 16px; }
 /* the right button's menu */
-#pt-menu { position: absolute; z-index: 3; display: grid; min-width: 210px; padding: 4px; background: var(--panel); border: 1px solid var(--line); pointer-events: auto; outline: none; }
+#pt-menu { position: absolute; z-index: 3; display: grid; width: 250px; padding: 4px; background: var(--panel); border: 1px solid var(--line); pointer-events: auto; outline: none; }
 #pt-menu button { display: grid; grid-template-columns: 1fr auto; column-gap: 24px; align-items: baseline; text-align: left; min-height: 28px; padding: 4px 10px; background: transparent; border-color: transparent; }
 #pt-menu button:focus { background: var(--accent-dim); outline: none; }
 #pt-menu button.gap { margin-top: 9px; position: relative; }
@@ -75,10 +75,10 @@ body[data-paint="in"] :is(#pt-tools, #pt-layers, #pt-foot) { transform: none; op
 @keyframes pt-strip { from { transform: translateY(10px); opacity: .2; } }
 #pt-strip .pt-row { display: flex; gap: 3px; align-items: center; }
 #pt-strip .pt-num { display: flex; align-items: center; gap: 4px; padding: 0 6px; cursor: ew-resize; touch-action: none; user-select: none; }
-#pt-strip .pt-num input { width: 58px; text-align: right; cursor: ew-resize; font-variant-numeric: tabular-nums; }
+#pt-strip .pt-num input[type="text"] { width: 64px; text-align: right; cursor: ew-resize; font-variant-numeric: tabular-nums; }
 #pt-strip .pt-num input:focus { cursor: text; }
 body.pt-scrub, body.pt-scrub * { cursor: none !important; }
-#pt-strip .pt-kept { width: 86px; height: 72px; }
+#pt-strip .pt-pick.pt-kept { width: 86px; height: 74px; }
 #pt-strip .pt-kept img { width: 72px; height: 52px; display: block; margin: 0 auto; }
 #pt-strip .pt-kept small { display: block; height: 52px; line-height: 52px; color: var(--dim); }
 #pt-strip .pt-kept span { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

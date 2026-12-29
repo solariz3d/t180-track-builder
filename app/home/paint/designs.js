@@ -1,8 +1,8 @@
 // app/home/paint/designs.js: the plain shapes, letters and numbers of our own, each drawn into a square picture (what is outside a shape stays clear), however wide it is on the car.
 //   a design: { kind: 'shape' | 'text' | 'number' | 'picture' | 'brush' | 'group', name, design, text, colour, src, w, h, finish, layers }     src: a picture of his own, as a data: address; w, h: metres, as it
-//   lies flat; box, of a brushed one: the piece of that its picture covers; layers, of a group: [{ x, y, turn, sx, sy, mirror, design }], the lowest first, in the group's own metres
+//   lies flat; layers, of a group: [{ x, y, turn, sx, sy, mirror, design }], the lowest first, in the group's own metres
 //   make(spec, size) a design of that size · wideOf(d) how wide it is for its height · drawLayer(d, canvas) · drawFlat(ctx, d, k) the same with all that lies in it, k points a metre, about 0,0 · flatOf(d, most) that as a
-//   canvas of its own · filmOf(d, most) a stencil: the film with the hole, and the hole alone · trimmed(d) a brushed one without its clear edge · ready(d) its pictures read · thumb(d, w, h) a small picture of it · imageOf(src) a picture read, kept · strokeOn(ctx, …) the brush
+//   canvas of its own · filmOf(d, most) a stencil: the film with the hole, and the hole alone · ready(d) its pictures read · thumb(d, w, h) a small picture of it · imageOf(src) a picture read, kept · strokeOn(ctx, …) the brush
 'use strict';
 const { SHAPES, NUMBERS, LETTERS, outlinesOf } = require('../../../src/paint/shapes.js');   // what lies on the car is cut from the same outlines
 const FILM = { edge: 0.18, colour: 'rgba(120, 170, 255, .45)' };   // of the longer side; a clear blue, as such films are
@@ -41,13 +41,11 @@ const drawn = new Map();
 /** One design's picture, drawn once for each look of it. */
 function pictureOf(d) { const key = [d.kind, d.design, d.text, d.colour, d.src].join('|'); let c = drawn.get(key); if (!c) { c = drawLayer(d, Object.assign(document.createElement('canvas'), { width: Z, height: Z })); drawn.set(key, c); if (drawn.size > 24) drawn.delete(drawn.keys().next().value); } return c; }
 function drawFlat(g, d, k) {
-  if (d.kind !== 'group') { const b = d.box || [0, 0, 1, 1]; return void g.drawImage(pictureOf(d), (b[0] - 0.5) * d.w * k, (b[1] - 0.5) * d.h * k, (b[2] - b[0]) * d.w * k, (b[3] - b[1]) * d.h * k); }
+  if (d.kind !== 'group') return void g.drawImage(pictureOf(d), -d.w * k / 2, -d.h * k / 2, d.w * k, d.h * k);
   for (const l of d.layers) { g.save(); g.translate(l.x * k, -l.y * k); g.rotate(-l.turn); g.scale(l.sx * (l.mirror ? -1 : 1), l.sy); drawFlat(g, l.design, k); g.restore(); }
 }
 function flatOf(d, most) { const k = most / Math.max(d.w, d.h), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(d.w * k)), height: Math.max(1, Math.round(d.h * k)) }), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.translate(c.width / 2, c.height / 2); drawFlat(g, d, k); return c; }
 const srcsOf = (d) => (d.kind === 'group' ? d.layers.flatMap((l) => srcsOf(l.design)) : d.src ? [d.src] : []);
-/** A brushed one as large as its paint, for the shelf: the clear sheet round it stays behind. */
-const trimmed = (d) => { if (!d.box) return d; const { box: b, ...own } = d; return { ...own, w: d.w * (b[2] - b[0]), h: d.h * (b[3] - b[1]) }; };
 const ready = (d) => Promise.all(srcsOf(d).map(imageOf));
 /** A stencil of a design: the film, larger than the hole all round, and the hole alone; both cover w by h metres. */
 function filmOf(d, most) {
@@ -58,4 +56,4 @@ function filmOf(d, most) {
 function thumb(l, w, h) {
   if (l.w && l.h) { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.translate(w, h); drawFlat(g, l, Math.min(w * 1.76 / l.w, h * 1.6 / l.h)); return c; }
   const big = drawLayer(l, Object.assign(document.createElement('canvas'), { width: Z, height: Z })), c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'), wide = l.kind === 'brush' ? 1 : wideOf(l), k = Math.min(c.width * 0.86 / wide, c.height * 0.72); g.imageSmoothingQuality = 'high'; g.drawImage(big, 0, 0, Z, Z, (c.width - k * wide) / 2, (c.height - k) / 2, k * wide, k); return c; }
-module.exports = { SHAPES, NUMBERS, LETTERS, SIDE: Z, FILM, make, wideOf, drawLayer, drawFlat, flatOf, filmOf, trimmed, ready, strokeOn, imageOf, thumb };
+module.exports = { SHAPES, NUMBERS, LETTERS, SIDE: Z, FILM, make, wideOf, drawLayer, drawFlat, flatOf, filmOf, ready, strokeOn, imageOf, thumb };

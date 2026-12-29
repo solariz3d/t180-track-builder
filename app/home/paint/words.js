@@ -3,7 +3,7 @@
 //   hintFor(now) the line at the foot      menuFor(now) the lines of the right button's menu, each { do, word, key, off, why }      TOOL, FINISH the words of the buttons
 'use strict';
 
-const TOOL = { colour: 'Colour', parts: 'Parts', shapes: 'Shapes', text: 'Text', number: 'Number', picture: 'Picture', brush: 'Brush', designs: 'My designs' };
+const TOOL = { colour: 'Colour', parts: 'Parts', shapes: 'Shapes', text: 'Text', number: 'Number', picture: 'Picture', brush: 'Brush', designs: 'Designs' };
 const FINISH = { gloss: 'Gloss', matte: 'Matte', metallic: 'Metallic', pearl: 'Pearl', chrome: 'Chrome' };
 const NAME = { shape: 'Shape', text: 'Text', number: 'Number', picture: 'Picture', brush: 'Brush', group: 'Merged' };
 const HAND = 'Hold R: turn. S: size. W: stretch. E: stop at the panel\'s edge.';
@@ -33,7 +33,7 @@ function menuFor({ picked, first = false, last = false, paste = false }) {
     ...(one && old ? [on('lift', 'Pick it up', '', !one.design, one.design ? '' : 'brushed on, so it stays where it is')] : []),
     ...(!old ? [on('keep', 'Save as design', '', !keep.ok, keep.ok ? '' : keep.why)] : []), SPLIT,
     ...(!old ? [on('copy', 'Copy', 'Ctrl+C'), on('twin', 'Duplicate', 'Ctrl+D')] : []), ...(paste ? [on('paste', 'Paste', 'Ctrl+V')] : []), SPLIT,
-    ...(one ? [on('up', 'Bring forward', ']', last, last ? 'it is on top' : ''), on('down', 'Send back', '[', first, first ? 'it is the lowest' : ''), on('name', 'Rename', 'F2')] : []),
+    ...(one && !(first && last) ? [on('up', 'Bring forward', ']', last, last ? 'it is on top' : ''), on('down', 'Send back', '[', first, first ? 'it is the lowest' : '')] : []), ...(one ? [on('name', 'Rename', 'F2')] : []),
     on('see', shown ? 'Hide' : 'Show', 'H'), on('more', 'Choose more', 'Ctrl+click'), SPLIT, on('remove', 'Remove', 'Delete'),
   ];
 }
