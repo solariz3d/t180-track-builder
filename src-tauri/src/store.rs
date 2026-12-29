@@ -10,10 +10,14 @@
 // AN OPENING WITHOUT THE GRAPHICS CARD. With the drawing inside, the browser now and then comes up with its graphics out of reach: every page of it is refused the card, for as long as it runs. It is a whole browser and a whole hub, only
 // without a picture. The page sees it at its first moment, before the window is shown (app/home/card.js), and the program starts itself again (open_again): RETRIES times, the last one with the drawing in a process of its own. That is
 // no miss of the store's: the start goes on being the same trial, struck out when the hub is drawn.
+// THE CARD LOST WHILE THE HUB STANDS. The same fault comes when the window changes its size, as when it is dragged from full size to another screen: the browser's page drawing fails to take the new size, and with the drawing inside,
+// nothing begins it again (Chromium, gpu_service_impl.cc MaybeExitOnContextLost). The window is white from then on, whatever the page does. The page sees it (app/home/world/lost.js) and asks for open_again with what it is to come back
+// to. This window then goes dark and stays where it is until the next program's stands on its place, taken over at the last moment (stand_in_place), so there is no gap and no white. Such a loss is a fault of the graphics in use, and
+// counts as one: at the FAULTS-th the program goes on with the drawing in a process of its own, where the page can mend it alone.
 // A state that cannot be read or written means: without. A browser that no longer knows the switches ignores them, and is only as slow as before.
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use tauri::Manager;
 
 pub const STATE_FILE: &str = "shader-store.json";
@@ -26,6 +30,13 @@ const TOLD: &str = "T180_SHADER_STORE";
 /// … and when it starts again because the page found no graphics card: which start in a row this is, and the browser's process that has to be gone first, "1,4711" (open_again).
 const AGAIN: &str = "T180_OPENED_AGAIN";
 const RETRIES: u32 = 2;
+/// … with what the page comes back to, as the page wrote it (app/home/comeback.js), and the window whose place it takes.
+const BACK: &str = "T180_HUB_BACK";
+const PLACE: &str = "T180_HUB_PLACE";
+const BACK_MOST: usize = 8192;
+/// So long the dark window waits for the next one to show.
+const COVER_MS: u64 = 25_000;
+static OLD_WINDOW: AtomicIsize = AtomicIsize::new(0);
 /// The old browser has so long to end. The program's next window would otherwise be given the same one, without a card as before.
 const GONE_MS: u32 = 8000;
 static RETRIED: AtomicU32 = AtomicU32::new(0);
@@ -76,6 +87,15 @@ fn retry_of(told: Option<&str>) -> (u32, u32) {
 
 /// The page died in use: the next start goes without, as after a miss.
 pub fn died(s: &State) -> State { State { waiting: true, faults: s.faults + 1, ..s.clone() } }
+
+/// The graphics were lost while the hub stood, and the program goes on by itself: a fault, and no miss of a start.
+pub fn lost(s: &State) -> State { State { faults: s.faults + 1, ..s.clone() } }
+
+/// The page's words for the next page, as a script that runs before its first; none where they are no JSON or too long.
+fn script_of(back: &str) -> Option<String> {
+    if back.len() > BACK_MOST || serde_json::from_str::<serde_json::Value>(back).is_err() { return None; }
+    Some(format!("window.__T180_RETURN__ = {};", serde_json::to_string(back).ok()?))
+}
 
 /// The switches for a state, whole.
 pub fn switches(s: &State) -> String { if s.large { format!("{USUAL} {LARGE}") } else { USUAL.to_string() } }
@@ -128,19 +148,25 @@ pub fn open_window(app: &tauri::AppHandle, dir: &Path) -> Result<tauri::WebviewW
     let told = std::env::var(TOLD).ok(); std::env::remove_var(TOLD);
     let (retried, old) = retry_of(std::env::var(AGAIN).ok().as_deref()); std::env::remove_var(AGAIN);
     RETRIED.store(retried, Ordering::SeqCst);
+    let (back, place) = (std::env::var(BACK).ok(), std::env::var(PLACE).ok()); std::env::remove_var(BACK); std::env::remove_var(PLACE);
+    OLD_WINDOW.store(place.as_deref().and_then(|p| p.parse().ok()).unwrap_or(0), Ordering::SeqCst);
     if old != 0 { match ended(old, GONE_MS) { Ok(true) => {} Ok(false) => say(dir, "the browser without a graphics card is still there, as beside another window of the program"), Err(_) => {} } }   // (an error: it has ended already)
     let mine = match told.as_deref() {
         Some(t) => State { large: t == "large", waiting: false, ..read(dir) },
         None => begin(dir, &tauri::webview_version().unwrap_or_default()),
     };
     WITH_LARGE.store(mine.large, Ordering::SeqCst);
-    let window = match tauri::WebviewWindowBuilder::from_config(app, &conf)?.additional_browser_args(&switches(&mine)).build() {
+    let mut made = tauri::WebviewWindowBuilder::from_config(app, &conf)?.additional_browser_args(&switches(&mine));
+    if let Some(s) = back.as_deref().and_then(script_of) { made = made.initialization_script(s); }
+    let window = match made.build() {
         Ok(w) => w,
         Err(e) if told.is_none() || (1..=RETRIES).contains(&retried) => {
             say(dir, &format!("the browser would not open {} the large store, as beside another window that has it otherwise; started again the other way: {e}", if mine.large { "with" } else { "without" }));
             if mine.waiting { if let Err(e) = write(dir, &State { waiting: false, ..mine.clone() }) { say(dir, &format!("that could not be written down: {e}")); } }   // it never came to a trial
             let mut next = std::process::Command::new(std::env::current_exe()?); next.env(TOLD, if mine.large { "small" } else { "large" });
             if retried > 0 { next.env(AGAIN, format!("{},0", RETRIES + 1)); }   // the last of them
+            if let Some(b) = &back { next.env(BACK, b); }
+            if let Some(p) = &place { next.env(PLACE, p); }
             next.spawn()?;
             std::process::exit(0);
         }
@@ -186,19 +212,113 @@ fn browser_of(window: &tauri::WebviewWindow) -> Result<u32, String> {
 fn browser_of(_: &tauri::WebviewWindow) -> Result<u32, String> { Ok(0) }
 
 /// The page has no graphics card: the program starts itself again, and this one ends. False when the tries are used up, and then the page says so.
+/// back: what the hub is to come back to, where it stood already (app/home/comeback.js); then the loss counts as a fault in use.
 #[tauri::command(async)]
-pub fn open_again(app: tauri::AppHandle, window: tauri::WebviewWindow, asked: bool) -> Result<bool, String> {
+pub fn open_again(app: tauri::AppHandle, window: tauri::WebviewWindow, asked: bool, back: Option<String>) -> Result<bool, String> {
     let dir = crate::data_dir(&app)?;
     let Some((n, large)) = retry(RETRIED.load(Ordering::SeqCst), WITH_LARGE.load(Ordering::SeqCst), asked) else {
         say(&dir, "the browser still has no graphics card; the page says so"); return Ok(false);
     };
     if LEAVING.swap(true, Ordering::SeqCst) { return Ok(true); }
+    let mut large = large;
+    if back.is_some() && WITH_LARGE.load(Ordering::SeqCst) {
+        let s = lost(&read(&dir)); large = large && s.faults < FAULTS;
+        if let Err(e) = write(&dir, &s) { say(&dir, &format!("the loss could not be written down: {e}")); }
+    }
+    let shows = window.is_visible().unwrap_or(false);
     let old = browser_of(&window).unwrap_or_else(|e| { say(&dir, &format!("the browser's process is not known, so it is not waited for: {e}")); 0 });
-    let next = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).env(TOLD, if large { "large" } else { "small" }).env(AGAIN, format!("{n},{old}")).spawn());
-    if let Err(e) = next { LEAVING.store(false, Ordering::SeqCst); return Err(format!("the program could not be started again: {e}")); }
-    say(&dir, &format!("the browser came up without the graphics card; started again, try {n} of {RETRIES}, {} the large store", if large { "with" } else { "without" }));
-    app.exit(0);
+    let next = std::env::current_exe().and_then(|exe| {
+        let mut c = std::process::Command::new(exe); c.env(TOLD, if large { "large" } else { "small" }).env(AGAIN, format!("{n},{old}"));
+        if let Some(b) = back.as_deref().filter(|b| b.len() <= BACK_MOST) { c.env(BACK, b); }
+        if shows { if let Some(p) = place_of(&window) { c.env(PLACE, p.to_string()); } }
+        c.spawn()
+    });
+    let child = match next { Ok(c) => c, Err(e) => { LEAVING.store(false, Ordering::SeqCst); return Err(format!("the program could not be started again: {e}")); } };
+    let how = if back.is_some() { "the browser lost the graphics card while the hub stood" } else { "the browser came up without the graphics card" };
+    say(&dir, &format!("{how}; started again, try {n} of {RETRIES}, {} the large store", if large { "with" } else { "without" }));
+    if shows { cover(app, &window, child); } else { app.exit(0); }
     Ok(true)
+}
+
+/// This window goes dark and stays until the next program's shows, then this program ends. Its browser is closed first, for the next one waits for that.
+#[cfg(windows)]
+fn cover(app: tauri::AppHandle, window: &tauri::WebviewWindow, mut child: std::process::Child) {
+    let top = place_of(window).unwrap_or(0);
+    let dark = window.with_webview(move |page| { win::dark(top, true); unsafe { let _ = page.controller().Close(); } });
+    if dark.is_err() { app.exit(0); return; }
+    std::thread::spawn(move || {
+        let till = std::time::Instant::now() + std::time::Duration::from_millis(COVER_MS);
+        while std::time::Instant::now() < till && !matches!(child.try_wait(), Ok(Some(_)) | Err(_)) && !win::shows(child.id()) { std::thread::sleep(std::time::Duration::from_millis(30)); }
+        std::thread::sleep(std::time::Duration::from_millis(200));   // the next one has painted by then
+        app.exit(0);
+    });
+}
+#[cfg(not(windows))]
+fn cover(app: tauri::AppHandle, _: &tauri::WebviewWindow, _: std::process::Child) { app.exit(0); }
+
+#[cfg(windows)]
+fn place_of(window: &tauri::WebviewWindow) -> Option<isize> { window.hwnd().ok().map(|h| h.0 as isize) }
+#[cfg(not(windows))]
+fn place_of(_: &tauri::WebviewWindow) -> Option<isize> { None }
+
+/// The window dark at once, before the page has put away what is not saved; or as it was, where the program does not begin again after all.
+#[tauri::command(async)]
+pub fn go_dark(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    { let top = place_of(&window).unwrap_or(0); window.with_webview(move |_| win::dark(top, on)).map_err(|e| e.to_string()) }
+    #[cfg(not(windows))]
+    { let _ = (window, on); Ok(()) }
+}
+
+/// Just before the page shows its window: it takes the place of the dark one, wherever that has been moved to by now. Whether that one fills its screen, so that this one does too; none where there is none.
+#[tauri::command(async)]
+pub fn stand_in_place(window: tauri::WebviewWindow) -> Option<bool> {
+    let old = OLD_WINDOW.swap(0, Ordering::SeqCst); if old == 0 { return None; }
+    #[cfg(windows)]
+    return win::take_place(old, place_of(&window)?);
+    #[cfg(not(windows))]
+    { let _ = window; None }
+}
+
+#[cfg(windows)]
+mod win {
+    #[repr(C)] #[derive(Default, Clone, Copy)] struct Rect { l: i32, t: i32, r: i32, b: i32 }
+    #[repr(C)] struct Monitor { size: u32, whole: Rect, work: Rect, flags: u32 }
+    #[repr(C)] struct Seek { process: u32, found: bool }
+    #[link(name = "user32")]
+    extern "system" {
+        fn IsWindow(h: isize) -> i32; fn IsWindowVisible(h: isize) -> i32; fn IsZoomed(h: isize) -> i32; fn IsIconic(h: isize) -> i32; fn GetParent(h: isize) -> isize;
+        fn GetWindowRect(h: isize, r: *mut Rect) -> i32; fn GetWindowThreadProcessId(h: isize, id: *mut u32) -> u32;
+        fn SetWindowPos(h: isize, after: isize, x: i32, y: i32, w: i32, t: i32, flags: u32) -> i32; fn ShowWindow(h: isize, how: i32) -> i32;
+        fn EnumWindows(f: extern "system" fn(isize, isize) -> i32, p: isize) -> i32; fn EnumChildWindows(h: isize, f: extern "system" fn(isize, isize) -> i32, p: isize) -> i32;
+        fn InvalidateRect(h: isize, r: *const Rect, erase: i32) -> i32; fn UpdateWindow(h: isize) -> i32;
+        fn MonitorFromWindow(h: isize, how: u32) -> isize; fn GetMonitorInfoW(m: isize, i: *mut Monitor) -> i32;
+    }
+    extern "system" fn hide(h: isize, top: isize) -> i32 { unsafe { if GetParent(h) == top { ShowWindow(h, 0); } } 1 }
+    extern "system" fn bring(h: isize, top: isize) -> i32 { unsafe { if GetParent(h) == top { ShowWindow(h, 8); } } 1 }
+    /// What stands in the window put away, so that its own dark ground shows (tauri.conf.json backgroundColor), or brought back.
+    pub fn dark(top: isize, on: bool) { if top != 0 { unsafe { EnumChildWindows(top, if on { hide } else { bring }, top); InvalidateRect(top, std::ptr::null(), 1); UpdateWindow(top); } } }
+    extern "system" fn seek(h: isize, p: isize) -> i32 {
+        let s = unsafe { &mut *(p as *mut Seek) }; let (mut id, mut r) = (0u32, Rect::default());
+        unsafe { GetWindowThreadProcessId(h, &mut id); }
+        if id == s.process && unsafe { IsWindowVisible(h) } != 0 && unsafe { GetWindowRect(h, &mut r) } != 0 && r.r - r.l > 200 && r.b - r.t > 200 { s.found = true; return 0; }
+        1
+    }
+    /// Whether a program shows a window of some size.
+    pub fn shows(process: u32) -> bool { let mut s = Seek { process, found: false }; unsafe { EnumWindows(seek, &mut s as *mut Seek as isize); } s.found }
+    pub fn take_place(old: isize, mine: isize) -> Option<bool> {
+        const QUIET: u32 = 0x0004 | 0x0010;   // its order among the windows stays, and it is not made the active one
+        let mut r = Rect::default();
+        unsafe {
+            if IsWindow(old) == 0 || IsIconic(old) != 0 || GetWindowRect(old, &mut r) == 0 { return None; }
+            if IsZoomed(old) == 0 { return (SetWindowPos(mine, 0, r.l, r.t, r.r - r.l, r.b - r.t, QUIET) != 0).then_some(false); }
+            // full size: only the right screen, in the middle of it, with the size it opens with; the page then has it fill that screen
+            let mut m = Monitor { size: std::mem::size_of::<Monitor>() as u32, whole: Rect::default(), work: Rect::default(), flags: 0 }; let mut own = Rect::default();
+            if GetMonitorInfoW(MonitorFromWindow(old, 2), &mut m) == 0 || GetWindowRect(mine, &mut own) == 0 { return None; }
+            let (w, h) = ((own.r - own.l).min(m.work.r - m.work.l), (own.b - own.t).min(m.work.b - m.work.t));
+            (SetWindowPos(mine, 0, m.work.l + (m.work.r - m.work.l - w) / 2, m.work.t + (m.work.b - m.work.t - h) / 2, w, h, QUIET) != 0).then_some(true)
+        }
+    }
 }
 
 /// Waits until a process has ended, so many ms at most (u32::MAX: for good): whether it has.
@@ -287,6 +407,19 @@ mod tests {
     fn what_a_start_was_told_is_read_or_it_is_an_ordinary_one() {
         assert_eq!(retry_of(Some("2,4711")), (2, 4711));
         for odd in [None, Some(""), Some("2"), Some("x,1"), Some("1,-3"), Some("1,2,3")] { assert_eq!(retry_of(odd), (0, 0), "{odd:?}"); }
+    }
+    #[test]
+    fn a_card_lost_in_use_is_a_fault_and_the_second_ends_the_drawing_inside() {
+        let s = lost(&drawn(&next(&State::default(), B))); assert!(!s.waiting && s.misses == 0);
+        assert!(next(&s, B).large); assert!(!next(&lost(&s), B).large);
+    }
+    #[test]
+    fn what_the_page_hands_on_is_a_text_to_the_next_page_and_never_a_script() {
+        let back = r#"{"song":{"name":"a\"; alert(1) //</script>"}}"#;
+        let s = script_of(back).unwrap(); let text: String = serde_json::from_str(s.strip_prefix("window.__T180_RETURN__ = ").unwrap().strip_suffix(';').unwrap()).unwrap();
+        assert_eq!(text, back);
+        for bad in ["", "alert(1)", "{"] { assert!(script_of(bad).is_none(), "{bad:?}"); }
+        assert!(script_of(&format!("\"{}\"", "x".repeat(BACK_MOST))).is_none());
     }
     #[test]
     fn no_browser_version_means_without() { assert!(!next(&State::default(), "").large); }

@@ -374,8 +374,8 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   // THE PLAYER'S OWN MUSIC. asked: each press outdates the one before it, so a stop pressed while the folder is being read holds
   let asked = 0; const noTune = new Set();   // the songs that did not play since the last press of play
   const tune = (patch) => set({ tunes: { ...state.tunes, ...patch } }, false);
-  function tookTunes(r, on) {
-    const files = r && Array.isArray(r.files) ? r.files.filter((f) => typeof f === 'string' && f) : [], was = state.tunes, had = was.files[was.at], at = files.indexOf(had), folder = r ? str(r.folder) : null;
+  function tookTunes(r, on, name = null) {   // name: the song to go on with, where it is still there
+    const files = r && Array.isArray(r.files) ? r.files.filter((f) => typeof f === 'string' && f) : [], was = state.tunes, had = name || was.files[was.at], at = files.indexOf(had), folder = r ? str(r.folder) : null;
     for (const s of (r && Array.isArray(r.skipped) ? r.skipped : [])) console.warn(`the hub's music: ${s.name} is left out: ${s.why}`);
     const why = (r && str(r.why)) || (folder && !files.length ? 'there is no music in this folder that can be played' : null), go = on && files.length > 0;
     return tune({ status: 'ready', folder, base: (r && str(r.base)) || '', files, why, on: go, at: Math.max(0, at), turn: go && !(was.on && at >= 0) ? was.turn + 1 : was.turn });
@@ -389,7 +389,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   }
   const readTunes = () => { const on = state.tunes.on; return lookTunes('music_folder', (r) => tookTunes(r, on)); };
   const pickTunes = () => lookTunes('music_pick', (r) => { noTune.clear(); tune({ files: [], at: 0, on: false }); return tookTunes(r, false); });
-  const playTunes = () => { if (state.tunes.on) return Promise.resolve(state); noTune.clear(); return lookTunes('music_folder', (r) => tookTunes(r, true)); };
+  const playTunes = (name = null) => { if (state.tunes.on) return Promise.resolve(state); noTune.clear(); return lookTunes('music_folder', (r) => tookTunes(r, true, name)); };
   function stopTunes() { asked++; const t = state.tunes; return tune({ on: false, status: t.status === 'reading' ? 'unread' : t.status }); }
   function nextTune() { const t = state.tunes; if (!t.files.length) return state; let at = t.at; for (let k = 0; k < t.files.length; k++) { at = (at + 1) % t.files.length; if (!noTune.has(t.files[at])) break; } return tune({ at, turn: t.turn + 1 }); }
   function tuneFailed(turn, why) {
