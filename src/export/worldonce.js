@@ -4,9 +4,12 @@
 //   await once(from, { to, only, most, kept, tell, apart, workers, say })   -> what it did (below). to: a new folder, or `from` itself. only: a list of file names, just these. kept: a folder that keeps what was packed, by what it was, for the
 //                                                                  next time. tell: true writes nothing and only counts. most: how far off a packed picture may be, of 255 (rms); over that it stays as it is, and is named.
 //                                                                  apart: true only packs: every file keeps all its pictures and there is no pictures.kn5
+//   await each(from, { to, only, say })            -> the way back, for a world already written once(): every file gets the pictures its materials wear out of pictures.kn5 again, and that file goes. to: a new folder.
+//                                                                  only: just these files; pictures.kn5 then stays for the others
 //   faults(folder)                                     -> every reason why a thing in that folder would be drawn without its picture or in another's; [] when there is none
 //   picturesIn(file) -> { version, textures: [{ name, at, bytes }], materials: [{ name, shader, samplers }], rest }     rest: where the file goes on after its pictures
 //
+// NOT FOR A MAP THAT IS PLAYED WITH THE SHADERS PATCH: seen in the game with it, a file whose pictures lie only in pictures.kn5 is drawn bright magenta, and right again once it has its own (each, or apart). What follows was read in the game's own code.
 // WHY ONE FILE'S PICTURE SERVES ANOTHER. The game keeps a picture under the FOLDER its kn5 lies in and the picture's name; the file's own name is no part of it. A second file with a picture of that name does not read it again, and a
 // material whose picture is not in its own file is given the folder's one of that name. The game's own cars live by it: their shapes for afar carry no pictures at all. So of one name there can be one picture only: two that differ are refused here.
 // It must have been read by then, so pictures.kn5 stands first in models.ini.
@@ -96,4 +99,17 @@ function faults(dir) {
     const own = new Set(q.textures.map((t) => key(t.name))); for (const l of laid) for (const m of q.materials) if (l.like(m.name)) for (const n of l.names) if (!own.has(n)) wrong.push(`${f}: the settings lay ${n} on ${m.name}, and it is not in that file`); }
   return [...new Set(wrong)];
 }
-module.exports = { once, faults, picturesIn, ALL, MOST };
+async function each(from, { to = null, only = null, say = () => {} } = {}) {
+  if (!to) throw new Error('each: say where to'); const named = modelsOf(from); if (!named.includes(ALL)) throw new Error(`each: ${from} has no ${ALL}: its files have their own pictures`);
+  const files = named.filter((f) => f !== ALL), strange = (only || []).filter((f) => !files.includes(f)); if (strange.length) throw new Error(`each: models.ini names no ${strange.join(', ')}`);
+  const store = path.join(from, ALL), pool = new Map(picturesIn(store).textures.map((t) => [key(t.name), t])), info = new Map(files.map((f) => [f, picturesIn(path.join(from, f))])), work = files.filter((f) => !only || only.includes(f)), plan = new Map();
+  for (const f of work) { const q = info.get(f), own = new Set(q.textures.map((t) => key(t.name))), miss = [...new Set(q.materials.flatMap((m) => m.samplers).filter(Boolean).map(key))].filter((n) => !own.has(n)), no = miss.filter((n) => !pool.has(n)); if (no.length) throw new Error(`each: ${f} wears ${no.slice(0, 5).join(', ')}, which is neither in it nor in ${ALL}`); plan.set(f, miss); }
+  if (path.resolve(to) === path.resolve(from)) throw new Error('each: to is a new folder, never the world itself'); fs.mkdirSync(to, { recursive: true }); if (fs.readdirSync(to).length) throw new Error(`each: ${to} is not empty`);
+  const report = { files: work.length, given: 0, bytes: 0, before: 0, after: 0 }; for (const f of work) { const src = path.join(from, f), q = info.get(f), list = [...q.textures.map((t) => ({ name: t.name, data: cutOut(src, t.at, t.bytes) })), ...plan.get(f).map((n) => { const t = pool.get(n); report.given++; report.bytes += t.bytes; return { name: t.name, data: cutOut(store, t.at, t.bytes) }; })]; writeWith(src, q, list, path.join(to, f)); say(`${f}: ${plan.get(f).length} given`); }
+  for (const d of fs.readdirSync(from, { withFileTypes: true })) if (d.name !== 'models.ini' && !work.includes(d.name) && (only || d.name !== ALL)) fs.cpSync(path.join(from, d.name), path.join(to, d.name), { recursive: true });
+  // without the shared file every number of models.ini after it is one lower again
+  const old = fs.readFileSync(path.join(from, 'models.ini'), 'latin1'), its = new RegExp(`^FILE\\s*=\\s*${ALL.replace('.', '\\.')}\\s*$`, 'm'); let k = 0; const text = only ? old : old.split(/^(?=\[MODEL_\d+\])/m).filter((s) => !its.test(s)).map((s) => s.replace(/^\[MODEL_\d+\]/, () => `[MODEL_${k++}]`)).join(''); if (!only && k !== files.length) throw new Error(`each: models.ini has ${files.length} files besides ${ALL}, and ${k} were written`); fs.writeFileSync(path.join(to, 'models.ini'), text, 'latin1');
+  const wrong = [...faults(to), ...work.flatMap((f) => { const q = picturesIn(path.join(to, f)), own = new Set(q.textures.map((t) => key(t.name))); return q.materials.flatMap((m) => m.samplers.filter((s) => s && !own.has(key(s))).map((s) => `${f}: ${m.name} wears ${s}, which is not in that file`)); })]; if (wrong.length) throw new Error(`each: ${wrong.slice(0, 8).join('; ')}`);
+  const size = (dir) => modelsOf(dir).reduce((s, f) => s + fs.statSync(path.join(dir, f)).size, 0); report.before = size(from); report.after = size(to); return report;
+}
+module.exports = { once, each, faults, picturesIn, ALL, MOST };

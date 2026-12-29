@@ -70,6 +70,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Road, rock, sand and most of the places were bright magenta in Assetto Corsa.** To make the map smaller its pictures had been put once into one file, `pictures.kn5`, for all the others to borrow. With the Shaders Patch the game does not lend them. Every file
+  now has its own pictures again, and `tools/world-make.cjs` writes them so. **For a map already written:** `node tools/world-pictures.cjs <map> --each <new folder>` puts them back in under a minute and leaves the map itself alone; the models grow by about 0.4 GB.
 - **The hub opens with its world every time.** About one opening in eight, counted with no window on the screen, stood on a still picture and stayed so. The browser that draws the hub lost the graphics card in its first half second, while its window took its size, and as the drawing
   is done inside the browser's own process it had no way to get it back: every page of it was refused the card until it was closed. The page now sees that before the window is shown, and the program starts itself again by itself (`src-tauri/src/store.rs`
   `open_again`, `app/home/card.js`). Where two such starts do not help either, the page says that the graphics card did not answer and has a button to try again.
