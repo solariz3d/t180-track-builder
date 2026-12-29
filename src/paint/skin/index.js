@@ -8,6 +8,9 @@
 //        pictures  [{ name, width, height, rgba }]: name is the MODEL'S name for the picture, whole ("body.dds"); rows as in the car's own file, the first is v = 0.
 //                  The alpha is the car's own mask and must come along from its own picture: it is no opacity
 //        finish    { <material>: <kind of finish.js KINDS> }       preview  a JPEG's bytes, PREVIEW wide and high, as the page's canvas gives it
+//        bare      the materials without a txMaps of their own (finish.js)
+//        sections  { put: [{ pieces, slot, colour, picture, finish, white }], off: [piece] }: what goes on single pieces, and the pieces that lose what the skin `from` had on them
+//                  (sections.js). A `picture` named there is one of `pictures` too, under a name no model has: "t180_part_….dds"
 //        layers    the layers' own saved file, any bytes; nothing here reads them
 //        rest      waits for the page's next frame: packing a large picture takes seconds, and is done between frames
 //   await skins.kept(car)            the skins whose layers are kept: [{ folder, there }]; there: the skin still stands in the car's folder
@@ -19,7 +22,7 @@ const { packBc3, bc3Size } = require('../../texture/bc3.js');
 const { encodePng } = require('../../texture/png.js');
 const { decodeJpeg } = require('../../texture/jpeg.js');
 const { deflateRaw } = require('../../texture/deflate.js');
-const { iniFor, KINDS } = require('./finish.js');
+const { iniFor, KINDS } = require('./finish.js'), { withSections, readSections, outside } = require('./sections.js');
 
 const PREVIEW = { width: 1022, height: 575 }, BADGE = 64, LONGEST = 40;
 const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)$/;   // names Windows keeps for itself
@@ -52,11 +55,11 @@ function badgeOf({ width: W, height: H, rgba }) {
 const kindOf = (name) => { const m = /\.(dds|png)$/i.exec(name); return m && m[1].toLowerCase(); };
 const bytesOf = (pictures) => pictures.reduce((sum, p) => sum + (kindOf(p.name) === 'dds' ? bc3Size(p.width, p.height) : 4 * p.width * p.height), 0);   // (a PNG: at most about that)
 
-async function filesOf({ title, driver = '', team = '', number = '', pictures, finish = {}, preview, layers }, base, { rest, told } = {}) {
+async function filesOf({ title, driver = '', team = '', number = '', pictures, finish = {}, bare = [], sections = {}, preview, layers }, base, { rest, told } = {}) {
   const text = (v) => new TextEncoder().encode(v), files = [], names = new Set();
   if (typeof title !== 'string' || !title.trim()) throw new Error('a skin needs a name');
   if (!Array.isArray(pictures)) throw new Error('a skin needs its pictures as a list');
-  if (!pictures.length && !Object.keys(finish).length) throw new Error('there is nothing to save: no picture and no finish');
+  if (!pictures.length && !Object.keys(finish).length && !(sections.put || []).length && !(sections.off || []).length) throw new Error('there is nothing to save: no picture and no finish');
   if (!(layers instanceof Uint8Array) || !layers.length) throw new Error('the layers of the skin did not come along, so it could not be opened again');
   const still = decodeJpeg(preview); if (still.width !== PREVIEW.width || still.height !== PREVIEW.height) throw new Error(`the preview is ${still.width}×${still.height}, not ${PREVIEW.width}×${PREVIEW.height}`);
   for (const p of pictures) {   // looked at before the first is packed
@@ -70,7 +73,7 @@ async function filesOf({ title, driver = '', team = '', number = '', pictures, f
     files.push({ path: `skin/${p.name}`, bytes: kindOf(p.name) === 'dds' ? await packBc3(p, { rest, told: told && ((share) => told((done + share * own) / all)) }) : encodePng(p, zlibOf) });
     done += own;
   }
-  const ini = iniFor(finish, base); if (ini) files.push({ path: 'skin/ext_config.ini', bytes: text(ini) });
+  const ini = withSections(iniFor(finish, outside(base), bare), { ...sections, had: readSections(base) }); if (ini || base) files.push({ path: 'skin/ext_config.ini', bytes: text(ini || '\n') });   // (an empty one too: else the old one would come along)
   files.push({ path: 'skin/ui_skin.json', bytes: text(JSON.stringify({ skinname: title.trim(), drivername: driver, country: '', team, number: String(number), priority: 0 }, null, 2) + '\n') },
     { path: 'skin/preview.jpg', bytes: preview }, { path: 'skin/livery.png', bytes: badgeOf(still) }, { path: 'kept/layers', bytes: layers });
   return files;

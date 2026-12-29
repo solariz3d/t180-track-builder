@@ -7,26 +7,39 @@
 //                                    pictures somebody else took apart; layers: a kept paint job, to go on with it
 //                                    -> { need: [{ name, width, height, blocks }] } BC7 pictures, which only the graphics card reads: open again with them decoded
 //                                    -> { takes, pictures, parts, state, pieces, base }
-//   job.hit(eye, dir)                what the pointer is on: { at, normal, paint, part, picture, uv, far } or null
+//        parts: src/paint/parts.js's list. A LOOK in it, one material with one picture inside one part, is what takes a colour and a finish, and says here also: takes (a
+//        colour can go on it), shines (a finish can), full (the brightness of its picture that counts as the full colour), whole (its picture is one that designs lie on: a
+//        colour goes on it flat; elsewhere the look's own light and dark stay), tone (the middle colour of its picture, '#rrggbb', or null)
+//   job.hit(eye, dir)                what the pointer is on: { at, normal, paint, part, look, piece, picture, uv, far } or null; part and look are their keys
 //   job.pick(eye, dir)               the layer that is seen there, or null
 //   job.put({ design, spec, placement | view + hit + size, mirror, id })   a design laid on the car: a new layer, or layer `id` again
-//   job.change(id, values) order(id, above) remove(id) base(colour) part(name, { colour, finish }) undo() redo()
-//   job.pack() -> { pictures, finish, layers }      what src/paint/skin's save takes (a finish of null: the skin it was opened from had one there)
+//   job.change(id, values) order(id, above) remove(id) base(colour) part(looks' keys, { colour, finish }) undo() redo()
+//        base: the whole body's colour; a look of the body with a colour of its own keeps that until base is given again
+//   job.pack() -> { pictures, finish, bare, sections, layers }      what src/paint/skin's save takes (a finish of null: the skin it was opened from had one there)
 //   job.saved()                      what stands now is on the disk
 // Every edit answers { state, pieces, twice }. pieces: [{ picture, level, x, y, w, h, data }], the squares of the DESIGNS' picture that changed, smaller copies
 // and all, colour times alpha: the page writes them to the card. The body's colour and a part's are not in them: they are a number each on the page.
 //
+// HOW A COLOUR GETS INTO THE SKIN. All who wear a picture in one colour: the picture itself, in that colour. Several colours on one picture: on a picture designs lie on, the
+// body's goes into it; the other looks, or on any other picture each coloured look, get a section that names their pieces (src/paint/skin/sections.js), with a small picture of
+// their own: four points a side for one flat colour. (A colour in numbers is there too; whether the game takes a middle one as a picture's is not known, so none is written.) A finish the same: by the material where all who wear it have the one finish, else by pieces.
+//
+// A KEPT JOB is of version 2: its colours go by look. Version 1 kept them by picture: opened, each goes to every look that wears the picture, so it is seen and saved as it was.
+//
 // ONE PICTURE FOR THE LAYERS: a car whose body wears two pictures has them one below the other in the engine's one picture, so one step back is one step back.
 'use strict';
 
-const P = require('../../../src/paint/index.js'), E = require('../../../src/layers/index.js');
+const P = require('../../../src/paint/index.js'), E = require('../../../src/layers/index.js'), { isLayerFile, VERSION } = require('../../../src/layers/file.js');
 const { decodeImage } = require('../../../src/texture/image.js');
+const { carParts } = require('../../../src/paint/parts.js'), { writable } = require('../../../src/paint/skin/sections.js'), { crc32 } = require('../../../src/texture/png.js');
 const { readCar, shownPictures } = require('../world/kn5car.js'), { readDds, decodeBc } = require('../world/ddstex.js');
 
-const MAKERS = "Maker's paint", PAINT = /MultiMap/i, SIDE = 256;
+const MAKERS = "Maker's paint", PAINT = /MultiMap/i, SIDE = 256, KEPT = 2;
+const SMALL = { most: 1024, designs: 2048 };   // the longest side of a look's own small picture; with designs in it
 const FINISHES = ['gloss', 'matte', 'metallic', 'pearl', 'chrome'];
 const isDds = (b) => b.length > 4 && b[0] === 0x44 && b[1] === 0x44 && b[2] === 0x53 && b[3] === 0x20;
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const hexOf = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 
 /** A picture's points, or { need } where only the graphics card can take it apart. */
@@ -42,6 +55,8 @@ function fullOf({ rgba }) {
   for (let i = 0; i < rgba.length; i += step) { n[Math.round(lum(rgba[i], rgba[i + 1], rgba[i + 2]))]++; all++; }
   let sum = 0; for (let v = 0; v < 256; v++) { sum += n[v]; if (sum >= all * 0.95) return Math.max(8, v); } return 255;
 }
+/** The middle colour of a picture, from some 4096 of its points: what a look is shown by where it is one of several. */
+function toneOf({ rgba }) { const s = [0, 0, 0], step = 4 * Math.max(1, Math.floor(rgba.length / 4 / 4096)); let n = 0; for (let i = 0; i < rgba.length; i += step, n++) for (let c = 0; c < 3; c++) s[c] += rgba[i + c]; return hexOf(s.map((v) => v / n)); }
 /** A colour put on a part keeps the part's own light and dark. The page's shader does the same sum (world/painting.js). */
 function tinted({ width, height, rgba }, colour, full) {
   const c = hex(colour), out = new Uint8Array(rgba.length);
@@ -55,9 +70,39 @@ function grown({ width: w, height: h, rgba }, W, H) {
   return new Uint8Array(out.buffer);
 }
 
+/** No longer than `most`, and of sides a card packs (4, 8, 16 …): each point the middle of those it stands for. */
+function small({ width: W, height: H, rgba }, most) {
+  const side = (n) => { let s = 4; while (2 * s <= Math.min(n, most)) s *= 2; return s; }, w = side(W), h = side(H); if (w === W && h === H) return { width: W, height: H, rgba };
+  const out = new Uint8Array(4 * w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const x0 = Math.floor(x * W / w), y0 = Math.floor(y * H / h), x1 = Math.max(x0 + 1, Math.floor((x + 1) * W / w)), y1 = Math.max(y0 + 1, Math.floor((y + 1) * H / h)), n = (x1 - x0) * (y1 - y0), s = [0, 0, 0, 0];
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) for (let c = 0; c < 4; c++) s[c] += rgba[4 * (j * W + i) + c];
+    for (let c = 0; c < 4; c++) out[4 * (y * w + x) + c] = Math.round(s[c] / n);
+  }
+  return { width: w, height: h, rgba: out };
+}
+/** A name of its own for each content, so a skin made from another never finds a different picture under the name it brings along. */
+function nameFor({ width, height, rgba }) {
+  let a = 0xdeadbeef ^ width, b = 0x41c6ce57 ^ height; for (let i = 0; i < rgba.length; i++) { a = Math.imul(a ^ rgba[i], 2654435761); b = Math.imul(b ^ rgba[i], 1597334677); }
+  a ^= b >>> 15; b ^= a >>> 13; return `t180_part_${(a >>> 0).toString(16).padStart(8, '0')}${(b >>> 0).toString(16).padStart(8, '0')}.dds`;
+}
+const isFlat = (f) => { for (let i = 4; i < f.length; i++) if (f[i] !== f[i - 4]) return false; return true; };
+// THE KEPT FILE SAYS WHICH PAINT WROTE IT where the layers' own version stands: 100 times ours, and theirs. A hub from before then says by itself that the file is from a newer version
+const versionOf = (b) => new DataView(b.buffer, b.byteOffset, b.length).getUint32(8, true);
+function versioned(bytes, version) {
+  const b = bytes.slice(), v = new DataView(b.buffer, b.byteOffset, b.length), end = b.length - 4, right = crc32(b, 0, end) === v.getUint32(end, true); v.setUint32(8, version, true); if (right) v.setUint32(end, crc32(b, 0, end), true); return b;   // a broken file stays broken
+}
+function openKept(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), version = isLayerFile(b) ? versionOf(b) : 0, ours = Math.floor(version / 100);
+  if (ours > KEPT) throw new Error('This skin was painted in a newer T-180 HUB than this one. It opens once this one is updated.');
+  const doc = E.open(ours ? versioned(b, version % 100) : b), d = doc.data; if (!d || d.kind !== 't180-paint') throw new Error('these layers are not of the Paint page');
+  if (d.v !== 1 && d.v !== KEPT) throw new Error('This skin was painted in a newer T-180 HUB than this one. It opens once this one is updated.'); return doc;
+}
+
 function createJob() {
   let hidden = null;   // a layer that is in his hand just now: not in the picture meanwhile, and no step back
-  let car = null, L = null, own = null, sheets = [], maps = [], ed = null, view = null, levels = [], kept = null, waiting = null, W = 0, H = 0, had = new Set();   // had: the parts whose finish the opened skin's own file holds
+  let car = null, L = null, own = null, sheets = [], maps = [], ed = null, view = null, levels = [], kept = null, waiting = null, W = 0, H = 0;
+  let list = [], looks = new Map(), ends = [], first = null;   // the car's parts; key -> look; the last triangle of each shown piece, and whose it is; what the opened skin was saved from, or null
 
   // ---- opening ----
   function open(ask) {
@@ -78,33 +123,65 @@ function createJob() {
       if (H + h > E.MAX.side) return;   // no car so far; its last picture then keeps the maker's paint
       sheets.push({ picture: k, name: p.name, w, h, y: H }); maps[k] = P.mapOf(L, k, w, h); W = Math.max(W, w); H += h;
     });
-    let doc;
+    readLooks(); let doc;
     if (q.layers) {
-      doc = E.open(q.layers); const d = doc.data; if (!d || d.kind !== 't180-paint' || d.v !== 1) throw new Error('these layers are not of the Paint page');
+      doc = openKept(q.layers); const d = doc.data, dyed = d.v === 1 ? [...Object.keys(d.parts).filter((n) => d.parts[n].colour), ...(d.base ? bodyByPicture() : [])] : d.whole || [];
       if (sheets.length && (doc.width !== W || doc.height !== H)) throw new Error('the car has changed since this skin was painted: its body is laid out in another size now');
       // a part that was recoloured stands in its new colour in the skin's file: back to its one flat colour, or to the model's own picture
       for (const [name, colour] of Object.entries(d.flat || {})) { const o = own.get(name); if (o) { const f = new Uint8Array(o.rgba.length); for (let i = 0; i < f.length; i += 4) f.set(colour, i); own.set(name, { ...o, rgba: f }); put.add(name); } }
-      for (const [name, p] of Object.entries(d.parts)) if (p.colour && own.has(name) && !put.has(name) && !sheets.some((s) => s.name.toLowerCase() === name) && model.has(name)) { const m = pointsOf(name, model.get(name)); if (!m.need) { own.set(name, m); put.add(name); } }
+      for (const name of dyed) if (own.has(name) && !put.has(name) && !sheets.some((s) => s.name.toLowerCase() === name) && model.has(name)) { const m = pointsOf(name, model.get(name)); if (!m.need) { own.set(name, m); put.add(name); } }
       const m = doc.layers.find((l) => l.name === MAKERS && !l.visible);
       if (m) for (const s of sheets) { const px = E.pixelsOf({ ...doc, layers: [{ ...m, visible: true }] }, { x0: 0, y0: s.y, x1: s.w, y1: s.y + s.h }), o = own.get(s.name.toLowerCase()), a = grown(o, s.w, s.h); for (let i = 3; i < px.length; i += 4) px[i] = a[i]; own.set(s.name.toLowerCase(), { width: s.w, height: s.h, rgba: px, full: 0 }); put.add(s.name.toLowerCase()); }
-      doc = E.createDoc({ ...doc, layers: doc.layers.filter((l) => l !== m) });
-    } else doc = E.createDoc({ width: W || 1, height: H || 1, name: 'Paint', data: { kind: 't180-paint', v: 1, base: null, parts: {} } });
-    for (const o of own.values()) o.full = fullOf(o);
-    ed = E.createEditor(doc); kept = doc; had = new Set(Object.keys(doc.data.parts).filter((n) => doc.data.parts[n].finish)); view = E.createView();
+      doc = E.createDoc({ ...doc, layers: doc.layers.filter((l) => l !== m), data: byLook(d) });
+    } else doc = E.createDoc({ width: W || 1, height: H || 1, name: 'Paint', data: { kind: 't180-paint', v: KEPT, base: null, parts: {} } });
+    for (const o of own.values()) { o.full = fullOf(o); o.tone = toneOf(o); }
+    ed = E.createEditor(doc); kept = doc; first = q.layers ? doc : null; view = E.createView();
     levels = sheets.map((s) => { const out = []; for (let w = s.w, h = s.h; ; w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) { out.push({ w, h, data: new Uint8Array(4 * w * h) }); if (w === 1 && h === 1) return out; } });
-    return { takes: sheets.length > 0, pictures: sheets.map(({ picture, name, w, h }) => ({ picture, name, w, h })), parts: partsOf(), ...shown(),
+    return { takes: sheets.length > 0, pictures: sheets.map(({ picture, name, w, h }) => ({ picture, name, w, h })), parts: partsNow(), ...shown(),
       base: [...put].map((name) => { const o = own.get(name); return { name, width: o.width, height: o.height, rgba: o.rgba.slice() }; }) };   // the pictures the car stood in before it was painted, where the skin's file has others now
   }
-  // A PART is a picture of the model and every material that wears it: a colour goes by the picture, so two materials on one picture are one part
-  function partsOf() {
-    const by = new Map();
-    car.materials.forEach((m, i) => { const worn = shownPictures(m), one = worn.find((s) => s.slot === 'txDetail') || worn.find((s) => s.slot === 'txDiffuse'); if (!one || !own.has(one.texture.toLowerCase())) return;
-      if (!car.meshes.some((x) => x.visible && x.material === i)) return; const k = one.texture.toLowerCase(); if (!by.has(k)) by.set(k, { name: k, materials: [], body: false, paint: true, full: own.get(k).full }); const p = by.get(k); p.materials.push(m.name); if (!PAINT.test(m.shader)) p.paint = false; });
-    for (const s of sheets) { const p = by.get(s.name.toLowerCase()); if (p) p.body = true; }
-    if (!sheets.length) { const most = Math.max(0, ...L.pictures.filter((p) => p.paint).map((p) => p.area)); for (const p of L.pictures) if (p.paint && p.area >= Math.max(1, most * 0.3) && by.has(p.name.toLowerCase())) by.get(p.name.toLowerCase()).body = true; }   // no layout: its large painted pictures are the body, for a colour
-    if (![...by.values()].some((p) => p.body)) { const q = [...L.pictures].sort((x, y) => y.area - x.area).find((p) => by.has(p.name.toLowerCase())); if (q) by.get(q.name.toLowerCase()).body = true; }   // no picture of the game's paint at all: the largest
-    return [...by.values()];
+  // ---- the car's parts, and who wears what ----
+  const sheetOf = (name) => sheets.find((s) => s.name.toLowerCase() === name) || null, wearers = (name) => [...looks.values()].filter((l) => l.worn === name);
+  function readLooks() {
+    list = carParts(car); looks = new Map(); ends = []; const shown = car.meshes.filter((m) => m.visible), count = new Map(), of = new Map(), mats = new Map(car.materials.map((m) => [m.name.toLowerCase(), m]));
+    for (const m of shown) count.set(m.name.toLowerCase(), (count.get(m.name.toLowerCase()) || 0) + 1);
+    for (const p of list) for (const l of p.looks) {
+      const worn = l.picture.toLowerCase(), slot = ((shownPictures(mats.get(l.material.toLowerCase())).find((s) => s.texture.toLowerCase() === worn && s.slot !== 'txNormal')) || { slot: 'txDiffuse' }).slot;
+      looks.set(l.key, { ...l, part: p.key, body: p.body, worn: own.has(worn) ? worn : '', slot, white: !mats.get(l.material.toLowerCase()).samplers.some((s) => s.name === 'txMaps' && s.texture), named: l.pieces.every((n) => writable(n) && count.get(n.toLowerCase()) === 1) });
+    }
+    const all = [...looks.values()]; for (const l of all) { l.takes = !!l.worn && (l.named || wearers(l.worn).length === 1); l.shines = l.named || all.filter((q) => q.material === l.material).length === 1; for (const n of l.pieces) of.set(`${l.material}|${n}`, l); }
+    let t = 0; for (const m of shown) { t += m.indices.length / 3; ends.push([t, m.name, of.get(`${car.materials[m.material].name}|${m.name}`)]); }
   }
+  const partsNow = () => list.map((p) => ({ ...p, looks: p.looks.map((l) => { const q = looks.get(l.key); return { ...l, takes: q.takes, shines: q.shines, full: q.worn ? own.get(q.worn).full : 0, tone: q.worn ? own.get(q.worn).tone : null, whole: !!sheetOf(q.worn) }; }) }));
+  /** The pictures a colour can go on, each with its materials, in the order of the car's materials. */
+  function worn() {
+    const by = new Map(); car.materials.forEach((m, i) => { const all = shownPictures(m), one = all.find((s) => s.slot === 'txDetail') || all.find((s) => s.slot === 'txDiffuse'); if (!one || !own.has(one.texture.toLowerCase()) || !car.meshes.some((x) => x.visible && x.material === i)) return;
+      const k = one.texture.toLowerCase(); if (!by.has(k)) by.set(k, []); if (!by.get(k).includes(m.name)) by.get(k).push(m.name); });
+    return by;
+  }
+  /** Which pictures the body's one colour went on while a colour went by picture: those that take a design, else the large painted ones, else the largest. */
+  function bodyByPicture() {
+    const has = new Set(worn().keys()), on = new Set(sheets.map((s) => s.name.toLowerCase()).filter((n) => has.has(n))), ps = L.pictures.map((p) => ({ p, k: p.name.toLowerCase() })).filter((q) => has.has(q.k));
+    if (!sheets.length) { const most = Math.max(0, ...L.pictures.filter((p) => p.paint).map((p) => p.area)); for (const { p, k } of ps) if (p.paint && p.area >= Math.max(1, most * 0.3)) on.add(k); }
+    if (!on.size && ps.length) on.add(ps.sort((x, y) => y.p.area - x.p.area)[0].k); return on;
+  }
+  /** A kept job's colours and finishes on the looks this car has now. */
+  function byLook(d) {
+    let was; const all = [...looks.values()], stands = d.looks || {};
+    if (d.v === 1) { const body = bodyByPicture(); was = (l) => { const p = d.parts[l.worn] || {}; return { colour: (body.has(l.worn) && d.base) || p.colour, finish: p.finish }; }; }
+    else if (Object.keys(stands).length === all.length && all.every((l) => stands[l.key] && stands[l.key].join() === l.pieces.join())) return { kind: d.kind, v: KEPT, base: d.base, parts: d.parts };
+    else {   // the pieces are told apart otherwise than when it was saved: a look takes what most of its pieces had
+      const of = new Map(); for (const [key, pieces] of Object.entries(stands)) for (const n of pieces) of.set(n, key);
+      was = (l) => { const votes = new Map(); for (const n of l.pieces) votes.set(of.get(n), (votes.get(of.get(n)) || 0) + 1); const key = [...votes].sort((a, b) => b[1] - a[1])[0][0] || '', p = d.parts[key] || {}; return { colour: p.colour || (key.startsWith('body|') && d.base), finish: p.finish }; };
+    }
+    const body = all.filter((l) => l.body && l.worn), base = d.base && body.length && body.every((l) => was(l).colour) ? d.base : null, parts = {};   // the body's colour stays one where all of the body had one
+    for (const l of all) { if (!l.worn && d.v === 1) continue; const { colour, finish } = was(l), p = { ...(colour && l.worn && !(l.body && colour === base) ? { colour } : {}), ...(finish ? { finish } : {}) }; if (Object.keys(p).length) parts[l.key] = p; }
+    return { kind: d.kind, v: KEPT, base, parts };
+  }
+  const colourOf = (data, l) => (data.parts[l.key] || {}).colour || (l.body && data.base) || null, finishOf = (data, l) => (data.parts[l.key] || {}).finish || null;
+  /** The one colour a picture itself is saved in: the body's where designs lie on it, else what all who wear it have. */
+  function colourIn(data, name) { const on = wearers(name); if (sheetOf(name)) return colourOf(data, on.find((l) => l.body) || on[0]); const c = colourOf(data, on[0]); return on.every((l) => colourOf(data, l) === c) ? c : null; }
+  function finishIn(data, material) { const on = [...looks.values()].filter((l) => l.material === material), f = finishOf(data, on[0]); return on.every((l) => finishOf(data, l) === f) ? f : null; }
 
   // ---- what stands, and what of the picture changed ----
   const stateNow = () => ({ layers: ed.doc.layers.map((l) => ({ id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, data: l.data })), base: ed.doc.data.base, parts: ed.doc.data.parts, undo: ed.at > 0, redo: ed.at < ed.steps.length - 1, dirty: ed.doc !== kept });
@@ -129,7 +206,7 @@ function createJob() {
   }
 
   // ---- what the pointer is on ----
-  function hit(eye, dir) { const h = P.hitOf(L, eye, dir); if (!h) return null; const q = h.picture >= 0 ? L.pictures[h.picture] : null; return { ...h, paint: h.paint && !!maps[h.picture], part: q && own.has(q.name.toLowerCase()) ? q.name.toLowerCase() : null }; }
+  function hit(eye, dir) { const h = P.hitOf(L, eye, dir); if (!h) return null; let a = 0, b = ends.length - 1; while (a < b) { const m = (a + b) >> 1; if (h.triangle < ends[m][0]) b = m; else a = m + 1; } const [, piece, l] = ends[a]; return { ...h, paint: h.paint && !!maps[h.picture], part: l.part, look: l.key, piece }; }
   function pick(eye, dir) {
     const h = hit(eye, dir); if (!h || !h.paint) return null; const s = sheets.find((q) => q.picture === h.picture), fr = (v, n) => Math.min(n - 1, Math.floor((v - Math.floor(v)) * n)), x = fr(h.uv[0], s.w), y = s.y + fr(h.uv[1], s.h), r = { x0: x, y0: y, x1: x + 1, y1: y + 1 };
     for (let i = ed.doc.layers.length - 1; i >= 0; i--) { const l = ed.doc.layers[i], d = l.data; if (!l.visible) continue;
@@ -167,35 +244,47 @@ function createJob() {
   function order(id, above) { if (above) ed.move(id, { above }); else ed.move(id, { index: 0 }); return shown(); }
   const remove = (id) => { ed.remove(id); return shown(); };
   const setData = (fn, key) => { const step = (d) => E.createDoc({ ...d, data: fn(d.data) }); if (key) ed.joined(key, step); else ed.edit('Colour', step); return shown(); };
-  const base = (colour, key) => setData((d) => ({ ...d, base: colour }), key);
-  function part(names, { colour, finish }, key) {
+  /** The whole body in one colour: what a look of it had of its own goes in the same step. */
+  const base = (colour, key) => setData((d) => { const parts = { ...d.parts }; for (const l of looks.values()) if (l.body && parts[l.key]) { const { colour: _c, ...p } = parts[l.key]; if (Object.keys(p).length) parts[l.key] = p; else delete parts[l.key]; } return { ...d, base: colour, parts }; }, key);
+  function part(keys, { colour, finish }, key) {
     if (finish != null && !FINISHES.includes(finish)) throw new Error(`no finish ${finish}`); if (colour != null) hex(colour);
-    return setData((d) => { const parts = { ...d.parts }; for (const name of [].concat(names)) { const p = { ...d.parts[name], ...(colour !== undefined ? { colour } : {}), ...(finish !== undefined ? { finish } : {}) }; if (p.colour == null) delete p.colour; if (p.finish == null) delete p.finish; if (Object.keys(p).length) parts[name] = p; else delete parts[name]; } return { ...d, parts }; }, key);
+    const on = [].concat(keys).map((k) => looks.get(k) || (() => { throw new Error(`the car has no part ${k}`); })()); if (colour != null && !on.some((l) => l.takes)) throw new Error('This part takes no colour: its maker gave it no picture.');
+    return setData((d) => { const parts = { ...d.parts }; for (const l of on) { const p = { ...d.parts[l.key], ...(colour !== undefined && l.takes ? { colour } : {}), ...(finish !== undefined && l.shines ? { finish } : {}) }; if (p.colour == null) delete p.colour; if (p.finish == null) delete p.finish; if (Object.keys(p).length) parts[l.key] = p; else delete parts[l.key]; } return { ...d, parts }; }, key);
   }
 
   // ---- the skin ----
+  const designsOn = (doc, s) => { const over = E.pixelsOf(doc, { x0: 0, y0: s.y, x1: s.w, y1: s.y + s.h }); for (let i = 3; i < over.length; i += 4) if (over[i]) return over; return null; };
+  /** A body's picture with a colour on it, or none, and the designs over that. The alpha stays: it is the game's mask for the shine. */
+  function composed(o, s, colour, over) {
+    const out = grown(o, s.w, s.h).slice(), f = colour && hex(colour);
+    for (let i = 0; i < out.length; i += 4) { if (f) { out[i] = f[0]; out[i + 1] = f[1]; out[i + 2] = f[2]; } const a = over ? over[i + 3] / 255 : 0; if (a) for (let k = 0; k < 3; k++) out[i + k] = Math.round(over[i + k] * a + out[i + k] * (1 - a)); }
+    return { width: s.w, height: s.h, rgba: out };
+  }
   function pack() {
-    const doc = ed.doc, pictures = [], finish = {}, parts = partsOf(), { base: colour, parts: worn } = doc.data;
-    for (const p of parts) {
-      const w = worn[p.name] || {}, o = own.get(p.name), s = sheets.find((q) => q.name.toLowerCase() === p.name), c = p.body ? colour || w.colour : w.colour; if (w.finish || had.has(p.name)) for (const m of p.materials) finish[m] = w.finish || null;
-      const name = L.pictures.find((q) => q.name.toLowerCase() === p.name).name;
-      if (!s) { if (c) pictures.push({ name, ...tinted(o, c, o.full) }); continue; }
-      const over = E.pixelsOf(doc, { x0: 0, y0: s.y, x1: s.w, y1: s.y + s.h }); let some = false; for (let i = 3; i < over.length && !some; i += 4) some = over[i] > 0; if (!some && !c) continue;
-      const out = grown(o, s.w, s.h).slice(), f = c && hex(c);
-      for (let i = 0; i < out.length; i += 4) { if (f) { out[i] = f[0]; out[i + 1] = f[1]; out[i + 2] = f[2]; } const a = over[i + 3] / 255; if (a) for (let k = 0; k < 3; k++) out[i + k] = Math.round(over[i + k] * a + out[i + k] * (1 - a)); }   // the alpha stays: it is the game's mask for the shine
-      pictures.push({ name, width: s.w, height: s.h, rgba: out });
+    const doc = ed.doc, data = doc.data, pictures = [], finish = {}, put = new Map(), by = worn(), say = (l, more) => put.set(l, { pieces: l.pieces, slot: l.slot, colour: null, picture: null, finish: null, white: l.white, ...put.get(l), ...more });
+    for (const k of by.keys()) {
+      const o = own.get(k), s = sheetOf(k), c = colourIn(data, k), name = L.pictures.find((q) => q.name.toLowerCase() === k).name, over = s && designsOn(doc, s);
+      // the skin it was opened from has this picture in another dress, which would come along: then it is written even as the maker had it
+      const back = !c && !over && first && (colourIn(first.data, k) || (s && designsOn(first, s)));
+      if (c || over || back) pictures.push({ name, ...(s ? composed(o, s, c, over) : c ? tinted(o, c, o.full) : { width: o.width, height: o.height, rgba: o.rgba }) });
+      for (const l of wearers(k)) {
+        const q = colourOf(data, l); if (q === c) continue;
+        const p = s ? composed(o, s, q, over) : tinted(o, q, o.full), own1 = small(p, isFlat(p.rgba) ? 4 : over ? SMALL.designs : SMALL.most), file = nameFor(own1); if (!pictures.some((z) => z.name === file)) pictures.push({ name: file, ...own1 }); say(l, { picture: file });
+      }
     }
-    return { pictures, finish, layers: E.save(whole()) };
+    for (const m of new Set([...[...by.values()].flat(), ...[...looks.values()].map((l) => l.material)])) {
+      const f = finishIn(data, m); if (f) finish[m] = f; else { if (first && finishIn(first.data, m)) finish[m] = null; for (const l of looks.values()) if (l.material === m && finishOf(data, l)) say(l, { finish: finishOf(data, l) }); }
+    }
+    return { pictures, finish, bare: [...new Set([...looks.values()].filter((l) => l.white).map((l) => l.material))], sections: { put: [...looks.values()].filter((l) => put.has(l)).map((l) => put.get(l)), off: first ? [...looks.values()].flatMap((l) => l.pieces) : [] }, layers: versioned(E.save(whole()), 100 * KEPT + VERSION) };
   }
   /** The picture as it is kept: the maker's paint goes along, hidden, so that the skin opens again though the one it was made from is gone. */
   function whole() {
-    const doc = ed.doc; if (!sheets.length && !Object.keys(doc.data.parts).length && !doc.data.base) return doc; let d = doc; const flat = {};
-    for (const [name, o] of own) if (doc.data.parts[name] || (doc.data.base && !sheets.some((s) => s.name.toLowerCase() === name))) { const f = o.rgba; if (isFlat(f)) flat[name] = [...f.subarray(0, 4)]; }
+    const doc = ed.doc; let d = doc; const flat = {}, dyed = [...worn().keys()].filter((k) => !sheetOf(k) && colourIn(doc.data, k));   // dyed: the pictures the skin's file has in another colour
+    for (const name of dyed) { const f = own.get(name).rgba; if (isFlat(f)) flat[name] = [...f.subarray(0, 4)]; }
     if (sheets.length) { const id = `L${d.next}`; d = E.add(d, { type: 'pixels', name: MAKERS, visible: false }, { index: 0 });
       for (const s of sheets) { const px = grown(own.get(s.name.toLowerCase()), s.w, s.h).slice(); for (let i = 3; i < px.length; i += 4) px[i] = 255; d = E.setPixels(d, id, px, { rect: { x0: 0, y0: s.y, x1: s.w, y1: s.y + s.h } }); } }
-    return E.createDoc({ ...d, data: { ...d.data, flat } });
+    return E.createDoc({ ...d, data: { ...d.data, flat, whole: dyed, looks: Object.fromEntries([...looks.values()].map((l) => [l.key, l.pieces])) } });
   }
-  const isFlat = (f) => { for (let i = 4; i < f.length; i++) if (f[i] !== f[i - 4]) return false; return true; };
   /** What the pointer is on, and with `lie` { w, h, turn } where a design lies there flat on its panel. */
   function aim(eye, dir, { view: v, lie } = {}) { const h = hit(eye, dir); return { hit: h, placement: h && h.paint && lie ? P.place(L, v, h, { ...lie, flat: true }) : null }; }
   const lift = (id) => { hidden = id; return shown(); };
