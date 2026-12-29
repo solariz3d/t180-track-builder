@@ -2,28 +2,11 @@
 //   a design: { kind: 'shape' | 'text' | 'number' | 'picture' | 'brush' | 'group', name, design, text, colour, src, w, h, finish, layers }     src: a picture of his own, as a data: address; w, h: metres, as it
 //   lies flat; box, of a brushed one: the piece of that its picture covers; layers, of a group: [{ x, y, turn, sx, sy, mirror, design }], the lowest first, in the group's own metres
 //   make(spec, size) a design of that size · wideOf(d) how wide it is for its height · drawLayer(d, canvas) · drawFlat(ctx, d, k) the same with all that lies in it, k points a metre, about 0,0 · flatOf(d, most) that as a
-//   canvas of its own · filmOf(d, most) a stencil: the film with the hole, and the hole alone · ready(d) its pictures read · thumb(d, w, h) a small picture of it · imageOf(src) a picture read, kept · strokeOn(ctx, …) the brush
+//   canvas of its own · filmOf(d, most) a stencil: the film with the hole, and the hole alone · trimmed(d) a brushed one without its clear edge · ready(d) its pictures read · thumb(d, w, h) a small picture of it · imageOf(src) a picture read, kept · strokeOn(ctx, …) the brush
 'use strict';
+const { SHAPES, NUMBERS, LETTERS, outlinesOf } = require('../../../src/paint/shapes.js');   // what lies on the car is cut from the same outlines
 const FILM = { edge: 0.18, colour: 'rgba(120, 170, 255, .45)' };   // of the longer side; a clear blue, as such films are
 const Z = 1024, SOFT = 0.25, STEP = 0.2, FACE = '"Barlow Condensed", Bahnschrift, sans-serif';
-const poly = (g, p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x * Z, y * Z) : g.moveTo(x * Z, y * Z))); g.closePath(); g.fill(); };
-const star = (g, n, r0, r1) => poly(g, Array.from({ length: n * 2 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / n, r = i % 2 ? r1 : r0; return [0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)]; }));
-const SHAPES = [
-  ['stripe', 'Stripe', 6, (g) => poly(g, [[0.03, 0.04], [1, 0.04], [0.97, 0.96], [0, 0.96]])],
-  ['two', 'Two stripes', 4, (g) => { poly(g, [[0.04, 0.02], [1, 0.02], [0.978, 0.54], [0.018, 0.54]]); poly(g, [[0.012, 0.7], [0.972, 0.7], [0.96, 0.98], [0, 0.98]]); }],
-  ['wedge', 'Wedge', 4, (g) => poly(g, [[0, 0.02], [1, 0.42], [1, 0.58], [0.06, 0.98], [0.16, 0.5]])],
-  ['sweep', 'Sweep', 3.4, (g) => { g.beginPath(); g.moveTo(0, Z * 0.96); g.bezierCurveTo(Z * 0.35, Z * 0.9, Z * 0.6, Z * 0.5, Z, Z * 0.03); g.bezierCurveTo(Z * 0.72, Z * 0.72, Z * 0.45, Z * 0.98, 0, Z * 0.96); g.fill(); }],
-  ['bolt', 'Bolt', 2.6, (g) => poly(g, [[0, 0.66], [0.46, 0.06], [0.42, 0.42], [1, 0.3], [0.5, 0.96], [0.56, 0.58]])],
-  ['chevrons', 'Chevrons', 2.4, (g) => { for (let k = 0; k < 4; k++) { const x = k * 0.22; poly(g, [[x, 0.02], [x + 0.13, 0.02], [x + 0.33, 0.5], [x + 0.13, 0.98], [x, 0.98], [x + 0.2, 0.5]]); } }],
-  ['checks', 'Checks', 3, (g) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 12; x++) if ((x + y) % 2 === 0) { const s = 1 - Math.max(0, x - 6) / 7; g.fillRect((x + (1 - s) / 2) / 12 * Z, (y + (1 - s) / 2) / 4 * Z, s / 12 * Z, s / 4 * Z); } }],
-  ['fade', 'Dots', 3, (g) => { for (let y = 0; y < 9; y++) for (let x = 0; x < 27; x++) { const r = 0.62 * (1 - x / 27); g.beginPath(); g.ellipse((x + (y % 2 ? 1 : 0.5)) / 27.5 * Z, (y + 0.5) / 9 * Z, r / 27 * Z, r / 9 * Z, 0, 0, 7); g.fill(); } }],
-  ['disc', 'Disc', 1, (g) => { g.beginPath(); g.arc(Z / 2, Z / 2, Z * 0.48, 0, 7); g.fill(); }],
-  ['ring', 'Ring', 1, (g) => { g.beginPath(); g.arc(Z / 2, Z / 2, Z * 0.48, 0, 7); g.arc(Z / 2, Z / 2, Z * 0.38, 0, 7, true); g.fill(); }],
-  ['star', 'Star', 1, (g) => star(g, 5, 0.49, 0.2)],
-  ['block', 'Block', 1.6, (g) => g.fillRect(Z * 0.01, Z * 0.01, Z * 0.98, Z * 0.98)],
-].map(([id, name, wide, draw]) => ({ id, name, wide, draw }));
-const NUMBERS = [['roundel', 'On a disc'], ['plain', 'Plain'], ['slant', 'Slanted'], ['box', 'On a plate']];
-const LETTERS = [['plain', 'Plain'], ['slant', 'Slanted'], ['wide', 'Wide'], ['line', 'Outline']];
 const probe = document.createElement('canvas').getContext('2d');
 const dark = (c) => { const v = parseInt(c.slice(1), 16); return ((v >> 16) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11) < 120; };
 /** how wide a layer's picture is for its height */
@@ -36,7 +19,7 @@ function drawLayer(l, c) {
   const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Z, Z); g.fillStyle = g.strokeStyle = l.colour || '#ffffff';
   if (l.kind === 'brush' && !l.src) { g.beginPath(); g.arc(Z / 2, Z / 2, Z * 0.34, 0, 7); g.fill(); return c; }   // (for the list: the paint itself is on the car)
   if (l.kind === 'picture' || l.kind === 'brush') { const q = pictures.get(l.src); if (q) { g.imageSmoothingQuality = 'high'; g.drawImage(q, 0, 0, Z, Z); } return c; }
-  if (l.kind === 'shape') { SHAPES.find((s) => s.id === l.design).draw(g); return c; }
+  if (l.kind === 'shape') { for (const { contours } of outlinesOf(l)) { g.beginPath(); for (const p of contours) { for (let i = 0; i < p.length; i += 2) (i ? g.lineTo(p[i] * Z, p[i + 1] * Z) : g.moveTo(p[i] * Z, p[i + 1] * Z)); g.closePath(); } g.fill('evenodd'); } return c; }
   const wide = wideOf(l), H = 100, W = H * wide * 1; g.scale(Z / W, Z / H);
   const ink = dark(l.colour) ? '#f5f2ea' : '#12131c', on = l.kind === 'number' && (l.design === 'roundel' || l.design === 'box');
   if (on && l.design === 'roundel') { g.beginPath(); g.arc(50, 50, 48, 0, 7); g.fill(); g.fillStyle = ink; } if (on && l.design === 'box') { g.fillRect(1, 1, W - 2, H - 2); g.fillStyle = ink; }
@@ -63,6 +46,8 @@ function drawFlat(g, d, k) {
 }
 function flatOf(d, most) { const k = most / Math.max(d.w, d.h), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(d.w * k)), height: Math.max(1, Math.round(d.h * k)) }), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.translate(c.width / 2, c.height / 2); drawFlat(g, d, k); return c; }
 const srcsOf = (d) => (d.kind === 'group' ? d.layers.flatMap((l) => srcsOf(l.design)) : d.src ? [d.src] : []);
+/** A brushed one as large as its paint, for the shelf: the clear sheet round it stays behind. */
+const trimmed = (d) => { if (!d.box) return d; const { box: b, ...own } = d; return { ...own, w: d.w * (b[2] - b[0]), h: d.h * (b[3] - b[1]) }; };
 const ready = (d) => Promise.all(srcsOf(d).map(imageOf));
 /** A stencil of a design: the film, larger than the hole all round, and the hole alone; both cover w by h metres. */
 function filmOf(d, most) {
@@ -73,4 +58,4 @@ function filmOf(d, most) {
 function thumb(l, w, h) {
   if (l.w && l.h) { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.translate(w, h); drawFlat(g, l, Math.min(w * 1.76 / l.w, h * 1.6 / l.h)); return c; }
   const big = drawLayer(l, Object.assign(document.createElement('canvas'), { width: Z, height: Z })), c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'), wide = l.kind === 'brush' ? 1 : wideOf(l), k = Math.min(c.width * 0.86 / wide, c.height * 0.72); g.imageSmoothingQuality = 'high'; g.drawImage(big, 0, 0, Z, Z, (c.width - k * wide) / 2, (c.height - k) / 2, k * wide, k); return c; }
-module.exports = { SHAPES, NUMBERS, LETTERS, SIDE: Z, FILM, make, wideOf, drawLayer, drawFlat, flatOf, filmOf, ready, strokeOn, imageOf, thumb };
+module.exports = { SHAPES, NUMBERS, LETTERS, SIDE: Z, FILM, make, wideOf, drawLayer, drawFlat, flatOf, filmOf, trimmed, ready, strokeOn, imageOf, thumb };

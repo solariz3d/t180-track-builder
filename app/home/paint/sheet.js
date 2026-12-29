@@ -1,6 +1,6 @@
 // app/home/paint/sheet.js: PAINTING BY HAND. A clear sheet lies on the body (world/painting.js sheet), the brush paints on it, and what was painted is a graphic like any other.
 //   const s = createSheet({ doc, D })
-//   s.lay(P, lie, w, h, film)      a new sheet there, w by h metres; film: a stencil's (designs.js filmOf), painted through its hole
+//   s.lay(P, lie, w, h, film)      a new sheet there, w by h metres; film: a stencil's (designs.js filmOf), painted through its hole. A promise: it lies there a moment later (now().ready)
 //   s.begin(x, y, { colour, size, rub }) -> true if the point of the window is on it      s.to(points) -> the first of them that is not, or null      s.end() -> was anything painted
 //   s.design() -> a promise of what is on it, { kind: 'brush', src, box, w, h, … }, or null: src is only the painted piece, box where on the sheet it lies (0 to 1, from the top left)
 //   s.show(design) the sheet as that design has it, after a step back      s.around(on) the stencil's other half is painted      s.off(P)      s.now() -> { lie, w, h, film, id, dot } or null; id is the caller's
@@ -15,17 +15,17 @@ function createSheet({ doc, D }) {
   function lay(P, lie, w, h, film = null) {
     const k = SIDE / Math.max(w, h), W = Math.max(4, Math.round(w * k)), H = Math.max(4, Math.round(h * k)); pen = null;
     S = { P, lie, w, h, W, H, film, around: false, id: null, src: '', dot: 1 / k, base: make(W, H), stroke: make(W, H), kept: make(W, H), seen: null, mask: null, veil: null, cut: null }; if (film) { S.seen = make(W, H); S.cut = make(W, H); hole(); } else S.seen = S.kept;
-    seen(0, 0, W, H, true); P.sheet(lie, w, h, S.seen.c); P.touch(S.seen.c, 0, 0, W, H);
+    seen(0, 0, W, H, true); const s = S; s.ready = false; return Promise.resolve(P.sheet(lie, w, h, s.seen.c)).then(() => { if (S !== s) return; s.ready = true; P.touch(s.seen.c, 0, 0, W, H); });
   }
   /** What is kept and what is seen, afresh in one square: what stood before the stroke, the stroke laid on it or rubbed out of it, through the hole; and the film under that. */
   function seen(x, y, w, h, quiet) {
     const put = (to, from, mode) => { to.g.globalCompositeOperation = mode; to.g.drawImage(from.c, x, y, w, h, x, y, w, h); to.g.globalCompositeOperation = 'source-over'; }, fresh = (to) => to.g.clearRect(x, y, w, h), only = (to, f) => { to.g.save(); to.g.beginPath(); to.g.rect(x, y, w, h); to.g.clip(); f(); to.g.restore(); };
     let stroke = S.stroke; if (S.film) { stroke = S.cut; only(stroke, () => { fresh(stroke); put(stroke, S.stroke, 'source-over'); put(stroke, S.mask, 'destination-in'); }); }
     only(S.kept, () => { fresh(S.kept); put(S.kept, S.base, 'source-over'); put(S.kept, stroke, pen && pen.rub ? 'destination-out' : 'source-over'); });
-    if (S.film) only(S.seen, () => { fresh(S.seen); put(S.seen, S.veil, 'source-over'); put(S.seen, S.kept, 'source-over'); }); if (!quiet) S.P.touch(S.seen.c, x, y, w, h);
+    if (S.film) only(S.seen, () => { fresh(S.seen); put(S.seen, S.veil, 'source-over'); put(S.seen, S.kept, 'source-over'); }); if (!quiet && S.ready) S.P.touch(S.seen.c, x, y, w, h);
   }
   const all = (to, from) => { to.g.clearRect(0, 0, S.W, S.H); if (from) to.g.drawImage(from.c, 0, 0); };
-  const on = (x, y) => { const q = S && S.P.onSheet(x, y); return q ? [q[0] * S.W, q[1] * S.H] : null; };
+  const on = (x, y) => { const q = S && S.ready && S.P.onSheet(x, y); return q ? [q[0] * S.W, q[1] * S.H] : null; };
   function dab(a, b) {
     const t = D.strokeOn(S.stroke.g, pen.rub ? '#ffffff' : pen.colour, pen.r, a, b);
     const x0 = Math.max(0, Math.floor(t[0])), y0 = Math.max(0, Math.floor(t[1])), x1 = Math.min(S.W, Math.ceil(t[2])), y1 = Math.min(S.H, Math.ceil(t[3])); if (x1 <= x0 || y1 <= y0) return; pen.did = true; seen(x0, y0, x1 - x0, y1 - y0);

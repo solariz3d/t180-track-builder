@@ -33,10 +33,28 @@ body[data-mode="paint"] header #winctl { order: 1; }   /* the window's own butto
 #pt-tools svg { width: 26px; height: 26px; fill: currentColor; }
 #pt-layers { position: absolute; right: 12px; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; gap: 3px; max-height: calc(100% - 40px); overflow: hidden auto; pointer-events: auto; transform: translateX(90px); opacity: 0; }
 #pt-layers:empty { display: none; }
-#pt-layers .pt-ly { flex: none; width: 58px; height: 46px; padding: 0; }
-#pt-layers .off canvas { opacity: .25; }
+#pt-layers .pt-ly { flex: none; display: flex; gap: 1px; width: 196px; }
+#pt-layers .pt-pickrow { flex: 1 1 0; min-width: 0; height: 40px; padding: 0 6px 0 0; display: flex; align-items: center; gap: 6px; text-align: left; }
+#pt-layers .pt-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pt-layers small { flex: none; font-size: 12px; color: var(--dim); }
+#pt-layers .pt-eye { flex: none; width: 28px; height: 40px; padding: 0; display: grid; place-items: center; }
+#pt-layers .pt-eye svg { width: 18px; height: 18px; fill: currentColor; }
+#pt-layers .off :is(canvas, .pt-name, .pt-eye svg) { opacity: .35; }
 #pt-layers .moving { opacity: .4; }
-#pt-layers canvas { width: 52px; height: 40px; display: block; margin: 3px; pointer-events: none; }
+#pt-layers canvas { flex: none; width: 44px; height: 32px; display: block; margin-left: 4px; pointer-events: none; }
+#paint-mode .pt-rename { flex: 1 1 0; min-width: 0; width: 100%; }
+#pt-tools .pt-eyes { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 4px; }
+#pt-tools .pt-eyes button { width: 31px; height: 28px; padding: 0; place-items: center; align-content: center; }
+#pt-tools .pt-eyes svg { width: 16px; height: 16px; }
+/* the right button's menu */
+#pt-menu { position: absolute; z-index: 3; display: grid; min-width: 210px; padding: 4px; background: var(--panel); border: 1px solid var(--line); pointer-events: auto; outline: none; }
+#pt-menu button { display: grid; grid-template-columns: 1fr auto; column-gap: 24px; align-items: baseline; text-align: left; min-height: 28px; padding: 4px 10px; background: transparent; border-color: transparent; }
+#pt-menu button:focus { background: var(--accent-dim); outline: none; }
+#pt-menu button.gap { margin-top: 9px; position: relative; }
+#pt-menu button.gap::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; border-top: 1px solid var(--line); }
+#pt-menu kbd { font: inherit; font-size: 12px; color: var(--dim); }
+#pt-menu small { grid-column: 1 / -1; font-size: 12px; color: var(--dim); }
+#pt-menu [aria-disabled="true"] > span { opacity: .45; }
 /* the parts' words, beside the tools; the one under the pointer, here or on the car, is marked */
 #pt-parts { position: absolute; left: 92px; top: 50%; translate: 0 -50%; display: grid; gap: 1px; padding: 4px; max-height: calc(100% - 40px); overflow: hidden auto; pointer-events: auto; }
 #pt-parts[hidden], #pt-tip[hidden] { display: none; }
@@ -56,6 +74,14 @@ body[data-paint="in"] :is(#pt-tools, #pt-layers, #pt-foot) { transform: none; op
 #pt-strip.in { animation: pt-strip 140ms cubic-bezier(.2, .8, .2, 1); }
 @keyframes pt-strip { from { transform: translateY(10px); opacity: .2; } }
 #pt-strip .pt-row { display: flex; gap: 3px; align-items: center; }
+#pt-strip .pt-num { display: flex; align-items: center; gap: 4px; padding: 0 6px; cursor: ew-resize; touch-action: none; user-select: none; }
+#pt-strip .pt-num input { width: 58px; text-align: right; cursor: ew-resize; font-variant-numeric: tabular-nums; }
+#pt-strip .pt-num input:focus { cursor: text; }
+body.pt-scrub, body.pt-scrub * { cursor: none !important; }
+#pt-strip .pt-kept { width: 86px; height: 72px; }
+#pt-strip .pt-kept img { width: 72px; height: 52px; display: block; margin: 0 auto; }
+#pt-strip .pt-kept span { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pt-strip .pt-row { flex-wrap: wrap; justify-content: center; }
 #pt-strip .pt-pick { width: 74px; height: 56px; padding: 0; }
 #pt-strip .pt-pick canvas { width: 72px; height: 52px; display: block; }
 #pt-strip select { width: auto; min-width: 92px; }
@@ -80,6 +106,7 @@ body[data-paint="in"] :is(#pt-tools, #pt-layers, #pt-foot) { transform: none; op
 #pt-over .pt-handle.on circle { fill: var(--accent); }
 #pt-over .pt-handle path { fill: none; stroke: var(--on-ink-strong); stroke-width: 1.7; stroke-linecap: round; }
 #pt-over .pt-handle path.full { fill: var(--on-ink-strong); }
+#pt-over .pt-handle rect { fill: var(--on-ink-strong); stroke: var(--ink); stroke-width: 1.5; }
 @media (max-width: 1100px) { #pt-strip .pt-pick { width: 58px; } #pt-strip .pt-pick canvas { width: 56px; height: 40px; margin: 5px 0; } #pt-state { display: none; } }
-@media (max-height: 700px) { #pt-tools button { height: 46px; padding-top: 3px; gap: 0; } #pt-tools svg { width: 22px; height: 22px; } #pt-strip .pt-pick { height: 46px; } #pt-strip .pt-pick canvas { height: 42px; margin: 0; } }
+@media (max-height: 700px) { #pt-tools button { height: 46px; padding-top: 3px; gap: 0; } #pt-tools .pt-eyes button { height: 24px; padding: 0; } #pt-tools svg { width: 22px; height: 22px; } #pt-strip .pt-pick { height: 46px; } #pt-strip .pt-pick canvas { height: 42px; margin: 0; } }
 @media (prefers-reduced-motion: reduce) { .page[data-tab="drive"] .dm > *, body[data-mode="paint"] .page[data-tab="drive"] .dm > *, #pt-tools, #pt-layers, #pt-foot { transition: none; } #pt-strip.in { animation: none; } }

@@ -1,7 +1,7 @@
 // app/home/paint/exact.js: THE EXACT DRAG, the track builder's own (app/core/handles.js: scrubGain), for whatever in Paint is a number: a slow hand is one small step a pixel, a quick one goes
 // with the hand, eased between. Shift: always the small step. Ctrl: round numbers.
 //   makeValue({ value, step, per, snap, min, max }) -> { move(px, speed, { shift, ctrl }) -> the value now }      per: what a pixel is worth to a quick hand; speed in pixels a millisecond
-//   makeHand({ win, now }) -> { start(e), feed(e) -> { dx, dy, speed }, stop(), busy() }      the pointer's way since the last event; the hidden cursor is put back where it was grabbed, by the
+//   makeHand({ win, now }) -> { start(e), feed(e) -> { dx, dy, speed }, stop([x, y]), busy() }      the pointer's way since the last event; the hidden cursor is put back where it was grabbed, by the
 //                                native window, before it runs out of screen. No pointer lock: the browser would lay a notice over the page (handles.js has that history)
 'use strict';
 const { scrubGain, SPEED_SLOW } = require('../../core/handles.js');
@@ -32,7 +32,7 @@ function makeHand({ win, now = () => win.performance.now() }) {
       if (h.sent ? t > h.sent.until : Math.hypot(x - h.x0, y - h.y0) >= HAND.back) { const n = h.misses < HAND.misses ? native() : null; if (n) { h.misses += h.sent ? 1 : 0; h.sent = { x: h.sent ? h.sent.x : x, y: h.sent ? h.sent.y : y, until: t + HAND.wait }; put(h, n); } }
       return { dx, dy, speed: (h.way - h.trail[0].at) / Math.max(1, t - h.trail[0].t) };
     },
-    stop() { const g = h; h = null; if (g && g.moved) { const n = native(); if (n) put(g, n); } },
+    stop(to = null) { const g = h; h = null; if (g && g.moved) { const n = native(); if (n) put(to ? { ...g, x0: to[0], y0: to[1] } : g, n); } },   // to: where the cursor comes out again, if not where it went in
   };
 }
 module.exports = { makeValue, makeHand, share };
