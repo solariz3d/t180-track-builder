@@ -1,7 +1,7 @@
 // world-make.cjs: THE HUB'S WORLD AS A TRACK FOLDER, IN ONE COMMAND: painted, written, what flows and shines laid in, its pits tried, weighed, and packed by Windows. It ends at the first thing that is wrong.
 //
-//   node tools/world-make.cjs --out <track folder> --look <folder of the land's pictures> [--gb n] [--jobs n] [--only roads,hub] [--once [--but place_well,ring]] [--again] [--no-pack] [--no-small] [--near]
-//       --near: the files that may come and go with the driver do (src/export/worldstream.js), so that only what is near is on the graphics card. Off until the whole world was weighed in the game with it
+//   node tools/world-make.cjs --out <track folder> --look <folder of the land's pictures> [--gb n] [--jobs n] [--only roads,hub] [--once [--but place_well,ring]] [--again] [--no-pack] [--no-small] [--near m]
+//       --near: what is no longer drawn from so many metres on comes and goes with the driver, where nothing needs it (src/export/worldstream.js), so that only what is near is on the graphics card. Off until the whole world was weighed in the game with it
 //       --no-small: the track builder's own small map (app/preview/world, src/export/smallmap.js) is left as it is; else it is made anew with every writing, or the two would no longer be the same world
 //       --gb: the most memory all of it may take; under 25 one hand writes. --once: what stands many times goes into one file with a list (src/export/worldshapes.js); world-shapes.cjs stands them in the game, right after the writing; --but: files that are written out all the same
 //   node tools/world-make.cjs --weigh <track folder>        what it weighs: its bytes by kind, and what it takes on the drive
@@ -132,7 +132,7 @@ async function main(argv) {
   // one hand writes in this very program, which has less than half of what the largest places take unless it was started with it
   const heap = number('heap', HEAP); if (v8.getHeapStatistics().heap_size_limit < heap * 0.9 * 2 ** 20) { await run(process.execPath, ['--no-warnings', `--max-old-space-size=${heap}`, __filename, ...argv]); return; }
   const out = text('out'), look = text('look'), only = text('only'); if (!out || !look) throw new Error('world-make: --out <track folder> and --look <folder of the land\'s pictures>, or --weigh or --pack <track folder>');
-  return make({ out, look, only: only && only.split(','), again: argv.includes('--again'), jobs: byMemory(number('gb', 0), number('jobs', 0)), once: argv.includes('--once'), but: (text('but') || '').split(',').filter(Boolean), heap, packed: !argv.includes('--no-pack'), small: !argv.includes('--no-small'), near: argv.includes('--near') });
+  return make({ out, look, only: only && only.split(','), again: argv.includes('--again'), jobs: byMemory(number('gb', 0), number('jobs', 0)), once: argv.includes('--once'), but: (text('but') || '').split(',').filter(Boolean), heap, packed: !argv.includes('--no-pack'), small: !argv.includes('--no-small'), near: number('near', 0) });
 }
 module.exports = { writeWorld, weigh, over, pack, moved, roomFor, byMemory, leastFree };
 if (require.main === module) { if (process.argv.includes('--hand')) serve(); else main(process.argv.slice(2)).then(() => process.exit(process.exitCode || 0), (e) => { console.error(e.stack); process.exit(1); }); }

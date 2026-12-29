@@ -4,10 +4,11 @@
 //
 //   ruleOf(folder)              -> { files, stream, not: [{ file, why, open }], again, materials, small, look }   files: every model with its bytes, materials and points; not: what stays, with its reason; open: nothing
 //                                  in the files settles it, so it stays until it was tried in the game; again: lines the streamed files need; materials: { sum, names } of the streamed ones; small: what to leave out to come under MOST
-//   blockOf(rule, files, reach) -> the lines for extension/ext_config.ini; reach: null for whole files
+//   blockOf(rule, files, reach) -> the lines for extension/ext_config.ini; reach: null or Infinity for whole files. Seen in the game: of a file streamed whole the far
+//                                  version was missing at 1 to 1.8 km, so what is for playing says a reach
 //   twin(from, to, { files, reach }) -> { rule, files }     the same track once more, its big files second names of the first one's, with those lines and today's shapes.lua. The first is only read
 //   lay(folder, { reach })      -> { rule, files, kept }   the same two files changed in the folder itself, each kept beside as <file>.before-stream. Undone by giving those two their names back
-//   nearOnly(folder, on)        -> rule or null        for a folder that is being written: the lines put in anew, or taken out
+//   nearOnly(folder, reach)     -> rule or null        for a folder that is being written: the lines put in anew, or, without a reach, taken out
 //   readModel(file)             -> { bytes, nodes, materials, meshes: [{ name, material, points, corners, to, drawn }] }   to: from how far off it is no longer drawn; 0: never
 //   nearOf(rule, files, reach)  -> { files, names, points }   of those files only the pieces that are gone by `reach` metres, as names with ? in them, and the bytes that is
 //
@@ -127,7 +128,7 @@ function nearOf(rule, only, reach) {
 
 // ---- the lines ----
 function blockOf(rule, only = rule.stream, reach = null) {
-  const near = reach === null ? { files: only, names: ['?'] } : nearOf(rule, only, reach); only = near.files;
+  const near = reach === null || reach === Infinity ? { files: only, names: ['?'] } : nearOf(rule, only, reach); only = near.files;
   if (!only.length) throw new Error('worldstream: no file of this track may be streamed'); const lines = [OPEN, '[KN5_STREAMING_...]', `FILES = ${only.join(', ')}`, `MESHES = ${near.names.join(', ')}`, 'LAYOUT_SPECIFIC = 0', 'INCLUDE_PHYSICS_MESHES = 0'], worn = new Set(rule.files.filter((f) => only.includes(f.file)).flatMap((f) => [...f.worn]));
   for (const { worn: all, keys } of rule.again) { const own = [...all].filter((m) => worn.has(m)); if (own.length) lines.push('', '; said above of meshes by name, which does not reach a streamed one', '[SHADER_REPLACEMENT_...]', `MATERIALS = ${own.join(', ')}`, ...keys.map(([k, v]) => `${k} = ${v}`)); }
   return [...lines, SHUT, ''].join('\r\n');
@@ -156,6 +157,6 @@ function lay(folder, { reach = null } = {}) {
   for (const f of made.out.keys()) fs.copyFileSync(path.join(folder, f), path.join(folder, f + BEFORE), fs.constants.COPYFILE_EXCL);
   for (const [f, data] of [...made.out].reverse()) put(path.join(folder, f), data); return { ...made, kept };
 }
-function nearOnly(folder, on) { const at = path.join(folder, INI), text = fs.readFileSync(at, 'utf8'), plain = without(text); if (plain !== text) put(at, plain); if (!on) return null; const rule = ruleOf(folder); put(at, withBlock(plain, blockOf(rule))); return rule; }
+function nearOnly(folder, reach) { const at = path.join(folder, INI), text = fs.readFileSync(at, 'utf8'), plain = without(text); if (plain !== text) put(at, plain); if (!reach) return null; const rule = ruleOf(folder); put(at, withBlock(plain, blockOf(rule, rule.stream, reach))); return rule; }
 
 module.exports = { ruleOf, blockOf, nearOf, twin, copyOf, lay, nearOnly, readModel, filterOf, without, MOST, BEFORE };
