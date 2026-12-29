@@ -14,7 +14,8 @@
 // A NAME STANDS FOR ONE PAINT. The game finds a made mesh's paint by its name. Where the settings swap a paint's shader (a lamp that is seen from afar), and several models have a paint of that name, each with its own colours, the mesh got
 // another model's: brown lamps in the hub, windows as pale as the wall. So a carried paint whose name is used elsewhere too is laid down once more under a name of its own (<name>_of_<model>), and the settings that name the one name the other.
 // WHAT THE SETTINGS SAY OF A MESH through its paint does not reach a made one: it is in the list, and the script says it again (WHOLE, BOTH). One that is not known here stops the writing: it would be lost and nobody would see it.
-// WHAT STAYS IN THE MODELS: all that worldstream.js keeps for its reasons (what is hit, what a script or a lamp finds), and every piece that is seen from right beside it to beyond LAST: it is needed
+// WHAT STAYS IN THE MODELS: all that worldstream.js keeps for its reasons (what is hit, what a script or a lamp finds); what a template of the patch dresses ([Material_...]: lamps, lit windows, water): seen in the game, a made mesh with
+// such a paint is gone by day, windows and all, and shines too bright by night; and every piece that is seen from right beside it to beyond LAST: it is needed
 // everywhere. A far version without an end is carried all the same, or it would come in by the game's own reckoning of distances and its near one go by the script's.
 // NEVER HALF A TRACK: everything is written under another name first and read again: each mesh is in its model as it was, or in the list once, whole, with its own points. Only then the names are changed.
 'use strict';
@@ -75,10 +76,12 @@ function filesOf(folder, only) {
   const rule = S.ruleOf(folder), no = (only || []).filter((f) => !rule.stream.includes(f)); if (no.length) throw new Error(`worldcarry: ${no.join(', ')}: not among the models whose pieces may come and go`);
   return { rule, files: only || rule.stream };
 }
-function takenFrom(file, b) { const model = openModel(b), pieces = model.meshes.filter(carried).map((m) => ({ file, m, name: m.name, from: m.from, to: m.to, ball: m.ball, bytes: m.points * POINT + 2 * m.corners })); return { model, pieces, parcels: parcelsOf(pieces) }; }
-function planOf(folder, { files: only = null } = {}) {
-  const { rule, files } = filesOf(folder, only), pieces = [], parcels = []; let stay = 0;
-  for (const f of files) { const t = takenFrom(f, fs.readFileSync(path.join(folder, f))); pieces.push(...t.pieces); parcels.push(...t.parcels); stay += t.model.meshes.filter((m) => !carried(m)).reduce((s, m) => s + m.points * POINT + 2 * m.corners, 0); }
+// keep: (the name of its paint, the mesh, its file) -> true where it stays for a reason of the caller's
+function staysOf(folder, keep = () => false) { const by = S.settingsOf(folder).filter((s) => /^Material_(?!ADJUSTMENT)/i.test(s.name)).flatMap((s) => s.keys.filter(([k]) => /^materials?$/i.test(k)).map(([, v]) => S.filterOf(v.split(',').map((q) => `{ material:${q.trim()} }`).join(',')) || (() => true))); return (n, m, f) => by.some((is) => is('', n)) || keep(n, m, f); }
+function takenFrom(file, b, stays) { const model = openModel(b), pieces = model.meshes.filter((m) => carried(m) && !stays(model.materials[m.material], m, file)).map((m) => ({ file, m, name: m.name, from: m.from, to: m.to, ball: m.ball, bytes: m.points * POINT + 2 * m.corners })); return { model, pieces, parcels: parcelsOf(pieces) }; }
+function planOf(folder, { files: only = null, keep } = {}) {
+  const { rule, files } = filesOf(folder, only), stays = staysOf(folder, keep), pieces = [], parcels = []; let stay = 0;
+  for (const f of files) { const t = takenFrom(f, fs.readFileSync(path.join(folder, f)), stays), taken = new Set(t.pieces.map((p) => p.m)); pieces.push(...t.pieces); parcels.push(...t.parcels); stay += t.model.meshes.filter((m) => !taken.has(m)).reduce((s, m) => s + m.points * POINT + 2 * m.corners, 0); }
   return { pieces, parcels, stay: stay + rule.files.filter((f) => !files.includes(f.file)).reduce((s, f) => s + f.points, 0) };
 }
 // the rule of script/carry.lua: a file of pieces is there while one of its pieces is seen from within `room` metres; stretch: how much farther all is seen than it says
@@ -142,8 +145,8 @@ function proved(old, file, folder, beside, list, shared) {
 // what stands many times has a script of its own (worldlaid.js); a map written before that one learned to let go gets today's
 const shapesOf = (folder) => { const L = require('./worldlaid.js'), at = path.join(folder, SHAPES); if (!fs.existsSync(path.join(folder, LAID))) return null; if (!fs.existsSync(at)) throw new Error(`worldcarry: ${folder} has ${LAID} and not ${SHAPES}`); return L.scriptOf(L.partsOf(fs.readFileSync(at))); };
 const scriptOf = () => fs.readFileSync(path.join(__dirname, 'script', SCRIPT), 'utf8');
-function intoFolder(folder, { files: only = null } = {}) {
-  const { rule, files } = filesOf(folder, only), at = (f) => path.join(folder, f), beside = at(BESIDE), fresh = `${beside}.new`, text = fs.readFileSync(at(INI), 'utf8'); if (text.includes(OPEN) || fs.existsSync(beside)) throw new Error(`worldcarry: ${folder} has its pieces carried already`);
+function intoFolder(folder, { files: only = null, keep } = {}) {
+  const { rule, files } = filesOf(folder, only), stays = staysOf(folder, keep), at = (f) => path.join(folder, f), beside = at(BESIDE), fresh = `${beside}.new`, text = fs.readFileSync(at(INI), 'utf8'); if (text.includes(OPEN) || fs.existsSync(beside)) throw new Error(`worldcarry: ${folder} has its pieces carried already`);
   const own = fs.readdirSync(folder).filter((f) => f.endsWith('.vao-patch')), dark = new Map(); if (own.length) { const f = own.find((v) => v === `${path.basename(path.resolve(folder))}.vao-patch`) || own[0]; for (const q of readVao(fs.readFileSync(at(f)))) dark.set(q.name, q); }
   const shadeOf = (b, m) => { const q = dark.get(m.name); return q && q.bytes.length === m.points && q.first.every((v, k) => Math.abs(v - b.readFloatLE(m.pointsAt + 4 * k)) < 1e-3) ? q.bytes : null; };
   const MAIN = path.basename(INI), texts = new Map([[MAIN, S.wornNotNamed(text, rule)]]); for (const { from } of S.settingsOf(folder)) if (!texts.has(from)) texts.set(from, fs.readFileSync(at(`extension/${from}`), 'utf8'));
@@ -152,7 +155,7 @@ function intoFolder(folder, { files: only = null } = {}) {
   fs.rmSync(fresh, { recursive: true, force: true }); fs.mkdirSync(fresh, { recursive: true });
   try {
     for (const f of files) {
-      const b = fs.readFileSync(at(f)), { model, pieces, parcels } = takenFrom(f, b); if (!pieces.length) continue; const { parts, wears, again: anew } = lighter(b, model, pieces, paints, shared, f); for (const mat of wears) worn.add(model.materials[mat]);
+      const b = fs.readFileSync(at(f)), { model, pieces, parcels } = takenFrom(f, b, stays); if (!pieces.length) continue; const { parts, wears, again: anew } = lighter(b, model, pieces, paints, shared, f); for (const mat of wears) worn.add(model.materials[mat]);
       for (const n of anew) { const own = ownName(n, f); if (used.has(own)) throw new Error(`worldcarry: there is a paint ${own} already: nothing was changed`); if (!again.has(n)) again.set(n, []); again.get(n).push(own); }
       const whole = new Set(model.materials.map((n, i) => (uncut(n) ? i : -1))); for (const p of pieces) { p.whole = whole.has(p.m.material); const name = model.materials[p.m.material]; p.shadeless = shadeless(name); p.both = both(name); p.clear = clear(name); p.paint = paints + wears.indexOf(p.m.material); p.at0 = p.m.at; } paints += wears.length;
       const mine = parcels.map((q) => { const data = Buffer.alloc(q.bytes); for (const p of q.pieces) { const d = shadeOf(b, p.m); if (d) dimmed++; packed(b, p.m, d).copy(data, p.at); } const k = all.length; fs.writeFileSync(path.join(fresh, nameOf(k)), data); all.push(q); return { k, pieces: q.pieces }; });
@@ -165,7 +168,7 @@ function intoFolder(folder, { files: only = null } = {}) {
   fs.renameSync(fresh, beside); for (const f of [...changed.map((q) => q.f), `extension/${SCRIPT}`, ...(laid ? [LAID] : []), ...others.map(([o]) => o), INI]) fs.renameSync(at(`${f}.new`), at(f));   // the settings last: until then nothing starts the script
   const pieces = all.flatMap((q) => q.pieces); return { files: changed.map((q) => q.f), pieces: pieces.length, parcels: all.length, paints, dimmed, renamed: [...again.values()].flat().length, bytes: all.reduce((s, q) => s + q.bytes, 0), plan: { pieces, parcels: all } };
 }
-function twin(from, to, { files = null } = {}) { filesOf(from, files); S.copyOf(from, to); try { return intoFolder(to, { files }); } catch (e) { fs.rmSync(to, { recursive: true, force: true }); throw e; } }
+function twin(from, to, { files = null, keep } = {}) { filesOf(from, files); S.copyOf(from, to); try { return intoFolder(to, { files, keep }); } catch (e) { fs.rmSync(to, { recursive: true, force: true }); throw e; } }
 
 // the figures the script goes by: said there, read here
 const rules = () => Object.fromEntries([...scriptOf().matchAll(/^local (\w+), (\w+) = ([\d.]+), ([\d.]+)\s/gm)].flatMap(([, a, b, x, y]) => [[a, Number(x)], [b, Number(y)]]));

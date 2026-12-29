@@ -98,7 +98,11 @@ const wornIn = (dir, f) => { const m = C.openModel(fs.readFileSync(path.join(dir
 test('a carried paint whose name another model uses too has a name of its own, and what stays keeps the old one', () => TWO(({ dir }) => {
   C.intoFolder(dir); assert.deepEqual(wornIn(dir, 'land_0.kn5'), { A_end: 'glow', CARRIES_0: 'glow_of_land_0', CARRIES_1: 'sand' }); assert.deepEqual(wornIn(dir, 'land_1.kn5'), { B_end: 'glow', CARRIES_2: 'glow_of_land_1' });
 }, ''));
-test('what the settings say of a paint they say of its new names too', () => TWO(({ dir, ini }) => { C.intoFolder(dir); assert.match(fs.readFileSync(ini, 'utf8'), /^Materials = sand, glow, glow_of_\?\r?$/m); }, '[Material_DistantEmissive]\r\nMaterials = sand, glow'));
+test('what the settings say of a paint they say of its new names too', () => TWO(({ dir, ini }) => { C.intoFolder(dir); assert.match(fs.readFileSync(ini, 'utf8'), /^Materials = sand, glow, glow_of_\?\r?$/m); }, '[MATERIAL_ADJUSTMENT_...]\r\nMaterials = sand, glow'));
+test('what a template of the patch dresses stays in its model, whole', () => TWO(({ dir }) => {
+  assert.deepEqual(C.planOf(dir).pieces.map((p) => p.name), ['A_2']); const { plan } = C.intoFolder(dir); assert.deepEqual(plan.pieces.map((p) => p.name), ['A_2']);
+  assert.deepEqual(wornIn(dir, 'land_0.kn5'), { A_1: 'glow', A_end: 'glow', CARRIES_0: 'sand' }); assert.deepEqual(wornIn(dir, 'land_1.kn5'), { B_1: 'glow', B_end: 'glow' });
+}, '[Material_DistantEmissive]\r\nMaterials = glow'));
 test('a file the settings take in is read and changed like the settings themselves', () => TWO(({ dir }) => {
   const more = path.join(dir, 'extension/more.ini'); fs.writeFileSync(more, '[MATERIAL_ADJUSTMENT_...]\r\nMATERIALS = glow\r\nKEY_0 = ksEmissive\r\n\r\n[SHADER_REPLACEMENT_...]\r\nMATERIALS = sand\r\nCAST_SHADOWS = 0\r\n'); const { plan } = C.intoFolder(dir);
   assert.match(fs.readFileSync(more, 'utf8'), /^MATERIALS = glow, glow_of_\?\r?$/m); const list = fs.readFileSync(path.join(dir, C.BESIDE, 'carry.list')), rows = 3 + 3 * plan.parcels.length; assert.deepEqual(plan.pieces.map((p, i) => [p.name, list.readFloatLE(4 * (rows + 10 * i + 9)) % 2]).sort(), [['A_1', 1], ['A_2', 0], ['B_1', 1]]); assert.deepEqual(files(dir).filter((f) => f.endsWith('.new')), []);
