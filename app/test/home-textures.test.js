@@ -97,6 +97,12 @@ test('the window\'s X asks only while the mode holds unsaved work, and its Save 
   await t.mode.enter(); assert.equal(await t.mode.closeAsk(), null, 'nothing unsaved');
   t.paint(); assert.equal(await t.mode.closeAsk(), 'cancel'); assert.equal(t.asked[0].title, 'Save before closing?'); assert.equal(await t.mode.save(), true); assert.equal(t.files.size, 1);
 });
+test('kept for a program that begins itself again: under a name of its own, the file it came from as it was, and the next visit opens on it', async () => {
+  const t = setup(); await t.mode.enter(); assert.equal(await t.mode.keep(), null, 'nothing unsaved, nothing kept');
+  t.paint(); assert.equal(await t.mode.save(), true); const was = Buffer.from(t.files.get('Asphalt')).toString('hex'); t.paint();
+  assert.equal(await t.mode.keep(), 'Asphalt kept'); assert.deepEqual([...t.files.keys()].sort(), ['Asphalt', 'Asphalt kept']); assert.ok(Buffer.from(t.files.get('Asphalt')).toString('hex') === was, 'the file it came from');
+  const next = setup({ store: t.store, files: t.files }); await next.mode.enter(); assert.equal(next.mode.session.name, 'Asphalt kept');
+});
 test('mounting refuses what it needs and was not given, by name', () => {
   const el = () => ({ replaceChildren() {}, addEventListener() {}, setAttribute() {} }), doc = { createElement: el, defaultView: {} }, all = { doc, layer: el(), slab: el(), loadCjs: () => {}, nav, closer, invoke: () => {} };
   for (const [k, v, say] of [['slab', null, /HUB slab/], ['loadCjs', undefined, /loadCjs/], ['nav', {}, /makeLeave/], ['invoke', undefined, /commands/]]) assert.throws(() => mountTexturesMode({ ...all, [k]: v }), say);

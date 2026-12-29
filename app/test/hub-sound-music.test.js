@@ -24,3 +24,11 @@ test('no music plays once the player has left the hub, whatever was on its way',
   const shut = hub({ slow: true }); await shut.home.playTunes(); shut.music.dispose(); shut.come(); await settled(); assert.ok(shut.room.gone && !shut.room.plays, 'closed while they were opening');
   const race = hub(); await race.home.playTunes(); await settled(); const s = race.home.state; assert.equal(s.tunes.on, true); race.home.drive(); if (race.home.spec()) assert.equal(race.home.state.tunes.on, false);
 });
+test('a hub that comes back goes on with his song where it was, and only once', async () => {
+  const at = []; const files = ['a.mp3', 'b.mp3'], home = createHomeController({ invoke: async () => ({ folder: 'C:/m', base: 'x:', files, skipped: [] }), store: null, now: () => 0 });
+  const made = { load: (url, turn, back, s) => at.push([url, s]), at: () => 75, play() {}, hold() {}, clear() {}, listen() {}, dip() {}, volume() {}, dispose() {} };
+  const music = makeMusic({ N: 14, song: home.song, volume: () => 0.3, from: { name: 'b.mp3', s: 61.2 }, open: async () => made }); home.subscribe(() => music.tell());
+  assert.equal(music.place(), null, 'nothing on'); await home.playTunes('b.mp3'); await settled(); assert.deepEqual(at, [['x:b.mp3', 61.2]]); assert.deepEqual(music.place(), { name: 'b.mp3', s: 75 });
+  home.nextTune(); home.nextTune(); await settled(); assert.deepEqual(at.slice(1), [['x:a.mp3', 0], ['x:b.mp3', 0]], 'after that each from its beginning');
+});
+test('a song that is no longer in the folder gives way to the first', async () => { const h = hub(); await h.home.playTunes('gone.mp3'); await settled(); assert.equal(h.room.song, 'x:a.mp3'); });
