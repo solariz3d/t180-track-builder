@@ -1,5 +1,5 @@
 // worldlaid.js: WHAT STANDS MANY TIMES STANDS IN THE GAME AGAIN. worldshapes.js wrote each shape once and a list of its copies; here the list becomes a plan of a few thousand meshes, and a script of the track's own
-// (script/shapes.lua) makes them out of the shapes while the track loads: what is drawn is what the written-out files held, and the disk holds the shape once.
+// (script/shapes.lua) makes them out of the shapes, only those near the camera, and lets them go again behind it: what is drawn is what the written-out files held, the disk holds the shape once, and the card what is near.
 //
 //   layInto(folder)            -> { files, meshes, copies }   into a written track that has shapes.kn5, shapes.json and shapes.bin; laid in again it takes its own older one out first
 //   planOf(parts, index, rows) -> { groups, meshes, rows }    what is welded to what, and between which distances it is drawn
