@@ -80,3 +80,8 @@ test('Save sends one new folder, named past those that are taken, and says which
   const sent = [], skins = createSkins({ invoke: async (cmd, a) => { assert.equal(cmd, 'skin_look'); assert.deepEqual(a, { car: JOB.car, from: 'plain' }); return { taken: ['red_7'], ini: '[X]\nA = 1\n', files: [] }; }, sendFiles: async (_, cmd, head, files) => { sent.push([cmd, head, files.length]); } });
   assert.deepEqual(await skins.save(JOB), { folder: 'red_7_2' }); assert.deepEqual(sent, [['skin_save', { dir: JOB.car, folder: 'red_7_2', from: 'plain' }, 6]]);
 });
+test('what the skin it was made from had on single pieces comes along; what is taken off does not, though the file is empty then', async () => {
+  const { sectionsFor, readSections } = require('../src/paint/skin/sections.js'), old = { pieces: ['Seat.001', 'Seat.002'], slot: 'txDiffuse', colour: null, picture: 't180_part_1.dds', finish: null, white: false }, base = sectionsFor([old]), ini = async (more) => new TextDecoder().decode(read(await filesOf({ ...JOB, finish: {}, ...more }, base), 'skin/ext_config.ini'));
+  assert.deepEqual(readSections(await ini({})), [old]); const now = { ...old, pieces: ['Seat.002'], picture: 't180_part_2.dds' }; assert.deepEqual(readSections(await ini({ sections: { put: [now] } })), [{ ...old, pieces: ['Seat.001'] }, now]);
+  assert.equal((await ini({ sections: { off: old.pieces } })).trim(), '');
+});

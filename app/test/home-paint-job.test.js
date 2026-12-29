@@ -149,7 +149,10 @@ test("a look of the body keeps a colour of its own until the whole body is given
   const { J, r } = opened(), two = on(r, 'two.dds')[0]; J.base('#0000ff'); J.part(two, { colour: '#00ff00' }); assert.deepEqual(points(picture(J, 'two.dds'), 0).slice(0, 3), [0, 255, 0]); assert.deepEqual(points(picture(J, 'One.dds'), BESIDE).slice(0, 3), [0, 0, 255]);
   J.base('#ffffff'); assert.deepEqual(points(picture(J, 'two.dds'), 0).slice(0, 3), [255, 255, 255]); assert.deepEqual(J.undo().state.parts, { [two]: { colour: '#00ff00' } });
 });
-test('the pointer says part, look and piece', () => { const J = createJob(), r = J.open({ read: shared() }), h = J.hit([-6, 2.5, -1.5], [1, 0, 0]), l = lookOf(r, 'rim_LF'); assert.deepEqual([h.piece, h.look, h.part], ['rim_LF', l.key, l.key.split('|')[0]]); assert.equal(J.hit([-1, 2.5, -1.5], [1, 0, 0]).piece, 'Seat.001'); });
+test('the pointer says part, look and piece, on each of its triangles', () => {
+  const J = createJob(), r = J.open({ read: shared() }), l = lookOf(r, 'rim_LF');
+  for (const [y, z] of [[2.2, -1.2], [2.8, -1.8]]) { const h = J.hit([-6, y, z], [1, 0, 0]); assert.deepEqual([h.piece, h.look, h.part, h.thing], ['rim_LF', l.key, l.key.split('|')[0], l.thing]); assert.equal(J.hit([-6, y, z + 3], [1, 0, 0]).piece, 'rim_RF'); assert.equal(J.hit([-1, y, z], [1, 0, 0]).piece, 'Seat.001'); }
+});
 
 const layersFile = require('../../src/layers/index.js');
 /** a job as the first Paint kept it: colours and finishes by picture */
