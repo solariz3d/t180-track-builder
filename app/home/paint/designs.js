@@ -1,7 +1,10 @@
 // app/home/paint/designs.js: the plain shapes, letters and numbers of our own, each drawn into a square picture (what is outside a shape stays clear), however wide it is on the car.
-//   a design: { kind: 'shape' | 'text' | 'number' | 'picture' | 'brush', design, text, colour, src }     src: a picture of his own, as a data: address
-//   wideOf(d) how wide it is for its height · drawLayer(d, canvas) · thumb(d, w, h) a small picture of it · imageOf(src) a picture read, kept · strokeOn(ctx, …) the brush
+//   a design: { kind: 'shape' | 'text' | 'number' | 'picture' | 'brush' | 'group', name, design, text, colour, src, w, h, finish, layers }     src: a picture of his own, as a data: address; w, h: metres, as it
+//   lies flat; box, of a brushed one: the piece of that its picture covers; layers, of a group: [{ x, y, turn, sx, sy, mirror, design }], the lowest first, in the group's own metres
+//   make(spec, size) a design of that size · wideOf(d) how wide it is for its height · drawLayer(d, canvas) · drawFlat(ctx, d, k) the same with all that lies in it, k points a metre, about 0,0 · flatOf(d, most) that as a
+//   canvas of its own · filmOf(d, most) a stencil: the film with the hole, and the hole alone · ready(d) its pictures read · thumb(d, w, h) a small picture of it · imageOf(src) a picture read, kept · strokeOn(ctx, …) the brush
 'use strict';
+const FILM = { edge: 0.18, colour: 'rgba(120, 170, 255, .45)' };   // of the longer side; a clear blue, as such films are
 const Z = 1024, SOFT = 0.25, STEP = 0.2, FACE = '"Barlow Condensed", Bahnschrift, sans-serif';
 const poly = (g, p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x * Z, y * Z) : g.moveTo(x * Z, y * Z))); g.closePath(); g.fill(); };
 const star = (g, n, r0, r1) => poly(g, Array.from({ length: n * 2 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / n, r = i % 2 ? r1 : r0; return [0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)]; }));
@@ -25,14 +28,14 @@ const probe = document.createElement('canvas').getContext('2d');
 const dark = (c) => { const v = parseInt(c.slice(1), 16); return ((v >> 16) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11) < 120; };
 /** how wide a layer's picture is for its height */
 function wideOf(l) {
-  if (l.kind === 'shape') return SHAPES.find((s) => s.id === l.design).wide; if (l.kind === 'picture') { const q = pictures.get(l.src); return q ? q.width / q.height : 1; } if (l.kind === 'number' && l.design === 'roundel') return 1;
+  if (l.kind === 'shape') return SHAPES.find((s) => s.id === l.design).wide; if (l.kind === 'group') return l.w / l.h; if (l.kind === 'picture' || l.kind === 'brush') { const q = pictures.get(l.src); return q ? q.width / q.height : l.w && l.h ? l.w / l.h : 1; } if (l.kind === 'number' && l.design === 'roundel') return 1;
   probe.font = `700 100px ${FACE}`; const w = probe.measureText(l.text || ' ').width + (l.design === 'wide' ? 26 * (l.text || ' ').length : 0); return Math.max(0.35, (w + (l.design === 'plain' || l.design === 'line' || l.design === 'wide' ? 8 : 34)) / 84);
 }
 /** its picture, whole, in a square canvas */
 function drawLayer(l, c) {
   const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, Z, Z); g.fillStyle = g.strokeStyle = l.colour || '#ffffff';
-  if (l.kind === 'brush') { g.beginPath(); g.arc(Z / 2, Z / 2, Z * 0.34, 0, 7); g.fill(); return c; }   // (for the list: the paint itself is on the car)
-  if (l.kind === 'picture') { const q = pictures.get(l.src); if (q) { g.imageSmoothingQuality = 'high'; g.drawImage(q, 0, 0, Z, Z); } return c; }
+  if (l.kind === 'brush' && !l.src) { g.beginPath(); g.arc(Z / 2, Z / 2, Z * 0.34, 0, 7); g.fill(); return c; }   // (for the list: the paint itself is on the car)
+  if (l.kind === 'picture' || l.kind === 'brush') { const q = pictures.get(l.src); if (q) { g.imageSmoothingQuality = 'high'; g.drawImage(q, 0, 0, Z, Z); } return c; }
   if (l.kind === 'shape') { SHAPES.find((s) => s.id === l.design).draw(g); return c; }
   const wide = wideOf(l), H = 100, W = H * wide * 1; g.scale(Z / W, Z / H);
   const ink = dark(l.colour) ? '#f5f2ea' : '#12131c', on = l.kind === 'number' && (l.design === 'roundel' || l.design === 'box');
@@ -49,6 +52,25 @@ function strokeOn(g, colour, r, [a, b], [x, y]) {
 }
 const pictures = new Map();
 function imageOf(src) { if (pictures.has(src)) return Promise.resolve(pictures.get(src)); return new Promise((res, rej) => { const i = new Image(); i.onload = () => { pictures.set(src, i); res(i); }; i.onerror = () => rej(new Error('That picture could not be read.')); i.src = src; }); }
+/** A design of its own size: `size` is the side of a square as large. */
+function make(spec, size) { const d = { name: '', design: '', text: '', colour: '#ffffff', src: '', finish: null, ...spec }, k = Math.sqrt(wideOf(d)); return { ...d, w: size * k, h: size / k }; }
+const drawn = new Map();
+/** One design's picture, drawn once for each look of it. */
+function pictureOf(d) { const key = [d.kind, d.design, d.text, d.colour, d.src].join('|'); let c = drawn.get(key); if (!c) { c = drawLayer(d, Object.assign(document.createElement('canvas'), { width: Z, height: Z })); drawn.set(key, c); if (drawn.size > 24) drawn.delete(drawn.keys().next().value); } return c; }
+function drawFlat(g, d, k) {
+  if (d.kind !== 'group') { const b = d.box || [0, 0, 1, 1]; return void g.drawImage(pictureOf(d), (b[0] - 0.5) * d.w * k, (b[1] - 0.5) * d.h * k, (b[2] - b[0]) * d.w * k, (b[3] - b[1]) * d.h * k); }
+  for (const l of d.layers) { g.save(); g.translate(l.x * k, -l.y * k); g.rotate(-l.turn); g.scale(l.sx * (l.mirror ? -1 : 1), l.sy); drawFlat(g, l.design, k); g.restore(); }
+}
+function flatOf(d, most) { const k = most / Math.max(d.w, d.h), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(d.w * k)), height: Math.max(1, Math.round(d.h * k)) }), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.translate(c.width / 2, c.height / 2); drawFlat(g, d, k); return c; }
+const srcsOf = (d) => (d.kind === 'group' ? d.layers.flatMap((l) => srcsOf(l.design)) : d.src ? [d.src] : []);
+const ready = (d) => Promise.all(srcsOf(d).map(imageOf));
+/** A stencil of a design: the film, larger than the hole all round, and the hole alone; both cover w by h metres. */
+function filmOf(d, most) {
+  const edge = FILM.edge * Math.max(d.w, d.h), w = d.w + 2 * edge, h = d.h + 2 * edge, k = most / Math.max(w, h), side = () => { const c = Object.assign(document.createElement('canvas'), { width: Math.round(w * k), height: Math.round(h * k) }), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; return [c, g]; };
+  const [hole, a] = side(); a.translate(hole.width / 2, hole.height / 2); drawFlat(a, d, k); const [film, b] = side(); b.fillStyle = FILM.colour; b.fillRect(0, 0, film.width, film.height); b.globalCompositeOperation = 'destination-out'; b.drawImage(hole, 0, 0); return { film, hole, w, h };
+}
 /** a small picture of a design for a button or the list */
-function thumb(l, w, h) { const big = drawLayer(l, Object.assign(document.createElement('canvas'), { width: Z, height: Z })), c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'), wide = l.kind === 'brush' ? 1 : wideOf(l), k = Math.min(c.width * 0.86 / wide, c.height * 0.72); g.imageSmoothingQuality = 'high'; g.drawImage(big, 0, 0, Z, Z, (c.width - k * wide) / 2, (c.height - k) / 2, k * wide, k); return c; }
-module.exports = { SHAPES, NUMBERS, LETTERS, SIDE: Z, wideOf, drawLayer, strokeOn, imageOf, thumb };
+function thumb(l, w, h) {
+  if (l.w && l.h) { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.translate(w, h); drawFlat(g, l, Math.min(w * 1.76 / l.w, h * 1.6 / l.h)); return c; }
+  const big = drawLayer(l, Object.assign(document.createElement('canvas'), { width: Z, height: Z })), c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'), wide = l.kind === 'brush' ? 1 : wideOf(l), k = Math.min(c.width * 0.86 / wide, c.height * 0.72); g.imageSmoothingQuality = 'high'; g.drawImage(big, 0, 0, Z, Z, (c.width - k * wide) / 2, (c.height - k) / 2, k * wide, k); return c; }
+module.exports = { SHAPES, NUMBERS, LETTERS, SIDE: Z, FILM, make, wideOf, drawLayer, drawFlat, flatOf, filmOf, ready, strokeOn, imageOf, thumb };
