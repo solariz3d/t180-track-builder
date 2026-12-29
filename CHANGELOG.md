@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The map can keep only what is near on the graphics card in Assetto Corsa** (`tools/world-stream.cjs`; `tools/world-make.cjs --near <m>`, off by itself). All of its 5 GB of shapes lay there, wherever one drove. Now the near pieces can come and go with the driver, by the Shaders Patch's own streaming;
+  what a script, a lamp or the wheels need stays, and so do the far versions. Seen in the game for the rock and stones beside the roads; the land itself has not been seen to come and go yet, which is why it is off. To undo it, give the two `.before-stream` files their names back.
 - **Graphics lie on a car as stickers of their own**, on any car, with a finish each: several can be merged into one row, taken apart again, put in order or made one picture, and each step is one step back. A saved skin takes them into the game as a small model beside it (`t180_stickers.kn5`; needs the Shaders Patch).
   A skin saved with graphics does not open for painting in a hub from before this one; one without still does.
 - **Paint is laid out for somebody who has never painted a car.** A graphic lies on the body under the mouse from the moment it is picked, bent as it will be, where it was held before the eye like a slide and thrown on; that way is a button now (Straight on).
@@ -77,6 +79,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The rock and loose stones beside the roads take 13% less in Assetto Corsa** (`src/export/worldrock.js`, `worldwrite.js`): 521 to about 451 MB, and look the same. Their points were shared before each face got its picture and tint, and came apart again there; now they are shared after it. A map has it when it is written again.
 - **The wheel in Paint goes to what the pointer is on, down to 10 cm** (it was 3.2 m), so small work can be seen while it is made.
 - **The map takes about 2 GB less of the graphics card in Assetto Corsa** (`src/export/script/shapes.lua`). What stands many times (trees, tyre stacks, solar panels) was made all at once while the track loaded and hidden where it was far, and a hidden mesh takes as much as a shown one.
   Now only what is near is made, a little before it is seen, and let go again behind you. A written map needs only its `extension/shapes.lua` replaced (`node tools/world-shapes.cjs <track folder>`).
