@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **One list of a car's parts, the same on every car** (`src/paint/parts.js`): Body, Wheels, Tyres, Brakes, Suspension, Steering wheel, Seat and cockpit, Glass, Lamps, Engine, Trim. Each piece is told by where it hangs in the car, then by its maker's names, then by where it lies.
+  Until now a part in Paint was whatever shared one picture, so where a maker put one grey on the steering wheel and the tyres, the two were one part.
 - **The hub's world wears its years in Assetto Corsa** (`src/export/look/worn.js`): dirt at the foot of walls, streaks, rust, dust on tops and rubbed edges, taken from the hub's own numbers for each thing, where every wall was as clean as its scan. The hall's floor lies in slabs with joints. One picture a kind of surface and place, no new shader.
 - **Sun in the air of the hall** (`src/export/look/beams.js`), **rooms behind the farms' doors that are lit by night** (`rooms.js`), **a camp fire that burns and tower lamps that pulse** (`lamps.js`), **and the ring's marble in blocks** in Assetto Corsa. The beams, the fire and the pulse need the Shaders Patch; without it they are not there, or stand still.
 - **`node src/export/look/there.js <track folder>`** says of a finished map which of these looks are really in it, and ends in an error when one was lost on the way.
