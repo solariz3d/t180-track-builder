@@ -120,7 +120,7 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   }
   /** What of the car a hit is: its part, and the thing in it where the part has several. */
   const thingAt = (h) => { const p = partOf(h && h.part), things = p ? thingsOf(p) : [], t = things.length > 1 ? things.find((q) => q.looks.some((l) => l.key === h.look)) : null; return { p, thing: t ? t.key : null }; };
-  const wordsOf = (p, thing) => { const t = thing && thingsOf(p).find((q) => q.key === thing); return t && t.word !== p.word ? [t.word, p.word] : [p.word]; };
+  const wordsOf = (p, thing) => { const all = thingsOf(p), t = all.length === 1 ? all[0] : all.find((q) => q.key === thing); return t && t.word !== p.word ? [t.word, p.word] : [p.word]; };
   const named = (e, w) => { e.replaceChildren(w[0], ...w.slice(1).map((x) => el('small', { textContent: x }))); return e; };
   /** What a click would take lights up, on the car and in the list, and its word stands beside the pointer. */
   function lit(turning) {

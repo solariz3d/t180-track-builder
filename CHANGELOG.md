@@ -9,6 +9,8 @@ All notable changes to this project are recorded here. The format follows
 
 - **One list of a car's parts, the same on every car** (`src/paint/parts.js`): Body, Wheels, Tyres, Brakes, Suspension, Steering wheel, Seat and cockpit, Glass, Lamps, Engine, Trim. Each piece is told by where it hangs in the car, then by its maker's names, then by where it lies.
   Until now a part in Paint was whatever shared one picture, so where a maker put one grey on the steering wheel and the tyres, the two were one part.
+  Each part opens into the things a person would paint apart, with a word each: an engine into its turbine, pipes and exhausts, a wheel's surroundings into covers, hubs, caps and arms, a steering wheel into grips, centre, buttons and column.
+  What no name tells is told by shape and place, so five tubes on a turbine are its pipes though their maker called them turbine too. A piece painted like the body that is not the body (a mirror's frame, a floor, a spoke) is no longer counted to it.
 - **A skin can colour one part of a car, and nothing else that shares its picture** (`src/paint/skin/sections.js`, `app/home/paint/job.js`). Where all who wear a picture have one colour, the picture is saved in that colour, as before. Where
   they differ, the coloured part is named by its pieces in the skin's `ext_config.ini`, with a small picture of its own that keeps its light and dark; its finish goes the same way. Needs the Shaders Patch, as the finishes did. What another maker's
   file holds stays letter for letter. Skins saved before open as they looked. **A skin saved now does not open in a hub from before this one:** that hub says the file is from a newer version; update it to go on with the skin. The game wears it either way.
