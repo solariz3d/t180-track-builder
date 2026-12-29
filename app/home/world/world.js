@@ -80,6 +80,7 @@ import { H as TOP_Y, R as TOP_R } from './ringlayout.js';
 import { createShow } from './show/index.js';   // a running car's lamps, bangs and turbine
 import { freeze, still } from './still.js';   // still things left alone: three's walk of places passes them by
 import { finishesOf, finished } from './skinfinish.js';   // how a skin's paint shines, from its own file
+import { stickersOf, createHang, FILE as STICKERS } from './carstickers.js';   // the graphics a skin lays on the car
 import { piecesOf, materialOf, allOf, stoodIn, freed } from './skinpieces.js';   // the single pieces a skin colours by themselves
 import '../../../src/paint/skin/sections.js';   // which those are, from the same file
 import { whileOpen } from './shaderline.js';   // shaders asked for as the world is let go
@@ -112,6 +113,7 @@ const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole b
 // should be quick, and with three's own 8 ms a 60 Hz screen's compile stood still half of its time: longer ones there. Once the world is shown, a slice has to fit
 // beside the frame's own work inside one refresh (4.2 ms at 240 Hz), or every frame of a compile is a late one: the stutter at a car change and after the lift
 const COMPILE_OPENING_MS = 24;   // ms a compile works per frame until then, as the builder's desert does while nobody needs its frames (app/preview/worldview.js)
+const PAINT_NEAR = 0.02;   // m: the painted car is looked at from a hand's breadth
 const COMPILE_PAINT_MS = 8;   // and while he waits for the car he is about to paint
 const COMPILE_SHOWN_MS = 1.5;   // ms a compile works per frame once the world is shown (W.drawnWhole)
 const SIZE_STILL_MS = 150;   // ms the window's edge must rest before the world is drawn at its new size
@@ -358,6 +360,11 @@ class T180World extends HTMLElement {
     // what of a car could not be read is said on the page, too, by the car's name (drive/layer.js): told once
     const toldOf = new Set(), carUnread = (car, skin, message, paint = false) => this.dispatchEvent(new CustomEvent('world-car-failed', { bubbles: true, detail: { car, skin, message, paint } }));
     const paintMissed = (car, skin, name, e) => { const k = `${car}|${skin}|${name}`; if (toldOf.has(k) || this._disposed) return; toldOf.add(k); const message = `${name}: ${(e && e.message) || e}`; console.error(`a picture of a skin was not read, and the car wears its own there (${car}, ${skin}): ${message}`); carUnread(car, skin, message, true); };
+    /** A skin's own model of the graphics on it (src/paint/skin writes it): its shapes and its pictures. */
+    const marksIn = async (path) => { const { car } = await parse('car', await wholeFile(path)), by = new Map(); for (const t of car.textures) by.set(t.name.toLowerCase(), t.plan ? texFromPlan(t.plan, true, count) : await texFromImage(t.bytes, true, count)); return { list: stickersOf(car, { texture: (n) => by.get(n.toLowerCase()) }), textures: [...by.values()] }; };
+    const freeMarks = (v) => { for (const q of v.marks || []) { q.geometry.dispose(); q.material.dispose(); const u = unlitOf.get(q.material); if (u) u.dispose(); } };
+    const hang = createHang({ on: (sl, m, yes) => { const i = sl.reach.indexOf(m); if (yes && i < 0) sl.reach.push(m); else if (!yes && i >= 0) sl.reach.splice(i, 1); }, ride: (sl) => (W.rock ? W.rock.body(sl) : null),
+      ready: async (sl, meshes) => { slotReach(sl, sl.i === theme.lit()); if (!marksReady) return; await marksReady(sl, meshes); } }); let marksReady = null;   // (before the hub's own opening compile they are made ready with all the rest)
     const carReads = {   // by name, so an idle shot's car can be read and let go apart from the cache (the idle shots' stage, below)
       read: async (kind, id, skin) => {
         if (kind === 'model') {
@@ -391,14 +398,15 @@ class T180World extends HTMLElement {
         if (ini) try { const text = new TextDecoder().decode(await wholeFile(ini)); shine = finishesOf(text); own = readSections(text); } catch (e) { console.error(`the finish of a skin was not read (${id}, ${skinId}): ${(e && e.message) || e}`); }
         for (const s of own) if (s.picture && !dyed.has(s.picture)) { dyed.set(s.picture, null); const file = list.find((p) => p.split(/[\\/]/).pop().toLowerCase() === s.picture.toLowerCase());
           pending.push((file ? skinTex(file, true, small) : Promise.reject(new Error("it is not in the skin's folder"))).then((t) => { dyed.set(s.picture, t); local.set(`piece|${s.picture}`, t); }, (e) => paintMissed(id, skinId, s.picture, e))); }
+        const file = list.find((p) => p.split(/[\\/]/).pop().toLowerCase() === STICKERS); let marks = null; if (file) pending.push(marksIn(file).then((m) => { marks = m; }, (e) => { console.error(`the graphics of a skin were not read (${id}, ${skinId}): ${(e && e.message) || e}`); }));
         await Promise.all(pending);
         if (forIntro) (async () => { const pics = {}; for (const n in forIntro) { const p = await forIntro[n]; if (p) pics[n] = p; }
           await parse('skin', null, { car: id, skin: skinId, pics }); const k = light.get(id); if (k) k.skin = skinId; })().catch((e) => console.warn(`the intro's small pictures of a skin were not kept: ${e && e.message}`));
         const materials = finished(model.materials.map((m) => pbrFor(m, tex)), shine, names), flat = (c) => { const k = `colour|${c}`; if (!local.has(k)) local.set(k, flatPicture(c)); return local.get(k); };
         const pieces = piecesOf(own, { groups: model.group.children.filter((m) => m.isMesh).map((m) => ({ mat: m.userData.mat, names: (m.userData.parts || []).map((p) => p.name) })), materials, picture: (f) => dyed.get(f), flat });
-        return { materials, pieces, textures: [...local.values()] };
+        return { materials, pieces, textures: [...local.values(), ...(marks ? marks.textures : [])], marks: marks && marks.list };
       },
-      onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of allOf(v)) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); } },   // (L338: and each material's unlit copy)
+      onDrop: (v) => { if (v.dispose) v.dispose(); else { for (const m of allOf(v)) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures || []) x.dispose(); freeMarks(v); } },   // (L338: and each material's unlit copy)
     };
     // a car's full set read for one who walks up to it is handed to the cache when he takes that car (takeCar), not read again: `<car>|<skin>` -> its promise
     const handed = new Map();
@@ -466,7 +474,7 @@ class T180World extends HTMLElement {
       const old = sl.placed, g = stoodIn(sl.placedId === sl.car.id ? old : null, set, () => bodyOf(model));
       if (g !== old) { if (old) old.removeFromParent(); sl.turn.add(g); sl.placed = g; sl.placedId = sl.car.id; sized(sl, model); }
       sl.set = set; for (const mesh of g.children) mesh.material = materialOf(mesh, set) || carDark;
-      slotReach(sl, sl.i === theme.lit());   // L338: a set put on takes the light set only in the lit slot
+      hang.hang(sl, set); slotReach(sl, sl.i === theme.lit());   // L338: a set put on takes the light set only in the lit slot
       if (theme.wear) theme.wear(sl, sl.placed);   // L361, THE HOOK (plan_hub_themes section 5): a world that dresses a car's materials its own way (reflection.js) is told each time they are set
       if (sl.stood && sl.stood !== g) freed(sl.stood); sl.stood = g;   // (the last car stood here, and not whatever stands: Paint puts one of its own in between, and may put this one back)
       sl.skin = skin; sl.sharp = sharp || !skin;
@@ -638,14 +646,14 @@ class T180World extends HTMLElement {
       shot = !!ip; if (ip) { camera.position.set(...ip.pos); camera.lookAt(ip.pos[0] + ip.dir[0], ip.pos[1] + ip.dir[1], ip.pos[2] + ip.dir[2]);
         if (camera.fov !== ip.fov) { camera.fov = ip.fov; camera.updateProjectionMatrix(); } renderer.toneMappingExposure = ip.exposure; }
       if (viewLine) { const say = view.line(); if (viewLine.textContent !== say) viewLine.textContent = say; }
-      const from = (ip && ip.near) || mod.lens.near; if (camera.near !== from) { camera.near = from; camera.updateProjectionMatrix(); }   // a shot far out begins to draw further off (idleshots.js air)
+      const from = (ip && ip.near) || (painter ? PAINT_NEAR : mod.lens.near); if (camera.near !== from) { camera.near = from; camera.updateProjectionMatrix(); }   // a shot far out begins to draw further off (idleshots.js air)
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
       if (painter) { idle.input(); camera.getWorldDirection(fwd); hubEye.eye.copy(camera.position); hubEye.target.copy(camera.position).addScaledVector(fwd, 10); const p = painter, at = p.frame(dt, hubEye); camera.position.set(...at.eye); camera.lookAt(...at.target); if (camera.fov !== mod.lens.fov) { camera.fov = mod.lens.fov; camera.updateProjectionMatrix(); } p.look(); }
       if (hand && (walk.on() || hand.sounding())) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), walk.sees()); }
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
       if (noviceCars) noviceCars.frame(eyeFor(camera), true, true, !!W.flight);
       if (protoCars) protoCars.frame(eyeFor(camera), !!trip && trip.state().at === 'out' && trip.state().hall, placeIn, !!W.flight);
-      if (rock) rock.step(dt);   // after the far cars: a car that wears its copy shows no other
+      hang.step(slots); if (rock) rock.step(dt);   // after the far cars: a car that wears its copy shows no other
       if (music && (walk.on() || music.sounding())) { camera.getWorldDirection(fwd); music.frame(camera.position.toArray(), fwd.toArray(), !!hand && hand.revving()); }
       if (wind) wind.frame([camera.position.x, camera.position.y, camera.position.z]);
       if (theme.heat) theme.heat.tick(dt, { on: home.state.heat !== false, still: this.reduce.matches });   // by the hub's clock and its own setting (hub/heat.js)
@@ -723,10 +731,11 @@ class T180World extends HTMLElement {
     const PAD = 0.15, behind = W.solar ? hiddenBy(hubSizes(N)) : null, box = { len: 0, wid: 0, y0: 0, y1: 0, turn: 0 }, eyeNow = [0, 0, 0];
     const hidden = (sl) => { if (!behind || !sl.size) return false; const p = camera.position; eyeNow[0] = p.x; eyeNow[1] = p.y; eyeNow[2] = p.z; box.len = sl.size.len + 2 * PAD; box.wid = sl.size.wid + 2 * PAD; box.y0 = theme.standHeight - PAD; box.y1 = theme.standHeight + sl.size.hgt + PAD; box.turn = sl.sg.rotation.y + sl.angle;
       return behind(eyeNow, sl.sg.position, box, camera.near); };
+    marksReady = async (sl, meshes) => { const g = new THREE.Group(); for (const m of meshes) { const q = new THREE.Mesh(m.geometry, m.material); q.frustumCulled = false; g.add(q); } g.position.copy(sl.sg.position); g.updateMatrixWorld(true); if (theme.mirror && theme.mirror.make) theme.mirror.make(meshes.map((m) => [m.geometry, m.material])).then((all) => { if (all) for (const m of meshes) m.layers.enable(MIRROR.LAYER); }, () => {}); await compileInPass(g); };
     const farCars = theme.wear ? null : createFarCars({ renderer, slots, camera, meshReach, lit: () => theme.lit(), compile: compileInPass, mirror: theme.mirror, layer: MIRROR.LAYER, tall: (eye, x, z, px) => topsTall(eye, [[x, z]], TOP_Y, TOP_R, px), hidden });
     if (farCars) this._cleanup.push(() => farCars.dispose());
     W.farCars = farCars;   // for the measuring surface
-    const freeSet = (v) => { for (const m of allOf(v)) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures) x.dispose(); };
+    const freeSet = (v) => { for (const m of allOf(v)) { m.dispose(); const u = unlitOf.get(m); if (u) u.dispose(); } for (const x of v.textures) x.dispose(); freeMarks(v); };
     const standing = (list, after, more = {}) => createProtoCars({ ...more, renderer, scene, camera, list, after, meshReach, compile: compileInPass, far: createFarCars, model: (id) => cache.model(id),
       skin: async (id, skin) => { if (skin) return cache.skin(id, skin + SMALL); const m = await cache.model(id); return { materials: m.materials.map((x) => pbrFor(x, m.kn5Tex)) }; }, full: (id, skin) => carReads.read('skin', id, skin), free: freeSet,
       send: async (materials) => { const pics = [...new Set(materials.flatMap(picturesOf))], sent = await sender.send(pics).done; if (sent.dropped) throw new Error('its pictures were let go while they were sent'); } });
