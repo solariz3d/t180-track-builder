@@ -37,6 +37,16 @@ body[data-mode="paint"] header #winctl { order: 1; }   /* the window's own butto
 #pt-layers .off canvas { opacity: .25; }
 #pt-layers .moving { opacity: .4; }
 #pt-layers canvas { width: 52px; height: 40px; display: block; margin: 3px; pointer-events: none; }
+/* the parts' words, beside the tools; the one under the pointer, here or on the car, is marked */
+#pt-parts { position: absolute; left: 92px; top: 50%; translate: 0 -50%; display: grid; gap: 1px; padding: 4px; max-height: calc(100% - 40px); overflow: hidden auto; pointer-events: auto; }
+#pt-parts[hidden], #pt-tip[hidden] { display: none; }
+#pt-parts button { justify-content: flex-start; text-align: left; min-height: 28px; padding: 2px 14px 2px 10px; white-space: nowrap; }
+#pt-parts .lit { background: var(--accent-dim); }
+#pt-parts .pt-thing { display: flex; align-items: center; gap: 8px; padding-left: 20px; }
+#pt-parts .pt-thing i { flex: none; width: 12px; height: 12px; background: var(--line); }
+#pt-parts .pt-thing.none i { background: linear-gradient(to top right, transparent 44%, var(--dim) 44%, var(--dim) 56%, transparent 56%); }
+#pt-tip { position: absolute; left: 0; top: 0; padding: 2px 8px; white-space: nowrap; color: var(--text); pointer-events: none; }
+#pt-tip small, #pt-strip .pt-part small { margin-left: 8px; font-size: 12px; color: var(--dim); }
 #pt-foot { position: absolute; left: 12px; right: 12px; bottom: 12px; display: grid; justify-items: center; gap: 6px; transform: translateY(120px); opacity: 0; }
 body[data-paint="in"] :is(#pt-tools, #pt-layers, #pt-foot) { transform: none; opacity: 1; transition-delay: 260ms; }
 #pt-say { margin: 0; padding: 4px 12px; }
@@ -57,7 +67,7 @@ body[data-paint="in"] :is(#pt-tools, #pt-layers, #pt-foot) { transform: none; op
 #pt-strip .pt-part { font-size: 18px; }
 #pt-strip .pt-no { max-width: 420px; margin: 0; }
 /* what lies over the world: the panel's own colour, a little of the world through it; a pressed tool is marked as the page marks a chosen tab */
-#pt-tools, #pt-strip { background: color-mix(in srgb, var(--panel) 88%, transparent); }
+#pt-tools, #pt-parts, #pt-tip, #pt-strip { background: color-mix(in srgb, var(--panel) 88%, transparent); }
 #pt-say { background: color-mix(in srgb, var(--panel) 84%, transparent); color: var(--text); }
 .pt-btn[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
 .pt-sw i { display: block; width: 100%; height: 100%; background: var(--line); }

@@ -70,7 +70,8 @@ export function createRock({ THREE, slots, heard, reduced = () => false }) {
     const w = geo.attributes.aWheel, part = (list) => { if (!list.length) return null; const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(list, 1)); g.boundingSphere = geo.boundingSphere; return g; };
     if (!geo.boundingSphere) geo.computeBoundingSphere();
     let c = { body: geo, wheels: null };
-    if (w && geo.index) { const s = splitIndex(geo.index.array, w.array); if (s.wheels.length) { c = { body: part(s.body), wheels: s.body.length ? part(s.wheels) : geo }; const own = [c.body, c.wheels].filter((g) => g && g !== geo); geo.addEventListener('dispose', () => { for (const g of own) g.dispose(); }); } }
+    if (w && geo.index) { const s = splitIndex(geo.index.array, w.array); if (s.wheels.length) { c = { body: part(s.body), wheels: s.body.length ? part(s.wheels) : geo }; const own = [c.body, c.wheels].filter((g) => g && g !== geo); geo.addEventListener('dispose', () => { for (const g of own) { for (const k of Object.keys(g.attributes)) g.deleteAttribute(k); g.dispose(); } });   // (their own lists of triangles alone: the points are the car's, and a car cut for its skin has them on loan too: carcut.js)
+      } }
     cuts.set(geo, c); return c; };
   const carOf = (sl) => { let c = cars.get(sl); if (!c) { const body = new THREE.Group(), feet = new THREE.Group(), shell = new THREE.Group(); body.name = 'car-body'; feet.name = 'car-feet'; body.add(shell); shell.visible = feet.visible = false; sl.turn.add(body, feet);
     cars.set(sl, c = { body, feet, shell, motion: makeMotion(), placed: null, pairs: null, todo: null, shown: false, pivot: new THREE.Vector3(), left: 1, fwd: 1 }); } return c; };
