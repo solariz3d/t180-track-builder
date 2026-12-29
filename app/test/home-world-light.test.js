@@ -139,6 +139,17 @@ test('row 3: the set moves with the choice: after a glide only the new car and i
   assert.deepEqual(errors, []);
 });
 
+test('the car flown to wears the skin the hub says is chosen, the first time and on the way back', { skip }, async (t) => {
+  if (!(await loadWorld())) { t.skip(worldWhy); return; }
+  const flown = async (k) => { await ev(`window.__home.selectCar(window.__home.state.cars[${k}].id); return window.__frames(600, ${FRAME});`); await sleep(500);
+    return ev(`window.__frames(60, ${FRAME}); const c = window.__home.state.choice, W = window.__W; return { said: { car: c.car, skin: c.skin }, worn: W.worn()[W.chosen()] };`); };
+  await ev("window.__home.selectSkin('skin_2'); return true;");
+  let r = await flown(1); assert.equal(r.said.skin, 'skin_2', 'a skin of the same name goes with him to the next car'); assert.deepEqual(r.worn, r.said, 'the first time');
+  await ev("window.__home.selectSkin('skin_1'); return true;");
+  r = await flown(0); assert.equal(r.said.skin, 'skin_1'); assert.deepEqual(r.worn, r.said, 'on the way back');
+  assert.deepEqual(errors, []);
+});
+
 test('row 4: SSR is traced only where the frame mixes it in (the clearcoat\'s Fresnel): nothing elsewhere, and the turntable top still mirrors the cars', { skip }, async (t) => {
   if (!(await loadWorld())) { t.skip(worldWhy); return; }
   const r = await ev(`

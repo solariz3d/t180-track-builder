@@ -503,7 +503,8 @@ class T180World extends HTMLElement {
       const reads = [];
       for (let d = -span; d <= span; d++) {
         const sl = slots[((chosen + d) % N + N) % N]; if (!sl.car) continue;
-        const skin = sl.placed ? sl.skin : skinFor(sl); if (sl.placed && sl.sharp && sl.skin === skin) continue;
+        // the chosen car wears what the hub says is chosen and what is driven, not what it stood there in; on foot he takes it as it stands (takeCar)
+        const skin = sl.placed && (d || onFoot || sl.car.id !== home.state.choice.car) ? sl.skin : skinFor(sl); if (sl.placed && sl.sharp && sl.skin === skin) continue;
         reads.push(wear(sl, skin, true).catch((e) => failedCar(sl, e)));
       }
       return Promise.all(reads);
@@ -1038,6 +1039,7 @@ class T180World extends HTMLElement {
 
     // the measuring surface for the timing table (tools: the scratch harness); nothing in the hub calls it
     Object.assign(W, { renderer, scene, camera, done, render, tick, go: (i) => go(i), still: (yes) => still.on(yes), looking: () => view.on() || (!!trip && trip.state().at === 'there'), /* the eye moves and it is not he who moves it: what is still being made outside goes on beside it */ idle: { start: (seed) => idle.start(seed), state: () => idle.state(), on: idle.on, extras: () => [...extras].map(([car, x]) => ({ car, state: x.state, on: x.on, uses: x.uses, ms: x.ms })) }, flying: () => flying, walking: () => (flying && pilot === walk ? { ...walk.state(), cars: [...walkHeld].map((i) => ({ i, on: extras.get(i).on })) } : null), chosen: () => chosen, n: N, loop: () => loop.state(), moving: () => theme.moving(), turn: (a) => { slots[chosen].angle = a; }, setLook: async (k) => { const t0 = performance.now(); document.documentElement.dataset.theme = k; await theme.setLook(k); render(); await done(); return +(performance.now() - t0).toFixed(2); },
+      worn: () => slots.map((sl) => ({ car: sl.car ? sl.car.id : null, skin: sl.skin })),   // what each bay's car really wears
       wear: async (skin) => { const t0 = performance.now(); await wear(slots[chosen], skin); render(); await done(); return +(performance.now() - t0).toFixed(2); },
       // L321: the widest picture slot i's materials wear (by default the chosen car's), and whether it wears its full set: the small-skins check
       mapSide: (i = chosen) => { const sl = slots[i]; let w = 0; if (sl && sl.placed) for (const m of sl.placed.children) { const im = m.material && m.material.map && m.material.map.image; if (im && im.width > w) w = im.width; } return { i, side: w, sharp: !!(sl && sl.sharp), skin: !!(sl && sl.skin) }; },
