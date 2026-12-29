@@ -70,6 +70,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The fountains' jets were black by day in Assetto Corsa** (`src/export/look/fx.js`): the settings said how bright water and the sun's shafts are by night and not that the file's own values hold by day, and the Shaders Patch then took nought.
 - **Road, rock, sand and most of the places were bright magenta in Assetto Corsa.** To make the map smaller its pictures had been put once into one file, `pictures.kn5`, for all the others to borrow. With the Shaders Patch the game does not lend them. Every file
   now has its own pictures again, and `tools/world-make.cjs` writes them so. **For a map already written:** `node tools/world-pictures.cjs <map> --each <new folder>` puts them back in under a minute and leaves the map itself alone; the models grow by about 0.4 GB.
 - **The hub opens with its world every time.** About one opening in eight, counted with no window on the screen, stood on a still picture and stayed so. The browser that draws the hub lost the graphics card in its first half second, while its window took its size, and as the drawing
