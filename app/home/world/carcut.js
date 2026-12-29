@@ -5,7 +5,8 @@
 //   cutBy(mesh, setOf) -> [{ word, mesh }]    setOf(a piece's name) -> its word, or nothing: the piece stays in what is left (word ''). In the order the words first come; the left over first. A mesh with
 //                                             one word in all comes back as itself. A cut carries material and userData along, with the word (userData.word) and its own pieces' runs (userData.parts)
 //   freeCut(mesh)                             a cut that is drawn no more. NEVER geometry.dispose() on one: three frees the points with it, and the car they are lent from still stands on them
-//   cutCar(group, setOf) -> { cuts, put() }   every mesh of a car cut: cuts as above, not drawn yet, so that their shaders can be made first; put() stands them in place of the whole ones
+//   cutCar(group, setOf) -> { cuts, put(), undo() }   every mesh of a car cut: cuts as above, not drawn yet, so that their shaders can be made first; put() stands them in place of the whole
+//                                             ones; undo() makes the car whole if it still stands in THESE cuts, and frees them in any case
 //   wholeCar(group) -> true, if it was cut    the whole meshes again, each in the material its first cut wears now; the cuts are freed. A car is made whole before it is cut another way
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
 
@@ -33,13 +34,15 @@ export function cutCar(group, setOf) {
   if (whole.has(group)) throw new Error('this car is cut already: wholeCar first');
   const all = group.children.map((mesh) => ({ mesh, cuts: mesh.isMesh ? cutBy(mesh, setOf) : [{ word: '', mesh }] }));
   return { cuts: all.flatMap((x) => x.cuts).filter((c) => c.mesh.isMesh), put() {
-    if (whole.has(group)) throw new Error('this car is cut already: wholeCar first'); whole.set(group, all); stand(group, all.flatMap((x) => x.cuts.map((c) => c.mesh))); } };
+    if (whole.has(group)) throw new Error('this car is cut already: wholeCar first'); whole.set(group, all); stand(group, all.flatMap((x) => x.cuts.map((c) => c.mesh))); },
+  undo() { if (whole.get(group) === all) wholeCar(group); else free(all); } };
 }
+const free = (all) => { for (const { mesh, cuts } of all) for (const c of cuts) if (c.mesh !== mesh) freeCut(c.mesh); };
 
 export function wholeCar(group) {
   const all = whole.get(group); if (!all) return false; whole.delete(group);
   for (const { mesh, cuts } of all) { const c = cuts[0].mesh; if (c === mesh) continue; mesh.material = c.material; mesh.userData.lit = c.userData.lit; mesh.layers.mask = c.layers.mask; }
-  stand(group, all.map((x) => x.mesh)); for (const { mesh, cuts } of all) for (const c of cuts) if (c.mesh !== mesh) freeCut(c.mesh); return true;
+  stand(group, all.map((x) => x.mesh)); free(all); return true;
 }
 /** The group's children, these and in this order: what shows through is drawn in the order it stands. */
 function stand(group, meshes) { for (const m of [...group.children]) group.remove(m); for (const m of meshes) group.add(m); }

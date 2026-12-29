@@ -4,14 +4,17 @@
 //   its dress     every material of the car takes one more sum: a colour put on it, the designs' picture over that, and the one design he has in his hand. The
 //                 maker's own picture stays the one that is on the card. Colours meet as the game's picture has them (sRGB), so what is seen is what is saved
 //                 (app/home/paint/job.js does the same sum over the points)
+//                 A PART WEARS A DRESS OF ITS OWN: the car's meshes hold all that shares a material, so Paint stands a car of its own there, cut by the parts' pieces (carcut.js)
+//   the glow      over what the pointer is on, through whatever stands before it: a brake is seen behind its wheel
 //   the camera    round the car, from the hub's own place to a nearer one and back
 //   the hand      where a point of the window is on the car and back, in the car's own metres
 //
 // THE DESIGN IN HAND IS DRAWN BY THE CARD (src/paint/place.js's own sum, a dot at a time), so it goes with the pointer at the screen's rate however large it is. It
 // asks not what stands before it: seen from where it is held, what is hidden cannot be seen. Once it is put down it is points in the picture, laid by src/paint/lay.js
 import * as THREE from '../../vendor/three/build/three.webgpu.js';
-import { materialReference, uniform, uniformTexture, positionGeometry, normalGeometry, mix, vec2, vec3, vec4, float, dot, step, smoothstep, abs, max, min, uv, sRGBTransferOETF, sRGBTransferEOTF } from '../../vendor/three/build/three.tsl.js';
+import { materialReference, uniform, uniformTexture, positionGeometry, normalGeometry, mix, vec2, vec3, vec4, float, dot, step, smoothstep, abs, max, min, uv, normalView, positionViewDirection, sRGBTransferOETF, sRGBTransferEOTF } from '../../vendor/three/build/three.tsl.js';
 import { FINISH } from './skinfinish.js';   // what a kind of finish is here, the same for the hub's cars
+import { cutCar } from './carcut.js';
 
 const STEEP = 0.12, FULLY = 0.22, NEAR = 0.01;   // src/paint/lay.js's: how far a surface may lean away
 const RAD = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -55,6 +58,9 @@ class DressedMaterial extends THREE.MeshPhysicalNodeMaterial {
     this.colorNode = this.base ? graph.over : graph.plain; this.was = { roughness: this.roughness, metalness: this.metalness, clearcoat: this.clearcoat, clearcoatRoughness: this.clearcoatRoughness }; this.plain = from.userData.plain || this.was;
   }
 }
+/** What the pointer is on, over the car: its edges bright, its middle clear, and nothing before it hides it. */
+const GLOW = { edge: 0.8, middle: 0.1, power: 2, order: 40 };
+function glowMaterial() { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false }); m.colorNode = uniform(new THREE.Color('#5b8cff')); m.opacityNode = mix(float(GLOW.middle), float(GLOW.edge), dot(normalView, positionViewDirection).abs().oneMinus().pow(GLOW.power)); m.toneMapped = false; return m; }
 /** Every material of a car in the dress it is painted in: a number -> its material. */
 const dressesOf = (meshes, pictureOf = () => null) => { const byMat = new Map(); for (const m of meshes) { const k = m.userData.mat; if (!byMat.has(k)) { const d = new DressedMaterial(m.userData.lit || m.material); d.picture = (pictureOf(k) || '').toLowerCase(); byMat.set(k, d); } } return byMat; };
 /** Dresses that nobody wears any more, kept for their shaders alone: three lets a shader go with the last material that has it, and the next opening would make them all again. Their pictures go. */
@@ -65,13 +71,14 @@ const WHITE = (() => { const t = dot1(KIND.designs, 255); t.colorSpace = THREE.S
 
 /**
  * createPainting(hooks) -> what the Paint mode holds while it is open.
- *   hooks: { renderer, camera, slot, stand, pictureOf(k) -> the kn5 name of material k's paint, reach(slot), compile(pairs), canvas, reduced(), keep(materials): takes what was worn here, for its shaders }
+ *   hooks: { renderer, camera, slot, body: a fresh whole car in the skin's own materials, which Paint cuts and stands in the slot in place of the hub's, stand, pictureOf(k) -> the kn5 name of material k's paint, reach(slot), compile(pairs), canvas, reduced(), keep(materials): takes what was worn here, for its shaders }
  */
-export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, reach, compile, canvas, reduced = () => false, keep = (mats) => { for (const m of mats) m.dispose(); }, ended }) {
+export function createPainting({ renderer, camera, slot: sl, body, stand, pictureOf, reach, compile, canvas, reduced = () => false, keep = (mats) => { for (const m of mats) m.dispose(); }, ended }) {
   const device = renderer.backend && renderer.backend.device; if (!device) throw new Error('Paint needs the graphics card in a way this machine did not give (WebGPU)');
-  const sheets = new Map(), stands = new Map(), own = []; let open = true, off = null;
-  const meshes = sl.placed.children.filter((m) => m.isMesh);
-  const byMat = dressesOf(meshes, pictureOf), mats = [...byMat.values()];
+  const sheets = new Map(), own = [], hubs = sl.placed; let open = true, off = null;
+  const meshes = body.children.filter((m) => m.isMesh);
+  const byMat = dressesOf(meshes, pictureOf), first = [...byMat.values()];   // these are never worn: they make the shaders while the car's files are still read
+  let dressed = [], cut = null, ghosts = null, settle = null; const mats = [], byLook = new Map(), glowMat = glowMaterial(), ready = new Promise((r) => { settle = r; });   // dressed: [cut mesh, its dress]; byLook: a look's key -> its dress
   const of = (name) => mats.filter((m) => m.picture === name.toLowerCase());
 
   // ---- the designs' pictures: made empty on the card, and written a square at a time ----
@@ -113,24 +120,41 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
   const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   look();
 
+  // ---- the dresses on and off ----
+  const warm = compile(meshes.map((m) => [m.geometry, byMat.get(m.userData.mat)])), worn = (key) => { const d = byLook.get(key); return d ? [d] : []; }; warm.catch(() => {});   // (looks() says it)
+  const swap = (g) => { sl.placed.removeFromParent(); sl.turn.add(g); sl.placed = g; };   // another car in the slot: whoever holds on to a car's meshes (rock.js, farcars.js) knows it by its group
+  /** Paint's car goes. The hub has stood one of its own there by then (world.js wear), in the skin it is to show; if it could not, the one it had comes back. */
+  function undo() { if (sl.placed === body) swap(hubs); if (ghosts) ghosts.removeFromParent(); if (cut) cut.undo(); cut = null; }
+
   // ---- a still of the car for the skin's preview ----
   let due = null;
   const api = {
     // the world's side
     frame, turn, look, drawn() { if (!due) return; const f = due; due = null; f(); },
     // the mode's side
-    ready: compile(meshes.map((m) => [m.geometry, byMat.get(m.userData.mat)])).then(() => { if (!open) return; for (const m of meshes) { stands.set(m, m.userData.lit || m.material); m.material = byMat.get(m.userData.mat); } reach(sl); }),
+    ready,   // the car stands in its dresses (after looks()), or it was left before that
+    /** The car's looks, each with the names of its pieces (src/paint/parts.js): a dress each. Before sheets, ground, tint and finish, which go to the dresses. */
+    looks(list) {
+      const pieces = new Map(); for (const l of list) for (const p of l.pieces) pieces.set(p, l.key);
+      const left = new Map(); cut = cutCar(body, (name) => pieces.get(name));   // left: what is in no look, a dress a material
+      for (const { word, mesh } of cut.cuts) { const k = mesh.userData.mat, at = word ? byLook : left, key = word || k; if (!at.has(key)) { const d = new DressedMaterial(mesh.userData.lit || mesh.material); d.picture = (pictureOf(k) || '').toLowerCase(); at.set(key, d); mats.push(d); } dressed.push([mesh, at.get(key), word]); }
+      ghosts = new THREE.Group(); ghosts.position.copy(body.position); ghosts.quaternion.copy(body.quaternion); ghosts.scale.copy(body.scale); for (const [mesh, , word] of dressed) if (word) { const g = new THREE.Mesh(mesh.geometry, glowMat); g.name = word; g.visible = false; g.renderOrder = GLOW.order; ghosts.add(g); }
+      const made = warm.then(() => compile([...dressed.map(([m, d]) => [m.geometry, d]), ...ghosts.children.slice(0, 1).map((g) => [g.geometry, glowMat])]));
+      made.catch(() => settle()); return made.then(() => { if (!open) return; cut.put(); for (const [m, d] of dressed) { m.material = d; m.userData.lit = undefined; } swap(body); sl.turn.add(ghosts); reach(sl); settle(); });
+    },
+    /** How much is drawn of the car: { before, now } in meshes. */
+    meshes: () => ({ before: meshes.length, now: body.children.length }),
     /** The body's pictures that take a design: [{ picture, name, w, h }], each with a picture of its own for them. */
     sheets(list) { for (const s of list) { const q1 = makeSheet(s); sheets.set(s.picture, q1); for (const m of of(s.name)) { m.designs = q1.t; m.takes = 1; } } },
     write(p) { const s = sheets.get(p.picture); if (s) writeTo(s.card, p); },
     /** Another picture as the ground: the one the car wore before it was painted. */
     ground({ name, width, height, rgba }) { const t = KIND.designs(new THREE.DataTexture(rgba, width, height, THREE.RGBAFormat, THREE.UnsignedByteType)); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; own.push(t); for (const m of of(name)) m.map = t; },
-    /** A colour on a part, or null for its own. whole: the colour as it is, without the part's own light and dark. */
-    tint(name, colour, { whole = false, full = 255 } = {}) { for (const m of of(name)) { m.full = full / 255; if (!colour) m.tint.set(1, 1, 1, 0); else m.tint.set(...[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255), whole ? 1 : 2); } },
+    /** A colour on a look, or null for its own. whole: the colour as it is, without the part's own light and dark. */
+    tint(key, colour, { whole = false, full = 255 } = {}) { for (const m of worn(key)) { m.full = full / 255; if (!colour) m.tint.set(1, 1, 1, 0); else m.tint.set(...[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255), whole ? 1 : 2); } },
     /** A finish, or null for none: then as the car came in, or (own: its finishes are this skin's own, and he has taken this one off) as the model alone has it. */
-    finish(name, kind, own = false) { for (const m of of(name)) Object.assign(m, kind && FINISH[kind] ? FINISH[kind] : own ? m.plain : m.was); },
-    /** Brighter under the pointer, for the parts. */
-    glow(name) { for (const m of mats) { const on = !!name && m.picture === name; m.emissive.setScalar(on ? 0.03 : 0); } },
+    finish(key, kind, own = false) { for (const m of worn(key)) Object.assign(m, kind && FINISH[kind] ? FINISH[kind] : own ? m.plain : m.was); },
+    /** These looks alone lit up; none: nothing is. */
+    glow(keys = []) { if (ghosts) for (const g of ghosts.children) g.visible = keys.includes(g.name); },
     /** The design in hand: its picture is a canvas, sent once for each `key`; `win` the part of it that is the design (0..1). */
     hold(source, key, placement, opacity = 1, win = null) {
       let h = hands.get(source);
@@ -151,7 +175,7 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
     spot(p) { const d = add(p, V.eye, -1), z = dot3(d, V.forward); return [(dot3(d, V.right) / z / (V.t * V.w / V.h) + 1) / 2 * V.w, (1 - dot3(d, V.up) / z / V.t) / 2 * V.h]; },
     /** The next frame as a JPEG of this size, from its middle. */
     async shot(width, height) {
-      const c2 = document.createElement('canvas'); c2.width = width; c2.height = height; const was = H.opacity.value; H.opacity.value = 0; api.glow(null);
+      const c2 = document.createElement('canvas'); c2.width = width; c2.height = height; const was = H.opacity.value; H.opacity.value = 0; api.glow();
       await new Promise((res) => { due = res; }); await new Promise((res) => { due = () => { const W = canvas.width, Hh = canvas.height, k = Math.min(W / width, Hh / height), w = width * k, h = height * k; c2.getContext('2d').drawImage(canvas, (W - w) / 2, (Hh - h) / 2, w, h, 0, 0, width, height); res(); }; });
       H.opacity.value = was; const b = await new Promise((res) => c2.toBlob(res, 'image/jpeg', 0.92)); if (!b) throw new Error('no picture of the car could be made'); return new Uint8Array(await b.arrayBuffer());
     },
@@ -171,14 +195,14 @@ export function createPainting({ renderer, camera, slot: sl, stand, pictureOf, r
     },
     /** The camera goes home; then `after` is waited for (the car in its new skin, or in the one it wore) and what was made here is freed. */
     async end({ after = null } = {}) {
-      if (!open) return; open = false; H.opacity.value = 0; api.glow(null); from.far = from.far || reduced(); since = 0; way = 'out';
+      if (!open) return; open = false; H.opacity.value = 0; api.glow(); settle(); from.far = from.far || reduced(); since = 0; way = 'out';
       const home = new Promise((res) => { off = res; }), worn = after ? Promise.resolve().then(after) : null; await home; ended('camera');
       try { await worn; } finally {
-        for (const [m, was] of stands) if (mats.includes(m.material) || mats.includes(m.userData.lit)) m.material = was; reach(sl); ended('dress'); heldTex.value = NO_HAND;
-        setTimeout(() => { keep(undress(mats)); for (const t of own) t.dispose(); }, 200); }
+        undo(); reach(sl); ended('dress'); heldTex.value = NO_HAND;
+        setTimeout(() => { keep(undress([...first, ...mats])); glowMat.dispose(); for (const t of own) t.dispose(); }, 200); }
     },
     /** At once, whatever is under way: the world is let go. */
-    cut() { open = false; way = 'done'; heldTex.value = NO_HAND; if (off) { const f = off; off = null; f(); } if (due) { const f = due; due = null; f(); } for (const m of mats) m.dispose(); for (const t of own) t.dispose(); },
+    cut() { open = false; way = 'done'; settle(); heldTex.value = NO_HAND; if (off) { const f = off; off = null; f(); } if (due) { const f = due; due = null; f(); } undo(); for (const m of [...first, ...mats, glowMat]) m.dispose(); for (const t of own) t.dispose(); },
   };
   return api;
 }
