@@ -6,7 +6,7 @@ const { createJob } = require('../home/paint/job.js'), layersFile = require('../
 
 const face = (name, a, b, c, d, n) => ({ name, path: name, material: 0, visible: true, transparent: false, castShadows: true, renderable: true, positions: Float32Array.from([...a, ...b, ...c, ...d]), normals: Float32Array.from([...n, ...n, ...n, ...n]), uvs: new Float32Array(8).fill(0.5), indices: Uint16Array.from([0, 1, 2, 0, 2, 3]) });
 /** a box 3 m wide, 1.2 high and 4 long; no layout, as some cars are */
-const car = () => ({ dummies: [], textures: [], materials: [{ name: 'paint', shader: 'ksPerPixel', alphaBlend: 0, props: [], samplers: [] }], meshes: [
+const car = () => ({ dummies: [{ path: '/x/WHEEL_LF', m: [] }], textures: [], materials: [{ name: 'paint', shader: 'ksPerPixel', alphaBlend: 0, props: [], samplers: [] }], meshes: [
   face('left', [-1.5, 0, -2], [-1.5, 0, 2], [-1.5, 1.2, 2], [-1.5, 1.2, -2], [-1, 0, 0]), face('right', [1.5, 0, 2], [1.5, 0, -2], [1.5, 1.2, -2], [1.5, 1.2, 2], [1, 0, 0]), face('top', [-1.5, 1.2, -2], [-1.5, 1.2, 2], [1.5, 1.2, 2], [1.5, 1.2, -2], [0, 1, 0])] });
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], turned = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
 /** the stand-in for the laying: corners of each single design, on the plane it lies on */
@@ -74,6 +74,10 @@ test('a job with graphics is refused by a hub from before, one without is still 
 });
 test('a slider drawn is one step, and what is in the hand is off the card and no step', () => {
   const { J } = opened(), a = put(J), lie = (z) => ({ ...LEFT, at: [-1.5, 0.6, z] }); for (const z of [0.1, 0.2, 0.3]) J.change(a.id, { lie: lie(z), laid: layOn(star(), lie(z)) }, 'drag'); assert.deepEqual(J.lift(a.id).stickers, [{ id: a.id, gone: true }]); const r = J.undo(); assert.deepEqual(r.state.layers[0].lie.at, [-1.5, 0.6, 0]); assert.equal(r.stickers.length, 1);
+});
+test('saved while a graphic is in the hand, it is in the skin; a hidden one is not, and stays in the kept job', () => {
+  const { J } = opened(), a = put(J), b = put(J, star(), TOP); J.lift(a.id); assert.equal(J.pack().stickers.length, 2); J.lift(null); J.change(b.id, { shown: false }); const p = J.pack(); assert.equal(p.stickers.length, 1);
+  assert.equal(opened(p.layers).r.state.layers.length, 2); const none = createJob(); none.open({ read: { ...car(), dummies: [] } }); put(none); assert.throws(() => none.pack(), /no left front wheel/);
 });
 test('what is not whole is refused in words and leaves everything as it was', () => {
   const { J } = opened(); put(J); const was = J.state(), laid = layOn(star(), LEFT), bad = [[{ design: star({ w: 0 }) }, /size in metres/], [{ design: star({ finish: 'wet' }) }, /no finish/], [{ lie: { ...LEFT, at: [0, NaN, 0] } }, /place/], [{ laid: { parts: [{ ...laid.parts[0], indices: Uint16Array.from([0, 1, 9]) }] } }, /point it has not got/], [{ laid: { parts: [{ ...laid.parts[0], picture: 'x' }] } }, /picture it has not got/], [{ laid: { parts: [{ ...laid.parts[0], positions: laid.parts[0].positions.map(() => NaN) }] } }, /not all numbers/], [{ design: photo({ src: 'https://x.example/a.png' }) }, /no picture in it/]];

@@ -4,13 +4,13 @@
 //                          text, '' where there is nothing to say. A material that gets a kind here is taken out of the base's own lists of car paints and
 //                          inside materials, so it is not dressed twice; everything else in the base stays letter for letter. A kind of null: the
 //                          material had one in the base and has none now, so it is only taken out
-//                          bare: the materials without a txMaps of their own; they get a white one with their finish, or they would shine nowhere (sections.js WHITE)
+//                          bare: the materials without a txMaps of their own; they get one with their finish, or they would shine nowhere (sections.js mapsFor)
 //   KINDS                  our word for a kind -> the patch's template (extension/config/cars/common/materials_carpaint.ini, "Material_CarPaint_…")
 //
 // The paint's COLOUR is not here: it goes by the picture (a small flat one will do). A finish on some of a material's pieces only is sections.js's.
 'use strict';
 
-const { KINDS, INCLUDE, hasInclude, WHITE } = require('./sections.js');
+const { KINDS, INCLUDE, hasInclude, mapsFor } = require('./sections.js');
 const OWNS = /^(\s*(?:CarPaintMaterial|Materials)\s*=)([^;]*)(.*)$/i;
 
 /** A material's name as one item of a list in the file: what would end the item, the line or the list cannot be written. */
@@ -46,7 +46,7 @@ function iniFor(finish = {}, base = '', bare = []) {
   if (!by.size) return off.length ? without(base, off) : base;
   const old = without(base.replace(/^\uFEFF/, ''), [...off, ...[...by.values()].flat()]).trimEnd(), out = old ? [old, ''] : [];
   if (!hasInclude(old)) out.push(INCLUDE);
-  for (const [kind, names] of by) for (const white of [false, true]) { const list = names.filter((n) => none.has(n.toLowerCase()) === white); if (list.length) out.push(`[Material_CarPaint_${KINDS[kind]}]`, `CarPaintMaterial = ${list.join(', ')}`, ...(white ? WHITE : []), ''); }
+  for (const [kind, names] of by) for (const white of [false, true]) { const list = names.filter((n) => none.has(n.toLowerCase()) === white); if (list.length) out.push(`[Material_CarPaint_${KINDS[kind]}]`, `CarPaintMaterial = ${list.join(', ')}`, ...(white ? mapsFor(kind) : []), ''); }
   return out.join('\n').trimEnd() + '\n';
 }
 

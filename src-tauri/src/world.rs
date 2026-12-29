@@ -3,8 +3,8 @@
 //
 //   world_car(path)  -> { kn5, skins: { <skin id>: [<file>, ...] } }: a car folder home_scan named (its `path`), its one car kn5 (the folder's .kn5 that
 //                       is not collider.kn5: an "_active" folder names its kn5 after the base car, so the name is not the folder's) and each skin's
-//                       files: its pictures (dds, png, jpg, jpeg) and its ext_config.ini, how its paint shines; every path absolute and canonical. A skin file replaces the kn5's texture of the same name.
-//   world_read(path) -> the file's bytes, raw (tauri::ipc::Response): ONLY a file world_car could have named, the car kn5 or a picture directly in
+//                       files: its pictures (dds, png, jpg, jpeg), t180_stickers.kn5, the graphics Paint laid on the car, and its ext_config.ini, how its paint shines; every path absolute and canonical. A skin file replaces the kn5's texture of the same name.
+//   world_read(path) -> the file's bytes, raw (tauri::ipc::Response): ONLY a file world_car could have named, the car kn5, or a picture, the graphics' model or the ini directly in
 //                       skins/<id>/, whose canonical path lies under <AC root>/content/cars/<one folder>/, that folder a T-180 car or a proto by the
 //                       scan's own test (home.rs read_car; L320 E), up to READ_MAX_BYTES. A network path is refused before it is looked up. Anything else is
 //                       refused with an Err string that says why. Off the page's thread: a car's kn5 is up to about 110 MB (D, 2026-12-09).
@@ -26,8 +26,10 @@ pub const PIECE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// What a piece begins with, so the page can tell it from a whole file: no dds, png, jpg, kn5 or lua file starts with these bytes (world.js has the same).
 const PIECE_MAGIC: &[u8; 8] = b"\0T180pc\0";
 const PICTURE_EXT: &[&str] = &["dds", "png", "jpg", "jpeg"];
-/// A file directly in skins/<id>/ that the world reads: a picture, or the ext_config.ini that says how the paint shines (app/home/world/skinfinish.js).
-fn of_skin(p: &Path) -> bool { PICTURE_EXT.contains(&ext_of(p).as_str()) || p.file_name().and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case("ext_config.ini")).unwrap_or(false) }
+/// The one model a skin may hold: the graphics Paint laid on the car (src/paint/skin/stickers.js).
+pub(crate) const STICKERS: &str = "t180_stickers.kn5";
+/// A file directly in skins/<id>/ that the world reads: a picture, STICKERS, or the ext_config.ini that says how the paint shines (app/home/world/skinfinish.js).
+fn of_skin(p: &Path) -> bool { PICTURE_EXT.contains(&ext_of(p).as_str()) || p.file_name().and_then(|n| n.to_str()).map(|n| n == STICKERS || n.eq_ignore_ascii_case("ext_config.ini")).unwrap_or(false) }
 
 #[derive(serde::Serialize, Debug, PartialEq)]
 pub struct CarFiles { pub kn5: String, pub skins: std::collections::BTreeMap<String, Vec<String>> }
@@ -50,13 +52,17 @@ pub(crate) fn car_dir(cars: &Path, path: &Path) -> Result<PathBuf, String> {
     Ok(d)
 }
 
+/// The one car kn5 of a car folder.
+pub(crate) fn car_kn5(dir: &Path) -> Result<PathBuf, String> {
+    let mut kn5s: Vec<PathBuf> = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file() && is_car_kn5(p)).collect();
+    if kn5s.len() != 1 { return Err(format!("{}: {} car kn5 files (one is read: the folder's .kn5 that is not collider.kn5)", dir.display(), kn5s.len())); }
+    Ok(kn5s.remove(0))
+}
 /// world_car's answer for one car folder: its one car kn5, and each skin's picture files, sorted.
 pub fn car_files(root: &Path, path: &Path) -> Result<CarFiles, String> {
     let dir = car_dir(&cars_dir(root)?, path)?;
-    let mut kn5s: Vec<PathBuf> = fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file() && is_car_kn5(p)).collect();
-    kn5s.sort();
-    if kn5s.len() != 1 { return Err(format!("{}: {} car kn5 files (one is read: the folder's .kn5 that is not collider.kn5)", dir.display(), kn5s.len())); }
+    let kn5 = car_kn5(&dir)?;
     let mut skins = std::collections::BTreeMap::new();
     if let Ok(rd) = fs::read_dir(dir.join("skins")) {
         for e in rd.filter_map(|e| e.ok()) {
@@ -68,7 +74,7 @@ pub fn car_files(root: &Path, path: &Path) -> Result<CarFiles, String> {
             skins.insert(id, files);
         }
     }
-    Ok(CarFiles { kn5: s(&kn5s[0]), skins })
+    Ok(CarFiles { kn5: s(&kn5), skins })
 }
 
 /// The file world_read may hand over, or why not: the car kn5 of a car folder, a picture or the ext_config.ini directly in one of its skins/<id>/, or its
@@ -87,7 +93,7 @@ pub fn readable(root: &Path, path: &Path) -> Result<PathBuf, String> {
         && match (p.file_stem(), p.ancestors().nth(2).and_then(|c| c.file_name())) { (Some(a), Some(b)) => a.eq_ignore_ascii_case(b), _ => false };
     let words = depth == 3 && parent_is("ui", 1) && p.file_name().and_then(|n| n.to_str()).map(|n| n.eq_ignore_ascii_case("ui_car.json")).unwrap_or(false);
     let ok = (depth == 2 && is_car_kn5(&p)) || (depth == 4 && parent_is("skins", 2) && of_skin(&p)) || coords || bank || words;
-    if !ok { return Err(format!("refused: {} is not a car's kn5, a skin's picture or ext_config.ini, its extension\\car_coordinates.lua, its own sound bank or its ui\\ui_car.json", path.display())); }
+    if !ok { return Err(format!("refused: {} is not a car's kn5, a skin's picture, graphics or ext_config.ini, its extension\\car_coordinates.lua, its own sound bank or its ui\\ui_car.json", path.display())); }
     let car = p.ancestors().find(|a| a.parent() == Some(cars.as_path()));
     let t180 = car.and_then(|c| c.file_name().and_then(|n| n.to_str()).map(|id| crate::home::read_car(c, id, crate::home::PINNED_CARS).is_some()));
     if t180 != Some(true) { return Err(format!("refused: {} is not a T-180 car's file, nor a proto's (the scan's test, home.rs read_car)", path.display())); }
@@ -271,6 +277,16 @@ mod tests {
         assert!(car_files(&ac, &car).unwrap().skins["red"].contains(&canon(ini.clone())));
         assert!(readable(&ac, &ini).is_ok());
         for bad in [car.join("skins").join("red").join("skin.ini"), car.join("ext_config.ini"), car.join("skins").join("red").join("sub").join("ext_config.ini")] { assert!(readable(&ac, &bad).unwrap_err().starts_with("refused:"), "{}", bad.display()); }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_graphics_of_a_skin_are_listed_and_readable_and_no_other_model_is() {
+        let d = tmp("graphics"); let ac = fake(&d); let car = ac.join("content").join("cars").join("t180_x_active"); let red = car.join("skins").join("red"); let own = red.join(STICKERS);
+        put(&own, b"k"); let others = [red.join("other.kn5"), red.join("sub").join(STICKERS), car.join("skins").join(STICKERS), car.join("ui").join(STICKERS), ac.join("content").join("tracks").join("t").join(STICKERS)];
+        for p in &others { put(p, b"k"); }
+        let f = car_files(&ac, &car).unwrap(); assert_eq!(f.kn5, canon(car.join("t180_x.kn5"))); assert!(f.skins["red"].contains(&canon(own.clone()))); assert!(!f.skins["red"].iter().any(|p| p.ends_with("other.kn5")));
+        assert!(readable(&ac, &own).is_ok()); for bad in &others { assert!(readable(&ac, bad).unwrap_err().starts_with("refused:"), "{}", bad.display()); }
         let _ = fs::remove_dir_all(&d);
     }
 

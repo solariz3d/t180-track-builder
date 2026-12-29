@@ -19,7 +19,7 @@
 //   job.put({ design, spec, placement | view + hit + size, mirror, id })   a design in the body's own picture, as the first Paints did
 //   job.base(colour) part(looks' keys, { colour, finish }) undo() redo()
 //        base: the whole body's colour; a look of the body with a colour of its own keeps that until base is given again
-//   job.pack() -> { pictures, finish, bare, sections, layers }      what src/paint/skin's save takes (a finish of null: the skin it was opened from had one there)
+//   job.pack() -> { pictures, finish, bare, sections, stickers, layers }      what src/paint/skin's save takes (a finish of null: the skin it was opened from had one there)
 //   job.saved()                      what stands now is on the disk
 // Every edit answers { state, stickers, pieces, twice }. stickers: [{ id, order, levels, parts, pictures } | { id, gone: true }], only those that changed, single graphics also where several are merged;
 // order: a number to sort by, the lowest first; it need not be whole, and stays when another graphic comes or goes.
@@ -208,7 +208,7 @@ function createJob() {
   function oldDesign(l) { const d = l.data; if (!d || !d.placement || d.kind === 'brush') return null; const { w, h } = d.placement; try { return G.designChecked({ kind: d.kind, name: l.name, design: d.design, text: d.text, colour: d.colour, src: d.src, w, h, finish: null }); } catch { return null; } }
 
   /** The graphics that are seen, the lowest first. */
-  function laidNow(doc = ed.doc) { const out = [], go = (ls) => { for (const l of ls) { if (!l.visible || (hidden && hidden.has(l.id))) continue; if (isGroup(l)) go(l.layers); else if (G.isLaid(l)) out.push(l); } }; go(doc.layers); return out; }
+  function laidNow(inHand = false) { const out = [], go = (ls) => { for (const l of ls) { if (!l.visible || (!inHand && hidden && hidden.has(l.id))) continue; if (isGroup(l)) go(l.layers); else if (G.isLaid(l)) out.push(l); } }; go(ed.doc.layers); return out; }
   /** Numbers to sort them by: those they had where these are still in order, so that one more or less changes no other. */
   function numbered(now) {
     const had = now.map((l) => (shownNow.has(l.id) ? shownNow.get(l.id).order : null)), best = [], from = []; let end = -1;   // the longest run that is in order already
@@ -272,7 +272,6 @@ function createJob() {
     return out;
   }
   const ids = (x) => { const all = [...new Set([].concat(x))]; if (!all.length) throw new Error('nothing is chosen'); return all; }, step = (name, fn, key) => { hidden = null; if (key) ed.joined(key, fn, name); else ed.edit(name, fn); };
-  const swapped = (d, l, more) => (l.type === 'own' ? E.change(d, l.id, more) : E.change(d, l.id, { data: more.data }));
   /** A graphic with the triangles, and the place, it was laid to now; of several merged each one with its own. */
   function relaid(d, l, { design, lie, laid }) {
     if (G.isLaid(l)) { const own = G.designOf(l), q = G.checked({ design: { ...own, ...design }, lie: { ...l.data.lie, ...lie }, laid }), keep = l.data.in ? { in: l.data.in } : {}; return E.change(d, l.id, G.layerFrom(q.design, q.lie, dressedParts(q), keep)); }
@@ -387,7 +386,12 @@ function createJob() {
     for (const m of new Set([...[...by.values()].flat(), ...[...looks.values()].map((l) => l.material)])) {
       const f = [...put.keys()].some((l) => l.material === m) ? null : finishIn(data, m); if (f) finish[m] = f; else { if (first && finishIn(first.data, m)) finish[m] = null; for (const l of looks.values()) if (l.material === m && finishOf(data, l)) say(l, { finish: finishOf(data, l) }); }
     }
-    return { pictures, finish, bare: [...new Set([...looks.values()].filter((l) => l.white).map((l) => l.material))], sections: { put: [...looks.values()].filter((l) => put.has(l)).map((l) => put.get(l)), off: first ? [...looks.values()].flatMap((l) => l.pieces) : [] }, layers: kept_() };
+    return { pictures, finish, bare: [...new Set([...looks.values()].filter((l) => l.white).map((l) => l.material))], sections: { put: [...looks.values()].filter((l) => put.has(l)).map((l) => put.get(l)), off: first ? [...looks.values()].flatMap((l) => l.pieces) : [] }, stickers: graphics(), layers: kept_() };
+  }
+  /** The graphics as the skin's model takes them; [] where the skin it was opened from may have had some; else nothing is said, and what that skin has comes along. */
+  function graphics() {
+    const on = laidNow(true); if (on.length && !car.dummies.some((d) => /(^|\/)WHEEL_LF$/.test(d.path))) throw new Error('Graphics cannot be saved on this car: its model has no left front wheel to hang them by.');
+    return on.length || first ? on.map((l) => ({ levels: G.levelsOf(l), parts: G.partsOf(l), pictures: G.picturesOf(l) })) : undefined;
   }
   function kept_() { const b = E.save(whole()); return versioned(b, 100 * (ed.doc.layers.some((l) => !isOld(l)) ? NEWEST : KEPT) + versionOf(b)); }
   /** The picture as it is kept: the maker's paint goes along, hidden, so that the skin opens again though the one it was made from is gone. */
