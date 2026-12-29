@@ -379,8 +379,9 @@ function switchWorld() {
   showWorld();
 }
 function coverSwitch() {
-  if (!switching || cover || !window.T180Intro) return;
-  try { const c = cover = T180Intro.play($('#stage'), { until: switching, still: !fxOn() }); c.done.then(() => { if (cover === c) cover = null; }); }
+  if (!switching || cover || !window.T180Intro || !window.T180WorldLost) return;
+  // plain dark and no opening: that is for a start he made himself. Not longer than an opening may last
+  try { const c = cover = T180WorldLost.dark($('#stage'), T180Intro.settle(switching, { min: 0 }).done, fxOn() ? 600 : 0); c.then(() => { if (cover === c) cover = null; }); }
   catch (e) { console.error(`the world's switch was not covered: ${e && e.message ? e.message : e}`); }
 }
 home.subscribe((st) => { if (st.world !== worldId) switchWorld(); });
@@ -448,7 +449,10 @@ scanned.catch(() => null).then(() => { choiceWas = home.state.choice; scanWas = 
 // placed and the chosen car's neighbours sharp); it ends when that is done but not before its minimum, or at its cap, and is one still frame with no
 // fade when motion is reduced or the Racing FX are off. The menus come with the world, never before it: no skip here, and the bar's tabs wait too (home.css)
 try {
-  const intro = T180Intro.play($('#stage'), { until: T180Intro.whole({ scanned, ready: worldReady, el: $('t180-world', worldSlot) }).catch(async (e) => { await (e && e.after); throw e; }), still: !fxOn(), skippable: false });
+  const until = T180Intro.whole({ scanned, ready: worldReady, el: $('t180-world', worldSlot) }).catch(async (e) => { await (e && e.after); throw e; });
+  // a hub that comes back plays none: dark, then the hub
+  const darkFor = () => { const s = T180Intro.settle(until, { min: 0 }); T180WorldLost.dark($('#stage'), s.done, fxOn() ? 600 : 0); return { done: s.done.then((r) => ({ ...r, drawn: Promise.resolve(null) })) }; };
+  const intro = came ? darkFor() : T180Intro.play($('#stage'), { until, still: !fxOn(), skippable: false });
   document.body.dataset.opening = 'true';
   intro.done.then((r) => { delete document.body.dataset.opening; const at = performance.now(); if (window.T180Opening) r.drawn.then((d) => setTimeout(() => window.T180Opening.shown(d, at), 300)); if (r.how === 'cap') console.warn(`the intro ended at its cap (${r.ms} ms) with a load still running: the world comes in when it is ready`); });
 } catch (e) { console.error(`the intro did not start: ${e && e.message}`); worldReady.catch(() => null); }

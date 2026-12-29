@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createReturn, BOUNDS } = require('../home/world/lost.js');
+const { createReturn, dark, BOUNDS } = require('../home/world/lost.js');
 const { whenStill } = require('../home/world/pixels.js');
 
 const turn = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
@@ -113,4 +113,15 @@ test('a loss after a minute of standing is a new one, one soon after the opening
 });
 test('a program that may not begin again leaves the page with its words', async () => {
   const b = gone({ anew: async () => false }); b.has = false; b.back.lost(); await b.c.go(1000); assert.equal(b.gaveUp(), 1);
+});
+
+// ---- what covers the stage meanwhile ----
+const stage = () => { const box = [], doc = { heard: 0, addEventListener() { doc.heard++; }, removeEventListener() { doc.heard--; }, defaultView: { setTimeout: (f) => f() },
+  createElement: () => { const e = { style: {}, setAttribute() {}, remove() { box.splice(box.indexOf(e), 1); } }; return e; } }; return { box, doc, host: { ownerDocument: doc, append: (e) => box.push(e) } }; };
+test('a hub that comes back is covered by plain dark until it stands, and also where it does not come', async () => {
+  for (const how of ['ok', 'no']) {
+    const s = stage(); let end; const gone = dark(s.host, new Promise((ok, no) => { end = { ok, no }[how]; })); await turn();
+    assert.equal(s.box.length, 1); assert.equal(s.box[0].className, 'hub-dark'); assert.equal(s.box[0].children, undefined); assert.equal(s.doc.heard, 1);
+    end(); await gone; assert.equal(s.box.length, 0, how); assert.equal(s.doc.heard, 0);
+  }
 });

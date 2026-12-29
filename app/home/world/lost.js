@@ -11,6 +11,7 @@
 //     mayGo()               whether it may do so now: not while a race is out. A hidden window or a builder over the hub does not hold it, for without a card they are as dead as the hub
 //     giveUp()              nothing helped: the page says so and offers a button
 //     stands({ tries, ms }) the hub is there again: by which try, and how long after the loss
+//   dark(host, done, fade)   the cover meanwhile: plain, as dark as the window's own ground, over `host` until `done` (a promise) settles either way, then fading for `fade` ms. No opening is played over a hub that comes back. -> a promise, resolved when it is gone
 //   back.lost()   the device was lost, of a standing world or of one still opening
 //   back.look()   something changed that may() reads: look again
 //   back.again()  he asked for it: all the tries anew
@@ -69,7 +70,14 @@ function createReturn({ build, card, may = () => true, anew = async () => false,
   };
 }
 
-const api = { createReturn, BOUNDS };
+function dark(host, done, fade = 600) {
+  const doc = host.ownerDocument, win = doc.defaultView, box = doc.createElement('div'); box.className = 'hub-dark'; box.setAttribute('role', 'status'); box.setAttribute('aria-label', 'The hub is coming back.');
+  box.style.cssText = `position:absolute;inset:0;z-index:40;background:#060606;opacity:1;transition:opacity ${fade}ms ease-out`; host.append(box);
+  const hold = (e) => { e.preventDefault(); e.stopPropagation(); }; doc.addEventListener('keydown', hold, true);   // (a key would reach the menu under it)
+  return Promise.resolve(done).catch(() => null).then(() => { doc.removeEventListener('keydown', hold, true); box.style.opacity = '0'; box.style.pointerEvents = 'none'; return new Promise((r) => win.setTimeout(() => { box.remove(); r(); }, fade)); });
+}
+
+const api = { createReturn, dark, BOUNDS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else if (typeof window !== 'undefined') window.T180WorldLost = api;
 })();
