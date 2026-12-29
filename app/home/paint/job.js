@@ -22,7 +22,8 @@
 //
 // HOW A COLOUR GETS INTO THE SKIN. All who wear a picture in one colour: the picture itself, in that colour. Several colours on one picture: on a picture designs lie on, the
 // body's goes into it; the other looks, or on any other picture each coloured look, get a section that names their pieces (src/paint/skin/sections.js), with a small picture of
-// their own: four points a side for one flat colour. (A colour in numbers is there too; whether the game takes a middle one as a picture's is not known, so none is written.) A finish the same: by the material where all who wear it have the one finish, else by pieces.
+// their own: four points a side for one flat colour. (A colour in numbers is there too; whether the game takes a middle one as a picture's is not known, so none is written.) A finish the same: by the material where all who wear it have the one finish, else by pieces;
+// and by pieces as soon as one of them has a section for its colour, so that no piece is named in two of ours: how the game joins two is not known.
 //
 // A KEPT JOB is of version 2: its colours go by look. Version 1 kept them by picture: opened, each goes to every look that wears the picture, so it is seen and saved as it was.
 //
@@ -273,7 +274,7 @@ function createJob() {
       }
     }
     for (const m of new Set([...[...by.values()].flat(), ...[...looks.values()].map((l) => l.material)])) {
-      const f = finishIn(data, m); if (f) finish[m] = f; else { if (first && finishIn(first.data, m)) finish[m] = null; for (const l of looks.values()) if (l.material === m && finishOf(data, l)) say(l, { finish: finishOf(data, l) }); }
+      const f = [...put.keys()].some((l) => l.material === m) ? null : finishIn(data, m); if (f) finish[m] = f; else { if (first && finishIn(first.data, m)) finish[m] = null; for (const l of looks.values()) if (l.material === m && finishOf(data, l)) say(l, { finish: finishOf(data, l) }); }
     }
     return { pictures, finish, bare: [...new Set([...looks.values()].filter((l) => l.white).map((l) => l.material))], sections: { put: [...looks.values()].filter((l) => put.has(l)).map((l) => put.get(l)), off: first ? [...looks.values()].flatMap((l) => l.pieces) : [] }, layers: versioned(E.save(whole()), 100 * KEPT + VERSION) };
   }

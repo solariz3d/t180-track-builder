@@ -141,6 +141,10 @@ test('a finish some of a material wears goes by pieces, and one the old file had
   const A = createJob(), r = A.open({ read: shared() }), of = r.parts.flatMap((p) => p.looks).filter((l) => l.material === 'wheel').map((l) => l.key); assert.equal(of.length, 2); A.part(of, { finish: 'chrome' }); const was = A.pack(); assert.deepEqual([was.finish, was.sections.put], [{ wheel: 'chrome' }, []]);
   const B = createJob(); B.open({ read: shared(), layers: was.layers }); B.part(lookOf(r, 'rim_LF').key, { finish: null }); const q = B.pack(); assert.deepEqual(q.finish, { wheel: null }); assert.deepEqual(inFile(q).map((s) => [s.pieces, s.finish]), [[['Seat.001'], 'chrome']]);
 });
+test('no piece is named twice: a colour on one of a material takes the finish of all of it along to the pieces', () => {
+  const A = createJob(), r = A.open({ read: shared() }), of = r.parts.flatMap((p) => p.looks).filter((l) => l.material === 'wheel').map((l) => l.key); A.part(of, { finish: 'chrome' }); A.part(lookOf(r, 'Seat.001').key, { colour: '#ff8000' }); const q = A.pack();
+  assert.deepEqual(q.finish, {}); assert.deepEqual(inFile(q).map((s) => [s.pieces.join(), !!s.picture, s.finish]).sort(), [['Seat.001', true, 'chrome'], ['rim_LF', false, 'chrome']]);
+});
 test("a look of the body keeps a colour of its own until the whole body is given one", () => {
   const { J, r } = opened(), two = on(r, 'two.dds')[0]; J.base('#0000ff'); J.part(two, { colour: '#00ff00' }); assert.deepEqual(points(picture(J, 'two.dds'), 0).slice(0, 3), [0, 255, 0]); assert.deepEqual(points(picture(J, 'One.dds'), BESIDE).slice(0, 3), [0, 0, 255]);
   J.base('#ffffff'); assert.deepEqual(points(picture(J, 'two.dds'), 0).slice(0, 3), [255, 255, 255]); assert.deepEqual(J.undo().state.parts, { [two]: { colour: '#00ff00' } });
