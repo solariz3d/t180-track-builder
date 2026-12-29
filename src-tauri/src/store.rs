@@ -8,6 +8,7 @@
 // NOT THE DRAWING INSIDE THE BROWSER'S PROCESS (--in-process-gpu), though it alone gives the memory the whole size and has the places outside in twice as soon. There the browser draws its page by a way of its own, without
 // DirectComposition, and that cannot change its size once it has drawn (skia_output_device_dawn_d3d11_blt_mode.cc, "ResizeBuffers failed", seen with 159.0.4402.78): the first time a full window was taken by its bar and became small,
 // every page of the browser lost the graphics card for good, and the hub stood white. In a process of its own forty changes in a row did nothing, and one that falls is begun again by the browser.
+// Nor inside with --disable-skia-graphite: thirty changes of size did nothing there, but the browser then keeps no built shader at all, and every opening builds them all. In a process of its own no switch makes the 12 MB more.
 // NO GRAPHICS CARD. Where every page of a browser is refused the card, for as long as it runs, the page asks for a new start (open_again), RETRIES times, the last one without the switches. At an opening it sees that at its first moment,
 // before the window is shown (app/home/card.js); that is no miss of the store's, the start goes on being the same trial. Where the hub stands already (app/home/world/lost.js) it says what it is to come back to; this window then goes
 // dark and stays where it is until the next program's stands on its place, taken over at the last moment (stand_in_place), so there is no gap and no white. Such a loss is a fault of the graphics in use, and counts as one.
