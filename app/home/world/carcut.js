@@ -4,7 +4,8 @@
 //
 //   cutBy(mesh, setOf) -> [{ word, mesh }]    setOf(a piece's name) -> its word, or nothing: the piece stays in what is left (word ''). In the order the words first come; the left over first. A mesh with
 //                                             one word in all comes back as itself. A cut carries material and userData along, with the word (userData.word) and its own pieces' runs (userData.parts)
-//   freeCut(mesh)                             a cut that is drawn no more. NEVER geometry.dispose() on one: three frees the points with it, and the car they are lent from still stands on them
+//   freeCut(mesh)                             a cut that is drawn no more: its own list of triangles goes. NEVER geometry.dispose() on one: three frees the points with it, and the car they are lent from
+//                                             still stands on them. Taking the points off the cut first is no way round: what drew it then frees all it cannot find there any more (RenderObject.onGeometryDispose)
 //   cutCar(group, setOf) -> { cuts, put(), undo() }   every mesh of a car cut: cuts as above, not drawn yet, so that their shaders can be made first; put() stands them in place of the whole
 //                                             ones; undo() makes the car whole if it still stands in THESE cuts, and frees them in any case
 //   wholeCar(group) -> true, if it was cut    the whole meshes again, each in the material its first cut wears now; the cuts are freed. A car is made whole before it is cut another way
@@ -26,7 +27,7 @@ export function cutBy(mesh, setOf) {
   });
 }
 
-export function freeCut(mesh) { const g = mesh.geometry; if (!g[LENT]) return; for (const name of Object.keys(g.attributes)) g.deleteAttribute(name); g.dispose(); }
+export function freeCut(mesh) { const g = mesh.geometry; if (!g[LENT]) return; mesh.dispatchEvent({ type: 'dispose' }); g.index.dispose(); }   // (the mesh's word goes to all that drew it, the index's to the card)
 
 const whole = new WeakMap();   // a cut car's group -> [{ mesh, cuts }] in the order its meshes stood
 

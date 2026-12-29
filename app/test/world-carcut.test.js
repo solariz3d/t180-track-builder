@@ -22,9 +22,12 @@ test('a piece with no word stays in what is left, and a mesh all of one word is 
   assert.deepEqual(C.cutBy(m, (n) => (n === 'grip' ? 'a' : null)).map((c) => [c.word, c.mesh.userData.parts.map((p) => p.name)]), [['', ['rim', 'nut']], ['a', ['grip']]]);
   for (const [f, w] of [[() => 'a', 'a'], [() => null, '']]) { const [c, more] = C.cutBy(m, f); assert.equal(more, undefined); assert.equal(c.word, w); assert.equal(c.mesh, m); }
 });
-test('a cut that is freed leaves the points to the car they are lent from', async () => {
-  const { T, C } = await load(), m = merged(T), [{ mesh }] = C.cutBy(m, (n) => word[n]); let held = null; mesh.geometry.addEventListener('dispose', (e) => { held = Object.keys(e.target.attributes); });
-  C.freeCut(mesh); assert.deepEqual(held, []); assert.ok(m.geometry.attributes.position); let gone = false; m.geometry.addEventListener('dispose', () => { gone = true; }); C.freeCut(m); assert.equal(gone, false);
+test('a cut that is freed gives up its own triangles alone: the points stay the car\'s', async () => {
+  // three frees what a geometry has when it is disposed of, and what drew it frees the points it no longer has: so the geometry itself must not be told
+  const { T, C } = await load(), m = merged(T), [{ mesh }] = C.cutBy(m, (n) => word[n]), g = mesh.geometry, told = [], points = g.attributes.position;
+  for (const [name, x] of [['mesh', mesh], ['geometry', g], ['triangles', g.index], ['points', points]]) x.addEventListener('dispose', () => told.push(name));
+  C.freeCut(mesh); assert.deepEqual(told, ['mesh', 'triangles']); assert.equal(g.attributes.position, points);
+  m.geometry.addEventListener('dispose', () => told.push('car')); m.geometry.index.addEventListener('dispose', () => told.push('car')); C.freeCut(m); assert.equal(told.length, 2);
 });
 test('a car made whole has its own meshes again, in their order, wearing what the cuts wore', async () => {
   const { T, C } = await load(), a = merged(T), b = merged(T), car = new T.Group(), red = new T.MeshBasicMaterial(); car.add(a, b);
