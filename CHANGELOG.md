@@ -101,6 +101,8 @@ All notable changes to this project are recorded here. The format follows
 - **No empty plate behind the hub with less motion asked for.** A car there comes to be shown while nobody looks; brought to it in a cut, one looked at an empty plate. The car one came to is shown at once.
 - **One picture of a skin that cannot be read costs that picture, not the car.** The whole car stayed away, with a line in the log alone. It stands in its own picture there now, and the panel says that part of this paint could not be read.
 - **No graphics error in the log when the hub is let go for a race.** Shaders still being built then were refused by the card and told as faults; they are let go with it (`shaderline.js` `whileOpen`).
+- **The hub's cars wear a colour or a finish on single parts.** A skin that colours the steering wheel and not the wheels that share its paint stands so in every bay, in the Showroom, at the Reflection Point and behind the hub, with the numbers Paint has. A car is cut no further than its skin
+  asks for: one mesh more for each part and look, and none for a skin without any. `app/home/world/skinpieces.js`.
 - **A car keeps its chrome, matte, metallic or pearl in the hub after Paint is left, and at every start.** Paint saved a finish for the game only, and the hub never read it, so a chrome part stood pale and dull beside the tables. The hub reads it from the skin now, with the same numbers as Paint
   (`app/home/world/skinfinish.js`), and so do skins by other makers that use these finishes. A finish that is taken off a saved skin is gone from the new one too: it came back out of the old skin's file. And the small black dashes along the edges of a metallic, pearl or chrome body are gone, in Paint and in the hub.
 

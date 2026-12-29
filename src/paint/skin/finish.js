@@ -6,11 +6,10 @@
 //                          material had one in the base and has none now, so it is only taken out
 //   KINDS                  our word for a kind -> the patch's template (extension/config/cars/common/materials_carpaint.ini, "Material_CarPaint_…")
 //
-// The paint's COLOUR is not here: it goes by the picture (a small flat one will do).
+// The paint's COLOUR is not here: it goes by the picture (a small flat one will do). A finish on some of a material's pieces only is sections.js's.
 'use strict';
 
-const KINDS = { gloss: 'Solid', metallic: 'Metallic', metal: 'Metal', pearl: 'Pearl', matte: 'Matte', chrome: 'Chrome', chameleon: 'Chameleon', rainbow: 'Rainbow', old: 'Old' };
-const PAINTS = 'common/materials_carpaint.ini';
+const { KINDS, INCLUDE, hasInclude } = require('./sections.js');
 const OWNS = /^(\s*(?:CarPaintMaterial|Materials)\s*=)([^;]*)(.*)$/i;
 
 /** A material's name as one item of a list in the file: what would end the item, the line or the list cannot be written. */
@@ -45,7 +44,7 @@ function iniFor(finish = {}, base = '') {
   }
   if (!by.size) return off.length ? without(base, off) : base;
   const old = without(base.replace(/^\uFEFF/, ''), [...off, ...[...by.values()].flat()]).trimEnd(), out = old ? [old, ''] : [];
-  if (!new RegExp(`^\\s*\\[\\s*INCLUDE\\s*:[^\\]]*${PAINTS.replace('.', '\\.')}`, 'im').test(old)) out.push(`[INCLUDE: ${PAINTS}]`);
+  if (!hasInclude(old)) out.push(INCLUDE);
   for (const [kind, names] of by) out.push(`[Material_CarPaint_${KINDS[kind]}]`, `CarPaintMaterial = ${names.join(', ')}`, '');
   return out.join('\n').trimEnd() + '\n';
 }
