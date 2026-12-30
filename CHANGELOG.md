@@ -7,10 +7,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **A hub whose browser has lost the graphics card begins itself again** (`app/home/comeback.js`, `src-tauri/src/store.rs`): dark, in the same place and size, with where one stood, the tab, the car, the song and its place, and the builder, Paint or Textures if one was open. What was not saved there is kept: the builder offers it, Paint and Textures keep it under a name of its own. Until now the window stayed white and the hub had to be opened anew.
 - **A skin made in Paint can be deleted**, in the car's list of skins. It asks first; the skin and what Paint kept of it go to the Recycle Bin. A skin that came with the car, or from anybody else, has no Delete and is never touched.
   Until now one had to find the folder in Assetto Corsa by hand, and its name stayed taken.
 - **The map can keep only what is near on the graphics card in Assetto Corsa** (`tools/world-stream.cjs`; `tools/world-make.cjs --near <m>`, off by itself). All of its 5 GB of shapes lay there, wherever one drove. Now the near pieces can come and go with the driver, by the Shaders Patch's own streaming;
-  what a script, a lamp or the wheels need stays, and so do the far versions. Seen in the game for the rock and stones beside the roads; the land itself has not been seen to come and go yet, which is why it is off. To undo it, give the two `.before-stream` files their names back.
+  what a script, a lamp or the wheels need stays, and so do the far versions. It is off until it has been looked at in the game by more than its makers. To undo it, give the `.before-stream` files their names back.
 - **Graphics lie on a car as stickers of their own**, on any car, with a finish each: several can be merged into one row, taken apart again, put in order or made one picture, and each step is one step back. A saved skin takes them into the game as a small model beside it (`t180_stickers.kn5`; needs the Shaders Patch).
   A skin saved with graphics does not open for painting in a hub from before this one; one without still does.
 - **Paint is laid out for somebody who has never painted a car.** A graphic lies on the body under the mouse from the moment it is picked, bent as it will be, where it was held before the eye like a slide and thrown on; that way is a button now (Straight on).
@@ -81,6 +82,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The map can keep only what is seen from where one is on the graphics card in Assetto Corsa** (`tools/world-make.cjs --carry <track folder>`, `tools/world-stream.cjs --way script`, `src/export/worldcarry.js`, `src/export/script/carry.lua`; off by itself): 4 to 5 GB where all of it takes 10. A script of the map's own stands the pieces, near and far; lamps, lit windows and water stay in the models, the cliffs keep their near rock out to three times the written distance, and after a jump all is read at once.
+  Known: ponds and glass roofs mirror sky where cliffs stand, and in the canyons and from high up it is slower than the whole map.
+- **The desert in Assetto Corsa needs less of the graphics card where you stand.** What is never out of sight, the farms, the solar field, the power lines, now has lighter copies the farther off it is, and the hub's leaves are stored once instead of once for each side; they are lit through, as in the hub.
+- **No opening plays when the hub comes back or another world is picked,** only plain dark until it stands.
 - **The rock and loose stones beside the roads take 13% less in Assetto Corsa** (`src/export/worldrock.js`, `worldwrite.js`): 521 to about 451 MB, and look the same. Their points were shared before each face got its picture and tint, and came apart again there; now they are shared after it. A map has it when it is written again.
 - **The wheel in Paint goes to what the pointer is on, down to 10 cm** (it was 3.2 m), so small work can be seen while it is made.
 - **The map takes about 2 GB less of the graphics card in Assetto Corsa** (`src/export/script/shapes.lua`). What stands many times (trees, tyre stacks, solar panels) was made all at once while the track loaded and hidden where it was far, and a hidden mesh takes as much as a shown one.
@@ -93,6 +98,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **The hub went white when its window was taken by the bar at full size, or changed its size in another way,** and had to be opened again. The browser drew its page inside its own process, for a larger shader store, and there it loses the graphics card for good when the window changes size. The drawing has its own process now, with the browser's doubled shader memory. The hub opens as fast; the places outside come in about twice as late as before, because the browser keeps only 12 MB of built shaders at hand for a drawing in its own process, and builds the rest again.
+- The mountains on the horizon could vanish when a track script has the game count distances as written.
 - **In Paint the camera stays under the light that hangs over the car.** It went up through the light and the ceiling, and the light stood before the car. Tipped over the car it comes nearer instead, and its lens is wider (44 degrees for 30).
 - **The graphics stay on the car on the way out of Paint.** The hub shows its own once their shaders are made, seconds after the car is dressed, and Paint took its own away before that: a car just painted stood bare for at least four seconds. Paint now leaves them there until the hub's can be shown, or another skin is chosen (`carstickers.js` `createHang` `whole`).
 - **The car on the turntable wears the skin that is chosen, and driven.** Going from one car to another kept the choice of a skin of the same name, or went back to the car's first, but the car stood in whatever it had worn before. As Paint names the first skin of every car alike, that was met at once:
