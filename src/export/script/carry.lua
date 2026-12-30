@@ -17,8 +17,8 @@ local JUMP = 60                  -- m in one frame: no car does that
 -- they go up with the camera's height, by as much as depths run together there. 'off': they lie where they are
 local ROADS = 'lift'
 local READS, FLYING, FLOOD = 6, 24e6, 40   -- files and bytes being read at a time; four times that when something is missing, and after a jump FLOOD times the files: what is read comes back once in a frame, so few at a time took as many frames as there were handfuls
--- WHAT THE SETTINGS SAY OF A MESH through its paint does not reach one that is made here, so it is said again. Without the first the cliffs were missing from all that mirrors: the game draws what is mirrored no farther than its own
--- setting says (1,200 m), and ponds and glass roofs showed sky where there is rock
+-- WHAT THE SETTINGS SAY OF A MESH through its paint does not reach one that is made here, so it is said again.
+-- NOT CURED BY IT: what mirrors (ponds, glass roofs, likely metal) shows sky where rock stands that is made here, and in a map whose pieces are all in its models it shows the rock. Neither this nor excludeFromCubemap(false) changed that; why is not known
 local WHOLE, BOTH = 'DISABLE_FAR_PLANE_CLIPPING = 1\n', 'DOUBLE_FACE_SHADOW_BIASED = 1\n'   -- in this order bits 8 and 16 of a piece's KIND
 local STEP, ROW, HEAD = 1.1, 10, 3
 local ALWAYS = math.huge
