@@ -11,12 +11,17 @@
 // block; a point is then copied by its four parts. The twelve bytes are what the Shaders Patch packs itself when it loads a model (its public shaders say how: custom/include/common.hlsl): the way the
 // picture runs, and the soft dark. A script's mesh gets no soft dark from the .vao-patch, so it is packed in here (packed). The script copies the bytes and works nothing out.
 // ITS PAINT stays in the model, on a triangle nobody sees (CARRIES_<n>, one for each material that lost a mesh): pictures, and whatever the settings say of that material, are loaded as before, and the made mesh takes them over.
-// WHAT STAYS IN THE MODELS: all that worldstream.js keeps for its reasons (what is hit, what a script or a lamp finds), and every piece that is seen from right beside it to beyond LAST: it is needed
+// A NAME STANDS FOR ONE PAINT. The game finds a made mesh's paint by its name. Several models have paints of one name, each with its own colours, and which of them a made mesh would get is the game's affair.
+// (It was not what took the lamps and windows away: see what stays in the models.) So a carried paint whose name is used elsewhere too is laid down once more under a name of its own (<name>_of_<model>), and the settings that name the one name the other.
+// WHAT THE SETTINGS SAY OF A MESH through its paint does not reach a made one: it is in the list, and the script says it again (WHOLE, BOTH). One that is not known here stops the writing: it would be lost and nobody would see it.
+// WHAT STAYS IN THE MODELS: all that worldstream.js keeps for its reasons (what is hit, what a script or a lamp finds); what a template of the patch dresses ([Material_...]: lamps, lit windows, water): seen in the game, a made mesh with
+// such a paint is gone by day, windows and all, and shines too bright by night; and every piece that is seen from right beside it to beyond LAST: it is needed
 // everywhere. A far version without an end is carried all the same, or it would come in by the game's own reckoning of distances and its near one go by the script's.
 // NEVER HALF A TRACK: everything is written under another name first and read again: each mesh is in its model as it was, or in the list once, whole, with its own points. Only then the names are changed.
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), S = require('./worldstream.js'), { readVao } = require('./look/vao.js');
 const LAST = 10000, MOST = 1.5e6, POINT = 44, INI = 'extension/ext_config.ini', SCRIPT = 'carry.lua', BESIDE = 'extension/carry', LIST = 'carry.list', NAME = 'CARRIES_', ROW = 10, EXTRA = 24, ROAD = /^(roads|marks)\.kn5$/, LAID = 'extension/shapes.lua', SHAPES = 'extension/shapes/shapes.kn5';   // m; bytes in a file of pieces
+const OF = '_of_', KNOWN = /^(MATERIALS|SHADER|PROP_.*|RESOURCE_.*|FILL_MISSING_TEXTURES|BLEND_MODE|CAST_SHADOWS|IS_TRANSPARENT|DISABLE_FAR_PLANE_CLIPPING|DOUBLE_FACE_SHADOW_BIASED)$/i;   // the first six are the paint's own and come with it
 const OPEN = '; >>> the pieces near the camera are stood by a script', SHUT = '; <<< the pieces near the camera are stood by a script';
 const LINES = [OPEN, '[SCRIPT_...]', `SCRIPT = ${SCRIPT}`, SHUT, ''].join('\r\n');
 
@@ -24,7 +29,7 @@ const LINES = [OPEN, '[SCRIPT_...]', `SCRIPT = ${SCRIPT}`, SHUT, ''].join('\r\n'
 function openModel(b) {
   let o = 6; const i32 = () => { o += 4; return b.readInt32LE(o - 4); }, f32 = () => { o += 4; return b.readFloatLE(o - 4); }, str = () => { const n = i32(); o += n; return b.toString('utf8', o - n, o); };
   if (b.toString('latin1', 0, 6) !== 'sc6969') throw new Error('worldcarry: no kn5'); if (i32() > 5) i32(); for (let k = i32(); k > 0; k--) { i32(); str(); const n = i32(); o += n; }
-  const materials = Array.from({ length: i32() }, () => { const name = str(); str(); o += 6; for (let p = i32(); p > 0; p--) { str(); o += 40; } for (let s = i32(); s > 0; s--) { str(); i32(); str(); } return name; }), nodes = [], meshes = [];
+  const paintsAt = o, paints = [], materials = Array.from({ length: i32() }, () => { const own = { at: o }, name = str(); own.after = o; str(); o += 6; for (let p = i32(); p > 0; p--) { str(); o += 40; } for (let s = i32(); s > 0; s--) { str(); i32(); str(); } own.end = o; paints.push(own); return name; }), nodes = [], meshes = [];
   // still: nothing above it moves or turns it, so its points are where they are said to be
   const node = (up, still) => {
     const at = o, cls = i32(), name = str(), kidsAt = o, kids = i32(), active = b[o++] === 1, n = { at, cls, name, kidsAt, kids, up }; nodes.push(n);
@@ -32,7 +37,7 @@ function openModel(b) {
     else if (cls === 2) { n.shade = b[o] === 1; n.shown = b[o + 1] === 1; n.clear = b[o + 2] === 1; o += 3; n.points = i32(); n.pointsAt = o; o += n.points * POINT; n.corners = i32(); n.cornersAt = o; o += n.corners * 2; n.material = i32(); n.layer = i32(); n.from = f32(); n.to = f32(); n.ball = [f32(), f32(), f32(), f32()]; n.drawn = b[o++] === 1; n.still = still && active; meshes.push(n); }
     else throw new Error(`worldcarry: a node of class ${cls}`);
     n.end = o; for (let k = 0; k < kids; k++) node(n, still && active); };
-  node(null, true); if (o !== b.length) throw new Error(`worldcarry: ${b.length - o} bytes left over`); return { materials, nodes, meshes };
+  node(null, true); if (o !== b.length) throw new Error(`worldcarry: ${b.length - o} bytes left over`); return { materials, paints, paintsAt, nodes, meshes };
 }
 const carried = (m) => m.drawn && m.shown && m.still && !m.kids && !m.layer && m.points > 0 && m.corners > 0 && m.to > m.from && (m.from > 0 || m.to <= LAST);
 
@@ -71,31 +76,48 @@ function filesOf(folder, only) {
   const rule = S.ruleOf(folder), no = (only || []).filter((f) => !rule.stream.includes(f)); if (no.length) throw new Error(`worldcarry: ${no.join(', ')}: not among the models whose pieces may come and go`);
   return { rule, files: only || rule.stream };
 }
-function takenFrom(file, b) { const model = openModel(b), pieces = model.meshes.filter(carried).map((m) => ({ file, m, name: m.name, from: m.from, to: m.to, ball: m.ball, bytes: m.points * POINT + 2 * m.corners })); return { model, pieces, parcels: parcelsOf(pieces) }; }
-function planOf(folder, { files: only = null } = {}) {
-  const { rule, files } = filesOf(folder, only), pieces = [], parcels = []; let stay = 0;
-  for (const f of files) { const t = takenFrom(f, fs.readFileSync(path.join(folder, f))); pieces.push(...t.pieces); parcels.push(...t.parcels); stay += t.model.meshes.filter((m) => !carried(m)).reduce((s, m) => s + m.points * POINT + 2 * m.corners, 0); }
+// keep: (the name of its paint, the mesh, its file) -> true where it stays for a reason of the caller's
+function staysOf(folder, keep = () => false) { const by = S.settingsOf(folder).filter((s) => /^Material_(?!ADJUSTMENT)/i.test(s.name)).flatMap((s) => s.keys.filter(([k]) => /^materials?$/i.test(k)).map(([, v]) => S.filterOf(v.split(',').map((q) => `{ material:${q.trim()} }`).join(',')) || (() => true))); return (n, m, f) => by.some((is) => is('', n)) || keep(n, m, f); }
+function takenFrom(file, b, stays) { const model = openModel(b), pieces = model.meshes.filter((m) => carried(m) && !stays(model.materials[m.material], m, file)).map((m) => ({ file, m, name: m.name, from: m.from, to: m.to, ball: m.ball, bytes: m.points * POINT + 2 * m.corners })); return { model, pieces, parcels: parcelsOf(pieces) }; }
+function planOf(folder, { files: only = null, keep } = {}) {
+  const { rule, files } = filesOf(folder, only), stays = staysOf(folder, keep), uncut = S.uncutBy(S.wornNotNamed(fs.readFileSync(path.join(folder, INI), 'utf8'), rule)), pieces = [], parcels = []; let stay = 0;
+  for (const f of files) { const t = takenFrom(f, fs.readFileSync(path.join(folder, f)), stays), taken = new Set(t.pieces.map((p) => p.m)); for (const p of t.pieces) p.whole = uncut(t.model.materials[p.m.material]); pieces.push(...t.pieces); parcels.push(...t.parcels); stay += t.model.meshes.filter((m) => !taken.has(m)).reduce((s, m) => s + m.points * POINT + 2 * m.corners, 0); }
   return { pieces, parcels, stay: stay + rule.files.filter((f) => !files.includes(f.file)).reduce((s, f) => s + f.points, 0) };
 }
 // the rule of script/carry.lua: a file of pieces is there while one of its pieces is seen from within `room` metres; stretch: how much farther all is seen than it says
 const apart = (p, eye) => Math.hypot(p.ball[0] - eye[0], p.ball[1] - eye[1], p.ball[2] - eye[2]);
-const heldAt = (plan, eye, room = 0, stretch = 1) => plan.parcels.reduce((s, q) => s + (q.pieces.some((p) => { const d = apart(p, eye); return d >= p.from * stretch - room && d < p.to * stretch + room; }) ? q.bytes : 0), 0);
+let land = 0; const LAND = () => (land ||= Number(/^local LAND = ([\d.]+)\s/m.exec(scriptOf())[1]));   // the land's own stretch, as the script has it
+const heldAt = (plan, eye, room = 0, stretch = 1) => plan.parcels.reduce((s, q) => s + (q.pieces.some((p) => { const d = apart(p, eye), by = p.whole ? Math.max(stretch, LAND()) : stretch; return d >= p.from * by - room && d < p.to * by + room; }) ? q.bytes : 0), 0);
 
 // ---- what is written ----
-// the model without its carried meshes, and a small triangle for each material that lost one
-function lighter(b, model, taken, first) {
+// the model without its carried meshes, and a small triangle for each material that lost one. shared: the names that other models use too; own: what such a paint is called now
+const ownName = (name, file) => `${name}${OF}${path.basename(file, '.kn5')}`;
+function lighter(b, model, taken, first, shared, file) {
   const gone = new Set(taken.map((p) => p.m)), wears = [...new Set(taken.map((p) => p.m.material))], out = [], less = new Map(); for (const m of gone) less.set(m.up, (less.get(m.up) || 0) + 1);
-  const root = model.nodes[0]; if (root.cls !== 1) throw new Error('worldcarry: the first node is a mesh'); out.push(b.subarray(0, root.at));
+  const root = model.nodes[0]; if (root.cls !== 1) throw new Error('worldcarry: the first node is a mesh');
+  const again = wears.filter((mat) => shared.has(model.materials[mat])), count = Buffer.alloc(4); count.writeInt32LE(model.materials.length + again.length); out.push(b.subarray(0, model.paintsAt), count, b.subarray(model.paintsAt + 4, root.at));
+  for (const mat of again) { const name = Buffer.from(ownName(model.materials[mat], file)), n = Buffer.alloc(4), p = model.paints[mat]; n.writeInt32LE(name.length); out.push(n, name, b.subarray(p.after, p.end)); }
   const tokens = wears.map((mat, k) => { const nm = Buffer.from(NAME + (first + k)), h = Buffer.alloc(4 + 4 + nm.length + 4 + 1 + 3 + 4 + 3 * POINT + 4 + 6 + 8 + 8 + 16 + 1); let o = h.writeInt32LE(2, 0); o = h.writeInt32LE(nm.length, o); o += nm.copy(h, o); o = h.writeInt32LE(0, o); h[o++] = 1; h[o++] = 0; h[o++] = 1; h[o++] = 0; o = h.writeInt32LE(3, o);
-    for (const [x, z] of [[0, 0], [0.01, 0], [0, 0.01]]) { for (const v of [x, -900, z, 0, 1, 0, 0, 0, 1, 0, 0]) o = h.writeFloatLE(v, o); } o = h.writeInt32LE(3, o); for (const v of [0, 2, 1]) o = h.writeUInt16LE(v, o); o = h.writeInt32LE(mat, o); o = h.writeInt32LE(0, o); for (const v of [0, 0, 0, -900, 0, 0.02]) o = h.writeFloatLE(v, o); h[o] = 1; return h; });
+    for (const [x, z] of [[0, 0], [0.01, 0], [0, 0.01]]) { for (const v of [x, -900, z, 0, 1, 0, 0, 0, 1, 0, 0]) o = h.writeFloatLE(v, o); } o = h.writeInt32LE(3, o); for (const v of [0, 2, 1]) o = h.writeUInt16LE(v, o); o = h.writeInt32LE(again.includes(mat) ? model.materials.length + again.indexOf(mat) : mat, o); o = h.writeInt32LE(0, o); for (const v of [0, 0, 0, -900, 0, 0.02]) o = h.writeFloatLE(v, o); h[o] = 1; return h; });
   for (const n of model.nodes) { if (gone.has(n)) continue; const kids = n.kids - (less.get(n) || 0) + (n === root ? tokens.length : 0); if (kids === n.kids && n !== root) { out.push(b.subarray(n.at, n.end)); continue; } const c = Buffer.alloc(4); c.writeInt32LE(kids); out.push(b.subarray(n.at, n.kidsAt), c, b.subarray(n.kidsAt + 4, n.end)); if (n === root) out.push(...tokens); }
-  if (gone.has(root)) throw new Error('worldcarry: the first node is a mesh'); return { parts: out, wears };
+  if (gone.has(root)) throw new Error('worldcarry: the first node is a mesh'); return { parts: out, wears, again: again.map((mat) => model.materials[mat]) };
 }
 // the list as the script reads it, all of it floats: how many paints, files and pieces; a file: its first piece, how many, its bytes; a piece: the middle and how far from it it is seen, where it lies in the file, its points, its corners, its paint, and
-// whether it throws a shade (1; a setting that takes the shade off what wears a paint does not reach a script's mesh, so it is asked here), lets light through (2), is a road seen from afar (4) and is not cut off at the far plane by the settings (8)
+// whether it throws a shade (1; a setting that takes the shade off what wears a paint does not reach a script's mesh, so it is asked here), lets light through (2), is a road seen from afar (4), is not cut off at the far plane by the settings (8) and throws its shade with both its faces by them (16)
 function listOf(paints, parcels) {
-  const rows = [], heads = []; for (const q of parcels) { heads.push(rows.length / ROW, q.pieces.length, q.bytes); for (const p of q.pieces) rows.push(p.ball[0], p.ball[1], p.ball[2], p.from, p.to, p.at, p.m.points, p.m.corners, p.paint, (p.m.shade && !p.shadeless ? 1 : 0) + (p.m.clear ? 2 : 0) + (ROAD.test(p.file) && p.from > 0 ? 4 : 0) + (p.whole ? 8 : 0)); }
+  const rows = [], heads = []; for (const q of parcels) { heads.push(rows.length / ROW, q.pieces.length, q.bytes); for (const p of q.pieces) rows.push(p.ball[0], p.ball[1], p.ball[2], p.from, p.to, p.at, p.m.points, p.m.corners, p.paint, (p.m.shade && !p.shadeless ? 1 : 0) + (p.m.clear || p.clear ? 2 : 0) + (ROAD.test(p.file) && p.from > 0 ? 4 : 0) + (p.whole ? 8 : 0) + (p.both ? 16 : 0)); }
   return Buffer.from(Float32Array.from([paints, parcels.length, rows.length / ROW, ...heads].concat(rows)).buffer);
+}
+// the settings with the new names in them, texts: file -> what it says, of all the track's own; again: old name -> its new ones. A section says of both or of neither
+function saidOfBoth(folder, texts, again) {
+  const olds = [...again.keys()], both = (text) => text.split(/\r?\n/).map((l) => { const m = /^(\s*materials?\s*=\s*)([^;]*?)(\s*(?:;.*)?)$/i.exec(l); if (!m) return l; const has = m[2].split(',').map((q) => q.trim().toLowerCase()), more = olds.filter((n) => has.includes(n.toLowerCase())).map((n) => `${n}${OF}?`).filter((n) => !has.includes(n.toLowerCase())); return more.length ? `${m[1]}${[m[2], ...more].join(', ')}${m[3]}` : l; }).join('\r\n'), out = new Map([...texts].map(([f, t]) => [f, both(t)]));
+  for (const s of S.settingsOf(folder, out)) for (const [k, v] of s.keys) if (/^materials?$/i.test(k)) { const is = S.filterOf(v.split(',').map((q) => (/[{}]/.test(q) ? q : `{ material:${q.trim()} }`)).join(',')); if (!is) continue; for (const [n, l] of again) for (const own of l) if (is('', n) !== is('', own)) throw new Error(`worldcarry: [${s.name}] ${k} = ${v} reaches ${is('', n) ? n : own} and not ${is('', n) ? own : n}: nothing was changed`); }
+  return out;
+}
+// a setting of a mesh that the script could not say again
+function knownOnly(folder, texts, worn) {
+  for (const s of S.settingsOf(folder, texts)) { if (!/^SHADER_REPLACEMENT/i.test(s.name)) continue; const odd = s.keys.find(([k]) => !KNOWN.test(k)), of = s.keys.find(([k]) => /^materials$/i.test(k)); if (!odd || !of) continue;
+    const is = S.filterOf(of[1].split(',').map((q) => (/[{}]/.test(q) ? q : `{ material:${q.trim()} }`)).join(',')), hit = [...worn].find((n) => !is || is('', n)); if (hit) throw new Error(`worldcarry: the settings say ${odd[0]} = ${odd[1]} of ${hit}, and a made mesh would not know it: nothing was changed`); }
 }
 const nameOf = (k) => `${String(k).padStart(5, '0')}.bin`;
 
@@ -105,7 +127,7 @@ function sameFaces(a, i, b, j, n) {
   const x = keys(a, i), y = keys(b, j); for (let t = 0; t < x.length; t++) if (x[t] !== y[t]) return false; return true;
 }
 // read again from the disk: every mesh of the old model is in the new one as it was, or once among the pieces, whole and with its own points
-function proved(old, file, folder, beside, list) {
+function proved(old, file, folder, beside, list, shared) {
   const b = fs.readFileSync(old), model = openModel(b), c = fs.readFileSync(file), now = openModel(c), L = new Float32Array(new Uint8Array(list).buffer), [, nParcels] = L, rows = 3 + 3 * nParcels, left = new Map(), same = (x, a, y, d, n) => x.compare(y, d, d + n, a, a + n) === 0; let count = 0;
   const keyOf = (x, m) => `${m.name}|${m.points}|${m.corners}`, bad = (m, why) => { throw new Error(`worldcarry: ${path.basename(old)}: ${m.name} ${why}: nothing was changed`); };
   for (const m of now.meshes) if (!m.name.startsWith(NAME)) { const k = keyOf(c, m); if (!left.has(k)) left.set(k, []); left.get(k).push(m); }
@@ -114,36 +136,40 @@ function proved(old, file, folder, beside, list) {
     for (let i = 0; i < n; i++) { const r = L.subarray(rows + ROW * (first + i), rows + ROW * (first + i + 1)), m = pieces[i].at0; if (out.has(m)) bad(pieces[i].m, 'is in the list twice'); out.set(m, { data, r, name: pieces[i].name }); } }
   for (const m of model.meshes) {
     const p = out.get(m.at), kept = left.get(keyOf(b, m)), i = kept ? kept.findIndex((q) => q.end - q.at === m.end - m.at && same(b, m.at, c, q.at, m.end - m.at)) : -1; if (!p === (i < 0)) bad(m, p ? 'is carried and still in its model' : 'is lost'); count++;
-    if (!p) { kept.splice(i, 1); continue; } const { data, r } = p, at = r[5]; if (r[6] !== m.points || r[7] !== m.corners || r[3] !== m.from || r[4] !== m.to || m.ball.slice(0, 3).some((v, q) => v !== r[q])) bad(m, 'is not whole in the list'); if (paints.get(r[8]) !== model.materials[m.material]) bad(m, 'wears another paint');
+    if (!p) { kept.splice(i, 1); continue; } const { data, r } = p, at = r[5]; if (r[6] !== m.points || r[7] !== m.corners || r[3] !== m.from || r[4] !== m.to || m.ball.slice(0, 3).some((v, q) => v !== r[q])) bad(m, 'is not whole in the list'); const is = model.materials[m.material]; if (paints.get(r[8]) !== (shared.has(is) ? ownName(is, old) : is)) bad(m, 'wears another paint');
     for (let q = 0; q < m.points; q++) if (!same(b, m.pointsAt + q * POINT, data, at + q * POINT, 24) || !same(b, m.pointsAt + q * POINT + 24, data, at + q * POINT + EXTRA + 12, 8)) bad(m, `has another point ${q}`); if (!sameFaces(b, m.cornersAt, data, at + m.points * POINT, m.corners)) bad(m, 'has other corners');
   }
-  const more = [...left.values()].flat(); if (more.length) bad(more[0], 'was not there before'); if (model.materials.join() !== now.materials.join()) throw new Error('worldcarry: the materials changed: nothing was changed'); return count;
+  const more = [...left.values()].flat(); if (more.length) bad(more[0], 'was not there before'); const n = model.materials.length, whole = (x, p) => x.subarray(p.after, p.end), own = now.materials.slice(n); if (model.materials.join() !== now.materials.slice(0, n).join() || new Set(now.materials).size !== now.materials.length && new Set(model.materials).size === n || model.paints.some((p, i) => !whole(b, p).equals(whole(c, now.paints[i])))) throw new Error('worldcarry: the materials changed: nothing was changed');
+  own.forEach((name, i) => { const k = model.materials.findIndex((q) => ownName(q, old) === name); if (k < 0 || !whole(b, model.paints[k]).equals(whole(c, now.paints[n + i]))) throw new Error(`worldcarry: ${name} is not the paint it was made from: nothing was changed`); }); return count;
 }
 
 // what stands many times has a script of its own (worldlaid.js); a map written before that one learned to let go gets today's
 const shapesOf = (folder) => { const L = require('./worldlaid.js'), at = path.join(folder, SHAPES); if (!fs.existsSync(path.join(folder, LAID))) return null; if (!fs.existsSync(at)) throw new Error(`worldcarry: ${folder} has ${LAID} and not ${SHAPES}`); return L.scriptOf(L.partsOf(fs.readFileSync(at))); };
 const scriptOf = () => fs.readFileSync(path.join(__dirname, 'script', SCRIPT), 'utf8');
-function intoFolder(folder, { files: only = null } = {}) {
-  const { rule, files } = filesOf(folder, only), at = (f) => path.join(folder, f), beside = at(BESIDE), fresh = `${beside}.new`, text = fs.readFileSync(at(INI), 'utf8'); if (text.includes(OPEN) || fs.existsSync(beside)) throw new Error(`worldcarry: ${folder} has its pieces carried already`);
+function intoFolder(folder, { files: only = null, keep } = {}) {
+  const { rule, files } = filesOf(folder, only), stays = staysOf(folder, keep), at = (f) => path.join(folder, f), beside = at(BESIDE), fresh = `${beside}.new`, text = fs.readFileSync(at(INI), 'utf8'); if (text.includes(OPEN) || fs.existsSync(beside)) throw new Error(`worldcarry: ${folder} has its pieces carried already`);
   const own = fs.readdirSync(folder).filter((f) => f.endsWith('.vao-patch')), dark = new Map(); if (own.length) { const f = own.find((v) => v === `${path.basename(path.resolve(folder))}.vao-patch`) || own[0]; for (const q of readVao(fs.readFileSync(at(f)))) dark.set(q.name, q); }
   const shadeOf = (b, m) => { const q = dark.get(m.name); return q && q.bytes.length === m.points && q.first.every((v, k) => Math.abs(v - b.readFloatLE(m.pointsAt + 4 * k)) < 1e-3) ? q.bytes : null; };
-  const ini = `${S.wornNotNamed(text, rule).trimEnd()}\r\n\r\n${LINES}`, uncut = S.uncutBy(ini), shadeless = S.shadelessBy(ini), laid = shapesOf(folder), all = [], changed = []; let paints = 0, dimmed = 0;
+  const MAIN = path.basename(INI), texts = new Map([[MAIN, S.wornNotNamed(text, rule)]]); for (const { from } of S.settingsOf(folder)) if (!texts.has(from)) texts.set(from, fs.readFileSync(at(`extension/${from}`), 'utf8'));
+  const said = [...texts.values()].join('\r\n'), uncut = S.uncutBy(said), shadeless = S.shadelessBy(said), both = S.bothFacesBy(said), clear = S.clearBy(said), others = [], laid = shapesOf(folder), all = [], changed = [], worn = new Set(), again = new Map(); let paints = 0, dimmed = 0, ini = null;
+  const used = new Map(); for (const l of [...rule.files.map((f) => f.materials), ...(fs.existsSync(at(SHAPES)) ? [S.readModel(at(SHAPES)).materials] : [])]) for (const n of new Set(l)) used.set(n, (used.get(n) || 0) + 1); const shared = new Set([...used].filter(([, k]) => k > 1).map(([n]) => n));
   fs.rmSync(fresh, { recursive: true, force: true }); fs.mkdirSync(fresh, { recursive: true });
   try {
     for (const f of files) {
-      const b = fs.readFileSync(at(f)), { model, pieces, parcels } = takenFrom(f, b); if (!pieces.length) continue; const { parts, wears } = lighter(b, model, pieces, paints);
-      const whole = new Set(model.materials.map((n, i) => (uncut(n) ? i : -1))); for (const p of pieces) { p.whole = whole.has(p.m.material); p.shadeless = shadeless(model.materials[p.m.material]); p.paint = paints + wears.indexOf(p.m.material); p.at0 = p.m.at; } paints += wears.length;
+      const b = fs.readFileSync(at(f)), { model, pieces, parcels } = takenFrom(f, b, stays); if (!pieces.length) continue; const { parts, wears, again: anew } = lighter(b, model, pieces, paints, shared, f); for (const mat of wears) worn.add(model.materials[mat]);
+      for (const n of anew) { const own = ownName(n, f); if (used.has(own)) throw new Error(`worldcarry: there is a paint ${own} already: nothing was changed`); if (!again.has(n)) again.set(n, []); again.get(n).push(own); }
+      const whole = new Set(model.materials.map((n, i) => (uncut(n) ? i : -1))); for (const p of pieces) { p.whole = whole.has(p.m.material); const name = model.materials[p.m.material]; p.shadeless = shadeless(name); p.both = both(name); p.clear = clear(name); p.paint = paints + wears.indexOf(p.m.material); p.at0 = p.m.at; } paints += wears.length;
       const mine = parcels.map((q) => { const data = Buffer.alloc(q.bytes); for (const p of q.pieces) { const d = shadeOf(b, p.m); if (d) dimmed++; packed(b, p.m, d).copy(data, p.at); } const k = all.length; fs.writeFileSync(path.join(fresh, nameOf(k)), data); all.push(q); return { k, pieces: q.pieces }; });
       const fd = fs.openSync(at(`${f}.new`), 'w'); try { for (const part of parts) fs.writeSync(fd, part); } finally { fs.closeSync(fd); } changed.push({ f, mine });
     }
-    if (!all.length) throw new Error('worldcarry: no piece of these models may be carried');
-    const list = listOf(paints, all); fs.writeFileSync(path.join(fresh, LIST), list); for (const { f, mine } of changed) proved(at(f), at(`${f}.new`), fresh, mine, fs.readFileSync(path.join(fresh, LIST)));
-    fs.writeFileSync(at(`${INI}.new`), ini); fs.writeFileSync(at(`extension/${SCRIPT}.new`), scriptOf()); if (laid) fs.writeFileSync(at(`${LAID}.new`), laid);
-  } catch (e) { fs.rmSync(fresh, { recursive: true, force: true }); for (const f of [...files, INI, LAID, `extension/${SCRIPT}`]) fs.rmSync(at(`${f}.new`), { force: true }); throw e; }
-  fs.renameSync(fresh, beside); for (const f of [...changed.map((q) => q.f), `extension/${SCRIPT}`, ...(laid ? [LAID] : []), INI]) fs.renameSync(at(`${f}.new`), at(f));   // the settings last: until then nothing starts the script
-  const pieces = all.flatMap((q) => q.pieces); return { files: changed.map((q) => q.f), pieces: pieces.length, parcels: all.length, paints, dimmed, bytes: all.reduce((s, q) => s + q.bytes, 0), plan: { pieces, parcels: all } };
+    if (!all.length) throw new Error('worldcarry: no piece of these models may be carried'); knownOnly(folder, texts, worn); const now = saidOfBoth(folder, texts, again); ini = `${now.get(MAIN).trimEnd()}\r\n\r\n${LINES}`; for (const [f, t] of now) if (f !== MAIN && again.size && t !== texts.get(f).split(/\r?\n/).join('\r\n')) others.push([`extension/${f}`, t]);
+    const list = listOf(paints, all); fs.writeFileSync(path.join(fresh, LIST), list); for (const { f, mine } of changed) proved(at(f), at(`${f}.new`), fresh, mine, fs.readFileSync(path.join(fresh, LIST)), shared);
+    fs.writeFileSync(at(`${INI}.new`), ini); for (const [f, t] of others) fs.writeFileSync(at(`${f}.new`), t); fs.writeFileSync(at(`extension/${SCRIPT}.new`), scriptOf()); if (laid) fs.writeFileSync(at(`${LAID}.new`), laid);
+  } catch (e) { fs.rmSync(fresh, { recursive: true, force: true }); for (const f of [...files, INI, LAID, `extension/${SCRIPT}`, ...others.map(([o]) => o)]) fs.rmSync(at(`${f}.new`), { force: true }); throw e; }
+  fs.renameSync(fresh, beside); for (const f of [...changed.map((q) => q.f), `extension/${SCRIPT}`, ...(laid ? [LAID] : []), ...others.map(([o]) => o), INI]) fs.renameSync(at(`${f}.new`), at(f));   // the settings last: until then nothing starts the script
+  const pieces = all.flatMap((q) => q.pieces); return { files: changed.map((q) => q.f), pieces: pieces.length, parcels: all.length, paints, dimmed, renamed: [...again.values()].flat().length, bytes: all.reduce((s, q) => s + q.bytes, 0), plan: { pieces, parcels: all } };
 }
-function twin(from, to, { files = null } = {}) { filesOf(from, files); S.copyOf(from, to); try { return intoFolder(to, { files }); } catch (e) { fs.rmSync(to, { recursive: true, force: true }); throw e; } }
+function twin(from, to, { files = null, keep } = {}) { filesOf(from, files); S.copyOf(from, to); try { return intoFolder(to, { files, keep }); } catch (e) { fs.rmSync(to, { recursive: true, force: true }); throw e; } }
 
 // the figures the script goes by: said there, read here
 const rules = () => Object.fromEntries([...scriptOf().matchAll(/^local (\w+), (\w+) = ([\d.]+), ([\d.]+)\s/gm)].flatMap(([, a, b, x, y]) => [[a, Number(x)], [b, Number(y)]]));

@@ -9,6 +9,7 @@ local clock, sim = os.preciseClock, ac.getSim()
 local function say(text) ac.log('carry: ' .. text) end
 local AHEAD, KEEP = 250, 350     -- m
 local WIDE, MOST = 1.5, 2.5      -- how much farther all is seen than it says, and the most of it through a long lens
+local LAND = 3                   -- the same for the land (what the settings do not cut off at the far plane), near and far versions alike: past its near reach it wears a plain paint, and at 1.5 the cliffs' layers were gone from 900 m on. Some 0.2 GB of the card
 local INSIDE, FREE, LENS = 16, 31, 50   -- what the game itself makes of a written distance (tried with a row of boxes): so many times as far from the car's own cameras, from the free one, and below so many degrees more by LENS / fov
 local EASE, SOON, RUSH, LEAP = 0.5, 1.5, 10, 40   -- ms of a frame for making: usually; when something is due within half of AHEAD; when something is missing; after a jump, where one long frame is less than a hole
 local JUMP = 60                  -- m in one frame: no car does that
@@ -16,10 +17,9 @@ local JUMP = 60                  -- m in one frame: no car does that
 -- they go up with the camera's height, by as much as depths run together there. 'off': they lie where they are
 local ROADS = 'lift'
 local READS, FLYING, FLOOD = 6, 24e6, 40   -- files and bytes being read at a time; four times that when something is missing, and after a jump FLOOD times the files: what is read comes back once in a frame, so few at a time took as many frames as there were handfuls
--- WHAT IS NEAR COST MORE HERE than the same mesh out of a model: some 1 ms of the card for a million triangles of the land's near paints, against 0.07. Ways out, until one is seen to be right: 'near': what is seen only from near hangs in a node of its own that is
--- drawn first; 'assign': the very paint of the model's own mesh, not one found by its name; 'model': the meshes hang where the model's own hung, with distances that are never reached, or the patch drops them past some 2 km; 'back': the land's backs are left out; 'off'
-local SWIFT = 'off'
-local RINGS = { 700, 3000 }      -- m: seen no farther than this, in the first node, the second, or the last
+-- WHAT THE SETTINGS SAY OF A MESH through its paint does not reach one that is made here, so it is said again.
+-- NOT CURED BY IT: what mirrors (ponds, glass roofs, likely metal) shows sky where rock stands that is made here, and in a map whose pieces are all in its models it shows the rock. Neither this nor excludeFromCubemap(false) changed that; why is not known
+local WHOLE, BOTH = 'DISABLE_FAR_PLANE_CLIPPING = 1\n', 'DOUBLE_FACE_SHADOW_BIASED = 1\n'   -- in this order bits 8 and 16 of a piece's KIND
 local STEP, ROW, HEAD = 1.1, 10, 3
 local ALWAYS = math.huge
 
@@ -39,11 +39,10 @@ local function stretch()
 end
 
 -- the node a made mesh hangs in, and how high the far roads are: twice what cannot be told apart from straight above, nothing near the ground
-local far, rings = {}, {}
-local function homeOf(i, src)
+local far = {}
+local function homeOf(i)
   if ROADS == 'lift' and KIND[i] % 8 >= 4 then local n = LO[i] < 600 and 1 or 2; if not far[n] then far[n] = { node = root:createNode('CARRY_FAR_' .. n, false), up = 0 } end; return far[n].node end
-  if SWIFT == 'model' then return src.m:getParent() end; if SWIFT ~= 'near' then return root end
-  local n = HI[i] <= RINGS[1] and 1 or HI[i] <= RINGS[2] and 2 or 3; if not rings[1] then for q = 1, 3 do rings[q] = root:createNode('CARRY_RING_' .. q, false) end end; return rings[n]
+  return root
 end
 local tick, DOWN = 0, vec3(0, -1, 0)
 local function lift(e)
@@ -89,11 +88,12 @@ end
 
 -- ---- what is seen from here ----
 local path, k = 0, 1        -- the way the camera has gone; the stretch
+local function reach(i) return KIND[i] % 16 >= 8 and k < LAND and LAND or k end
 local missing = 0           -- files of which something is to be seen now, or by the next frames, and does not stand
 local function look(p, e)
   local room, slack, st = ALWAYS, ALWAYS, state[p]; local there = st == 'stands'; local hold = missing > 0
   for i = FIRST[p], FIRST[p] + COUNT[p] - 1 do
-    local dx, dy, dz = e.x - X[i], e.y - Y[i], e.z - Z[i]; local d = math.sqrt(dx * dx + dy * dy + dz * dz); local lo, hi = LO[i] * k, HI[i] * k
+    local dx, dy, dz = e.x - X[i], e.y - Y[i], e.z - Z[i]; local d = math.sqrt(dx * dx + dy * dy + dz * dz); local s = reach(i); local lo, hi = LO[i] * s, HI[i] * s
     local gap = d < lo and lo - d or d >= hi and d - hi or 0; if gap < room then room = gap end
     if there then
       local now = gap == 0; local m = mesh[i]; slack = math.min(slack, math.abs(d - lo), math.abs(d - hi))
@@ -114,13 +114,13 @@ local function make(p, e)
   local data = held[p]; local i = data.next or FIRST[p]
   local src = paint[PAINT[i]]
   if src then
-    local ok, m = pcall(function() local v, x = filled(data.text, AT[i], NV[i], NI[i]); return homeOf(i, src):createMesh('CARRY_' .. i, src.name, v, x, false, false) end)
+    local ok, m = pcall(function() local v, x = filled(data.text, AT[i], NV[i], NI[i]); return homeOf(i):createMesh('CARRY_' .. i, src.name, v, x, false, false) end)
     if not ok and exact and told == 0 then exact = false; say('a buffer has only the length it was made with: ' .. tostring(m)); return end
     if ok and m then
       if exact and told == 0 then local was = m:getVertices(); if not was or was:size() ~= NV[i] then exact = false; say('a buffer has only the length it was made with'); m:dispose(); return end end
-      if SWIFT == 'assign' then m:assignMaterialFrom(src.m) else m:setMaterialsFrom(src.m) end; m:setShadows(KIND[i] % 2 == 1); if KIND[i] % 4 >= 2 then m:setTransparent(true) end
-      if SWIFT == 'model' then m:applyShaderReplacements('LOD_IN = 0\nLOD_OUT = 1000000') elseif SWIFT == 'back' and src.name:find('^land_%d') then m:setCullMode(render.CullMode.Back) end
-      local d = math.sqrt((e.x - X[i]) ^ 2 + (e.y - Y[i]) ^ 2 + (e.z - Z[i]) ^ 2); on[i] = d >= LO[i] * k and d < HI[i] * k; m:setVisible(on[i]); mesh[i] = m
+      m:setMaterialsFrom(src.m); m:setShadows(KIND[i] % 2 == 1); if KIND[i] % 4 >= 2 then m:setTransparent(true) end
+      local more = (KIND[i] % 16 >= 8 and WHOLE or '') .. (KIND[i] >= 16 and BOTH or ''); if more ~= '' then m:applyShaderReplacements(more) end   -- after its paint: seen in the game to cost nothing that way
+      local d = math.sqrt((e.x - X[i]) ^ 2 + (e.y - Y[i]) ^ 2 + (e.z - Z[i]) ^ 2); local s = reach(i); on[i] = d >= LO[i] * s and d < HI[i] * s; m:setVisible(on[i]); mesh[i] = m
     elseif told < 8 then say('a piece stays empty: ' .. tostring(m)) end; told = told + 1
   end
   if i + 1 < FIRST[p] + COUNT[p] then data.next = i + 1 else held[p] = nil; state[p] = 'stands'; stands = stands + 1; bytes = bytes + BYTES[p]; most = math.max(most, bytes); wake[p] = path end
