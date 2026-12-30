@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createReturn, BOUNDS } = require('../home/world/lost.js');
+const { createReturn, dark, BOUNDS } = require('../home/world/lost.js');
 const { whenStill } = require('../home/world/pixels.js');
 
 const turn = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
@@ -14,9 +14,9 @@ function clock() {
       for (;;) { const next = [...due].filter(([, d]) => d.at <= end).sort((a, b) => a[1].at - b[1].at)[0]; if (!next) break; due.delete(next[0]); t = next[1].at; next[1].f(); await turn(); }
       t = end; } };
 }
-function bench({ card = async () => true, may = () => true } = {}) {
+function bench({ card = async () => true, may = () => true, ...more } = {}) {
   const c = clock(), builds = [], said = []; let gaveUp = 0;
-  const back = createReturn({ card, may, giveUp: () => { gaveUp++; }, stands: (x) => said.push(x), now: c.now, after: c.after, cancel: c.cancel,
+  const back = createReturn({ card, may, ...more, giveUp: () => { gaveUp++; }, stands: (x) => said.push(x), now: c.now, after: c.after, cancel: c.cancel,
     build: () => new Promise((ok, no) => builds.push({ ok, no })) });
   return { c, back, builds, said, gaveUp: () => gaveUp };
 }
@@ -88,4 +88,40 @@ test('a window pulled for two seconds gets one new size, after it is let go', as
 test('a world that is closed gets no size any more', async () => {
   const c = clock(); let n = 0; const s = whenStill(() => n++, 150, c); s.again(); s.stop(); await c.go(1000); s.again(); await c.go(1000);
   assert.equal(n, 0);
+});
+
+// ---- the browser itself lost the card: no page of it can draw again (the hub that stayed white after a drag to another screen) ----
+const gone = (more = {}) => { const asked = []; let has = true, race = false; const b = bench({ card: async () => has, anew: async (o) => { asked.push(o); return true; }, mayGo: () => !race, ...more });
+  return { ...b, asked, set has(v) { has = v; }, set race(v) { race = v; } }; };
+test('a browser without a card has the program begin itself again within the second, once', async () => {
+  const b = gone(); b.has = false; b.back.lost(); await b.c.go(1000);
+  assert.equal(b.asked.length, 1); await b.c.go(120000); b.back.look(); await b.c.go(5000); assert.equal(b.asked.length, 1); assert.equal(b.builds.length, 0); assert.equal(b.gaveUp(), 0);
+});
+test('a card that is away for one question only is no reason to go', async () => {
+  const b = gone(); b.has = false; b.back.lost(); await b.c.go(BOUNDS.wait); b.has = true; await b.c.go(BOUNDS.ask); assert.equal(b.asked.length, 0); assert.equal(b.builds.length, 1);
+});
+test('a hidden hub, or one under the builder, goes all the same when the browser has no card', async () => {
+  const b = gone({ may: () => false }); b.has = false; b.back.lost(); await b.c.go(1000); assert.equal(b.asked.length, 1);
+});
+test('while a race is out the program stays, and goes when it is over', async () => {
+  const b = gone(); b.has = false; b.race = true; b.back.lost(); await b.c.go(60000); assert.equal(b.asked.length, 0);
+  b.race = false; b.back.look(); await b.c.go(1000); assert.equal(b.asked.length, 1);
+});
+test('a loss after a minute of standing is a new one, one soon after the opening is not', async () => {
+  const soon = gone(); soon.has = false; soon.back.lost(); await soon.c.go(1000); assert.equal(soon.asked[0].fresh, false);
+  const late = gone(); await late.c.go(BOUNDS.steady); late.has = false; late.back.lost(); await late.c.go(1000); assert.equal(late.asked[0].fresh, true);
+});
+test('a program that may not begin again leaves the page with its words', async () => {
+  const b = gone({ anew: async () => false }); b.has = false; b.back.lost(); await b.c.go(1000); assert.equal(b.gaveUp(), 1);
+});
+
+// ---- what covers the stage meanwhile ----
+const stage = () => { const box = [], doc = { heard: 0, addEventListener() { doc.heard++; }, removeEventListener() { doc.heard--; }, defaultView: { setTimeout: (f) => f() },
+  createElement: () => { const e = { style: {}, setAttribute() {}, remove() { box.splice(box.indexOf(e), 1); } }; return e; } }; return { box, doc, host: { ownerDocument: doc, append: (e) => box.push(e) } }; };
+test('a hub that comes back is covered by plain dark until it stands, and also where it does not come', async () => {
+  for (const how of ['ok', 'no']) {
+    const s = stage(); let end; const gone = dark(s.host, new Promise((ok, no) => { end = { ok, no }[how]; })); await turn();
+    assert.equal(s.box.length, 1); assert.equal(s.box[0].className, 'hub-dark'); assert.equal(s.box[0].children, undefined); assert.equal(s.doc.heard, 1);
+    end(); await gone; assert.equal(s.box.length, 0, how); assert.equal(s.doc.heard, 0);
+  }
 });

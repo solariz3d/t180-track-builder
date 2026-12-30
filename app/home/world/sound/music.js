@@ -1,11 +1,12 @@
 // app/home/world/sound/music.js: THE PLAYER'S OWN MUSIC, OUT OF THE SPEAKERS THAT STAND IN THE HUB (hub/speakers_plan.js). Nothing is opened, loaded or heard until they press
 // play, and none of it sounds while the hub is not before them. Which song, and whether, is the controller's (home/controller.js tunes); this makes it so.
 //
-//   makeMusic({ N, song, volume, ended, failed, press, state, say, open })  -> { tell(), here(on), key(code, repeat), line(), frame(eye, dir, revving), volume(v), sounding(), dispose() }
+//   makeMusic({ N, song, volume, from, ended, failed, press, state, say, open })  -> { tell(), here(on), key(code, repeat), line(), frame(eye, dir, revving), volume(v), sounding(), place(), dispose() }
 //     song()    { url, name, turn } while music is on, else null. turn: a new number each time a song is to begin from its beginning
+//     from      { name, s }: where a song is taken up again, once, for a hub that went and came back (place() of the one before it: the same shape, or null while nothing is on)
 //     ended(turn), failed(turn, why)    that one is over; it cannot be played. press('play' | 'stop' | 'next'); state() -> { on, folder, name }, for the line; say(): the line has changed
 //     here      whether the hub is before them. Away from it the song waits where it is, and goes on when they are back, if it was not stopped meanwhile
-//     open      what makes the sound, given for the test: async () -> { load(url, turn, back), play(), hold(ring), clear(), listen(eye, dir), dip(on), volume(v), dispose() }
+//     open      what makes the sound, given for the test: async () -> { load(url, turn, back, s), at(), play(), hold(ring), clear(), listen(eye, dir), dip(on), volume(v), dispose() }
 //
 // ONE PLAYER, SEVERAL SPEAKERS (speakers.js): one song on one clock, so they never drift apart. It is streamed: the page holds a few seconds of it.
 // ITS OWN ROOM: another AudioContext than the cars', with an echo of its own, so neither changes how the other sounds, and either can sleep.
@@ -27,7 +28,8 @@ async function openRoom(N, loud) {
     const start = () => { if (!going || change !== null || !el.getAttribute('src')) return; const p = el.play(); if (p) p.catch((e) => { if (e && e.name === 'NotAllowedError') tell('failed', 'the page was not allowed to play it'); }); };   // (what else goes wrong comes as `error`; a play broken off by a new song is none)
     return {
       ctx, scape, el,
-      load(url, n, tellBack) { back = tellBack; turn = n; clearTimeout(change); to(0, 0.02); change = setTimeout(() => { change = null; el.src = url; start(); }, el.paused ? 0 : 90); },   // the last one is let down first, so no song is cut with a click
+      load(url, n, tellBack, s = 0) { back = tellBack; turn = n; clearTimeout(change); to(0, 0.02); el.onloadedmetadata = s > 0 ? () => { el.onloadedmetadata = null; if (s < el.duration - 1) el.currentTime = s; } : null; change = setTimeout(() => { change = null; el.src = url; start(); }, el.paused ? 0 : 90); },
+      at: () => (change === null && el.getAttribute('src') ? el.currentTime : 0),   // the last one is let down first, so no song is cut with a click
       play() { going = true; clearTimeout(rest); rest = null; scape.quiet(false); ctx.resume(); if (!el.paused) to(1, 0.05); start(); },
       hold(ring) { going = false; if (ring) to(0, 0.03); else scape.quiet(true); clearTimeout(rest); rest = setTimeout(() => { el.pause(); rest = setTimeout(() => { rest = null; ctx.suspend(); }, ring ? 3500 : 0); }, 130); },   // stopped: the hall rings out; he has left: at once
       clear() { turn = back = null; clearTimeout(change); change = setTimeout(() => { change = null; el.pause(); el.removeAttribute('src'); el.load(); }, 130); },
@@ -37,7 +39,7 @@ async function openRoom(N, loud) {
   } catch (e) { ctx.close(); throw e; }
 }
 
-export function makeMusic({ N, song, volume, ended = () => {}, failed = () => {}, press = () => {}, state = () => ({ on: false, folder: null }), say = () => {}, open = () => openRoom(N, volume()) }) {
+export function makeMusic({ N, song, volume, from = null, ended = () => {}, failed = () => {}, press = () => {}, state = () => ({ on: false, folder: null }), say = () => {}, open = () => openRoom(N, volume()) }) {
   let R = null, opening = null, shown = true, over = false, turn = null, runs = false, close = false, told = null, looked = 0, heard = -1; const spots = speakerSpots(hubSizes(N));
   const back = (what, n, why) => { if (over || n !== turn) return; if (what === 'ended') ended(n); else failed(n, why); };
   const music = {
@@ -46,7 +48,7 @@ export function makeMusic({ N, song, volume, ended = () => {}, failed = () => {}
       const w = over ? null : song();
       if (!w || !shown) { if (R && runs) { runs = false; R.hold(!w && shown); } if (R && !w && turn !== null) { turn = null; R.clear(); } return; }
       if (!R) { if (!opening) opening = open().then((r) => { opening = null; if (over) { r.dispose(); return; } R = r; R.volume(volume()); music.tell(); }, (e) => { opening = null; const now = song(); if (!over && now) { turn = now.turn; failed(now.turn, `the hub's speakers did not open: ${(e && e.message) || e}`); } }); return; }
-      if (w.turn !== turn) { turn = w.turn; R.load(w.url, w.turn, back); }
+      if (w.turn !== turn) { turn = w.turn; const s = from && from.name === w.name ? from.s : 0; from = null; R.load(w.url, w.turn, back, s); }
       if (!runs) { runs = true; heard = -1; R.play(); } },
     here(on) { shown = !!on; music.tell(); },
     key(code, repeat = false) { if (code !== PLAY && code !== NEXT) return false; if (!repeat && !over) press(code === NEXT ? 'next' : state().on ? 'stop' : 'play'); return true; },
@@ -57,6 +59,7 @@ export function makeMusic({ N, song, volume, ended = () => {}, failed = () => {}
       if (R && runs) { R.dip(revving); if (now - heard >= 30) { heard = now; R.listen(eye, dir); } }
       if (now - looked < 100) return; looked = now; close = eye[1] < 3 && spots.some((q) => Math.hypot(q.x - eye[0], q.z - eye[2]) < CLOSE); const l = music.line(); if (l !== told) { told = l; say(); } },
     volume: (v) => { if (R) R.volume(v); }, sounding: () => runs, room: () => R,
+    place() { const w = over ? null : song(); return !w ? null : { name: w.name, s: R && turn === w.turn ? R.at() : from && from.name === w.name ? from.s : 0 }; },
     dispose() { over = true; runs = false; if (R) { const r = R; R = null; r.dispose(); } },
   };
   return music;

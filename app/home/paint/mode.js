@@ -1,7 +1,7 @@
 // app/home/paint/mode.js: THE PAINT MODE. The hub's panels rise away, a few tools with their names come in at the left, and the car that stands there is painted:
 // pick, and it lies on the car under the mouse; click, and it is stuck on; then its handles are on the car. Loaded when it is first entered, so the hub opens without it.
 //
-//   mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, closer, askChoice }) -> { enter(), leave(), isOpen(), closeAsk(), save(), lost() }
+//   mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, closer, askChoice }) -> { enter(), leave(), isOpen(), closeAsk(), save(), lost(), keep() }
 //     layer: the element over the stage; head: the page's header, which gets the mode's bar; world(): the world's element that stands now
 //
 // WHO DOES WHAT. The car, its dress, the camera and how a graphic lies on the body: world/painting.js. What is on the car, every step back, the skin's files: the worker (worker.js, job.js).
@@ -438,9 +438,16 @@ function mountPaintMode({ doc, layer, head, home, world, invoke, setMode, nav, c
   win.addEventListener('keyup', (e) => { if (!open || !P) return; const k = e.key.toLowerCase(); if (turning && turning.key === k) letGo().catch(failed); if (k === 'e' && S.held && S.held.edgeKey) { set({ edge: S.held.edgeKey }); S.held.edgeKey = null; refresh(); } });
   win.addEventListener('blur', () => { if (open && P && turning) { grab = null; letGo().catch(failed); } });
   /** The graphics card let go of the hub: the mode goes, the work stays, and Paint opens on it again. */
-  function lost() { if (!open) return; if (P && S.takes !== null && S.state.undo) { S.held = null; S.film = null; S.picked = []; stash = { S, car: P.car, skin: P.skin }; } const p = P; P = null; exit(); if (p) p.cutNow(); }
+  function lost() { if (!open) return; if (P && S.takes !== null && S.state.undo) { S.held = null; S.film = null; S.picked = []; stash = { S, car: P.car, skin: P.skin, dir: P.dir }; } const p = P; P = null; exit(); if (p) p.cutNow(); }
+  /** After lost(), where the program has to begin itself again: what was not saved becomes a skin of its own, for this page goes and its work with it. Without a picture of the car, since nothing can draw one. -> { car, skin } or null */
+  async function keep() {
+    if (!stash || !worker || !stash.S.state.dirty) return null;
+    const c2 = doc.createElement('canvas'); c2.width = 1022; c2.height = 575; const g = c2.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#101216'; g.fillRect(0, 0, 1022, 575);
+    const b = await new Promise((r) => c2.toBlob(r, 'image/jpeg', 0.9)); if (!b) throw new Error('no picture for the skin could be made'); const preview = new Uint8Array(await b.arrayBuffer());
+    const r = await run('save', [{ car: stash.dir, from: stash.S.from, title: `${(name.value.trim() || 'My skin').slice(0, N.name - 5)} kept`, preview }], [preview.buffer]); return { car: stash.car, skin: r.folder };
+  }
 
-  return { enter, leave, isOpen: () => open, lost, save, closeAsk: () => question('Save before closing?', 'This skin has changes that are not saved.'), look: () => ({ S, P }) };
+  return { enter, leave, isOpen: () => open, lost, keep, save, closeAsk: () => question('Save before closing?', 'This skin has changes that are not saved.'), look: () => ({ S, P }) };
 }
 
 module.exports = { mountPaintMode, upFor, carried, frameOn, sideOf, COLOURS, N };

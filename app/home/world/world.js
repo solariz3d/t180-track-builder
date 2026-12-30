@@ -223,14 +223,14 @@ class T180World extends HTMLElement {
     this.dispatchEvent(new CustomEvent('world-lost', { detail: line }));
     this._fail(new Error('the graphics device was lost'));   // (whoever still waits for it to open; one that stands is ready long since)
   }
-  stood() { return this._from || (this._where ? this._where() : null); }   // where he is, for the world that comes after this one (one lost while it opened hands on what it was given); null before he could be anywhere
+  stood() { const at = this._from || (this._where ? this._where() : null), song = this._music ? this._music.place() : this._song; return song ? { ...at, song } : at; }   // where he is, for the world that comes after this one (one lost while it opened hands on what it was given); null before he could be anywhere
 
   connect({ home, invoke, active = null, world = 'og', stood = null } = {}) {
     if (this._connected) throw new Error('WORLD_CONNECT: connect once');
     if (!home || typeof home.subscribe !== 'function' || typeof invoke !== 'function') throw new Error('WORLD_CONNECT: needs { home, invoke }');
     if (!Object.prototype.hasOwnProperty.call(WORLDS, world)) throw new Error(`WORLD_CONNECT: no world '${world}'`);
     this._world = WORLDS[world];
-    this._from = stood; this._t0 = performance.now();
+    this._from = stood; this._song = stood && stood.song || null; this._t0 = performance.now();
     this._connected = true; this.home = home; this.invoke = invoke;
     this.isActive = typeof active === 'function' ? active : () => document.body.dataset.tab === 'drive';
     this._start().catch((e) => this._failed(e));
@@ -884,7 +884,7 @@ class T180World extends HTMLElement {
       let loud = home.state.sound; this._cleanup.push(() => hand.dispose(), home.subscribe((st) => { if (st.sound !== loud) hand.volume(loud = st.sound); })); }
     // a car's body leaned by its engine (rock.js); W.rock.body(slot) is the group whatever rides on that body is hung on. A world that dresses the cars its own way keeps them whole
     if (hand && !theme.wear) { rock = W.rock = createRock({ THREE, slots, heard: (i) => hand.heard(i), reduced: () => this.reduce.matches }); this._cleanup.push(() => rock.dispose()); }
-    if (theme.feet && home.song) { music = this._music = makeMusic({ N, song: home.song, volume: () => home.state.music, ended: () => home.nextTune(), failed: home.tuneFailed, say: () => sayWalk(),
+    if (theme.feet && home.song) { music = this._music = makeMusic({ N, song: home.song, from: this._song, volume: () => home.state.music, ended: () => home.nextTune(), failed: home.tuneFailed, say: () => sayWalk(),
         press: (what) => ({ play: home.playTunes, stop: home.stopTunes, next: home.nextTune })[what](), state: () => { const t = home.state.tunes, s = home.song(); return { on: t.on, folder: t.folder || t.status === 'unread', name: s && s.name.replace(/\.[^.]+$/, '') }; } });
       let loud = home.state.music, tunes = home.state.tunes; this._cleanup.push(() => music.dispose(), home.subscribe((st) => { if (st.music !== loud) music.volume(loud = st.music); if (st.tunes !== tunes) { tunes = st.tunes; music.tell(); } }));
       music.here(this._shown && !document.hidden); }

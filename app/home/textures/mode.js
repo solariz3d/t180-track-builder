@@ -10,7 +10,7 @@
 // WHAT IT OPENS ON: the texture saved or opened last; else the one text kept from before textures were files, made a file now (app/texmaker/files.js keepOld: the text itself is
 // not touched); else a new asphalt in its layers. A texture that cannot be read is said, and nothing is written over it.
 //
-//   mountTexturesMode({ doc, layer, slab, setMode, loadCjs, nav, closer, store, bar, invoke }) -> { enter(), leave(), isOpen(), closeAsk(), save(), dirty() }
+//   mountTexturesMode({ doc, layer, slab, setMode, loadCjs, nav, closer, store, bar, invoke }) -> { enter(), leave(), isOpen(), closeAsk(), save(), dirty(), keep() }
 //     store: the page's storage (what was open last, how it was looked at)     invoke: the app's commands (src-tauri/src/textures.rs)     bar: the hub's top bar
 (function () {
 'use strict';
@@ -85,6 +85,12 @@ function mountTexturesMode({ doc, layer, slab, setMode, loadCjs, nav, closer, st
     /** the window's X: asked only while the mode holds unsaved work; null otherwise, so the X closes as before */
     closeAsk: () => (open ? ask('Save before closing?', 'This texture has changes that are not saved.') : null),
     save: () => (open ? save() : true),
+    /** The program has to begin itself again: what is not saved is kept as a texture of its own, and the mode opens on it the next time. -> its name, or null */
+    async keep() {
+      if (!open || !dirty()) return null;
+      const M = await loadCjs('app/texmaker/index.js'), names = (await M.createStore(invoke).list()).map((t) => t.name); session.ed.joined();
+      const n = await session.save(M.freeName(`${session.title} kept`, names)); try { if (store) store.setItem(LAST_KEY, n); } catch (e) { log(`textures: ${n} is kept, but not remembered as the last: ${words(e)}`); } return n;
+    },
   };
 }
 
