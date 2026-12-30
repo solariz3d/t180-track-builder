@@ -388,7 +388,7 @@ home.subscribe((st) => { if (st.world !== worldId) switchWorld(); });
 // THE DRIVE MODE (L318 C, drive/layer.js): the mode's panels over the world slot in the Drive page. It draws the choice, the session, the conditions, the
 // stats, the last result and the states that stop DRIVE, presses DRIVE (and Ctrl+G on Drive) and watches the result; the FX stay this page's, handed in
 const driveMode = T180DriveLayer.mount($('.page[data-tab="drive"]'), { home, invoke, store, cmQuickDrive: window.T180HubSettings && window.T180HubSettings.cmQuickDrive,
-  world: worldSlot, fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' && !painting() });
+  world: worldSlot, fx: { on: fxOn, lights, launchOut, lightsOff: () => $('#lights').classList.remove('on'), sweep }, active: () => tab === 'drive' && !painting(), ask: async (q) => (await loadApp('app/askdialog.js')).askChoice(document, q) });
 // THE LOADING SCREEN (L329, loading/loading.js): over the stage while the race is out with Content Manager. With the FX, DRIVE's wipe opens it (launchOut);
 // without them it opens as the launch starts waiting. It goes when the race ends (the launch stops waiting), and the world draws nothing under it
 try {

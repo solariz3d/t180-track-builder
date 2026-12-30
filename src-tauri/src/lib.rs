@@ -1019,7 +1019,7 @@ pub fn run() {
             settings::settings_read, settings::settings_write, settings::settings_cm_values, settings::settings_open_cm,
             world::world_car, world::world_read,
             card::card_memory,
-            skin::skin_look, skin::skin_save, skin::skin_kept, skin::skin_layers,
+            skin::skin_look, skin::skin_save, skin::skin_kept, skin::skin_layers, skin::skin_delete,
             designs::designs_list, designs::design_read, designs::design_save, designs::design_remove,
             content::content_list, content::content_car, content::content_track, content::content_picture,
             music::music_folder, music::music_pick,

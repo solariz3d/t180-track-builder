@@ -649,7 +649,7 @@ class T180World extends HTMLElement {
       if (viewLine) { const say = view.line(); if (viewLine.textContent !== say) viewLine.textContent = say; }
       const from = (ip && ip.near) || (painter ? PAINT_NEAR : mod.lens.near); if (camera.near !== from) { camera.near = from; camera.updateProjectionMatrix(); }   // a shot far out begins to draw further off (idleshots.js air)
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
-      if (painter) { idle.input(); camera.getWorldDirection(fwd); hubEye.eye.copy(camera.position); hubEye.target.copy(camera.position).addScaledVector(fwd, 10); const p = painter, at = p.frame(dt, hubEye); camera.position.set(...at.eye); camera.lookAt(...at.target); if (camera.fov !== mod.lens.fov) { camera.fov = mod.lens.fov; camera.updateProjectionMatrix(); } p.look(); }
+      if (painter) { idle.input(); camera.getWorldDirection(fwd); hubEye.eye.copy(camera.position); hubEye.target.copy(camera.position).addScaledVector(fwd, 10); const p = painter, at = p.frame(dt, hubEye); camera.position.set(...at.eye); camera.lookAt(...at.target); if (camera.fov !== at.fov) { camera.fov = at.fov; camera.updateProjectionMatrix(); } p.look(); }
       if (hand) hand.stay(!!painter);   // while a car is painted the room for sound is awake: a graphic is heard as it is laid on
       if (hand && (walk.on() || hand.sounding() || painter)) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), painter ? null : walk.sees()); }
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
@@ -769,6 +769,7 @@ class T180World extends HTMLElement {
       if (k < 0) { startTo = null; sayProtos(); if (isAway() && (i < 0 || i === chosen)) go(chosen); }   // (another car of the ring: straight to that one, below)
       else if (!was || was.car !== p.car || !isAway()) this.toProto(k); };
     this._cleanup.push(home.subscribe((st) => {   // (a rescan that finds other cars leaves the ring as it opened: it is rebuilt when the hub reopens)
+      for (const c of st.cars) for (const now of [c, c.active]) { const i = now ? slotOf(now.id) : -1, v = i >= 0 ? variantIn(i, now.id) : null; if (v && v.id === now.id) v.skins = now.skins.map((s) => s.id); }   // a car the glide passes wears the first skin of its list: never one that was deleted
       const i = st.choice.car ? slotOf(st.choice.car) : -1; followProto(st, i);
       // L361: the chosen slot wears the version picked, worn at once (in its full pictures) whether or not a glide to it starts with it
       const sl = i >= 0 ? slots[i] : null, v = sl ? variantIn(i, st.choice.car) : null;

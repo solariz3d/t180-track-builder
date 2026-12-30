@@ -30,8 +30,8 @@ import { shaded, readyShade } from './stickershade.js';   // the shadow of one t
 
 const STEEP = 0.12, FULLY = 0.22, NEAR = 0.01;   // src/paint/lay.js's: how far a surface may lean away
 const RAD = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-/** The camera round the car: metres, degrees, milliseconds. */
-export const EYE = Object.freeze({ target: 0.42, dist: 8.9, pitch: 18, turned: 38, far: 11, up: 84, down: 2, glide: 700, back: 600, follow: 40, wheel: 1.12, radPerPx: 0.008, degPerPx: 0.25 });
+/** The camera round the car: metres, degrees, milliseconds. top: over the floor, under the bay's light bars (ringlayout.js buildSlot hangs them at 3.5). fov: wider than the hub's own 30, and so much nearer that the car is as large as through that. */
+export const EYE = Object.freeze({ target: 0.42, dist: 5.9, pitch: 18, turned: 38, far: 7.3, top: 3.2, fov: 44, up: 84, down: 2, glide: 700, back: 600, follow: 40, wheel: 1.12, radPerPx: 0.008, degPerPx: 0.25 });
 
 // ---- the one graph every painted material shares: three knows a shader again by its graph ----
 // THREE WRITES THE SHADER FOR THE KIND OF PICTURE IT FINDS (its filters, its edges): one made on a stand-in of another kind reads the real picture wrongly ever after, and on
@@ -112,20 +112,21 @@ export function createPainting({ renderer, camera, slot: sl, body, stand, pictur
 
   // ---- the camera ----
   const P0 = new THREE.Vector3(), D0 = new THREE.Vector3(), c = sl.sg.position, T = new THREE.Vector3(c.x, stand + EYE.target, c.z);
-  camera.getWorldDirection(D0); P0.copy(camera.position); const from = { eye: P0.clone(), target: P0.clone().addScaledVector(D0, P0.distanceTo(T)), far: P0.distanceTo(T) > 40 };
+  camera.getWorldDirection(D0); P0.copy(camera.position); const from = { eye: P0.clone(), target: P0.clone().addScaledVector(D0, P0.distanceTo(T)), far: P0.distanceTo(T) > 40, fov: camera.fov };
   const bearing = from.far ? sl.sg.rotation.y : Math.atan2(P0.x - T.x, P0.z - T.z), low = body.position;
   // the car turns its nose a little past the eye as it comes in, by the shorter way: its flank and its front are both to be painted from there
   const nose = sl.sg.rotation.y + sl.angle + (sl.size && sl.size.fwd < 0 ? Math.PI : 0), short = (a) => Math.atan2(Math.sin(a), Math.cos(a)), byLeft = short(bearing - EYE.turned * RAD - nose), byRight = short(bearing + EYE.turned * RAD - nose);
-  const E = createEye({ middle: [-low.x, stand + EYE.target - low.y, -low.z], bearing: bearing - sl.sg.rotation.y, pitch: EYE.pitch, dist: EYE.dist, angle: sl.angle, far: EYE.far, up: EYE.up, down: EYE.down, wheel: EYE.wheel }); E.goal.angle += Math.abs(byLeft) < Math.abs(byRight) ? byLeft : byRight; laying.ready.then((s) => { E.sight = s; }, () => {});
-  let since = 0, way = 'in', passed = 0; const V = { eye: [0, 0, 0], right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1], t: 1, w: 1, h: 1 };
+  const E = createEye({ middle: [-low.x, stand + EYE.target - low.y, -low.z], bearing: bearing - sl.sg.rotation.y, pitch: EYE.pitch, dist: EYE.dist, angle: sl.angle, far: EYE.far, up: EYE.up, down: EYE.down, wheel: EYE.wheel, top: EYE.top - low.y }); E.goal.angle += Math.abs(byLeft) < Math.abs(byRight) ? byLeft : byRight; laying.ready.then((s) => { E.sight = s; }, () => {});
+  let since = 0, way = 'in', passed = 0, fov = from.fov; const V = { eye: [0, 0, 0], right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1], t: 1, w: 1, h: 1 };
   const TURN = new THREE.Matrix4(), inWorld = (p, v) => v.set(p[0] + low.x, p[1] + low.y, p[2] + low.z).applyMatrix4(TURN).add(c);
   const now = new THREE.Vector3(), at = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Vector3(), ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
-  function frame(dt, hub) {   // hub: { eye, target } the hub's own camera this frame; -> where the camera is
+  function frame(dt, hub) {   // hub: { eye, target } the hub's own camera this frame; -> where the camera is, and its lens
     const slow = reduced(); TURN.makeRotationY(sl.sg.rotation.y + sl.angle); inWorld(E.eyeOf(E.now), now); now.y = Math.max(stand + 0.05, now.y); inWorld(E.now.at, at);
     since += dt * 1000; passed = dt; const ms = way === 'in' ? EYE.glide : EYE.back, u = slow || from.far ? 1 : clamp(since / ms, 0, 1), e = ease(u);
     if (way === 'in' && u < 1) { now.lerpVectors(from.eye, now, e); at.lerpVectors(from.target, at, e); }
+    fov = way === 'in' ? from.fov + (EYE.fov - from.fov) * e : EYE.fov + (from.fov - EYE.fov) * e;
     if (way === 'out') { now.lerp(hub.eye, e); at.lerp(hub.target, e); if (u >= 1) { way = 'done'; const f = off; off = null; if (f) f(); } }
-    return { eye: now.toArray(), target: at.toArray() };
+    return { eye: now.toArray(), target: at.toArray(), fov };
   }
   /** Before the tables are drawn: the car's angle follows the hand. */
   function turn(dt) { E.step(reduced() ? 1 : 1 - Math.exp(-dt * 1000 / (since < EYE.glide && way === 'in' ? EYE.glide / 4 : EYE.follow))); sl.angle = E.now.angle; }
