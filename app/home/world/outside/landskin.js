@@ -144,9 +144,10 @@ export function makeSkin({ pics }) {
       let r = mix(vec3(0.42, 0.158, 0.085), vec3(0.60, 0.275, 0.155), smoothstep(0.28, 0.72, mix(beds.a.mul(0.7).add(beds.g.mul(0.3)), beds.g.mul(0.55).add(thin.r.mul(0.45)), broken)));
       r = mix(r, vec3(0.70, 0.445, 0.30), smoothstep(0.60, 0.78, thin.g).mul(smoothstep(0.48, 0.74, lost.r)).mul(0.42));
       r = r.mul(ease(w3.c, k3)).mul(ease(w2c, k2c)).mul(ease(w1c, k1.mul(0.7)));
-      // the dark crust old faces wear, run down from the ledges in tongues; and where a slab fell, clean rock
-      const steepK = smoothstep(0.75, 0.35, Ng.y), run = sides(kx, 46, 620).g.mul(0.62).add(sides(ks, 13, 170).b.mul(0.38)).toVar(), crust = smoothstep(0.50, 0.74, run.add(about(lost.g).mul(0.30))).mul(steepK).toVar();
-      r = mix(r, r.mul(vec3(0.40, 0.36, 0.40)), crust.mul(0.72));
+      // the dark crust old faces wear: water brings it over a ledge (at 188, 302, 420 and 549 m, as tools/hub-land.cjs shape cuts them), so it is most right under one and runs down in tongues of uneven length. Most faces are clean.
+      // Nothing in it is finer than some 3 m across: finer, and drawn out so tall, it was hair from rim to foot
+      const steepK = smoothstep(0.75, 0.35, Ng.y), run = sides(kx, 46, 620).g.mul(0.62).add(sides(ks, 21, 170).g.mul(0.38)).toVar(), drop = select(y.lessThan(188), float(188), select(y.lessThan(302), float(302), select(y.lessThan(420), float(420), float(549)))).sub(y).max(0), crust = smoothstep(0.56, 0.76, run.add(0.10).sub(drop.mul(0.0022)).add(about(lost.g).mul(0.30))).mul(steepK).toVar();
+      r = mix(r, r.mul(vec3(0.40, 0.36, 0.40)), crust.mul(0.6));
       r = mix(r, vec3(0.80, 0.72, 0.62).mul(ease(w2c, 0.5)).mul(float(1).sub(crust.mul(0.2))), cover.x.mul(smoothstep(0.25, 0.6, run.add(0.18))).mul(0.86));   // the line the water left, broken where it ran
       rock.assign(r); relief.assign(w1d.mul(k1.mul(0.8)).add(w2d.mul(k2c.mul(1.2))).add(w3.d.mul(k3.mul(1.1))));
       // under a ledge and down a crack no sky gets in

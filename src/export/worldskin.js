@@ -222,8 +222,8 @@ function skinAt({ x, y: Y, z, n: N, cover = [0, 0], dot = DOT }) {
     rock = mix3([0.42, 0.158, 0.085], [0.60, 0.275, 0.155], smoothstep(0.28, 0.72, lerp(bed(3) * 0.7 + bed(1) * 0.3, bed(1) * 0.55 + thin(0) * 0.45, broken)));
     rock = mix3(rock, [0.70, 0.445, 0.30], smoothstep(0.60, 0.78, thin(1)) * smoothstep(0.48, 0.74, lost(0)) * 0.42);
     rock = eased(eased(rock, wall(163, 0.29), K3), w2, k2c);
-    const run = sides(1, 46, 620) * 0.62 + sides(2, 13, 170) * 0.38, crust = smoothstep(0.50, 0.74, run + about(lost(1)) * 0.30) * smoothstep(0.75, 0.35, ny);
-    rock = mix3(rock, [rock[0] * 0.40, rock[1] * 0.36, rock[2] * 0.40], crust * 0.72);
+    const run = sides(1, 46, 620) * 0.62 + sides(1, 21, 170) * 0.38, drop = Math.max(0, (y < 188 ? 188 : y < 302 ? 302 : y < 420 ? 420 : 549) - y), crust = smoothstep(0.56, 0.76, run + 0.10 - drop * 0.0022 + about(lost(1)) * 0.30) * smoothstep(0.75, 0.35, ny);
+    rock = mix3(rock, [rock[0] * 0.40, rock[1] * 0.36, rock[2] * 0.40], crust * 0.6);
     // what the relief does to the sky's light: none gets in under a ledge or down a crack, and what leans up sees more of it. LEDGE of it, for close by the game lays relief of its own
     const up = (m, off) => { const l = Math.log2(1024 * dot / m), v = -y / m + off, one_ = (c, u, w) => read(SLOPES, c, u, w, l), X = kx > 0 ? [0, one_(1, z / m + off, v), one_(0, z / m + off, v)] : [0, 0, 0], Z = kx < 1 ? [one_(0, x / m + off + 0.37, v + 0.37), one_(1, x / m + off + 0.37, v + 0.37), 0] : X; return mix3(Z, X, kx); };
     const r2 = up(31, 0.57), r3 = up(163, 0.29), lean = [nx, ny, nz_].map((v, c) => v + r2[c] * k2c * 1.2 + r3[c] * K3 * 1.1), leans = lean[1] / Math.hypot(...lean), under = lerp(smoothstep(0.35, 1, (w2[0] + w2[1] + w2[2]) * 0.33) * 0.5 + 0.5, 1, Math.max(loose, 1 - k2c));
