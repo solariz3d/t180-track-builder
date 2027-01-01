@@ -93,8 +93,8 @@ export function parseLand(buf, mouths = []) {
     for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) {
       const x = t.x0 + i * step, z = t.z0 + j * step, y = h[k];
       const gx = i > 0 && i < TILE_N ? h[k + 1] - h[k - 1] : at(x + step, z) - at(x - step, z), gz = j > 0 && j < TILE_N ? h[k + V] - h[k - V] : at(x, z + step) - at(x, z - step), l = 127 / Math.hypot(gx, 2 * step, gz), flat = Math.hypot(gx, gz);
-      // a wall's points lie a metre or so before and behind its face, and each then looked its own way: the light drew bars down it, one to a column of points. How steep it is stays the point's own, which way it looks is the rock's round it
-      let nx = -gx, nz = -gz; if (far > 1 && flat > STEEP_M * step) { let a = 0, b = 0; for (const d of [-mid, 0, mid]) { a -= hAt(i + far, j + d) - hAt(i - far, j + d); b -= hAt(i + d, j + far) - hAt(i + d, j - far); } const w = Math.hypot(a, b); if (w > 0 && a * nx + b * nz > 0) { nx = a / w * flat; nz = b / w * flat; } }
+      // a wall's points lie a metre or so before and behind its face, and each then looked its own way: the light drew bars down it, one to a column of points. How steep it is stays the point's own, which way it looks is the rock's round it, but for the side of a slot, 60 degrees off or more
+      let nx = -gx, nz = -gz; if (far > 1 && flat > STEEP_M * step) { let a = 0, b = 0; for (const d of [-mid, 0, mid]) { a -= hAt(i + far, j + d) - hAt(i - far, j + d); b -= hAt(i + d, j + far) - hAt(i + d, j - far); } const w = Math.hypot(a, b); if (a * nx + b * nz > 0.5 * w * flat) { nx = a / w * flat; nz = b / w * flat; } }
       position[3 * k] = i * step; position[3 * k + 1] = y; position[3 * k + 2] = j * step; normal[4 * k] = nx * l; normal[4 * k + 1] = 2 * step * l; normal[4 * k + 2] = nz * l;
       if (t.cover) { cover[4 * k] = t.cover[2 * k]; cover[4 * k + 1] = t.cover[2 * k + 1]; }
     }
