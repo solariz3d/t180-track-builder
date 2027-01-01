@@ -4,14 +4,14 @@
 //     open     how much of the sky a place sees, 0 to 1 (the land's own 20 m grid)
 //     lit      1 in the sun, 0 in the rock's shadow, for the hour
 //     bounce   what the painted colour is multiplied by there, r g b: the light thrown back by lit sand and lit rock, over the light the game itself gives, held under MOST, and with half of its own colour (HUE). The soft dark is NOT in it: the points carry that
-//     dark     the share a point carries (vao.js). far: past the reach of the game's shadows its sunlight is 3 x the share - 1, and nothing else says whether it is in shade. NO HOUR'S SHADE IS WRITTEN THERE: the game's sun is not
+//     dark     the share a point carries (vao.js). far: past the reach of the game's shadows its sunlight is 3 x what the game makes of the share - 1 (vao.js: about the share to the power 2.2), and nothing else says whether it is in shade. NO HOUR'S SHADE IS WRITTEN THERE: the game's sun is not
 //              the hub's, in the weather a player picks it stands on the other side, and a wall painted dark for the one lay dark in the full light of the other and lit up as one drove at it. So a far point is held over FAR_SUN
 'use strict';
 const path = require('node:path'), { pathToFileURL } = require('node:url'), WORLD = path.join(__dirname, '../../../app/home/world'), DAY = require('../../../app/home/world/themes/daylight.js');
 const GROUND = [0.45, 0.25, 0.145], ROCK = [0.175, 0.108, 0.08], SPILL = 0.26;   // outside/sky.js airNodes: a test holds them to it
 // MOST: it is one hour's light in a picture that every hour's sun falls on. What lies in shade at noon gets the most of it, and the low sun stands square on just that: at 2.2 those cliffs burned out at sunset
 // HUE: scaled down as a colour it was near white, and rock in shade had half the red against blue it has in the hub. Its colour alone does not burn anything out, but in the sun it reddens too, where the rock is right: so half (as a power)
-const FAR_SUN = 0.68, MOST = 1.3, HUE = 0.5;
+const FAR_SUN = 0.84, MOST = 1.3, HUE = 0.5;
 const clamp01 = (v) => Math.min(1, Math.max(0, v)), step = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const NOON = new Date(2026, 11, 21, 12);
 async function openLight(land, { date = NOON } = {}) {
