@@ -4,7 +4,7 @@
 // it lies outside the picture, or the picture itself is another one (a cut of the idle cameras). He turns, and it has always been there.
 //
 //   const arrive = createArrivals({ now })
-//     arrive.wait({ x, y, z, r, near, show })   a ball round what is ready, m; near: the distance from which its close version is drawn; show() is called once, when it may be seen from the next picture on
+//     arrive.wait({ x, y, z, r, near, show })   a ball round what is ready, m; near: the distance from which its close version is drawn; show(how) is called once, when it may be seen from the next picture on; how: why now, in tell.js's words
 //     arrive.look(camera)                       once a frame, before the scene is drawn: { matrixWorld, matrixWorldInverse, projectionMatrix }, three's own
 //     arrive.all()                              shows whatever still waits
 //     arrive.waiting()                          how many
@@ -26,13 +26,13 @@ export function outside({ x, y, z, r }, w, p) {
 
 export function createArrivals({ now = () => performance.now() } = {}) {
   let line = []; const was = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, had: false };
-  const go = (q) => { line = line.filter((o) => o !== q); q.show(); };
-  return { wait: (q) => { line.push({ ...q, from: now(), at: null }); }, waiting: () => line.length, all: () => { for (const q of [...line]) go(q); },
+  const go = (q, how) => { line = line.filter((o) => o !== q); q.show(how); };
+  return { wait: (q) => { line.push({ ...q, from: now(), at: null }); }, waiting: () => line.length, all: () => { for (const q of [...line]) go(q, 'asked'); },
     look({ matrixWorld: { elements: m }, matrixWorldInverse: { elements: w }, projectionMatrix: { elements: p } }) {
       const x = m[12], y = m[13], z = m[14], dx = -m[8], dy = -m[9], dz = -m[10], went = Math.hypot(x - was.x, y - was.y, z - was.z), same = dx * was.dx + dy * was.dy + dz * was.dz, had = was.had;
       Object.assign(was, { x, y, z, dx, dy, dz, had: true }); if (!line.length) return;
-      if (had && (went > CUT.m || same < CUT.turn)) { for (const q of [...line]) go(q); return; }
+      if (had && (went > CUT.m || same < CUT.turn)) { for (const q of [...line]) go(q, 'cut'); return; }
       const t = now();
       for (const q of line) { if (!q.at) q.at = [x, y, z]; const d = Math.hypot(q.x - x, q.y - y, q.z - z), on = Math.hypot(x - q.at[0], y - q.at[1], z - q.at[2]) > ROAM;
-        if (outside(q, w, p) || (d < q.r && had && same < TURNS) || d < (q.near || 0) || t - q.from > REST || (on && t - q.from > AWAY)) { go(q); return; } } } };
+        const how = outside(q, w, p) ? 'unseen' : (d < q.r && had && same < TURNS) ? 'turning' : d < (q.near || 0) ? 'close' : t - q.from > REST ? 'rested' : on && t - q.from > AWAY ? 'passing' : null; if (how) { go(q, how); return; } } } };
 }

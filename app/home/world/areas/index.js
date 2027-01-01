@@ -102,8 +102,9 @@ export function pickSide(dist, swap, was) { return dist < (was === 'near' ? swap
 //   close(name)      is its close version to be ready, though the eye is not near it yet (need.js createByView); left out, only the eye asks
 //   byHub()          do all eyes stay by the hub (byhub.js)? Asked as each place is made: then it is made without what only a nearer eye would see. whole(): somebody goes out into the land after all, and
 //                    every place made so is made again, whole; the one that stands is there until the new one is
+//   told(row)        once for each place, as it is shown: { name, begun, ready, shown, how }, s since the page opened (tell.js)
 //   onArea(rec)      awaited when an area is ready, just before it is shown: the desert clears its plants from under it
-export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES, arrive = null, next = null, wanted = null, onRest = null, close = null, byHub = () => false }) {
+export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODULES, kit = null, plan = { ...AREAS, ...BESIDE }, onArea = null, moves = MOVES, arrive = null, next = null, wanted = null, onRest = null, close = null, byHub = () => false, told = null }) {
   const areas = {}, failed = {}, pending = new Set();
   let closed = false;
   const fail = (name, e) => { if (closed) return; failed[name] = String(e && e.message || e); console.error(`the area "${name}" is left out: ${e && e.stack || e}`); };
@@ -116,7 +117,8 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
   // each step runs whole, so each begins in a frame of its own (breathe): the end of one and the start of the next were one long frame.
   // Two halves. make: built, standing where it belongs, its shadows drawn. finish: its shaders built, then shown. Most of the second is waiting, so the next
   // places are made meanwhile (done, below), up to ctx.side() of them waiting, unless ctx.ahead() says that he moves; never sooner, for the kit draws the shadows of all it knows and a place half made does not stand yet
-  const make = async (name) => { if (ctx.making) ctx.making(name);   // (for the record of long frames: whose work fell in one)
+  const clock = () => performance.now() / 1000;
+  const make = async (name) => { const begun = clock(); if (ctx.making) ctx.making(name);   // (for the record of long frames: whose work fell in one)
     const place = plan[name]; if (!place) throw new Error(`no such place in the plan`);
     const mod = await modules[name](); await ctx.breathe(); if (closed) return;
     if (typeof mod.build !== 'function') throw new Error('its index.js exports no build()');
@@ -124,7 +126,7 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     if (!r || !r.group || !r.group.isObject3D) throw new Error('build() returned no group');
     const shut = () => { if (closed && r.dispose) r.dispose(); return closed; };   // asked after every wait: the hub was closed meanwhile, and the area is freed
     await ctx.breathe(); if (shut()) return;
-    const rec = { name, place, r, side: null, near: null, asked: false, swap: r.swap || place.swap, few, only: false, shades };
+    const rec = { name, place, r, side: null, near: null, asked: false, swap: r.swap || place.swap, few, only: false, shades, begun };
     const g = r.group; g.name = g.name || `area-${name}`; g.position.set(place.x, place.y, place.z); g.rotation.set(0, yawOf(place), 0); g.updateMatrixWorld(true);
     if (few) { rec.only = !!rec.swap && !closeFor(middleOf(rec), rec.swap);   // its close version is never shown
       // out of the group, so that no shader of it is made, but it knows its place: its shadow is thrown by it
@@ -143,11 +145,11 @@ export function loadAreas({ ctx, parent, compile, order = ORDER, modules = MODUL
     await ctx.breathe(); if (shut()) return;
     if (onArea) { await onArea(rec); if (shut()) return; await ctx.breathe(); if (shut()) return; }
     if (r.setSun) { r.setSun(ctx.sun()); await ctx.breathe(); if (shut()) return; }   // last, so that the clock hardly moves between this and its place in the list setSun goes by
-    const seen = () => { if (r.shown) r.shown(); };   // (the solar tower's: the plain one goes as it comes)
+    const standsFrom = clock(), seen = (how = 'at once') => { if (r.shown) r.shown(); if (told) told({ name, begun: rec.begun, ready: standsFrom, shown: clock(), how }); };   // (the solar tower's: the plain one goes as it comes)
     // (hidden itself and not put into a group of its own: what the land hides is looked up by a piece's names all the way up, ../outside/seen.js)
     if (r.built) r.built();
     const old = areas[name];   // the same place, made for eyes by the hub: it goes in the moment this one is there
-    parent.add(g); if (arrive && !old) { rec.hidden = true; g.visible = false; rec.show = () => { if (!rec.hidden) return; rec.hidden = false; if (closed) return; g.visible = true; seen(); }; arrive.wait({ ...ballOf(rec, ctx.THREE), near: rec.swap || 0, show: rec.show }); } else seen();
+    parent.add(g); if (arrive && !old) { rec.hidden = true; g.visible = false; rec.show = (how = 'asked') => { if (!rec.hidden) return; rec.hidden = false; if (closed) return; g.visible = true; seen(how); }; arrive.wait({ ...ballOf(rec, ctx.THREE), near: rec.swap || 0, show: rec.show }); } else seen();
     areas[name] = rec; if (old) { old.r.group.removeFromParent(); if (old.r.dispose) try { old.r.dispose(); } catch (e) { console.error(`the area "${name}" was not freed: ${e && e.stack || e}`); } retire(old.shades); }
     if (rec.few && !byHub()) left.push(name);   // (somebody went out while it was made)
     if (ctx.others) ctx.others[name] = r; settle(rec, g);
