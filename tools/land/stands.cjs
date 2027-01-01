@@ -12,9 +12,10 @@
 // WHAT IT CANNOT KNOW: a place's own things are not known one by one. Every gentle piece of its ground is looked at, and the steep rock only where the place is built into it (ROCK). And it
 // compares: what hung before hangs on unseen.
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), at = '../../app/home/world/';
-const NET = require(at + 'outside/network.js'), P = require(at + 'areas/plan.js'), LINKS = require(at + 'areas/links.js'), WAY = require(at + 'areas/rim_bridges/way.js'), TAR = require('./clear.cjs');
+const NET = require(at + 'outside/network.js'), P = require(at + 'areas/plan.js'), LINKS = require(at + 'areas/links.js'), WAY = require(at + 'areas/rim_bridges/way.js'), HID = require(at + 'outside/hidden_line.js'), TAR = require('./clear.cjs');
 const SHOULDER = 2, BRIDGED = 3, STEEP = 0.7, GAP = 15;   // m past the tar's edge, where posts and rails stand; m of air under a road that something else already carries; the slope nothing is set down on; m between two places of one stretch
-const NONE = ['lines', 'circuit'];   // rows of the plan that are no piece of ground: their things are looked at as pylons and as the lap
+const NONE = ['lines', 'circuit', 'hidden'];   // rows of the plan that are no piece of ground: their things are looked at as pylons, as the lap, and by `hidden`
+const BY = 18, END = { pool: 13, shed: 30, dish: 24 };   // the hidden canyon: m past a road's edge where its fences, pegs and machines stand, and how far each end reaches (areas/hidden_canyon)
 const ROCK = ['cave', 'cliffs', 'dam', 'rim_notch', 'rim_gap', 'loop_bridge', 'circuit_bridge', 'circuit_needle', 'lookout', 'listening', 'north_arch'];   // places built into the rock or standing on its edge
 
 // the tar of one kind as clear.cjs has it, and a shoulder each side: its points come in rows across the way
@@ -37,12 +38,20 @@ function grounds() {
       for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const u = (2 * i / n - 1) * w, v = (2 * j / m - 1) * d; if (f.r && Math.hypot(u, v) > f.r) continue; const [x, z] = P.toWorld(A, (f.cx || 0) + u, (f.cz || 0) + v); out.push({ way: name, x, z, y: null, rock: ROCK.includes(name) }); } } }
   return out;
 }
+// the hidden canyon is a circle of bare rock with a few things in it: its staked lots, its three ends, and what stands beside its roads
+function hidden() {
+  const out = [], put = (way, x, z) => out.push({ way: `hidden, ${way}`, x, z, y: null }), disc = (way, c, r) => { for (let u = -r; u <= r; u += 3) for (let v = -r; v <= r; v += 3) if (Math.hypot(u, v) <= r) put(way, c.x + u, c.z + v); };
+  for (const q of HID.LOTS) disc(`lot ${q.n}`, q, Math.hypot(q.w, q.d) / 2); for (const [n, q] of Object.entries(HID.ENDS)) { if (!END[n]) throw new Error(`stands: how far does the hidden canyon's ${n} reach?`); disc(`the ${n}`, q, END[n]); }
+  for (const r of HID.HIDDEN) for (let i = 0; i + 1 < r.p.length; i++) { const a = r.p[i], b = r.p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 5)); if (!l) continue;
+    for (let k = 0; k <= n; k++) for (const side of [-1, 1]) for (let o = r.w / 2 + 3; o <= r.w / 2 + BY; o += 3) put(`beside ${r.name}`, a[0] + (b[0] - a[0]) * k / n - (b[1] - a[1]) / l * o * side, a[1] + (b[1] - a[1]) * k / n + (b[0] - a[0]) / l * o * side); }
+  return out;
+}
 const line = (way, p) => { const out = []; let s = 0; for (let i = 0; i + 1 < p.length; i++) { const [a, b] = [p[i], p[i + 1]], x = (q) => q[0], z = (q) => q[q.length - 1], l = Math.hypot(x(b) - x(a), z(b) - z(a)), n = Math.max(1, Math.ceil(l / 5)); for (let k = 0; k <= n; k++) out.push({ way, metre: s + l * k / n, x: x(a) + (x(b) - x(a)) * k / n, z: z(a) + (z(b) - z(a)) * k / n, y: null }); s += l; } return out; };
 
 const KINDS = [
   ...TAR.KINDS.map((k) => ({ what: k.what, room: 0.3, places: () => withShoulders(k.places()) })),
   { what: 'bridge foot', room: 0.3, places: feet },
-  { what: 'place', room: 0.5, places: grounds },
+  { what: 'place', room: 0.5, places: () => [...grounds(), ...hidden()] },
   { what: 'pylon', room: 1, places: () => LINKS.LINES.flatMap((L) => LINKS.pylons(L, { at: () => 0 }).flatMap((q, i) => [[0, 0], [5, 5], [5, -5], [-5, 5], [-5, -5]].map(([u, v]) => ({ way: `${L.name}, number ${i + 1}`, x: q.x + u, z: q.z + v, y: null })))) },
   { what: 'water', room: 0.5, places: () => [...line('the pipe', LINKS.PIPE.p), ...['head', 'rock', 'slot', 'rib', 'p'].flatMap((k) => line(`the aqueduct, ${k}`, LINKS.AQUEDUCT[k]))] },
 ];
