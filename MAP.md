@@ -314,6 +314,7 @@ file in both places.
   - `tools/land/drift.cjs`: the ground of the drift track: beds, hills of earth, cuts, the level places; `EDGES`, where a finer grid may be wanted.
   - `tools/land/offtracks.cjs`: how much rock made for a high road may stand over the land by the drift track and the race circuit: none on the bowl's floor and the foot of its wall, over that only what the road itself stands on (`app/test/hub-land-offtracks.test.js`).
   - `tools/land/clear.cjs`: is any tar under the ground? Asked of a finished land: the drift track, the race circuit, every road, flat and yard, each by its own file's heights (`app/test/hub-land-clear.test.js`).
+  - `tools/land/stands.cjs`: does anything hang? Two lands beside each other, before and after a change: every road, bridge foot, place, pylon and pipe whose ground went from under it or came up over it, with the place and the metres; `node tools/land/stands.cjs <commit or folder>` (`app/test/hub-land-stands.test.js`).
   - `app/home/world/areas/drift_hall/shape.js`: the shape of the Hall and the Spire, and the light each point of them has; the Hall as one solid in the sweep's own measures. Pure.
   - `app/home/world/areas/drift_hall/shape_worker.js`: works them out beside the page.
   - `app/home/world/areas/drift_hall/index.js`: draws them near and far, their sun shadow, the shade and the lamps' light on the floor and the road, the lamps.
