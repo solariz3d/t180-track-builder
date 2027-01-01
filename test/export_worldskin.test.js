@@ -98,12 +98,16 @@ test('a dot that shows no land takes the nearest painted one', () => {
 });
 test('light thrown back never runs into white: a bright bed stays brighter than the next, and the materials give back what the picture is dimmed by', () => {
   const list = Array.from({ length: 64 }, (_, i) => ({ ...WALL, y: 20 + 2 * i })), tint = [2.2, 2, 1.8], pic = (lit) => K.bake({ width: 8, height: 8, at: (u, v) => list[Math.floor(v * 8) * 8 + Math.floor(u * 8)], gain: K.GAIN, lit }).base.rgba, warm = pic(() => tint), cold = pic(() => [1, 1, 1]);
-  let most = 0; const reds = new Set(); for (let i = 0; i < 64; i++) { most = Math.max(most, warm[4 * i]); reds.add(warm[4 * i]); for (let c = 0; c < 3; c++) near(toLinearX(warm[4 * i + c] / 255 * K.GAIN) / toLinearX(cold[4 * i + c] / 255 * K.GAIN), tint[c], 0.06, 'the light laid in'); }
+  let most = 0; const reds = new Set(); for (let i = 0; i < 64; i++) { most = Math.max(most, warm[4 * i]); reds.add(warm[4 * i]); for (let c = 0; c < 3; c++) { const [a, b] = [warm[4 * i + c], cold[4 * i + c]], round = tint[c] * 1.25 * (1 / (a + 14) + 1 / (b + 14)); near(toLinearX(a / 255 * K.GAIN) / toLinearX(b / 255 * K.GAIN), tint[c], round, 'the light laid in, to the rounding of two bytes'); } }
   assert.ok(most < 255); assert.ok(reds.size > 8, `${reds.size} reds`);
   const [a, b] = [1, K.GAIN].map((gain) => K.materials({ name: 'x', baseTexture: 'b', maskTexture: 'm', gain })), num = (m, k) => m.props.find((p) => p.name === k).value[0]; for (const kind of ['floor', 'wall', 'far']) for (const k of ['ksAmbient', 'ksDiffuse']) near(num(b[kind], k) / num(a[kind], k), K.GAIN, 1e-12, kind);
 });
 test('under a ledge of the scan it is darker, on flat sand never', () => {
   const shades = Array.from({ length: 200 }, (_, i) => K.skinAt({ ...WALL, y: 20 + i * 0.7, dot: 0.5 }).shade); assert.ok(Math.max(...shades) - Math.min(...shades) > 0.3); assert.ok(shades.every((v) => v > 0.2 && v < 1.8)); assert.equal(K.skinAt(P0).shade, 1);
+});
+test('where a wall turns a right angle the rock goes on from one side to the other, with no bars pressed into the turn', () => {
+  let most = 0; for (const [X, Z] of [[-5600, -3300], [4200, -900], [-1500, 5200]]) for (const y of [40, 90, 150, 210]) { let was = null; for (let i = 0; i <= 160; i++) { const a = i / 160 * Math.PI / 2, { base } = K.skinAt({ x: X + 5 * Math.sin(a), y, z: Z + 5 * Math.cos(a), n: [Math.sin(a), 0.05, Math.cos(a)], dot: 0.05 }); if (was) most = Math.max(most, ...base.map((v, c) => Math.abs(v - was[c]))); was = base; } }
+  assert.ok(most < 0.12, `the colour jumps by ${most.toFixed(3)} in 5 cm`);   // pressed into bars it was 0.37
 });
 test('v = 0 is the bottom row of the picture', () => { const { mask } = K.bake({ width: 1, height: 2, at: (u, v) => (v < 0.5 ? WALL : P0) }); assert.ok(mask.rgba[4 + 2] > 250); assert.ok(mask.rgba[2] < 5); });
 test('a picture with no land in it, and a place that is not a place, are refused', () => {

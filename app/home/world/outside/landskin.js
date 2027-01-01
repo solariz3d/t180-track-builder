@@ -104,14 +104,16 @@ export function makeSkin({ pics }) {
       return { sand, Ns: normalize(Ng.add(vec3(sl.x, 0, sl.y.negate()))) }; };
     if (level) { place(); const k = sandOf(shared()); return { alb: k.sand, N: k.Ns, ao: float(1), dCam }; }
 
-    // ---- the rock. Its beds wander: they follow the slow tilt the land was cut with, and dip and lift along a face, so no line runs level round the canyon ----
+    // ---- the rock. Its beds lie as the land was cut (tools/hub-land.cjs dip): they lean slowly over kilometres and run level through buttress and recess. Bent by metres over the length of a fold, they hung on the wall like cloth ----
     // A narrow face of a broken cut may look quite another way than the ground round it, whose mean the points carry: its picture, laid from the ground's side, was drawn out along it in bands. Near by, where the two differ much, the face says which side the fine grain (ks) is laid from. The wide pictures (kx) stay as the ground has them, or each face would have a tone of its own
     const cr = cross(dFdx(positionView), dFdy(positionView)), drawn = cameraWorldMatrix.mul(vec4(cr.div(length(cr).max(1e-12)), 0)).xz, dl = length(drawn), odd = smoothstep(0.86, 0.62, abs(drawn.dot(Ng.xz)).div(dl.mul(length(Ng.xz)).max(1e-4))).mul(smoothstep(0.35, 0.6, dl)).mul(smoothstep(700, 400, dCam));
-    const face = Ng.xz.abs(), sided = (v) => smoothstep(0.42, 0.58, v.x.div(v.x.add(v.y).max(1e-3))).toVar(), kx = sided(face), ks = sided(mix(face.div(length(face).max(1e-4)), drawn.abs().div(dl.max(1e-4)), odd)), along = mix(q.x, q.y, kx).toVar();   // which way the face looks, and the metres along it
-    const wob = about(nz(q.div(520)).r).mul(13).add(about(nz(q.div(130).add(0.6)).g).mul(3.2)), y = P.y.sub(sin(P.x.div(1900).add(0.7)).mul(9)).sub(sin(P.z.div(1500).sub(0.4)).mul(7)).add(wob).toVar();
-    const yx = dFdx(y).toVar(), yy = dFdy(y).toVar(), ax = dFdx(along).toVar(), ay = dFdy(along).toVar(), hx = dFdx(P.y).toVar(), hy = dFdy(P.y).toVar();
-    // a place on the drift picture: across it and up it each one of the beds' height (y), the way along the face (a) or the ground's own height (h), over so many metres
-    const bedded = (u, v, off) => { const one = ([s, m], sy, sa, sh) => (s === 'y' ? sy : s === 'a' ? sa : sh).div(m), at = vec2(one(u, y, along, P.y), one(v, y, along, P.y)); return { u: off ? at.add(vec2(...off)) : at, x: vec2(one(u, yx, ax, hx), one(v, yx, ax, hx)), y: vec2(one(u, yy, ay, hy), one(v, yy, ay, hy)) }; };
+    const face = Ng.xz.abs(), sided = (v) => smoothstep(0.42, 0.58, v.x.div(v.x.add(v.y).max(1e-3))).toVar(), kx = sided(face), ks = sided(mix(face.div(length(face).max(1e-4)), drawn.abs().div(dl.max(1e-4)), odd));   // which way the face looks: 1 along x, 0 along z
+    const wob = about(nz(q.div(1040)).r).mul(2), y = P.y.sub(sin(P.x.div(1900).add(0.7)).mul(9)).sub(sin(P.z.div(1500).sub(0.4)).mul(7)).add(wob).toVar();
+    const yx = dFdx(y).toVar(), yy = dFdy(y).toVar(), hx = dFdx(P.y).toVar(), hy = dFdy(P.y).toVar();
+    // a place on the drift picture: across it and up it each one of the beds' height (y), the ground's own height (h) or a way over the ground, over so many metres. Three ways are straight rules of x and z (ROUND), for what is
+    // broad: they go on round a corner as they are. Two are x and z themselves, for what is narrow: read from each side and then mixed (sides). The metres are never mixed: where a wall turns, the mix ran through all that lies between the two, and pressed it into bars
+    const ROUND = { a: [0.8, 0.6], b: [0.6, -0.8], c: [0.77, 0.64], x: [1, 0], z: [0, 1] }, bedded = (u, v, off) => { const one = ([s, m], sy, sq, sh) => (s === 'y' ? sy : s === 'h' ? sh : sq.x.mul(ROUND[s][0]).add(sq.y.mul(ROUND[s][1]))).div(m), at = vec2(one(u, y, q, P.y), one(v, y, q, P.y)); return { u: off ? at.add(vec2(...off)) : at, x: vec2(one(u, yx, qx, hx), one(v, yx, qx, hx)), y: vec2(one(u, yy, qy, hy), one(v, yy, qy, hy)) }; };
+    const sides = (k, m, h) => { const X = vec4(0).toVar(), Z = vec4(0).toVar(); If(k.greaterThan(0), () => { X.assign(nzg(bedded(['z', m], ['h', h]))); }); If(k.lessThan(1), () => { Z.assign(nzg(bedded(['x', m], ['h', h], [0.37, 0]))); }); return mix(Z, X, k); };
     // the scan on a face at three sizes: a hand's breadth, a block, a whole bed. Laid from the side the face looks to, and read from that side alone where the
     // face looks squarely one way. want: its colour (c), its slopes (s)
     const wall = (size, off, want) => { const kx_ = size < 20 ? ks : kx, X = { u: vec2(q.y, y.negate()).div(size).add(off), x: vec2(qx.y, yx.negate()).div(size), y: vec2(qy.y, yy.negate()).div(size) }, Z = { u: vec2(q.x, y.negate()).div(size).add(off).add(0.37), x: vec2(qx.x, yx.negate()).div(size), y: vec2(qy.x, yy.negate()).div(size) };
@@ -135,15 +137,15 @@ export function makeSkin({ pics }) {
     const rock = vec3(0).toVar(), relief = vec3(0).toVar(), dark = float(1).toVar();
     If(loose.lessThan(1), () => { const k1 = smoothstep(130, 30, dCam).toVar(), k3 = smoothstep(120, 700, dCam).mul(0.55).add(0.45), w1c = vec3(1).toVar(), w1d = vec3(0).toVar(), w2d = vec3(0).toVar();
       If(k1.greaterThan(0), () => { const w = wall(6.1, 0.13, { c: true, s: true }); w1c.assign(w.c); w1d.assign(w.d); });
-      const w3 = wall(163, 0.29, { c: true, s: true }), beds = nzg(bedded(['y', 88], ['a', 2300])).toVar(), thin = nzg(bedded(['y', 19], ['a', 640], [0.4, 0])).toVar(), lost = nzg(bedded(['a', 410], ['y', 230])).toVar();
-      // thick beds stand in broad smooth faces, thin ones are broken into blocks: a cliff has both, one over the other
-      const broken = smoothstep(0.40, 0.62, beds.b.mul(0.75).add(lost.b.mul(0.25))), k2c = k2.mul(broken.mul(0.55).add(0.40)).toVar();
+      const w3 = wall(163, 0.29, { c: true, s: true }), beds = nzg(bedded(['y', 88], ['a', 3600])).toVar(), thin = nzg(bedded(['y', 19], ['b', 900], [0.4, 0])).toVar(), lost = nzg(bedded(['c', 410], ['y', 230])).toVar();
+      // thick beds stand in broad smooth faces, of one tone for tens of metres; thin ones are broken into blocks and striped: a cliff has both, one over the other
+      const broken = smoothstep(0.40, 0.62, beds.r.mul(0.75).add(lost.b.mul(0.25))).toVar(), k2c = k2.mul(broken.mul(0.55).add(0.40)).toVar();
       If(k2c.greaterThan(0), () => { w2d.assign(wall(31, 0.57, { s: true }).d); });
-      let r = mix(vec3(0.42, 0.158, 0.085), vec3(0.60, 0.275, 0.155), smoothstep(0.28, 0.72, beds.g.mul(0.72).add(thin.r.mul(0.28))));
+      let r = mix(vec3(0.42, 0.158, 0.085), vec3(0.60, 0.275, 0.155), smoothstep(0.28, 0.72, mix(beds.a.mul(0.7).add(beds.g.mul(0.3)), beds.g.mul(0.55).add(thin.r.mul(0.45)), broken)));
       r = mix(r, vec3(0.70, 0.445, 0.30), smoothstep(0.60, 0.78, thin.g).mul(smoothstep(0.48, 0.74, lost.r)).mul(0.42));
       r = r.mul(ease(w3.c, k3)).mul(ease(w2c, k2c)).mul(ease(w1c, k1.mul(0.7)));
       // the dark crust old faces wear, run down from the ledges in tongues; and where a slab fell, clean rock
-      const steepK = smoothstep(0.75, 0.35, Ng.y), run = nzg(bedded(['a', 46], ['h', 620])).g.mul(0.62).add(nzg(bedded(['a', 13], ['h', 170])).b.mul(0.38)).toVar(), crust = smoothstep(0.50, 0.74, run.add(about(lost.g).mul(0.16))).mul(steepK).toVar();
+      const steepK = smoothstep(0.75, 0.35, Ng.y), run = sides(kx, 46, 620).g.mul(0.62).add(sides(ks, 13, 170).b.mul(0.38)).toVar(), crust = smoothstep(0.50, 0.74, run.add(about(lost.g).mul(0.30))).mul(steepK).toVar();
       r = mix(r, r.mul(vec3(0.40, 0.36, 0.40)), crust.mul(0.72));
       r = mix(r, vec3(0.80, 0.72, 0.62).mul(ease(w2c, 0.5)).mul(float(1).sub(crust.mul(0.2))), cover.x.mul(smoothstep(0.25, 0.6, run.add(0.18))).mul(0.86));   // the line the water left, broken where it ran
       rock.assign(r); relief.assign(w1d.mul(k1.mul(0.8)).add(w2d.mul(k2c.mul(1.2))).add(w3.d.mul(k3.mul(1.1))));
