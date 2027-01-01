@@ -6,6 +6,9 @@
    unmodified, as published (each file's git blob is the one at that commit):
      Barlow Condensed  github.com/jpt/barlow  dc2940e2e04ef4ec96c07e23e0f02aefbddd343b  fonts/woff2/BarlowCondensed-<weight>.woff2
      IBM Plex Sans     github.com/IBM/plex    ba3013d72a8419a22c758cc51c44e04ac7ea565b  packages/plex-sans/fonts/complete/woff2/IBMPlexSans-<weight>.woff2
+     Michroma          github.com/googlefonts/Michroma-font  5822b9d1a733db7ae4f1a63a65a8b41b2d5b15cf  fonts/webfonts/Michroma-Regular.woff2  (OFL-Michroma.txt)
+   Michroma is the tape look's (app/themes/tape.css), under the name "T-180 Wide", since it is set 90% as large here: its capitals are taller and far wider than the
+   other faces'. It has one weight, said to be all of them, so that no browser thickens it by itself.
    The weights are the ones the pages ask for: 300 Light, 400 Regular, 600 SemiBold, 700 Bold. font-display: swap, so words are never hidden while a
    face loads. app/test/fonts.test.js holds this; app/test/home-drive-page.test.js row 6 sees them load. */
 @font-face { font-family: "Barlow Condensed"; src: url(BarlowCondensed-Light.woff2) format("woff2"); font-weight: 300; font-style: normal; font-display: swap; }
@@ -16,3 +19,4 @@
 @font-face { font-family: "IBM Plex Sans"; src: url(IBMPlexSans-Regular.woff2) format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "IBM Plex Sans"; src: url(IBMPlexSans-SemiBold.woff2) format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
 @font-face { font-family: "IBM Plex Sans"; src: url(IBMPlexSans-Bold.woff2) format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "T-180 Wide"; src: url(Michroma-Regular.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; size-adjust: 90%; }

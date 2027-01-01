@@ -200,6 +200,7 @@ test('the hub wears its own look unless a look is chosen by name: a chosen look 
 });
 test('the hub offers the builder\'s themes: the same names in the same order as the builder\'s Settings ▸ Theme', () => {
   const win = { localStorage: { getItem: () => null }, document: { documentElement: { setAttribute() {}, removeAttribute() {} } } };
+  vm.runInNewContext(read(APP, 'lib/tapename.js'), { window: win });   // AMENDED: what tape is called stands in a file of its own, which the page loads before boot.js
   vm.runInNewContext(read(HOME, 'boot.js'), { window: win });
   const menu = settingsItems({ settings: { get: (k, d) => d, set() {} } }), at = menu.findIndex((it) => it.section === 'Theme');
   const rows = menu.slice(at + 1, at + 1 + menu.slice(at + 1).findIndex((it) => it.section));

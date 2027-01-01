@@ -34,7 +34,7 @@ for (const r of SLIDERS) {
 
 const PAGE = `<!doctype html><html lang="en" data-theme="hub"><head><meta charset="utf-8"><title>zz-headless-test</title>
 <link rel="stylesheet" href="/app/lib/tokens.css"><link rel="stylesheet" href="/app/lib/chrome.css"><link rel="stylesheet" href="/app/home/home.css">
-<link rel="stylesheet" href="/app/home/settings/settings.css"><link rel="stylesheet" href="/app/themes/hub.css"><script src="/app/home/boot.js"></script></head>
+<link rel="stylesheet" href="/app/home/settings/settings.css"><link rel="stylesheet" href="/app/themes/hub.css"><script src="/app/lib/tapename.js"></script><script src="/app/home/boot.js"></script></head>
 <body><div id="hub-settings"></div>
 <script src="/app/home/settings/schema.js"></script><script src="/app/home/settings/controller.js"></script><script src="/app/home/settings/page.js"></script>
 <script>

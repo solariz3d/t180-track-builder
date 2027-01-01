@@ -41,7 +41,9 @@ function fluid(s) {
 const dots = (s) => tile(3, 3, (put) => put(1, 1, true, s));
 // hairlines at the hub's one angle, 12 degrees off upright, leaning right: one a tile (32 px apart); over the tile's 150 rows the line moves 150 * tan 12 = 31.9 px, so it wraps onto the next tile's line
 const hatch = (s) => tile(32, 150, (put) => { for (let y = 0; y < 150; y++) put(((31 - Math.round(y * 32 / 150)) % 32 + 32) % 32, y, true, s); });
+// a graphite weave: squares of 4 px, every other one brushed, its light falling off from row to row
+const weave = (s) => tile(8, 8, (put) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (((y >> 2) + (x >> 2)) % 2 === 0) put(x, y, true, s * (1 - (y % 4) / 7)); });
 
 fs.mkdirSync(OUT, { recursive: true });
-const TILES = { sigil: grain(0.06, 1), skyline: grain(0.05, 2), glass: dither(0.08), aqua: fluid(0.08), aurora: dots(0.10), 'skyline-night': grain(0.05, 2, true), hub: hatch(0.06) };
+const TILES = { sigil: grain(0.06, 1), skyline: grain(0.05, 2), glass: dither(0.08), aqua: fluid(0.08), aurora: dots(0.10), 'skyline-night': grain(0.05, 2, true), hub: hatch(0.06), tape: weave(0.06) };
 for (const [look, buf] of Object.entries(TILES)) { fs.writeFileSync(path.join(OUT, `${look}.png`), buf); console.log(`${look}.png ${buf.length} bytes`); }

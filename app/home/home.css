@@ -24,6 +24,7 @@ body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows:
 .tab { --slab-h: 28px; height: 28px; padding: 0 14px; white-space: nowrap; flex: none; }
 .tab[aria-selected="true"], .mode[aria-pressed="true"] { color: var(--text); background: var(--accent-dim); box-shadow: 0 -1px 0 var(--accent) inset; }
 #status { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; display: flex; gap: 8px; align-items: center; }
+#rescan { height: 28px; padding: 0 16px; flex: none; }   /* a key like the tabs; the window's own buttons begin 16 px after it (the bar's gap and #winctl's margin) */
 
 /* THE SESSION'S CONTROLS, in the Drive mode's panels (drive/layer.js): the session buttons, the field rows' number and level fields, the grid list, DRIVE */
 .modes { display: flex; gap: 4px; flex: none; }

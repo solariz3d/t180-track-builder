@@ -17,12 +17,12 @@
 (function () {
   // a NEW install (nothing saved) opens in SIGIL, the one look the app is designed around; Random is still a choice, and a saved choice (Random included) is kept
   var names = ['aqua', 'skyline', 'glass', 'aurora', 'sigil'], r = Math.random(), theme = 'sigil', root = document.documentElement;
-  try { var saved = JSON.parse(window.localStorage.getItem('t180.settings.theme')); if (saved === 'music' || saved === 'sigil' || saved === 'skyline-night' || saved === 'hub' || names.indexOf(saved) >= 0) theme = saved; } catch (e) { /* unreadable: SIGIL */ }
+  try { var saved = JSON.parse(window.localStorage.getItem('t180.settings.theme')); if (saved === 'music' || saved === 'sigil' || saved === 'skyline-night' || saved === 'hub' || saved === 'tape' || names.indexOf(saved) >= 0) theme = saved; } catch (e) { /* unreadable: SIGIL */ }
   if (names.indexOf(theme) >= 0) r = (names.indexOf(theme) + 0.5) / names.length;
   if (theme === 'skyline-night') r = (names.indexOf('skyline') + 0.25) / names.length;
   var look = names[Math.floor(r * names.length)];
   if (look === 'skyline' && theme !== 'skyline' && r * names.length - names.indexOf('skyline') < 0.5) look = 'skyline-night';
-  if (theme === 'hub') look = 'hub';   // THE HUB'S LOOK (L315, app/themes/hub.css): chosen by name only; it has no melody, so the random melody pick stands
+  if (theme === 'hub' || theme === 'tape') look = theme;   // THE HUB'S LOOK (L315, app/themes/hub.css): chosen by name only; it has no melody, so the random melody pick stands
   window.__t180MelodyPick = r; window.__t180Theme = theme; window.__t180Look = look;
   if (look === 'sigil') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', look);
 })();</script>
@@ -279,6 +279,7 @@
 <link rel="stylesheet" href="themes/aqua.css">
 <link rel="stylesheet" href="themes/glass.css">
 <link rel="stylesheet" href="themes/hub.css">
+<link rel="stylesheet" href="themes/tape.css">
 </head>
 <body>
 <header data-tauri-drag-region>

@@ -101,7 +101,8 @@ const savedTheme = (text) => ({ localStorage: { getItem: (k) => (k === 't180.set
 // AMENDED:the rule changed by name: seven choices, Skyline Night after Skyline
 test('D394: Settings ▸ Theme has seven choices: music follows the melody, each of the four is its own skin, Skyline Night is its own, sigil is none', () => {
   // AMENDED: the rule changed by name (L315): eight choices, Hub before Sigil
-  assert.deepEqual([...TH.CHOICES], ['music', 'aqua', 'skyline', 'skyline-night', 'glass', 'aurora', 'hub', 'sigil']);
+  // AMENDED: the rule changed by name: nine choices, tape after Hub
+  assert.deepEqual([...TH.CHOICES], ['music', 'aqua', 'skyline', 'skyline-night', 'glass', 'aurora', 'hub', 'tape', 'sigil']);
   assert.deepEqual([...TH.CHOICES], [...SETTINGS.CHOICES.theme], 'the setting takes the same seven names');
   for (const m of SOUND.MELODY_NAMES) {
     assert.equal(TH.skinFor('music', m), m, `music: the melody's skin (${m})`);
@@ -144,7 +145,7 @@ test('D394: the head reads the saved theme: a fixed theme sets its own skin AND 
 test('D405: Skyline Night is a sixth look on Skyline\'s melody: its own skin, chosen by name or by the random pick, kept by the boot', () => {
   // AMENDED:the skins' looks are THEMES' (SIGIL's melody is the fifth, and SIGIL is no skin)
   // AMENDED: the rule changed by name (L315): the looks also hold hub, a look with no melody of its own (TH.OWN)
-  assert.deepEqual([...TH.LOOKS], [...TH.THEMES, 'skyline-night', 'hub'], 'the four skins’ looks, Skyline Night and Hub');
+  assert.deepEqual([...TH.LOOKS], [...TH.THEMES, 'skyline-night', 'hub', 'tape'], 'the four skins’ looks, Skyline Night, Hub and tape');
   assert.equal(TH.melodyOf('skyline-night'), 'skyline'); for (const m of SOUND.MELODY_NAMES) assert.equal(TH.melodyOf(m), m);
   // AMENDED:SIGIL's look names its own melody now
   assert.equal(TH.melodyOf('sigil'), 'sigil');
@@ -264,8 +265,11 @@ test('a skin is styling only: no theme file sets a property that moves or sizes 
   for (const f of files) {
     const css = fs.readFileSync(path.join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), name = f.slice(0, -4);
     assert.ok(TH.LOOKS.includes(name), `${f} is named for a look`);
-    for (const m of css.matchAll(/(?:^|[;{])\s*([a-z-]+)\s*:/g)) assert.ok(!BOX.test(m[1]), `${f} sets ${m[1]}, which can move or size a box`);
-    for (const sel of css.replace(/@[^{]+\{/g, '').matchAll(/(^|\})\s*([^{}@]+)\{/g)) for (const one of sel[2].split(',')) if (!/^\s*(from|to|\d+%)/.test(one)) assert.match(one, new RegExp(`\\[data-theme="${name}"\\]`), `${f}: every rule is scoped to its own skin (${one.trim()})`);
+    // AMENDED: the rule changed by name: tape also sizes and places on the hub's page, so its rules whose every selector stands under body[data-tab] (the hub's body alone
+    // has it) are left out here. In the builder it moves no box, as every skin
+    const styling = name !== 'tape' ? css : css.replace(/([^{}]+)\{[^{}]*\}/g, (rule, sel) => (sel.split(/,(?![^(]*\))/).every((s) => /^\s*\[data-theme="tape"\] body\[data-tab\] /.test(s)) ? '' : rule));
+    for (const m of styling.matchAll(/(?:^|[;{])\s*([a-z-]+)\s*:/g)) assert.ok(!BOX.test(m[1]), `${f} sets ${m[1]}, which can move or size a box`);
+    for (const sel of css.replace(/@[^{]+\{/g, '').matchAll(/(^|\})\s*([^{}@]+)\{/g)) for (const one of sel[2].split(/,(?![^(]*\))/)) if (!/^\s*(from|to|\d+%)/.test(one)) assert.match(one, new RegExp(`\\[data-theme="${name}"\\]`), `${f}: every rule is scoped to its own skin (${one.trim()})`);
     assert.ok(HTML.includes(`<link rel="stylesheet" href="themes/${f}">`), `the page links ${f}`);
   }
   // the rows above can only fail on a file that exists: this one cannot pass by finding none
@@ -290,7 +294,7 @@ test('the canvas layers and overlays name no chrome colour of their own: they re
 
 // THE CHROME REFACTOR: these rows read the CSS as written: index.html's <style> block (SIGIL and every look's shared rules) and the five
 // skins. The computed values in the page are texture-page.test.js rows 13 and 14; the label windows' radius is markwindow.test.js W7.
-const L249_FACTOR = { sigil: 0.5, glass: 0, aurora: 0.75, aqua: 1, skyline: 1, 'skyline-night': 1, hub: 0 };   // AMENDED (L315): hub, square as glass
+const L249_FACTOR = { sigil: 0.5, glass: 0, aurora: 0.75, aqua: 1, skyline: 1, 'skyline-night': 1, hub: 0, tape: 0.9 };   // AMENDED (L315): hub, square as glass; AMENDED: tape, just under 1, so Export is no capsule in it
 /** the CSS sources of the chrome: index.html's style block, then each skin, comments blanked (line numbers kept) */
 function chromeSources() {
   const blank = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
@@ -327,7 +331,7 @@ const blackAlpha = (c) => { const m = /^rgba?\(\s*0\s*,\s*0\s*,\s*0\s*(?:,\s*([\
 
 test('L249 the glow budget is 0: no box-shadow or text-shadow in the chrome is a centred blur (a glow or a halo), and every blurred shadow outside a box is black, blur 12 px or less, alpha 0.12 or less', () => {
   const glows = [], heavy = [];
-  const decl = declarations(/^(box-shadow|text-shadow)$/);
+  const decl = declarations(/^(box-shadow|text-shadow)$/).filter((d) => !d.at.startsWith('themes/tape.css'));   // AMENDED: the rule changed by name: tape is the one look made of light; every other keeps the budget
   for (const d of decl) for (const l of shadowLayers(d.value)) {
     if (l.blur > 0 && l.x === 0 && l.y === 0) glows.push(`${d.at} ${d.sel} ${d.prop}: ${l.text}`);
     else if (d.prop === 'box-shadow' && !l.inset && l.blur > 0) { const a = blackAlpha(l.colour); if (a === null || a > 0.12 || l.blur > 12) heavy.push(`${d.at} ${d.sel}: ${l.text}`); }
@@ -361,7 +365,7 @@ test('L249 one radius scale: SIGIL sets the factor .5 and r1..r4 (2, 4, 8, 12 px
 });
 
 test('L315: Hub is a look of its own with no melody: chosen by name it is worn by the builder\'s head and boot over any melody, the melody stays the random pick, and Random never picks it', () => {
-  assert.deepEqual([...TH.OWN], ['hub']);
+  assert.deepEqual([...TH.OWN], ['hub', 'tape']);   // AMENDED: tape is a look of its own too
   assert.ok(TH.LOOKS.includes('hub') && TH.CHOICES.includes('hub'));
   assert.equal(TH.melodyOf('hub'), null, 'no melody of its own: choosing it leaves the playing one');
   for (const m of SOUND.MELODY_NAMES) assert.equal(TH.skinFor('hub', m), 'hub', `chosen by name, over ${m}`);
