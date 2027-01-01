@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **A check that no road or building is left in the air when the land is moved** (`tools/land/stands.cjs`): it lays the land before a change beside the land after it and names each road, bridge foot, place, pylon and pipe whose ground went, with the metres. Until now only a road under the ground was found.
 - **A hub whose browser has lost the graphics card begins itself again** (`app/home/comeback.js`, `src-tauri/src/store.rs`): dark, in the same place and size, with where one stood, the tab, the car, the song and its place, and the builder, Paint or Textures if one was open. What was not saved there is kept: the builder offers it, Paint and Textures keep it under a name of its own. Until now the window stayed white and the hub had to be opened anew.
 - **A skin made in Paint can be deleted**, in the car's list of skins. It asks first; the skin and what Paint kept of it go to the Recycle Bin. A skin that came with the car, or from anybody else, has no Delete and is never touched.
   Until now one had to find the folder in Assetto Corsa by hand, and its name stayed taken.
@@ -82,6 +83,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The canyon's walls stand like rock** (`tools/land/faces.cjs`, `tools/hub-land.cjs`). Round the outside of the map every wall was one sheet from the top to the sand, like a hung curtain, and inside it many had even ribs from foot to rim. The outer walls now have rubble, cliffs and ledges, their feet where they were;
+  every face is made of flat pieces that meet in corners, each bed broken in other places, and some cliffs run through two beds. The rock under roads, places, pylons and the lake keeps its shape.
+- **The layers in the canyon walls run level, in the hub and in Assetto Corsa** (`app/home/world/outside/landskin.js`, `src/export/worldskin.js`). They rose and fell with every fold of the rock, so a wall looked like hanging cloth.
+  Thick quiet beds now stand between thin broken ones, and the dark streaks are stronger on some walls than on others. Where a wall turns, the picture is no longer pressed into straight bars. A map already written for Assetto Corsa keeps its old walls until it is written again.
 - **The map can keep only what is seen from where one is on the graphics card in Assetto Corsa** (`tools/world-make.cjs --carry <track folder>`, `tools/world-stream.cjs --way script`, `src/export/worldcarry.js`, `src/export/script/carry.lua`; off by itself): 4 to 5 GB where all of it takes 10. A script of the map's own stands the pieces, near and far; lamps, lit windows and water stay in the models, the cliffs keep their near rock out to three times the written distance, and after a jump all is read at once.
   Known: ponds and glass roofs mirror sky where cliffs stand, and in the canyons and from high up it is slower than the whole map.
 - **The desert in Assetto Corsa needs less of the graphics card where you stand.** What is never out of sight, the farms, the solar field, the power lines, now has lighter copies the farther off it is, and the hub's leaves are stored once instead of once for each side; they are lit through, as in the hub.

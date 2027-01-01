@@ -11,9 +11,10 @@
 //                           kilometres. The land ends close behind it in the far south: there it runs straight, and its back comes down before the end
 // The step is never less than `least`, slabs or none, and that is what shuts it; the slabs are few and uneven, so nobody sees a fence.
 //
-//   hogback({ noise, ss, mix }) -> { raise(x, z, h, first), NEAR, FAR }
+//   hogback({ noise, ss, mix }) -> { raise(x, z, h, first), NEAR, FAR, LEANS }
 //     raise    the ground there, h what it was. Past a line's reach it gives h back. first: true, only the lines made before the roads; left out, only the others
 //     NEAR     points that want the 5 m grid: a step made for that is no step on a coarser one; FAR those that want the 10 m one
+//     LEANS    [{ p, near, far }]: the ground a step and its wash stand in, or new rubble runs out over it and it is no step; and the rock it leans on, at both its ends, and all along a short one between two walls: it keeps its shape close by, or a car climbs round the end on the rubble. near, far: as tools/land/faces.cjs held takes them. At an end (one point) the outer wall stands steep for some way round as well: no rubble there that a car climbs
 const LAST = 7680;   // m: where the land ends, in x and in z
 const BED = 5;   // m: how thick the beds of a slab's back are
 //   p       the line of the step, the outside on its left as it runs, both ends in rock no car climbs. It goes round the foot of a slope, never across one that falls toward it: a step laid there would end lower than where the car stands
@@ -61,5 +62,5 @@ module.exports = function hogback({ noise, ss, mix }) {
       h += Math.max(0, up) * ss(...l.top, h) * ss(0, 62, toEnd(x, z)); }
     return h; }
   const on = (g) => lines.flatMap((l) => l.p.slice(1).flatMap((b, i) => [0, 0.5, 1].map((t) => [mix(l.p[i][0], b[0], t), mix(l.p[i][1], b[1], t)])).filter(([, z]) => (z < l.fine ? 5 : l.grid) === g));
-  return { raise, NEAR: on(5), FAR: on(10) };
+  return { raise, NEAR: on(5), FAR: on(10), LEANS: lines.flatMap((l) => [{ p: l.p, near: 40, far: 80 }, { p: [l.p[0]], near: 100, far: 170 }, { p: [l.p[l.p.length - 1]], near: 100, far: 170 }, ...(l.run[l.run.length - 1] < 600 ? [{ p: l.p, near: 110, far: 190 }] : [])]) };
 };

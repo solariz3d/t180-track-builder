@@ -207,21 +207,22 @@ function skinAt({ x, y: Y, z, n: N, cover = [0, 0], dot = DOT }) {
   const nz = noiseAt(dot), lay = (p, u, v, m) => { const l = Math.log2(1024 * dot / m); return [read(p, 0, u, v, l), read(p, 1, u, v, l), read(p, 2, u, v, l)]; };
   const aAt = (c) => nz(c, x / 310, z / 310, 310), bAt = (c) => nz(c, x / 47 + 0.31, z / 47 + 0.31, 47), aG = aAt(1), bG = bAt(1), bB = bAt(2);
 
-  // which way a face looks, the metres along it, and the height its beds go by
-  const ax = Math.abs(nx), az = Math.abs(nz_), kx = smoothstep(0.42, 0.58, ax / Math.max(ax + az, 1e-3)), along = lerp(x, z, kx);
-  const wob = about(nz(0, x / 520, z / 520, 520)) * 13 + about(nz(1, x / 130 + 0.6, z / 130 + 0.6, 130)) * 3.2, y = Y - Math.sin(x / 1900 + 0.7) * 9 - Math.sin(z / 1500 - 0.4) * 7 + wob;
+  // which way a face looks, and the height its beds go by
+  const ax = Math.abs(nx), az = Math.abs(nz_), kx = smoothstep(0.42, 0.58, ax / Math.max(ax + az, 1e-3));
+  const wob = about(nz(0, x / 1040, z / 1040, 1040)) * 2, y = Y - Math.sin(x / 1900 + 0.7) * 9 - Math.sin(z / 1500 - 0.4) * 7 + wob;
   const wall = (m, off) => (kx === 1 ? lay(CLIFF, z / m + off, -y / m + off, m) : kx === 0 ? lay(CLIFF, x / m + off + 0.37, -y / m + off + 0.37, m) : mix3(lay(CLIFF, x / m + off + 0.37, -y / m + off + 0.37, m), lay(CLIFF, z / m + off, -y / m + off, m), kx));
   const w2 = wall(31, 0.57), s5 = lay(CLIFF, z / 97 + 0.41, x / 97 + 0.41, 97).map((v) => Math.min(v, 2));
   const steep = ny + about(bB) * 0.05 + (w2[0] - 1) * -0.05 * K2, flat = smoothstep(0.845, 0.925, steep + about(aAt(3)) * 0.035 - (s5[1] - 1) * 0.05), loose = smoothstep(0.62, 0.74, steep);
 
   let rock = [0, 0, 0], ground = rock, cap = 0, shade = 1, own = null;
   if (loose < 1) {
-    const bed = (c) => nz(c, y / 88, along / 2300, 88), thin = (c) => nz(c, y / 19 + 0.4, along / 640, 19), lost = (c) => nz(c, along / 410, y / 230, 230);
-    const k2c = K2 * (smoothstep(0.40, 0.62, bed(2) * 0.75 + lost(2) * 0.25) * 0.55 + 0.40);
-    rock = mix3([0.42, 0.158, 0.085], [0.60, 0.275, 0.155], smoothstep(0.28, 0.72, bed(1) * 0.72 + thin(0) * 0.28));
+    const bed = (c) => nz(c, y / 88, (x * 0.8 + z * 0.6) / 3600, 88), thin = (c) => nz(c, y / 19 + 0.4, (x * 0.6 - z * 0.8) / 900, 19), lost = (c) => nz(c, (x * 0.77 + z * 0.64) / 410, y / 230, 230);
+    const sides = (c, m, h) => lerp(kx < 1 ? nz(c, x / m + 0.37, Y / h, m) : 0, kx > 0 ? nz(c, z / m, Y / h, m) : 0, kx), broken = smoothstep(0.40, 0.62, bed(0) * 0.75 + lost(2) * 0.25);   // broad things by straight rules of x and z, narrow ones from each side: never by a mix of the two
+    const k2c = K2 * (broken * 0.55 + 0.40);
+    rock = mix3([0.42, 0.158, 0.085], [0.60, 0.275, 0.155], smoothstep(0.28, 0.72, lerp(bed(3) * 0.7 + bed(1) * 0.3, bed(1) * 0.55 + thin(0) * 0.45, broken)));
     rock = mix3(rock, [0.70, 0.445, 0.30], smoothstep(0.60, 0.78, thin(1)) * smoothstep(0.48, 0.74, lost(0)) * 0.42);
     rock = eased(eased(rock, wall(163, 0.29), K3), w2, k2c);
-    const run = nz(1, along / 46, Y / 620, 46) * 0.62 + nz(2, along / 13, Y / 170, 13) * 0.38, crust = smoothstep(0.50, 0.74, run + about(lost(1)) * 0.16) * smoothstep(0.75, 0.35, ny);
+    const run = sides(1, 46, 620) * 0.62 + sides(2, 13, 170) * 0.38, crust = smoothstep(0.50, 0.74, run + about(lost(1)) * 0.30) * smoothstep(0.75, 0.35, ny);
     rock = mix3(rock, [rock[0] * 0.40, rock[1] * 0.36, rock[2] * 0.40], crust * 0.72);
     // what the relief does to the sky's light: none gets in under a ledge or down a crack, and what leans up sees more of it. LEDGE of it, for close by the game lays relief of its own
     const up = (m, off) => { const l = Math.log2(1024 * dot / m), v = -y / m + off, one_ = (c, u, w) => read(SLOPES, c, u, w, l), X = kx > 0 ? [0, one_(1, z / m + off, v), one_(0, z / m + off, v)] : [0, 0, 0], Z = kx < 1 ? [one_(0, x / m + off + 0.37, v + 0.37), one_(1, x / m + off + 0.37, v + 0.37), 0] : X; return mix3(Z, X, kx); };
