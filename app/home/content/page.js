@@ -64,7 +64,7 @@ function createPictures(invoke) {
 
 function mount(el, { invoke, home, store = null, drive, paint, build } = {}) {
   const c = window.T180HubContentState.createContentController({ invoke, home });
-  const pics = createPictures(invoke);
+  const pics = createPictures(invoke), CARD = window.T180HubCard, cards = CARD.createCards();
   const picture = (path, cls, how, title) => { const k = h('canvas', { class: cls }); if (path) pics.draw(k, path, how, title); else k.dataset.state = 'none'; return k; };
 
   // ---- the head: the three parts and the search ----
@@ -135,7 +135,38 @@ function mount(el, { invoke, home, store = null, drive, paint, build } = {}) {
     return h('button', { type: 'button', class: 'ct-drive', disabled: !can, onclick: go, title: !can ? 'The game cannot start this one.' : here ? 'Opens Drive with it chosen.' : `Starts the game at once, ${car ? `on ${with_ || 'the track'}` : `in ${with_ || 'the car'}`} chosen in Drive, with Drive's session and weather.` }, here ? 'Drive' : 'Drive now');
   }
 
-  function carPage(d) {
+  // ---- a car's own card (carcard.js): whole at any size, and large over the page at a press. His best is the one on the track chosen in Drive ----
+  /** The card as large as its box lets it be: `large` fills a box of its own; otherwise it is no larger than it is drawn, and ends where the page's view ends, as far as its words bear it. */
+  function sized(box, face, large) {
+    const look = new ResizeObserver(() => {
+      if (!box.isConnected) { look.disconnect(); return; }
+      const wide = box.clientWidth / CARD.WIDE; if (!wide) return;
+      if (large) { const k = Math.min(2, wide, box.clientHeight / CARD.HIGH); face.style.transform = `translate(${(box.clientWidth - CARD.WIDE * k) / 2}px, ${(box.clientHeight - CARD.HIGH * k) / 2}px) scale(${k})`; return; }
+      const above = box.getBoundingClientRect().top - item.getBoundingClientRect().top + item.scrollTop, k = Math.min(1, wide, Math.max(0.7, (item.clientHeight - above - 20) / CARD.HIGH));
+      face.style.transform = `scale(${k})`; box.style.height = `${CARD.HIGH * k}px`;
+    });
+    look.observe(box); if (!large) look.observe(item);
+  }
+  function cardOn(d, card) {
+    const { track, layout } = home.state.choice, where = track ? home.trackLabel(layout ? `${track}-${layout}` : track) : null, faces = [], name = d.name || card.name || d.id;
+    let stats = null, why = null;
+    const put = () => { const v = CARD.valuesOf({ stats, track: where, figures: d.figures, lapText: window.T180Home.lapText }); for (const f of faces) { CARD.show(f, card, v); f.title = why ? `Your best lap was not read: ${why}` : !where ? 'Show it large' : v.on ? `Your best lap on ${where}: ${v.best}` : `No lap of yours on ${where} yet`; } };
+    const face = (attrs) => { const f = h('div', { class: 'ct-card', ...attrs }); faces.push(f); put(); return f; };
+    const large = () => over(`the card of ${name}`, (box) => { const f = face({ role: 'img', 'aria-label': name }); box.append(f); sized(box, f, true); return () => { faces.splice(faces.indexOf(f), 1); }; });
+    const small = face({ role: 'button', tabindex: 0, 'aria-label': `the card of ${name}, show it large`, onclick: large, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); large(); } } });
+    const box = h('div', { class: 'ct-stage' }, small); sized(box, small, false);
+    if (track) invoke('home_stats', { car: d.id, track, layout: layout || null }).then((r) => { stats = r; put(); }, (e) => { why = wordsOf(e); put(); });
+    return box;
+  }
+  /** Something over the whole page, until it is pressed or Escape. fill(box) -> what is done when it closes. */
+  function over(name, fill) {
+    const back = document.activeElement, box = h('div', { class: 'ct-large' }); let done = null;
+    const close = () => { if (!viewer) return; viewer.remove(); viewer = null; if (done) done(); if (back && back.isConnected) back.focus(); };
+    viewer = h('div', { class: 'ct-viewer', role: 'dialog', 'aria-label': name, tabindex: -1, onclick: close, onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } } }, box, h('div', { class: 'ct-viewbar' }, h('button', { type: 'button' }, 'Close')));
+    el.append(viewer); done = fill(box); viewer.focus();
+  }
+
+  function carPage(d, card = null) {
     const big = h('canvas', { class: 'ct-big' }), line = h('p', { class: 'ct-line' }), swatches = d.skins.map((k) => h('button', { type: 'button', class: 'ct-swatch', 'data-skin': k.id, title: k.name || k.id, 'aria-label': `skin ${k.name || k.id}`, onclick: () => c.pickSkin(k.id) }, picture(k.livery, '', 'cover', k.name || k.id)));
     onSkin = () => {
       const k = chosenSkin(d); for (const b of swatches) b.setAttribute('aria-pressed', String(!!k && b.dataset.skin === k.id));
@@ -144,8 +175,13 @@ function mount(el, { invoke, home, store = null, drive, paint, build } = {}) {
       line.replaceChildren(h('span', {}, k.name || k.id), h('span', { class: 'dim' }, [/[\p{L}\d]/u.test(k.number || '') ? `number ${k.number}` : null, k.driver, k.team].filter(Boolean).map((x) => ` · ${x}`).join('')));
     };
     const runs = d.skins.length > 0 && !/3D model|driving data|folder/.test((d.trouble || '').replace(/by its folder's name/g, ''));
-    return [h('div', { class: 'ct-title' }, h('span', { class: 'disp ct-h' }, d.name || d.id), h('div', { class: 'ct-acts' }, driveButton(d, runs),
-      /* the pick is the hub's from here, so the skin that Paint saves is the one shown on coming back */ c.hub(d.id) ? h('button', { type: 'button', class: 'ct-paint', onclick: () => { const k = chosenSkin(d); paint({ car: d.id, skin: k ? k.id : null }); c.pickSkin(null); }, title: 'Opens Paint with this car and this skin.' }, 'Paint') : null)),
+    const acts = h('div', { class: 'ct-acts' }, driveButton(d, runs),
+      /* the pick is the hub's from here, so the skin that Paint saves is the one shown on coming back */ c.hub(d.id) ? h('button', { type: 'button', class: 'ct-paint', onclick: () => { const k = chosenSkin(d); paint({ car: d.id, skin: k ? k.id : null }); c.pickSkin(null); }, title: 'Opens Paint with this car and this skin.' }, 'Paint') : null);
+    if (card) {
+      note = h('p', { class: 'message', role: 'status', hidden: true });
+      return [h('div', { class: 'ct-cased' }, h('div', { class: 'ct-case' }, cardOn(d, card), h('div', { class: 'ct-dress' }, acts, big, h('div', { class: 'ct-skins' }, line, d.skins.length ? h('div', { class: 'lab' }, `Skins · ${d.skins.length}`) : null, h('div', { class: 'ct-swatches' }, swatches)), note, fault(d.trouble))))];
+    }
+    return [h('div', { class: 'ct-title' }, h('span', { class: 'disp ct-h' }, d.name || d.id), acts),
     kindLine([d.brand, d.class, d.year, d.country, d.id]), note = h('p', { class: 'message', role: 'status', hidden: true }), fault(d.trouble),
     h('div', { class: 'ct-two' }, h('div', { class: 'ct-pics' }, big, line),
       h('div', { class: 'ct-text' }, d.skins.length ? h('div', { class: 'lab' }, `Skins · ${d.skins.length}`) : null, h('div', { class: 'ct-swatches' }, swatches), facts(d.figures), words(d.description), kindLine([d.author && `by ${d.author}`, d.version && `version ${d.version}`])))];
@@ -170,12 +206,13 @@ function mount(el, { invoke, home, store = null, drive, paint, build } = {}) {
 
   function drawItem(st) {
     const p = c.page();
-    if (p && p.status === 'reading' && drawn) return;   // the last one stays until the next is there: a few milliseconds
+    const card = p && p.data && st.part === 'cars' ? cards.of(p.data.id, () => draw(c.state)) : null;
+    if (card === undefined || (p && p.status === 'reading' && drawn)) return;   // the last one stays until the next is there: a few milliseconds
     const sig = p && p.data ? p.data : p ? p.error : c.at();
     const inHub = !!(p && p.data && c.hub(p.data.id));   // the hub's scan may end after the page is drawn, and its buttons hang on it
     if (sig !== drawn || inHub !== drawnHub) {
       drawn = sig; drawnHub = inHub; onSkin = onLayout = note = null; item.scrollTop = 0;
-      item.replaceChildren(...(!p ? [h('p', { class: 'dim' }, st.list.status === 'reading' ? 'Reading…' : 'Nothing is chosen.')] : p.error ? [fault(`It could not be read: ${p.error}`)] : p.data ? (st.part === 'cars' ? carPage(p.data) : trackPage(p.data)).filter(Boolean) : [h('p', { class: 'dim' }, 'Reading…')]));
+      item.replaceChildren(...(!p ? [h('p', { class: 'dim' }, st.list.status === 'reading' ? 'Reading…' : 'Nothing is chosen.')] : p.error ? [fault(`It could not be read: ${p.error}`)] : p.data ? (st.part === 'cars' ? carPage(p.data, card) : trackPage(p.data)).filter(Boolean) : [h('p', { class: 'dim' }, 'Reading…')]));
     }
     if (onSkin) onSkin(); if (onLayout) onLayout();
   }
