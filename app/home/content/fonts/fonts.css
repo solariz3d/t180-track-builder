@@ -1,0 +1,66 @@
+/* app/home/content/fonts/fonts.css: the letters of the cards (../carcard.js), and of nothing else. content.css imports it; a file is read only when a card on show
+   uses it. The short names are the cards' own. font-display: block, because a card's lines are already broken for these letters and no others.
+   Each file is as Google Fonts serves it (fonts.googleapis.com, css2), and its licence text stands beside it. The ones marked "letters" hold only the letters the
+   cards use, cut by that service. app/test/home-carcard.test.js holds that every file is named here with its licence.
+   ArchivoBlack.ttf           Archivo Black                       OFL-ArchivoBlack.txt
+   Archivo.ttf                Archivo Medium                      OFL-Archivo.txt
+   ArchivoB.ttf               Archivo Bold                        OFL-Archivo.txt
+   ArchN.woff2                Archivo Narrow                      OFL-ArchivoNarrow.txt
+   CinzelD.ttf                Cinzel Decorative Bold              OFL-CinzelDecorative.txt
+   Garam.woff2                EB Garamond                         OFL-EBGaramond.txt
+   Poiret.ttf                 Poiret One                          OFL-PoiretOne.txt
+   JostM.ttf                  Jost Medium                         OFL-Jost.txt
+   NanumM.woff2               Nanum Myeongjo ExtraBold, letters   OFL-NanumMyeongjo.txt
+   Gothic.woff2               Noto Sans KR Bold, letters          OFL-NotoSansKR.txt
+   CrimP.woff2                Crimson Pro                         OFL-CrimsonPro.txt
+   Syncopate.ttf              Syncopate Bold                      APACHE-Syncopate.txt
+   Shippori.woff2             Shippori Mincho ExtraBold, letters  OFL-ShipporiMincho.txt
+   SplineC.woff2              Sofia Sans Semi Condensed           OFL-SofiaSansSemiCondensed.txt
+   Unbounded.ttf              Unbounded ExtraBold                 OFL-Unbounded.txt
+   PTN.woff2                  PT Sans Narrow                      OFL-PTSansNarrow.txt
+   PTN700.woff2               PT Sans Narrow Bold                 OFL-PTSansNarrow.txt
+   Anton.ttf                  Anton                               OFL-Anton.txt
+   Newsr.woff2                Newsreader                          OFL-Newsreader.txt
+   CourP.woff2                Courier Prime                       OFL-CourierPrime.txt
+   CourP700.woff2             Courier Prime Bold                  OFL-CourierPrime.txt
+   CourierB.ttf               Courier Prime Bold, whole           OFL-CourierPrime.txt
+   BodoniI.ttf                Bodoni Moda Italic                  OFL-BodoniModa.txt
+   CormorantI.ttf             Cormorant Garamond Light Italic     OFL-CormorantGaramond.txt
+   Syne.ttf                   Syne ExtraBold                      OFL-Syne.txt
+   Instr.woff2                Instrument Sans                     OFL-InstrumentSans.txt
+   Marker.ttf                 Permanent Marker                    APACHE-PermanentMarker.txt
+   Elite.ttf                  Special Elite                       APACHE-SpecialElite.txt
+   Michroma.woff2             Michroma                            OFL-Michroma.txt
+   PlexC.woff2                IBM Plex Sans Condensed             OFL-IBMPlexSansCondensed.txt
+   PlexC600.woff2             IBM Plex Sans Condensed SemiBold    OFL-IBMPlexSansCondensed.txt */
+@font-face { font-family: Ab; src: url(ArchivoBlack.ttf); font-display: block; }
+@font-face { font-family: Ar; src: url(Archivo.ttf); font-weight: 500; font-display: block; }
+@font-face { font-family: Ar; src: url(ArchivoB.ttf); font-weight: 700; font-display: block; }
+@font-face { font-family: ArchN; src: url(ArchN.woff2); font-weight: 400 700; font-display: block; }
+@font-face { font-family: Cd; src: url(CinzelD.ttf); font-display: block; }
+@font-face { font-family: Garam; src: url(Garam.woff2); font-weight: 400 700; font-display: block; }
+@font-face { font-family: Po; src: url(Poiret.ttf); font-display: block; }
+@font-face { font-family: Jo; src: url(JostM.ttf); font-display: block; }
+@font-face { font-family: Nm; src: url(NanumM.woff2); font-display: block; }
+@font-face { font-family: Kr; src: url(Gothic.woff2); font-display: block; }
+@font-face { font-family: CrimP; src: url(CrimP.woff2); font-weight: 400 700; font-display: block; }
+@font-face { font-family: Sy; src: url(Syncopate.ttf); font-display: block; }
+@font-face { font-family: Sh; src: url(Shippori.woff2); font-display: block; }
+@font-face { font-family: SplineC; src: url(SplineC.woff2); font-weight: 300 700; font-display: block; }
+@font-face { font-family: Un; src: url(Unbounded.ttf); font-display: block; }
+@font-face { font-family: PTN; src: url(PTN.woff2); font-weight: 400; font-display: block; }
+@font-face { font-family: PTN; src: url(PTN700.woff2); font-weight: 700; font-display: block; }
+@font-face { font-family: An; src: url(Anton.ttf); font-display: block; }
+@font-face { font-family: Newsr; src: url(Newsr.woff2); font-weight: 400 700; font-display: block; }
+@font-face { font-family: CourP; src: url(CourP.woff2); font-weight: 400; font-display: block; }
+@font-face { font-family: CourP; src: url(CourP700.woff2); font-weight: 700; font-display: block; }
+@font-face { font-family: Cr; src: url(CourierB.ttf); font-weight: 700; font-display: block; }
+@font-face { font-family: Bi; src: url(BodoniI.ttf); font-display: block; }
+@font-face { font-family: Cg; src: url(CormorantI.ttf); font-display: block; }
+@font-face { font-family: Se; src: url(Syne.ttf); font-display: block; }
+@font-face { font-family: Instr; src: url(Instr.woff2); font-weight: 400 700; font-stretch: 75% 100%; font-display: block; }
+@font-face { font-family: Ma; src: url(Marker.ttf); font-display: block; }
+@font-face { font-family: El; src: url(Elite.ttf); font-display: block; }
+@font-face { font-family: Mi; src: url(Michroma.woff2); font-display: block; }
+@font-face { font-family: PlexC; src: url(PlexC.woff2); font-weight: 400; font-display: block; }
+@font-face { font-family: PlexC; src: url(PlexC600.woff2); font-weight: 600; font-display: block; }
