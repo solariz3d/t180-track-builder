@@ -10,7 +10,9 @@
 //   held({ N, cell, half, lines, places })   how much of each point keeps the shape it had, 0 to 1, so nothing that stands on the rock or is cut in it moves.
 //                         lines: [{ p: [[x, z], ...], near, far }]: all of it within `near` m, none past `far`. places: [{ x, z, reach, outside: (x, z) => m, near, far }]
 const ALONG = 23 * Math.PI / 180, C = Math.cos(ALONG), S = Math.sin(ALONG);   // the way the joints run; the second set stands square to the first
-const WIDE = 260, LEAST = 46, OFTEN = 130;   // m: a block before it is split; narrower than this it is not split again; narrower than this it may stay whole
+// m, the lowest bed and then those over it: a block before it is split; narrower than this it is not split again; narrower than this it may stay whole. Rock splits about as far apart as its bed is thick:
+// the lowest cliff is some 130 m high and the others 100, and panels half as wide stood on it in a row like organ pipes
+const WIDTHS = [[520, 110, 260], [420, 80, 200]];
 const OUT = 9, BACK = 20, LEAN = 0.2, SLOT = 9, DEEP = 20, EASE = 3, JOINED = 44;   // m a panel stands out or in; m more for one in six that has lost a slab; how far its face turns from the wall's line; a split between two: its width and depth; m over which a corner is drawn; m a higher bed comes forward where it has kept its edge and one cliff runs through two beds, or every ledge would go all the way round
 const FOOT = 80, RUBBLE = 80, STEEP = 1.7, GRID = 20, WHOLE = 205, NEAR = 300, MOST = 3.2;   // m the foot stands outside the plateau's edge: where it always stood, for what shuts the land stands close before it (hogback.cjs); m of rubble; how much steeper the cliffs over it stand; m between two points of the distance to the edge; m from the foot to where the wall is as a rule full height; how far from a road along the edge its wall still answers to it; the most times steeper
 
@@ -26,6 +28,7 @@ module.exports = function faces({ ss, mix }) {
   }
 
   function one(k, u, w) {
+    const [WIDE, LEAST, OFTEN] = WIDTHS[Math.min(k, 1)];
     const i = Math.floor(u / WIDE), j = Math.floor(w / WIDE); let u0 = i * WIDE, u1 = u0 + WIDE, w0 = j * WIDE, w1 = w0 + WIDE, n = hash(i, j, 11 + k) * 1e9 | 0;
     for (let d = 0; d < 5; d++) { const a = u1 - u0, b = w1 - w0, l = Math.max(a, b); if (l < 2 * LEAST || (l < OFTEN && hash(n, d, 3) < 0.35)) break; const t = 0.34 + 0.32 * hash(n, d, 5); let far; if (a >= b) { const m = u0 + a * t; far = u >= m; if (far) u0 = m; else u1 = m; } else { const m = w0 + b * t; far = w >= m; if (far) w0 = m; else w1 = m; } n = hash(n, d, far ? 17 : 19) * 1e9 | 0; }
     const s = OUT * (2 * hash(n, 1, 1) - 1) + (hash(n, 2, 1) < 0.17 ? BACK : 0) - (k && hash(n, 7, 1) < 0.3 ? JOINED : 0) + LEAN * ((2 * hash(n, 3, 1) - 1) * (u - (u0 + u1) / 2) + (2 * hash(n, 4, 1) - 1) * (w - (w0 + w1) / 2));
