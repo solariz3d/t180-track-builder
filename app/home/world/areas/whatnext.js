@@ -6,7 +6,8 @@
 //   3. of those, what the eye is turned to, then what it would turn to next, by STEP degrees to either side;
 //   4. and where all that is the same, the fixed list the loader was given.
 //
-//   const next = createNext({ at, plan })       at(x, z): the land's height; plan: { name: { x, y, z, swap, footprint } } (plan.js)
+//   const next = createNext({ at, plan, stands })   at(x, z): the land's height; plan: { name: { x, y, z, swap, footprint } } (plan.js); stands: { name: { x, z, r } } where one truly stands whose row says
+//                                             another place: the round place behind the hub has the hub's own middle there, and was taken to be where every eye stood
 //     await next.learn(names, breathe)          what the hub sees of each, looked for along the land once; breathe() awaited between
 //     next.pick(names, camera)                  one of names, which stand in the fixed order; camera: { matrixWorld }, three's own, or null where there is none (then the first)
 export const HUB = 150, NEAR = 2500, STEP = 15;   // m from the hub's middle within which an eye is at the hub; m; degrees
@@ -24,9 +25,9 @@ export function seenFromHub(at, { x, y = 0, z, footprint: f = {} }, tall = TALL)
 }
 const reach = (f = {}) => Math.max(f.r || 0, Math.hypot(f.w || 0, f.d || 0) / 2);
 
-export function createNext({ at, plan }) {
+export function createNext({ at, plan, stands = {} }) {
   if (typeof at !== 'function' || !plan) throw new Error('WORLD_WHATNEXT: needs at() and plan');
-  const hidden = new Set(), rowOf = (name) => plan[WITH[name]] || plan[name];
+  const hidden = new Set(), rowOf = (name) => (stands[name] ? { ...stands[name], footprint: { r: stands[name].r } } : plan[WITH[name]] || plan[name]);
   const learn = async (names, breathe = async () => {}) => { for (const n of names) { const p = rowOf(n); if (p && !seenFromHub(at, p, TALLER[n])) hidden.add(n); await breathe(); } };
   const rank = (name, [ex, ez, gx, gz]) => { const p = rowOf(name); if (!p) return 0; const x = p.x - ex, z = p.z - ez, d = Math.hypot(x, z), r = reach(p.footprint); if (r > ALL_ROUND) return 1; if (d <= Math.max(r, p.swap || 0)) return 0;
     const inSight = Math.hypot(ex, ez) < HUB ? !hidden.has(name) : d - r < NEAR, flat = Math.hypot(gx, gz); if (flat < 1e-6) return inSight ? 1 : 1000;   // straight up or down: turned to nothing

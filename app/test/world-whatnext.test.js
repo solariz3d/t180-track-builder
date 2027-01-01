@@ -41,3 +41,8 @@ test('the loader makes whichever it is told to make next, each once', async () =
     modules: Object.fromEntries(names.map((n) => [n, async () => ({ build: async () => { made.push(n); return { group: new THREE.Group() }; } })])), next: (left) => left[left.length - 1] });
   await h.done; assert.deepEqual(made, ['c', 'b', 'a']); assert.deepEqual(Object.keys(h.areas).sort(), names); assert.deepEqual(names, ['a', 'b', 'c'], 'the list it was given is left as it was');
 });
+test('the round place behind the hub, told where it really stands, comes after the dam the eye is turned to, and first for an eye turned to it', async () => {
+  const { createNext } = await at('home/world/areas/whatnext.js'), P = await at('home/world/areas/plan.js'), I = await at('home/world/areas/index.js'), plan = { ...P.AREAS, ...P.BESIDE }, dam = plan.dam, d = Math.hypot(dam.x, dam.z), back = { x: -dam.x / d * 98, z: -dam.z / d * 98, r: 25 };
+  const next = createNext({ at: flat, plan, stands: { protos: back } }), to = (x, z) => Math.atan2(-x, -z) * 180 / Math.PI;
+  const first = next.pick(I.ORDER, await eye(0, 0, to(dam.x, dam.z))); assert.equal(first, 'dam'); assert.equal(next.pick(I.ORDER, await eye(0, 0, to(back.x, back.z))), 'protos');
+});
