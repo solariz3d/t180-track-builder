@@ -2,7 +2,7 @@
 //
 //   writeVao([{ name, positions, open }]) -> Buffer, a .vao-patch. open: Float32Array, the share of the sky's light left at each point, 0 to 1
 //   readVao(buffer)                       -> [{ name, type, first: [x, y, z], bytes }]
-//   byteOf(open)                          -> 255 x the square root of it: the patch squares it again
+//   byteOf(open)                          -> 255 x the square root of it. The patch squares it again, and in linear colour, which the look asks for, raises that to 2.2 more: a share of 0.68 comes out as 0.43, 0.84 as 0.68 (seen on far walls in the game)
 // The file is a zip of Config.ini and Patch_v5.data. An entry: the name's length, the name, 1, the mesh's first point, how many points, a byte each. (Read off a file the patch itself ships: 2,425 entries to its last byte.)
 'use strict';
 const zlib = require('node:zlib'), { crc32 } = require('../trackfiles.js');

@@ -98,6 +98,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Sunlit cliffs in the Assetto Corsa map no longer go dark past about 1.5 km** (`src/export/look/light.js`). A dark edge slid over them as one drove nearer: where the game's own shadows end, a far wall was given about a quarter of the sun. Takes effect when the map is written again.
 - **The hub went white when its window was taken by the bar at full size, or changed its size in another way,** and had to be opened again. The browser drew its page inside its own process, for a larger shader store, and there it loses the graphics card for good when the window changes size. The drawing has its own process now, with the browser's doubled shader memory. The hub opens as fast; the places outside come in about twice as late as before, because the browser keeps only 12 MB of built shaders at hand for a drawing in its own process, and builds the rest again.
 - The mountains on the horizon could vanish when a track script has the game count distances as written.
 - **In Paint the camera stays under the light that hangs over the car.** It went up through the light and the ceiling, and the light stood before the car. Tipped over the car it comes nearer instead, and its lens is wider (44 degrees for 30).
