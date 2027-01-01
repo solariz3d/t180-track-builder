@@ -52,7 +52,6 @@ import { protosPlan } from '../areas/protos/plan.js';
 import { markOf } from './seen.js';
 import { createArrivals } from '../areas/arrive.js';
 import { createNext } from '../areas/whatnext.js';
-import { createVeil } from '../areas/veil.js';   // a place comes in softly before a resting eye
 import { tellPlace } from '../areas/tell.js';
 import { STOPS, ORDER as STOP_ORDER, MODULES as STOP_MODULES } from '../areas/stops/index.js';
 import { freeze } from '../still.js';   // still things left alone: three's walk of places passes them by
@@ -379,7 +378,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
     try { const K = await import('../kit/index.js'); kit = await K.openKit({ renderer, toSun: keyV, uniforms: U, shadeOf, haze, fog, lamps: street.on, yard, breathe: frame }); } catch (e) { kit = null; console.error(`the areas' kit did not open: ${e && e.message}`); }
     if (gone) { if (kit) kit.dispose(); return; }
     // where the page keeps no camera of the world's own (the builder), nobody can say what is seen: there each is shown as it is ready
-    if (W && W.camera && !rushing()) { try { if (device && renderer.domElement) veil = createVeil({ device, canvas: renderer.domElement }); } catch (e) { console.warn(`no place comes in softly: ${e && e.message}`); } arrive = createArrivals({ soft: veil }); }
+    if (W && W.camera && !rushing()) arrive = createArrivals();
     const unseen = arrive ? (ball, show) => new Promise((yes) => { arrive.wait({ ...ball, show: () => { if (!gone) show(); yes(); } }); }) : undefined;
     // the roads' sides, and the Ring, whose green takes their lamps: before the places, or beside them. The Ring's loop is what the hub's own camera shows and needs nothing of the roads, so it is made beside them
     const besideRoads = async () => {
@@ -433,7 +432,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
         if (isUnder(j)) { t.im.setMatrixAt(j, o); hit = true; } }
       if (hit) { t.im.instanceMatrix.needsUpdate = true; sent += m.byteLength; if (sent >= CLEAR_BYTES) { await rest(); if (gone) return; } } } };
   const WAKE = 500; let wokenAt = 0;   // ms between two looks whether more is needed: the coming shots move on, the eye goes out
-  let arrive = null, veil = null, tapes = null, camNow = null, areasDone = null, afar = null, behind = null, sees = null;
+  let arrive = null, tapes = null, camNow = null, areasDone = null, afar = null, behind = null, sees = null;
   const beat = function (renderer, sc, camera, ...rest) { if (typeof was === 'function') was.call(this, renderer, sc, camera, ...rest); if (gone) return; if (camera.layers.mask & 1) wild.look(camera); const W = host(), main = W && W.camera; if (main && camera !== main) return; camNow = camera; dust.tick(performance.now() / 1000);
     // once a frame, by the core's own count of frames where it keeps one: a test by time skipped every second frame once a frame took under 4 ms
     const now = performance.now(), f = W ? W.frames : undefined; if (f === undefined ? now - last < 4 : f === lastF) return; lastF = f; const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!eyeWas.equals(camera.matrixWorld)) { eyeWas.copy(camera.matrixWorld); eye.saw(true, !!(W && W.asked && W.asked())); }
@@ -455,7 +454,7 @@ export async function buildDesert({ scene, toSun: toSunV, seed = SEED, keep = KE
   const info = { seed, keep, CL: S.CL, creosote: list.creosote.length, joshua: list.joshua.length, boulders: list.boulder.length, rubble: list.rubble.length, fence: list.fence.length,
     heliostats: list.field.length, towerM: +towerH.toFixed(1), mirrorM: [+mW.toFixed(1), +mH.toFixed(1)], tris: Math.round(tris),
     plant: { x: Math.round(plant.x), z: Math.round(plant.z), r: Math.round(plant.r) }, ms: +(performance.now() - t0).toFixed(1) };
-  const dispose = () => { gone = true; if (hold) hold.close(); if (veil) veil.dispose(); if (tapes) tapes.close(); if (asked) asked.stop(); if (shaders) shaders.close(); if (loader) loader.dispose(); if (kit) kit.dispose(); beside.dispose(); if (afar) afar.dispose(); ring.dispose(); if (sees) sees.dispose(); if (behind) behind.dispose(); scene.onBeforeRender = was; drawn.dispose(); beyond.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
+  const dispose = () => { gone = true; if (hold) hold.close(); if (tapes) tapes.close(); if (asked) asked.stop(); if (shaders) shaders.close(); if (loader) loader.dispose(); if (kit) kit.dispose(); beside.dispose(); if (afar) afar.dispose(); ring.dispose(); if (sees) sees.dispose(); if (behind) behind.dispose(); scene.onBeforeRender = was; drawn.dispose(); beyond.dispose(); shade.dispose(); pics.dispose(); group.removeFromParent(); geos.forEach((g) => g.dispose()); owned.forEach((m) => m.dispose()); if (ownSky) scene.backgroundNode = prevBg || null; };
   // the land for a small picture from inside the hub (the paint's reflection): without the stars, whose dots are sized for the window, and without the roads, what stands beside them and the river, which cannot be made out in it, so their shaders are not built
   // a second time for that. Returns what puts them back
   const plain = () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = false; stars.mesh.removeFromParent(); return () => { roads.visible = riverSheet.visible = beside.group.visible = ring.group.visible = true; if (ownSky) group.add(stars.mesh); }; };

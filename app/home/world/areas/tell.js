@@ -1,6 +1,6 @@
 // app/home/world/areas/tell.js: WHEN EACH PLACE WAS BEGUN, READY AND SHOWN, a line for each in the app's own log (input-late.log, beside the frames'; walk/record.js).
 //
-//   tellPlace({ name, begun, ready, shown, how })     s since the page opened, as the opening's own lines count. how: unseen (it lay outside the picture), cut, soft (veil.js), turning (the eye stands in the middle of it), close, rested, passing, asked, at once (arrive.js)
+//   tellPlace({ name, begun, ready, shown, how })     s since the page opened, as the opening's own lines count. how: unseen (it lay outside the picture), cut, turning (the eye stands in the middle of it), close, rested, passing, asked, at once (arrive.js)
 const r2 = (x) => Math.round(x * 100) / 100;
 export function tellPlace({ name, begun, ready, shown, how }, host = document.querySelector('t180-world'), stamp = () => new Date().toISOString()) {
   if (!host || typeof host.invoke !== 'function') return;   // (the builder, a bench: nobody keeps a log there)

@@ -98,8 +98,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
-- **What stands before you in the hub is made first, and comes in softly** (`app/home/world/areas/`). The round place behind the hub counted as the spot where you stand and was made before the dam in front of you, and a place that was ready stayed hidden for up to a minute while you sat still, then stood there at one stroke: the aqueduct's water came about two minutes after the opening.
-  Now a place that is ready fades in within a few seconds while you look at it. What is out of sight still comes unseen, and a step or a turn puts the fade off. `input-late.log` has a line for each place: when it was begun, ready and shown.
+- **What stands before you in the hub is made first** (`app/home/world/areas/whatnext.js`). The round place behind the hub, and the terraces near one side of it, counted as the spot where you stand and were made before the dam in front of you.
+  `input-late.log` has a line for each place: when it was begun, ready and shown, and why then. A place that is ready before an eye at rest is still held for up to a minute and then stands there at one stroke.
 - **The hub went white when its window was taken by the bar at full size, or changed its size in another way,** and had to be opened again. The browser drew its page inside its own process, for a larger shader store, and there it loses the graphics card for good when the window changes size. The drawing has its own process now, with the browser's doubled shader memory. The hub opens as fast; the places outside come in about twice as late as before, because the browser keeps only 12 MB of built shaders at hand for a drawing in its own process, and builds the rest again.
 - The mountains on the horizon could vanish when a track script has the game count distances as written.
 - **In Paint the camera stays under the light that hangs over the car.** It went up through the light and the ceiling, and the light stood before the car. Tipped over the car it comes nearer instead, and its lens is wider (44 degrees for 30).
