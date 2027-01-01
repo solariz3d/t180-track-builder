@@ -82,6 +82,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The canyon's walls stand like rock** (`tools/land/faces.cjs`, `tools/hub-land.cjs`). Round the outside of the map every wall was one sheet from the top to the sand, like a hung curtain, and inside it many had even ribs from foot to rim. The outer walls now have rubble, cliffs and ledges, their feet where they were;
+  every face is made of flat pieces that meet in corners, each bed broken in other places, and some cliffs run through two beds. The rock under roads, places, pylons and the lake keeps its shape.
 - **The map can keep only what is seen from where one is on the graphics card in Assetto Corsa** (`tools/world-make.cjs --carry <track folder>`, `tools/world-stream.cjs --way script`, `src/export/worldcarry.js`, `src/export/script/carry.lua`; off by itself): 4 to 5 GB where all of it takes 10. A script of the map's own stands the pieces, near and far; lamps, lit windows and water stay in the models, the cliffs keep their near rock out to three times the written distance, and after a jump all is read at once.
   Known: ponds and glass roofs mirror sky where cliffs stand, and in the canyons and from high up it is slower than the whole map.
 - **The desert in Assetto Corsa needs less of the graphics card where you stand.** What is never out of sight, the farms, the solar field, the power lines, now has lighter copies the farther off it is, and the hub's leaves are stored once instead of once for each side; they are lit through, as in the hub.
