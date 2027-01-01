@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **A new theme, Night Tape** (Settings ▸ Theme, in the hub and in the builder; `app/themes/tape.css`). Black glass over a night sky, four lit stripes under the bar, slanted keys lit from under, wide cut letters, and DRIVE burning behind its pane. No other theme changes. It has no melody of its own, as Hub has none, and Random does not pick it.
+  Its letters are Michroma (SIL Open Font License, the text beside it in `app/lib/fonts/`). What the theme is called stands in `app/lib/tapename.js` alone.
 - **A hub whose browser has lost the graphics card begins itself again** (`app/home/comeback.js`, `src-tauri/src/store.rs`): dark, in the same place and size, with where one stood, the tab, the car, the song and its place, and the builder, Paint or Textures if one was open. What was not saved there is kept: the builder offers it, Paint and Textures keep it under a name of its own. Until now the window stayed white and the hub had to be opened anew.
 - **A skin made in Paint can be deleted**, in the car's list of skins. It asks first; the skin and what Paint kept of it go to the Recycle Bin. A skin that came with the car, or from anybody else, has no Delete and is never touched.
   Until now one had to find the folder in Assetto Corsa by hand, and its name stayed taken.

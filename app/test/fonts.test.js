@@ -13,7 +13,8 @@ const APP = path.join(__dirname, '..');
 const FONTS = path.join(APP, 'lib', 'fonts');
 const read = (...p) => fs.readFileSync(path.join(APP, ...p), 'utf8');
 const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
-const FAMILIES = { 'Barlow Condensed': 'OFL-BarlowCondensed.txt', 'IBM Plex Sans': 'OFL-IBMPlexSans.txt' };
+const WIDE = 'T-180 Wide';   // Michroma under the name fonts.css gives it (app/themes/tape.css)
+const FAMILIES = { 'Barlow Condensed': 'OFL-BarlowCondensed.txt', 'IBM Plex Sans': 'OFL-IBMPlexSans.txt', [WIDE]: 'OFL-Michroma.txt' };
 const WEIGHTS = ['300', '400', '600', '700'];
 
 /** fonts.css's @font-face rules, each as { family, src, weight, style, display } */
@@ -28,7 +29,7 @@ function faces() {
 
 test('each face is a woff2 file in app/lib/fonts: both families at the weights the pages ask for (300, 400, 600, 700), upright, swapping in', () => {
   const f = faces();
-  const want = Object.keys(FAMILIES).flatMap((fam) => WEIGHTS.map((w) => `${fam} ${w}`)).sort();
+  const want = [...Object.keys(FAMILIES).filter((fam) => fam !== WIDE).flatMap((fam) => WEIGHTS.map((w) => `${fam} ${w}`)), `${WIDE} 100 900`].sort();   // AMENDED: the tape look's Michroma has one weight, said to be all of them
   assert.deepEqual(f.map((x) => `${x.family} ${x.weight}`).sort(), want, 'the faces, one per family and weight');
   for (const x of f) {
     assert.equal(path.dirname(x.file), '.', `${x.family} ${x.weight}: a file beside fonts.css, not a link out (${x.file})`);

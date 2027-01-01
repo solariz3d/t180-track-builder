@@ -39,7 +39,8 @@ copy, the 3D overlay layer (spec §10: questions only), and the HUB, which did n
 
 **The sources of truth in this repository:**
 - `app/index.html`, its `<style>` block (:28-395): the tokens (`:root`, :32-75) and every shared rule;
-- `app/themes/<look>.css`: the five skins;
+- `app/themes/<look>.css`: the skins. **`tape.css` departs from two rules, on purpose:** it glows (§4's budget of 0 holds for every other look), and on the hub's page,
+  under `body[data-tab]`, it also sizes and places. In the builder it moves no box, as every skin;
 - `app/test/theme.test.js`, which enforces the skin rules.
 
 ## 1. Tokens and colour roles
