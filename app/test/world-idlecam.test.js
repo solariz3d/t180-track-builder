@@ -8,7 +8,7 @@ const { createTurn, createTables, TURN } = require('../home/world/turn.js');
 const { createIdle, rollPicks, isInput, LENSES } = require('../home/world/idlecam.js');
 const { checkShots, poseOf, measuresOf } = require('../home/world/idleplace.js');
 const TABLE = require('../home/world/idleshots.js'), OUTSIDE = require('./idleshots-outside.js');   // the table that ships, and shots from outside, of which it has none
-const SHIPPED = { ...TABLE, RARE: OUTSIDE.RARE, SHOTS: [...TABLE.SHOTS, ...OUTSIDE.SHOTS] };   // both, those from outside kept rare
+const SHIPPED = { ...TABLE, FREE: null, RARE: OUTSIDE.RARE, SHOTS: [...TABLE.SHOTS, ...OUTSIDE.SHOTS] };   // both, those from outside kept rare, and each waiting for what it shows
 const HOLDS = (s) => !(s.least > 7);   // the ring here has seven cars: a shot that asks for more is left out of it
 const T = { ...SHIPPED, SHOTS: SHIPPED.SHOTS.filter(HOLDS), RARE: null };   // every shot taking turns: the rules of the picking. Rare ones have their own tests, at the end
 
@@ -387,4 +387,9 @@ test('as shipped, no cut rule is broken, no shot comes again before half of the 
   const R = roll(TABLE), can = TABLE.SHOTS.filter(HOLDS), n = new Map(); for (const p of R.seq) n.set(p.shot, (n.get(p.shot) || 0) + 1);
   assert.deepEqual(breaksOf(R.seq, measuresOf(ROOMS[7]), can.length).slice(0, 8), []); assert.deepEqual([R.early, R.broken], [0, 0]);
   const mean = R.seq.length / can.length; for (const s of can) assert.ok(n.get(s) > mean * 0.4 && n.get(s) < mean * 1.8, `${s.name}: ${n.get(s)} times, the others ${mean.toFixed(0)}`);
+});
+test('as shipped, while nothing out on the land stands yet, the cameras show as many different shots as ever, and the chosen car first', () => {
+  for (const seed of [1, 2, 3, 4]) { const idle = director({ table: TABLE, cars: CARS_API, seed, stage: { stands: () => false, landIn: () => false } }); idle.start(); const own = []; let was = -1;
+    run(idle, 8 * 15, HUB, 1, (r, st) => { if (st.state === 'run' && st.picks !== was) { was = st.picks; own.push([st.name, st.car]); } });
+    const n = own.map((x) => x[0]), one = own.filter((x) => x[1] !== null); assert.ok(n.length >= 13, `${n.length} shots in two minutes`); assert.equal(new Set(n).size, n.length, n.join(', ')); assert.ok(one.length >= 5, `${one.length} of one car`); assert.equal(one[0][1], CARS_API.chosen()); }
 });

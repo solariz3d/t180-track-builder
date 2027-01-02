@@ -40,7 +40,7 @@
 //                  show(pick)   on screen from this frame, its car lit;        see belongs here too, when there is one.)
 //                               null: the hub's own again          drop(pick)   done with, shown or not: what was made for it alone is let go
 //                  whole()      all that the shot now shown is to show is there: a shot that came in through dark stays dark until then, SETTLE_S at most
-//                  stands(name) what the shot of this name shows stands, all of it: no cut to it before. Left out, landIn() answers for the shots outside
+//                  stands(name) what the shot of this name shows stands, all of it: no cut to it before, but for a shot of a family in the table's FREE. Left out, landIn() answers for the shots outside
 //                  few(name)    does the shot show few places: the first of a run that need not stand yet is such a one, so that it stands soon
 //                  rewritten()  what was not shown yet has been written anew: ask coming(n) again
 //                  landIn()     every place outside stands: no outdoor shot before it, or a place would appear in the middle of one
@@ -181,7 +181,7 @@ function createIdle({ room, bay, sun, night = () => false, reduced = () => false
   if (problems.length) console.error(`the idle cameras are off: idleshots.js has ${problems.length} problem(s):\n  ${problems.join('\n  ')}`);
   const on = !problems.length && T.IDLE_S > 0;
   const S = { has: () => true, make() {}, ready: () => true, landIn: () => true, show() {}, drop() {}, whole: () => true, rewritten() {}, few: () => true, ...(stage || {}) };
-  const isUp = (p) => (S.stands ? S.stands(p.shot.name) : !p.shot.out || S.landIn()), isReady = (p) => S.ready(placed(p)) && isUp(p);
+  const isUp = (p) => (T.FREE || []).includes(p.shot.family) || (S.stands ? S.stands(p.shot.name) : !p.shot.out || S.landIn()), isReady = (p) => S.ready(placed(p)) && isUp(p);
   const C = cars || { chosen: () => 0, others: () => [], at: () => ({ bay: bay(), nose: bay(), len: 4.6, wid: 1.9, hgt: 1.3 }) };
   const seeds = rng(Number.isFinite(seed) ? seed : (Date.now() ^ (Math.random() * 4294967296)) >>> 0);
   // (a store may be closed to the page, full, or hold something else: then the shots are picked as if none had been shown)
