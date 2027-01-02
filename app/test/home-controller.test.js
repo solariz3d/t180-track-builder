@@ -119,6 +119,27 @@ test('the saved choice comes back where it still exists, and falls back to the f
   assert.equal(h.state.race.laps, 7);
 });
 
+test('each car wears the skin last picked for it, when one comes back to it and after a restart', async () => {
+  const beginner = { id: 'nov', name: 'Beginner', novice: true, skins: ['n1', 'n2'] }, scan = { ...SCAN, cars: [...SCAN.cars, beginner] };
+  const store = memStore(), open = async () => { const h = createHomeController({ invoke: mock({ home_scan: scan }).invoke, store }); await h.scan(); return h; };
+  const h = await open();
+  h.selectCar('t180_a'); h.selectSkin('blue'); h.selectCar('t180_b'); h.selectSkin('s2'); h.selectProto('nov'); h.selectProtoSkin('n2');
+  h.selectCar('t180_a'); assert.equal(h.state.choice.skin, 'blue', 'come back to');
+  const again = await open();
+  assert.deepEqual([again.state.choice.car, again.state.choice.skin], ['t180_a', 'blue']);
+  again.selectCar('t180_b'); assert.equal(again.state.choice.skin, 's2', 'a car that was not the last one');
+  again.selectProto('nov'); assert.equal(again.driven().skin, 'n2', 'the beginners\' car');
+});
+
+test('a skin that is gone gives way to the first, and what was kept unreadably is left out', async () => {
+  for (const skins of [{ t180_a: 'gone' }, { t180_a: 7 }, 'x', null, []]) {
+    const h = createHomeController({ invoke: mock().invoke, store: memStore({ [STORE_KEY]: JSON.stringify({ car: 't180_b', skin: 's2', skins }) }) });
+    await h.scan(); assert.equal(h.state.choice.skin, 's2', 'a choice kept before every car had its own');
+    h.selectCar('t180_a'); assert.equal(h.state.choice.skin, 'red');
+    h.selectCar('t180_b'); assert.equal(h.state.choice.skin, 's2');
+  }
+});
+
 test('a choice is kept across starts through the store', async () => {
   const store = memStore();
   const a = createHomeController({ invoke: mock().invoke, store });

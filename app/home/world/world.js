@@ -453,7 +453,8 @@ class T180World extends HTMLElement {
     const bodyOf = (model) => { const g = model.group.clone(); g.position.y += theme.standHeight; return g; };   // a car's own copy of the model, stood on this world's tops
     // a slot's car, measured as it is placed: its footprint for the deck, and its size and nose end for a camera that stands by it (the idle shots)
     const sized = (sl, model) => { sl.half.value.set(model.half[0], model.half[1]); sl.size = { len: 2 * model.half[1], wid: 2 * model.half[0], hgt: model.high, fwd: model.fwd }; };
-    const skinFor = (sl) => { const st = home.state; return sl.car.id === st.choice.car && st.choice.skin ? st.choice.skin : sl.car.skins[0] || null; };
+    const lastWorn = (id, skins) => { const own = (home.state.skins || {})[id]; return skins.includes(own) ? own : skins[0] || null; };   // the skin last picked for a car, or its first
+    const skinFor = (sl) => { const st = home.state; return sl.car.id === st.choice.car && st.choice.skin ? st.choice.skin : lastWorn(sl.car.id, sl.car.skins); };
     const failedCar = (sl, e) => { const message = (e && e.message) || String(e); console.error(`the world could not show ${sl.car.id}: ${message}`); carUnread(sl.car.id, null, message); };
     // wear a skin: its material set from the cache; with no skin folder, the kn5's own textures
     // a material set's textures sent to the GPU before any frame draws them (else the first frame that does uploads them, a hitch in a glide)
@@ -489,10 +490,10 @@ class T180World extends HTMLElement {
       const skin = skinFor({ car }); try { if (skin) upload(allOf(await cache.skin(car.id, isNear(i) ? skin : skin + SMALL))); else await cache.model(car.id); } catch (e) { /* asked for again by place(), which says it */ } } };
       return Promise.all(Array.from({ length: AHEAD }, next)); })();
     // the cars from before, for the place behind the hub (protocars.js): the place asks here how many plates it needs and whose names, and says when it stands. Nothing of them is read before the hub is shown
-    const protos = st0.protos.slice(0, PROTOS_MOST).map((c) => ({ id: c.id, name: c.name, skin: c.skins.length ? c.skins[0].id : null })); let protoCars = null, protosMay = null, plates = null; const protosStand = () => { if (protoCars && plates) protoCars.stand(plates).catch((e) => console.error(`the cars from before do not stand: ${e && e.message}`)); };   // whichever is there first, the place or its cars
+    const protos = st0.protos.slice(0, PROTOS_MOST).map((c) => ({ id: c.id, name: c.name, skin: lastWorn(c.id, c.skins.map((s) => s.id)) })); let protoCars = null, protosMay = null, plates = null; const protosStand = () => { if (protoCars && plates) protoCars.stand(plates).catch((e) => console.error(`the cars from before do not stand: ${e && e.message}`)); };   // whichever is there first, the place or its cars
     scene.userData.protos = { names: protos.map((c) => c.name), stand: (list) => { plates = list; protosStand(); }, shown: () => { placeIn = true; } }; let placeIn = false;
     // the beginners' car, on a plate of its own in the hub (hub/novice.js). In sight from where the hub opens, so it is read with the opening and stands when that ends
-    const novices = st0.novices.slice(0, 1).map((c) => ({ id: c.id, name: c.name, skin: c.skins.length ? c.skins[0].id : null })); let noviceCars = null, noviceMay = null; scene.userData.novice = novices[0] || null;
+    const novices = st0.novices.slice(0, 1).map((c) => ({ id: c.id, name: c.name, skin: lastWorn(c.id, c.skins.map((s) => s.id)) })); let noviceCars = null, noviceMay = null; scene.userData.novice = novices[0] || null;
     const theme = await mod.build({ renderer, scene, camera, cars, N, looks, slot, slots, chosen: () => chosen, NO_LIGHTS, meshReach, slotReach,
       timed: (name, f) => this._step(name, f), cleanup: (...f) => this._cleanup.push(...f), disposed: () => !!this._disposed, W,
       readCoords: (id) => this.invoke('world_read', { path: `${carDir(id)}\\extension\\car_coordinates.lua` }) });   // L361 O: a car's turbines and exhausts (themes/turbine.js)
@@ -773,7 +774,7 @@ class T180World extends HTMLElement {
       if (k < 0) { startTo = null; sayProtos(); if (isAway() && (i < 0 || i === chosen)) go(chosen); }   // (another car of the ring: straight to that one, below)
       else if (!was || was.car !== p.car || !isAway()) this.toProto(k); };
     this._cleanup.push(home.subscribe((st) => {   // (a rescan that finds other cars leaves the ring as it opened: it is rebuilt when the hub reopens)
-      for (const c of st.cars) for (const now of [c, c.active]) { const i = now ? slotOf(now.id) : -1, v = i >= 0 ? variantIn(i, now.id) : null; if (v && v.id === now.id) v.skins = now.skins.map((s) => s.id); }   // a car the glide passes wears the first skin of its list: never one that was deleted
+      for (const c of st.cars) for (const now of [c, c.active]) { const i = now ? slotOf(now.id) : -1, v = i >= 0 ? variantIn(i, now.id) : null; if (v && v.id === now.id) v.skins = now.skins.map((s) => s.id); }   // a car the glide passes wears the skin last picked for it, or the first of its list: never one that was deleted
       const i = st.choice.car ? slotOf(st.choice.car) : -1; followProto(st, i);
       // L361: the chosen slot wears the version picked, worn at once (in its full pictures) whether or not a glide to it starts with it
       const sl = i >= 0 ? slots[i] : null, v = sl ? variantIn(i, st.choice.car) : null;

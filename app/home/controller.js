@@ -207,11 +207,14 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
     car: str(saved.car), skin: str(saved.skin), track: str(saved.track), layout: saved.layout == null ? null : str(saved.layout),
   };
   if (OLD_LEVELS.some((o) => saved.sound === o.sound && saved.music === o.music)) { delete saved.sound; delete saved.music; }
+  // car id -> the skin last picked for it, kept between openings. A choice saved before this was kept counts as that car's
+  const skinsKept = { ...(pick.car && pick.skin ? { [pick.car]: pick.skin } : {}), ...(saved.skins && typeof saved.skins === 'object' ? Object.fromEntries(Object.entries(saved.skins).filter(([, s]) => str(s))) : {}) };
   const firstRun = (() => { try { return !!store && store.getItem(STORE_KEY) == null; } catch (e) { return false; } })();
   let state = {
     scan: { status: 'idle', acRoot: null, error: null, cmFound: true },
     cars: [], protos: [], novices: [], tracks: [],
     shown: {},   // L361: car id -> the version picked for it last this session
+    skins: skinsKept,
     media: { status: 'idle', replays: null, screenshots: null, error: null },
     choice: { car: null, skin: null, track: null, layout: null },
     proto: null,   // { car, skin }: the proto or the beginners' car chosen, not saved
@@ -240,7 +243,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   function persist() {
     if (!store) return;
     const c = state.choice, r = state.race;
-    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, ...r, fx: state.fx, world: state.world, sound: state.sound, music: state.music, wind: state.wind, heat: state.heat })); } catch (e) { /* a blocked store: the session keeps it */ }
+    try { store.setItem(STORE_KEY, JSON.stringify({ car: c.car || pick.car, skin: c.skin || pick.skin, track: c.track || pick.track, layout: c.track ? c.layout : pick.layout, skins: state.skins, ...r, fx: state.fx, world: state.world, sound: state.sound, music: state.music, wind: state.wind, heat: state.heat })); } catch (e) { /* a blocked store: the session keeps it */ }
   }
   function set(patch, save = true) {
     state = { ...state, ...patch };
@@ -259,9 +262,13 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   const layout = () => { const t = track(); return t ? t.layouts.find((l) => l.id === state.choice.layout) || t.layouts[0] : null; };
   const aiMax = () => { const l = layout(); return l && l.pitboxes ? Math.max(1, l.pitboxes - 1) : AI_DEFAULT_MAX; };
 
+  /** the skin a car wears: the one last picked for it, or `also` where it has one of that name, or its first */
+  const skinOf = (c, also = null) => { const own = state.skins[c.id], s = c.skins.find((x) => x.id === own) || c.skins.find((x) => x.id === also) || c.skins[0]; return s ? s.id : null; };
+  const picked = (carId, id) => ({ ...state.skins, [carId]: id });
+
   function choose(cars, tracks, want) {
     const c = variantById(want.car, cars) || cars[0] || null;
-    const skin = c ? ((c.skins.find((s) => s.id === want.skin) || c.skins[0] || {}).id || null) : null;
+    const skin = c ? skinOf(c, want.skin) : null;
     const t = tracks.find((x) => x.id === want.track) || tracks[0] || null;
     const l = t ? (t.layouts.find((x) => x.id === want.layout) || t.layouts[0]) : null;
     return { car: c ? c.id : null, skin, track: t ? t.id : null, layout: l ? l.id : null };
@@ -295,16 +302,15 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
 
   function selectCar(id) {
     const c = car(id); if (!c) return state;
-    const keep = c.skins.find((s) => s.id === state.choice.skin);
-    return set({ proto: null, shown: shownWith(c.id), choice: { ...state.choice, car: c.id, skin: keep ? keep.id : (c.skins[0] ? c.skins[0].id : null) } });
+    return set({ proto: null, shown: shownWith(c.id), choice: { ...state.choice, car: c.id, skin: skinOf(c, state.choice.skin) } });
   }
   const protoById = (id) => state.protos.find((c) => c.id === id) || state.novices.find((c) => c.id === id) || null;
   function selectProto(id) {
     if (id == null) return state.proto ? set({ proto: null }) : state;
     const c = protoById(id); if (!c || (state.proto && state.proto.car === id)) return state;
-    return set({ proto: { car: c.id, skin: c.skins[0] ? c.skins[0].id : null } });
+    return set({ proto: { car: c.id, skin: skinOf(c) } });
   }
-  function selectProtoSkin(id) { const p = state.proto, c = p && protoById(p.car); return c && c.skins.some((s) => s.id === id) ? set({ proto: { ...p, skin: id } }) : state; }
+  function selectProtoSkin(id) { const p = state.proto, c = p && protoById(p.car); return c && c.skins.some((s) => s.id === id) ? set({ proto: { ...p, skin: id }, skins: picked(p.car, id) }) : state; }
   const driven = () => (state.proto ? { car: state.proto.car, skin: state.proto.skin } : { car: state.choice.car, skin: state.choice.skin });
   // THE CAR TO THE LEFT OR THE RIGHT (L342, his 02:38: "the right arrow moves the camera left, left moves it right"): the world stands the cars round
   // its ring in this order and looks in from outside, so the car AFTER the chosen one in the order stands to its LEFT on screen (measured through
@@ -319,7 +325,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   }
   function selectSkin(id) {
     const c = car(); if (!c || !c.skins.some((s) => s.id === id)) return state;
-    return set({ choice: { ...state.choice, skin: id } });
+    return set({ choice: { ...state.choice, skin: id }, skins: picked(c.id, id) });
   }
   /** A skin saved here joins its car's one list, whichever car that is; a scan finds it there too. It is not chosen by this. */
   function addSkin(carId, { id, name }) {
@@ -329,7 +335,7 @@ function createHomeController({ invoke, store = null, now = () => Date.now(), bu
   function removeSkin(carId, id) {
     let first = null; const put = (c) => { if (!c) return c; if (c.id !== carId) return c.active && c.active.id === carId ? { ...c, active: put(c.active) } : c; const skins = c.skins.filter((s) => s.id !== id); first = skins[0] ? skins[0].id : null; return { ...c, skins }; };
     const lists = { cars: state.cars.map(put), protos: state.protos.map(put), novices: state.novices.map(put) }, p = state.proto;
-    return set({ ...lists, ...(state.choice.car === carId && state.choice.skin === id ? { choice: { ...state.choice, skin: first } } : {}), ...(p && p.car === carId && p.skin === id ? { proto: { ...p, skin: first } } : {}) });
+    return set({ ...lists, ...(state.skins[carId] === id ? { skins: Object.fromEntries(Object.entries(state.skins).filter(([k]) => k !== carId)) } : {}), ...(state.choice.car === carId && state.choice.skin === id ? { choice: { ...state.choice, skin: first } } : {}), ...(p && p.car === carId && p.skin === id ? { proto: { ...p, skin: first } } : {}) });
   }
   // THE FIRST TRACK SHOWN (addendum 9, P's live run): a builder export's preview.png is a flat backdrop (src/export/trackfiles.js previewPng: CM
   // lays outline.png over it), so a hub that opens on the first track by name may open on a blank panel. When the track was picked by default
