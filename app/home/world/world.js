@@ -810,9 +810,12 @@ class T180World extends HTMLElement {
       .then(() => { if (typeof window.loadCjs !== 'function') throw new Error('app/lib/cjs.js is not on this page'); return window.loadCjs('app/camera/cameras.js', fetchText); })
       .then(({ createRig }) => (nc = createNoclip({ createRig })), (e) => { ncLoad = null; throw e; }));
     const lockPointer = () => { try { const p = canvas.requestPointerLock(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* no lock: a held button looks instead */ } };
+    // all there is to stand on and bump into, the cars that stand by now with it
+    const footing = () => { const F = theme.feet(); return [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid)), ...[protoCars, noviceCars].flatMap((c) => (c ? c.bodies() : [])).map((c) => F.car(c.x, c.z, c.yaw, c.len, c.wid, c.y || 0))]; };
+    if (protoCars && theme.feet) protoCars.whole.then(() => { if (!this._disposed && walk.on()) walk.stand(footing()); });   // one who walked in before they stood
     const flyOn = (who = nc, from = null) => {   // from: where he stood in the world before this one (stood, above)
       if (flying || painter || this._disposed || !this._shown || !this.isActive()) return;
-      if (who === walk) { startTo = null; if (trip) trip.cut(); const F = theme.feet(); walk.enter({ solids: [...F.solids, ...slots.filter((sl) => sl.placed && sl.size).map((sl) => F.car(sl.sg.position.x, sl.sg.position.z, sl.sg.rotation.y + sl.angle, sl.size.len, sl.size.wid)), ...(noviceCars ? noviceCars.bodies().map((c) => F.car(c.x, c.z, c.yaw, c.len, c.wid)) : [])], at: from ? from.at : F.standAt(chosen), bound: F.bound,
+      if (who === walk) { startTo = null; if (trip) trip.cut(); const F = theme.feet(); walk.enter({ solids: footing(), at: from ? from.at : F.standAt(chosen), bound: F.bound,
         cars: slots.filter((sl) => sl.placed && sl.size).map((sl) => ({ i: sl.i, x: sl.sg.position.x, y: sl.sg.position.y, z: sl.sg.position.z, turn: sl.sg.rotation.y + sl.angle, len: sl.size.len, wid: sl.size.wid, hgt: sl.size.hgt })), onSee: () => sayWalk() }); }
       else if (from) nc.enter(from.eye, from.target);
       else { camera.getWorldDirection(fwd); const p = camera.position; nc.enter(p.toArray(), [p.x + fwd.x, p.y + fwd.y, p.z + fwd.z]); }   // from the pose on screen, so the view does not jump
@@ -891,13 +894,13 @@ class T180World extends HTMLElement {
       return PIECE_MAGIC.every((v, i) => b[i] === v) ? { total: Number(new DataView(b.buffer, b.byteOffset + 8, 8).getBigUint64(0, true)), bytes: b.subarray(16) } : { total: b.length, bytes: b.subarray(from, from + len) }; };   // (a reader that knows no pieces gives it whole)
     // what a car says of its engine: two small plain files. One the app will not hand over, or that is not there, is null, and its start is told from the rest
     const carText = (path) => this.invoke('world_read', { path }).then((b) => new TextDecoder().decode(new Uint8Array(b)), () => null), carTells = async (id) => { const [coords, words] = await Promise.all([carText(`${carDir(id)}\\extension\\car_coordinates.lua`), carText(`${carDir(id)}\\ui\\ui_car.json`)]); return { coords, words }; };
-    if (theme.feet) { hand = this._hand = makeHand({ N, read: bankPiece, tells: carTells, volume: () => home.state.sound, say: () => sayWalk(), breathe: theme.breathe,
+    if (theme.feet) { hand = this._hand = makeHand({ N, hall: theme.hall, read: bankPiece, tells: carTells, volume: () => home.state.sound, say: () => sayWalk(), breathe: theme.breathe,
       car: (i) => { if (i >= N) { const s = outOf(i) || (i - N < protos.length && plates && plates[i - N]) || camera.position; return { id: outside()[i - N].id, at: [s.x, s.y, s.z], turn: s.yaw || 0, len: s.len || 4 }; }   // (before it stands: its plate)
         const sl = slots[i], p = sl.sg.position; return { id: sl.car.id, at: [p.x, p.y, p.z], turn: sl.sg.rotation.y + sl.angle, len: sl.size ? sl.size.len : 4 }; } });
       let loud = home.state.sound; this._cleanup.push(() => hand.dispose(), home.subscribe((st) => { if (st.sound !== loud) hand.volume(loud = st.sound); })); }
     // a car's body leaned by its engine (rock.js); W.rock.body(slot) is the group whatever rides on that body is hung on. A world that dresses the cars its own way keeps them whole
     if (hand && !theme.wear) { rock = W.rock = createRock({ THREE, slots, heard: (i) => hand.heard(i), reduced: () => this.reduce.matches }); this._cleanup.push(() => rock.dispose()); }
-    if (theme.feet && home.song) { music = this._music = makeMusic({ N, song: home.song, from: this._song, volume: () => home.state.music, ended: () => home.nextTune(), failed: home.tuneFailed, say: () => sayWalk(),
+    if (theme.feet && home.song) { music = this._music = makeMusic({ N, hall: theme.hall, song: home.song, from: this._song, volume: () => home.state.music, ended: () => home.nextTune(), failed: home.tuneFailed, say: () => sayWalk(),
         press: (what) => ({ play: home.playTunes, stop: home.stopTunes, next: home.nextTune })[what](), state: () => { const t = home.state.tunes, s = home.song(); return { on: t.on, folder: t.folder || t.status === 'unread', name: s && s.name.replace(/\.[^.]+$/, '') }; } });
       let loud = home.state.music, tunes = home.state.tunes; this._cleanup.push(() => music.dispose(), home.subscribe((st) => { if (st.music !== loud) music.volume(loud = st.music); if (st.tunes !== tunes) { tunes = st.tunes; music.tell(); } }));
       music.here(this._shown && !document.hidden); }

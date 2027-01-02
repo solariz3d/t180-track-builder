@@ -32,7 +32,7 @@ export function hallSolids(P, S) {
 
   for (const q of P.pillars) { const w = K.pillar, H = w.head, half = w.half + (q.gate ? w.broad : 0), r = Math.hypot(q.x, q.z), c0 = Math.cos(q.a), s0 = Math.sin(q.a); box('hall pillar', q.x, q.z, q.half + 0.04, half, q.a, DOWN, top + w.low, { stand: false });
     const d = (H.out - H.in) / 2; box('hall pillar', (r + d) * c0, (r + d) * s0, q.half + (H.in + H.out) / 2, half + H.half, q.a, top + w.low, top + H.to, { stand: false }); }
-  for (const b of P.bays) { const t = Math.atan2(b.z, b.x), r = CARS_R + BLOCK.out; disc('hall plate', b.x, b.z, BAY_R, top + K.plate); box('name block', r * Math.cos(t), r * Math.sin(t), K.block.half, K.block.wide, t, DOWN, top + BLOCK.high); }
+  for (const b of P.bays) { if (b.stage) continue; const t = Math.atan2(b.z, b.x), r = CARS_R + BLOCK.out; disc('hall plate', b.x, b.z, BAY_R, top + K.plate); box('name block', r * Math.cos(t), r * Math.sin(t), K.block.half, K.block.wide, t, DOWN, top + BLOCK.high); }
   for (const q of hallSpots(P)) { box('hall speaker', q.own[0], q.own[1], CAB.deep, CAB.half, q.turn, DOWN, top + CAB.h, { stand: false }); box('hall speaker foot', q.own[0], q.own[1], CAB.deep + CAB.foot.out, CAB.half + CAB.foot.out, q.turn, DOWN, top + CAB.foot.h, { stand: false }); }
   return out;
 }
