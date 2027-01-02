@@ -7,6 +7,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The hall behind the hub can be walked** (`app/home/world/walk/hall.js`): over the bridge, round the cars, up the steps of the stage and back. One used to fall into the pool under the bridge
+- **Four speakers in the hall play the hub's song on** (`app/home/world/hub/speakers_plan.js`), with M and N at each
 - **The protos and the beginners' car can be started and revved** (`app/home/world/world.js`), with the button in Drive, F and R, and on foot beside one. Only the cars of the ring could. Their bodies do not lean and their lamps and flames do not answer yet
 - **Each car keeps the skin last picked for it** (`app/home/controller.js`), through a restart too, and stands in it in the hub. Only the chosen car's was kept; every other car went back to its first
 - **A car can have a card of its own on the Content page** (`app/home/content/carcard.js`), with your best lap on the chosen track and the distance you have driven in it, the same in every theme; its skins, Drive and Paint stand beside it, and a press shows it large. A car without one keeps its page, and none comes with the program.
@@ -88,6 +90,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The protos' hall is larger** (`app/home/world/areas/protos`): 58 m across for 50, its roof 5.5 m over the floor for 4.6 and open 21.8 m wide for 15.8. After dark two rows of small lamps lead from the bridge to its middle. It was too small for a car to stand there
+- **The car for beginners stands on a stage in the middle of that hall** (`app/home/world/areas/protos/stage.js`): two rounds of pale stone with low steps, a line of light in each, its name round the edge, and a ring of light over it that shows in its paint. The camera flies to it over the bridge and turns slowly round it. Its podium under the spiral is gone. Without that car the floor goes on through the middle
+- **The three cars in the loop over the drive lie in their own soft dark** (`app/home/world/roadside/ring/under.js`): darkest at the tyres and under the floor, fading out round the body, in the stone and in the water on it, by day and by night. With only the sun's shadow they seemed to hang before the road, the one at the top most of all
 - **The hub's idle cameras show cars, and nothing else.** The shots of the empty building, its trees and the hub from outside are gone, and so are those of many cars in which a car was small or out of sight for a moment: 37 shots are left of 66,
   each with a car in it from its first frame to its last. Fewer shots come round sooner: one is seen again after half of the others at the earliest.
   They no longer wait for the far places of the map to load: until the last of those stood, some three minutes after the opening, only four or five of the shots could be shown, over and over.
@@ -113,6 +118,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **A car picked just as the camera came home is no longer forgotten** (`app/home/world/areas/protos/flight.js`)
+- **A place in the land that is made anew while the eye rests is shown at once** (`app/home/world/held.js`). The version before it went on being drawn after it was freed, which the graphics card answered with an error in every frame
 - **Nothing pops in round the hub any more.** Some seconds after the hall showed, all street lamps came on at once, then the roads' sides, then the pool with its fountains. They fade in now, or come while out of sight, and so do the far places, which used to wait up to a minute and then stand there at one stroke.
 - **What stands before you in the hub is made first** (`app/home/world/areas/whatnext.js`). The round place behind the hub, and the terraces near one side of it, counted as the spot where you stand and were made before the dam in front of you.
   `input-late.log` has a line for each place: when it was begun, ready and shown, and why then. A place that is ready before an eye at rest is still held for up to a minute and then stands there at one stroke.
