@@ -113,6 +113,7 @@ const DRAWN_WHOLE = 2;        // frames the world draws once its load is whole b
 // should be quick, and with three's own 8 ms a 60 Hz screen's compile stood still half of its time: longer ones there. Once the world is shown, a slice has to fit
 // beside the frame's own work inside one refresh (4.2 ms at 240 Hz), or every frame of a compile is a late one: the stutter at a car change and after the lift
 const COMPILE_OPENING_MS = 24;   // ms a compile works per frame until then, as the builder's desert does while nobody needs its frames (app/preview/worldview.js)
+const BESIDE = 2.5;   // m from a car outside the ring at which its engine is his to start
 const PAINT_NEAR = 0.02;   // m: the painted car is looked at from a hand's breadth
 const COMPILE_PAINT_MS = 8;   // and while he waits for the car he is about to paint
 const COMPILE_SHOWN_MS = 1.5;   // ms a compile works per frame once the world is shown (W.drawnWhole)
@@ -596,7 +597,10 @@ class T180World extends HTMLElement {
     // every car change (W.go, the pick from the home state below) comes here
     let sharpDue = 0;   // a glide's neighbours still to sharpen once it lands: ticks counted since the change (L365 stage 6)
     // the sound of the car on show is made ready before he starts it: once the cars stand, while the hub's shaders are still built and the intro plays, and again once he has stayed with that car for SOUND_REST
-    let soundAt = null, carsStand = false; const soundReady = () => { clearTimeout(soundAt); if (hand && carsStand) soundAt = setTimeout(() => { if (this._disposed) return; if (W.away) W.away.then(soundReady); else hand.ready(chosen); }, SOUND_REST); }; this._cleanup.push(() => clearTimeout(soundAt));
+    let soundAt = null, carsStand = false; const soundReady = () => { clearTimeout(soundAt); if (hand && carsStand) soundAt = setTimeout(() => { if (this._disposed) return; if (W.away) W.away.then(soundReady); else hand.ready(onShow()); }, SOUND_REST); }; this._cleanup.push(() => clearTimeout(soundAt));
+    // the cars by number, for their sound: the ring's from 0, and from N on those outside it, the cars from before and then the beginners'. onShow: the one chosen in Drive
+    const outside = () => [...protos, ...novices], outOf = (i) => { const k = i - N; return k < protos.length ? protoCars && protoCars.spot(k) : noviceCars && noviceCars.spot(k - protos.length); };
+    const onShow = () => { const p = home.state.proto, k = p ? outside().findIndex((c) => c.id === p.car) : -1; return k < 0 ? chosen : N + k; }, onShowId = () => { const i = onShow(); return i >= N ? outside()[i - N].id : slots[i].car ? slots[i].car.id : null; };
     const quietFor = (i) => { if (hand && i !== chosen) hand.leave(); if (panel) panel.wake(); soundReady(); };   // another car is chosen: the one that runs goes off
     const goNow = (i, there = false) => {   // there: the camera is at the car at once (he walked up to it), and its neighbours are sharpened as after a glide
       // (sharpen, once chosen is i, places the car if it was not yet, in its full pictures, while the glide runs)
@@ -652,7 +656,7 @@ class T180World extends HTMLElement {
       if (flying) { const fp = pilot.frame(dt); camera.position.set(...fp.eye); camera.lookAt(...fp.target); if (fp.fov && camera.fov !== fp.fov) { camera.fov = fp.fov; camera.updateProjectionMatrix(); } if (pilot === walk) walkCars(fp.eye); guest.step(now / 1000, fp.eye[0], fp.eye[2]); }   // F7 or on foot: the free pose over the hub's (the next frame after it ends is the hub's again: the world places the camera each frame)
       if (painter) { idle.input(); camera.getWorldDirection(fwd); hubEye.eye.copy(camera.position); hubEye.target.copy(camera.position).addScaledVector(fwd, 10); const p = painter, at = p.frame(dt, hubEye); camera.position.set(...at.eye); camera.lookAt(...at.target); if (camera.fov !== at.fov) { camera.fov = at.fov; camera.updateProjectionMatrix(); } p.look(); }
       if (hand) hand.stay(!!painter);   // while a car is painted the room for sound is awake: a graphic is heard as it is laid on
-      if (hand && (walk.on() || hand.sounding() || painter)) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), painter ? null : walk.sees()); }
+      if (hand && (walk.on() || hand.sounding() || painter)) { camera.getWorldDirection(fwd); hand.frame(camera.position.toArray(), fwd.toArray(), painter ? null : besides()); }
       if (farCars) farCars.frame(eyeFor(camera));   // the camera is where this frame has it: which cars are far enough off for their copies
       if (noviceCars) noviceCars.frame(eyeFor(camera), true, true, !!W.flight);
       if (protoCars) protoCars.frame(eyeFor(camera), !!trip && trip.state().at === 'out' && trip.state().hall, placeIn, !!W.flight);
@@ -665,6 +669,8 @@ class T180World extends HTMLElement {
     let painter = null; const hubEye = { eye: new THREE.Vector3(), target: new THREE.Vector3() };   // the car is being painted (below): the camera and the car's turn are the painter's, the keys and the mouse the Paint mode's
     let flying = false, nc = null, pilot = null, hand = null, rock = null, music = null, wind = null, panel = null;   // F7, the free camera, or the walk (below): pilot is the one that has the camera and the keys
     const walk = createWalk();
+    // the car whose engine is his to start on foot: the one he sees to, or one outside the ring that he stands beside
+    const besides = () => { const i = walk.sees(); if (i !== null || !walk.on()) return i; const at = camera.position; let best = null, near = BESIDE; for (let k = 0; k < outside().length; k++) { const s = outOf(N + k); if (!s || Math.abs(at.y - s.y) > 4) continue; const d = Math.hypot(at.x - s.x, at.z - s.z) - s.len / 2; if (d < near) { near = d; best = N + k; } } return best; };
     // whoever walks or flies leaves the way they went (areas/well/came.js), when they stop and when the window closes on them
     const came = here.came = openCame({ store: (() => { try { return window.localStorage; } catch (e) { return null; } })() }), guest = visitor(came), gone = () => { if (!here.someone) return; here.someone = false; guest.leave(); if (came.trouble) console.warn(`who came through: what is kept ${came.trouble}`); };
     window.addEventListener('pagehide', gone);
@@ -769,7 +775,7 @@ class T180World extends HTMLElement {
     let skinShown = home.state.choice.skin;
     // the protos: state.proto is the one chosen in the panel, and the camera goes where it is; none chosen, it comes home
     let protoWas = null; const followProto = (st, i) => {   // i: the car of the ring chosen with it, or -1
-      const p = st.proto || null; if (p === protoWas) return; const was = protoWas, all = [...protos, ...novices], k = p ? all.findIndex((c) => c.id === p.car) : -1; protoWas = p;
+      const p = st.proto || null; if (p === protoWas) return; const was = protoWas, all = [...protos, ...novices], k = p ? all.findIndex((c) => c.id === p.car) : -1; protoWas = p; if ((p && p.car) !== (was && was.car)) { if (hand) hand.leave(); if (panel) panel.wake(); soundReady(); }   // another car: the one that runs goes off, as in the ring
       if (k >= 0 && p.skin && p.skin !== all[k].skin) { all[k].skin = p.skin; (k < protos.length ? protoCars : noviceCars).dress(plateOf(k), p.skin); }
       if (k < 0) { startTo = null; sayProtos(); if (isAway() && (i < 0 || i === chosen)) go(chosen); }   // (another car of the ring: straight to that one, below)
       else if (!was || was.car !== p.car || !isAway()) this.toProto(k); };
@@ -842,9 +848,9 @@ class T180World extends HTMLElement {
       viewDue = true; idle.input(); sayWalk(); return true; };
     // the same F and R while the menu is up, for the chosen car; never where he types, chooses from a list or has a menu open
     const deskKey = (e) => {
-      if (!hand || isAway() || !slots[chosen].car || e.ctrlKey || e.altKey || e.metaKey || !this._shown || !this.isActive()) return; const tg = e.target;
+      const mine = onShow(); if (!hand || (mine < N && isAway()) || !onShowId() || e.ctrlKey || e.altKey || e.metaKey || !this._shown || !this.isActive()) return; const tg = e.target;
       if ((tg && tg.closest && tg.closest('input, select, textarea, [contenteditable], [role="listbox"]')) || document.querySelector('details[open], dialog[open]')) return;
-      if (hand.key(e.code, chosen, e.repeat)) { e.preventDefault(); if (panel) panel.wake(); } };
+      if (hand.key(e.code, mine, e.repeat)) { e.preventDefault(); if (panel) panel.wake(); } };
     const flyKey = (e) => {
       if (painter) return;
       if (viewLine && !flying && this._shown && this.isActive() && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -853,7 +859,7 @@ class T180World extends HTMLElement {
       }
       if (flying) {
         if (!this._shown || !this.isActive()) { flyOff(); return; }
-        if (hand && pilot === walk && !e.altKey && !e.metaKey && (hand.key(e.code, walk.sees(), e.repeat) || (music && music.key(e.code, e.repeat)))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+        if (hand && pilot === walk && !e.altKey && !e.metaKey && (hand.key(e.code, besides(), e.repeat) || (music && music.key(e.code, e.repeat)))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
         const r = pilot.down(e.code, { repeat: e.repeat, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey });
         if (r === 'exit') flyOff(); else if (r === 'take') takeCar(walk.sees());
         if (r) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -875,18 +881,19 @@ class T180World extends HTMLElement {
     // another window coming up it is a pause, and a click takes it again
     const flyLock = () => { const had = locked; locked = document.pointerLockElement === canvas; if (had && !locked && flying && pilot === walk) setTimeout(() => { if (!locked && flying && pilot === walk && document.hasFocus()) flyOff(); }, 60); };
     const flyLook = (e) => { if (flying && (locked || e.buttons)) pilot.look(e.movementX || 0, e.movementY || 0); };
-    const flyPress = (e) => { if (!flying) return; if (!locked) lockPointer(); else if (hand && pilot === walk && e.button === 0) hand.mouse(true, walk.sees()); }, flyLift = (e) => { if (hand && e.button === 0) hand.mouse(false); };
+    const flyPress = (e) => { if (!flying) return; if (!locked) lockPointer(); else if (hand && pilot === walk && e.button === 0) hand.mouse(true, besides()); }, flyLift = (e) => { if (hand && e.button === 0) hand.mouse(false); };
     const flyWheel = (e) => { if (!flying) return; const s = -Math.sign(e.deltaY || 0); if (s) pilot.wheel(s); e.preventDefault(); };
     // ---- ON FOOT (walk/): the same keys' way in and out. A world without feet has none, and says nothing ----
     // world-walk says it to Drive: { can: this world can be walked, on: he walks, car: the one E would take: 'other', 'chosen' or null, engine: what his hand can do to it, in words, music: the same of the speaker he stands at }
-    const sayWalk = () => this.dispatchEvent(new CustomEvent('world-walk', { bubbles: true, detail: { can: !!theme.feet && !this._disposed, on: flying && pilot === walk, view: !!viewLine, car: !flying || pilot !== walk || walk.sees() === null ? null : walk.sees() === chosen ? 'chosen' : 'other', engine: hand && flying && pilot === walk ? hand.line(walk.sees()) : '', music: music && flying && pilot === walk ? music.line() : '' } }));
+    const sayWalk = () => this.dispatchEvent(new CustomEvent('world-walk', { bubbles: true, detail: { can: !!theme.feet && !this._disposed, on: flying && pilot === walk, view: !!viewLine, car: !flying || pilot !== walk || walk.sees() === null ? null : walk.sees() === chosen ? 'chosen' : 'other', engine: hand && flying && pilot === walk ? hand.line(besides()) : '', music: music && flying && pilot === walk ? music.line() : '' } }));
     // the cars' sound (sound/hand.js): each from its own bank in the player's own game, read in pieces and only once he starts it
     const bankPiece = async (id, from, len) => { const answer = await this.invoke('world_read', { path: `${carDir(id)}\\sfx\\${id}.bank`, from, len }), b = new Uint8Array(answer);
       return PIECE_MAGIC.every((v, i) => b[i] === v) ? { total: Number(new DataView(b.buffer, b.byteOffset + 8, 8).getBigUint64(0, true)), bytes: b.subarray(16) } : { total: b.length, bytes: b.subarray(from, from + len) }; };   // (a reader that knows no pieces gives it whole)
     // what a car says of its engine: two small plain files. One the app will not hand over, or that is not there, is null, and its start is told from the rest
     const carText = (path) => this.invoke('world_read', { path }).then((b) => new TextDecoder().decode(new Uint8Array(b)), () => null), carTells = async (id) => { const [coords, words] = await Promise.all([carText(`${carDir(id)}\\extension\\car_coordinates.lua`), carText(`${carDir(id)}\\ui\\ui_car.json`)]); return { coords, words }; };
     if (theme.feet) { hand = this._hand = makeHand({ N, read: bankPiece, tells: carTells, volume: () => home.state.sound, say: () => sayWalk(), breathe: theme.breathe,
-      car: (i) => { const sl = slots[i], p = sl.sg.position; return { id: sl.car.id, at: [p.x, p.y, p.z], turn: sl.sg.rotation.y + sl.angle, len: sl.size ? sl.size.len : 4 }; } });
+      car: (i) => { if (i >= N) { const s = outOf(i) || (i - N < protos.length && plates && plates[i - N]) || camera.position; return { id: outside()[i - N].id, at: [s.x, s.y, s.z], turn: s.yaw || 0, len: s.len || 4 }; }   // (before it stands: its plate)
+        const sl = slots[i], p = sl.sg.position; return { id: sl.car.id, at: [p.x, p.y, p.z], turn: sl.sg.rotation.y + sl.angle, len: sl.size ? sl.size.len : 4 }; } });
       let loud = home.state.sound; this._cleanup.push(() => hand.dispose(), home.subscribe((st) => { if (st.sound !== loud) hand.volume(loud = st.sound); })); }
     // a car's body leaned by its engine (rock.js); W.rock.body(slot) is the group whatever rides on that body is hung on. A world that dresses the cars its own way keeps them whole
     if (hand && !theme.wear) { rock = W.rock = createRock({ THREE, slots, heard: (i) => hand.heard(i), reduced: () => this.reduce.matches }); this._cleanup.push(() => rock.dispose()); }
@@ -909,8 +916,8 @@ class T180World extends HTMLElement {
             groups.push({ name: (materials[m.userData.mat] || {}).name || '', positions: g.attributes.position.array, indices: g.index.array, parts: m.userData.parts }); }
           return { groups, box }; } }); this._cleanup.push(() => show.dispose()); }
     // Drive gives the panel its place; the car is always the chosen one. engineOff: a race is on its way
-    this.enginePanel = (el) => { if (panel) { panel.wake(); return; } if (!hand) return; panel = makePanel(el, { car: () => (slots[chosen].car ? slots[chosen].car.id : null), state: () => hand.cars.state(chosen), heard: () => hand.heard(chosen), dial: () => hand.dial(chosen),
-      start: () => hand.cars.turn(chosen), press: (down) => hand.press(down, chosen), off: () => { hand.letGo(); if (hand.cars.state(chosen) === 'running') hand.cars.turn(chosen); }, shown: () => this._shown && !(flying && pilot === walk) }); this._cleanup.push(() => { panel.dispose(); panel = null; }); };
+    this.enginePanel = (el) => { if (panel) { panel.wake(); return; } if (!hand) return; panel = makePanel(el, { car: onShowId, state: () => hand.cars.state(onShow()), heard: () => hand.heard(onShow()), dial: () => hand.dial(onShow()),
+      start: () => hand.cars.turn(onShow()), press: (down) => hand.press(down, onShow()), off: () => { hand.letGo(); if (hand.cars.state(onShow()) === 'running') hand.cars.turn(onShow()); }, shown: () => this._shown && !(flying && pilot === walk) }); this._cleanup.push(() => { panel.dispose(); panel = null; }); };
     this.engineOff = () => { if (hand) hand.leave(); };
     this.walk = () => { if (!theme.feet) return; if (flying) flyOff(); flyOn(walk); };
     // the cars he comes near wear their full pictures, made ready off the frame as an idle shot's are, before he is close enough to tell

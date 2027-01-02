@@ -174,7 +174,7 @@ function mount(host, { home, invoke, store = null, cmQuickDrive = null, fx = nul
   const root = el('div', 'dm'); root.dataset.layer = 'mode'; root.innerHTML = MARKUP;
   if (!world) host.append(slot);
   // on foot round the hub: the world says when it can be walked and when he walks (world.js 'world-walk'); the mode is out of the way meanwhile
-  let walker = null; const onWalk = (e) => { walker = e.detail.can ? e.target : null; $('walk').hidden = !walker; if (walker && walker.enginePanel) walker.enginePanel($('engine')); root.classList.toggle('dm-away', !!(e.detail.on || e.detail.view)); root.classList.toggle('dm-view', !!e.detail.view); const c = e.detail.on && e.detail.car; $('take').textContent = [c && (c === 'other' ? 'E · choose this car' : 'E · back to the menu'), c && e.detail.engine, e.detail.on && e.detail.music].filter(Boolean).join('\n'); };
+  let walker = null; const onWalk = (e) => { walker = e.detail.can ? e.target : null; $('walk').hidden = !walker; if (walker && walker.enginePanel) walker.enginePanel($('engine')); root.classList.toggle('dm-away', !!(e.detail.on || e.detail.view)); root.classList.toggle('dm-view', !!e.detail.view); const c = e.detail.on && e.detail.car; $('take').textContent = [c && (c === 'other' ? 'E · choose this car' : 'E · back to the menu'), e.detail.on && e.detail.engine, e.detail.on && e.detail.music].filter(Boolean).join('\n'); };
   slot.addEventListener('world-walk', onWalk);
   let protoWaits = false;   // the world has not set out for it yet (world.js 'world-protos')
   const onProtos = (e) => { if (e.detail.waiting === protoWaits) return; protoWaits = e.detail.waiting; paintChoice(home.state); };

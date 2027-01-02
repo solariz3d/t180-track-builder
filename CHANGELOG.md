@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **The protos and the beginners' car can be started and revved** (`app/home/world/world.js`), with the button in Drive, F and R, and on foot beside one. Only the cars of the ring could. Their bodies do not lean and their lamps and flames do not answer yet
 - **Each car keeps the skin last picked for it** (`app/home/controller.js`), through a restart too, and stands in it in the hub. Only the chosen car's was kept; every other car went back to its first
 - **A car can have a card of its own on the Content page** (`app/home/content/carcard.js`), with your best lap on the chosen track and the distance you have driven in it, the same in every theme; its skins, Drive and Paint stand beside it, and a press shows it large. A car without one keeps its page, and none comes with the program.
 - **A new theme, Night Tape** (Settings ▸ Theme, in the hub and in the builder; `app/themes/tape.css`). Black glass over a night sky, four lit stripes under the bar, slanted keys lit from under, wide cut letters, and DRIVE burning behind its pane. No other theme changes. It has no melody of its own, as Hub has none, and Random does not pick it.

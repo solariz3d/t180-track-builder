@@ -78,6 +78,7 @@ export function createProtoCars({ renderer, scene, camera, list, model, skin, fu
       if (copies) copies.frame(by); hang.step(slots); },
     ready: (i) => slots.some((s) => s.i === i && (!s.skin || (!!s.sharp && s.sharp.done) || performance.now() - Math.max(s.since, dueAt) > LATE)),
     missed: (i) => missed.has(i),   // its car could not be read: whoever waits for it need not
+    spot: (i) => { const s = slots.find((x) => x.i === i); return s ? { x: s.sg.position.x, y: s.sg.position.y, z: s.sg.position.z, yaw: s.sg.rotation.y - (s.size.fwd < 0 ? Math.PI : 0), len: s.size.len } : null; },   // where the car on this plate stands, yaw where its nose points; null before it does
     stands: (i) => slots.some((s) => s.i === i),   // this plate has its car: the others may still be on their way
     state: () => ({ done, of: list.length, standing: slots.length, shown: slots.filter((s) => s.sg.visible).length, sharp: slots.filter((s) => s.sharp && s.sharp.on).length, far: copies ? copies.state() : null }),
     dispose() { gone = true; if (copies) copies.dispose(); for (const sl of slots) { if (sl.sharp) blunt(sl); hang.off(sl); } group.removeFromParent(); flat.dispose(); shades.forEach((m) => m.dispose()); },

@@ -9,5 +9,6 @@ test('a car that cannot be read is told as missed, and the others stand', async 
   const model = async (id) => { if (id === 'broken') throw new Error('refused'); return { group: new THREE.Group(), half: [1, 2], high: 1, fwd: 1 }; }, set = { materials: [] };
   const cars = createProtoCars({ renderer: {}, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), list: [{ id: 'broken', skin: 'a' }, { id: 'whole', skin: 'a' }], model, skin: async () => set, full: async () => set, free() {}, send: async () => {}, meshReach() {}, compile: async () => {}, after: Promise.resolve(), far: () => null });
   assert.equal(cars.missed(0), false); await cars.stand([{ x: 0, y: 0, z: 0, yaw: 0 }, { x: 9, y: 0, z: 0, yaw: 0 }]);
+  assert.equal(cars.spot(0), null); assert.deepEqual(cars.spot(1), { x: 9, y: 0, z: 0, yaw: 0, len: 4 }, 'where its engine is heard from');
   assert.deepEqual([cars.missed(0), cars.stands(0)], [true, false]); assert.deepEqual([cars.missed(1), cars.stands(1)], [false, true]); cars.dispose();
 });
