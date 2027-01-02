@@ -5,7 +5,7 @@
 //   newShape(), sheet(shape, rows, cols, f, more)   a grid of points into a shape; f(i, j) -> { p: [d, y, v], n: [d, y, v], uv, extra }, faces turned to n
 //   finish(shape, frame)   { position, normal, uv, extra, index }: plain arrays in the world's metres
 //   KIND                   what a face is cut from: extra = [kind, how much sky it sees]. White, cut, black and the road's are the fountain's; red, gold and blue the cars'
-//   marble(light)          the one material for all of it
+//   marble(light, around, cast, under)   the one material for all of it. under(P): what the cars in the loop leave of the sky and the lamps to a point of its road (under.js)
 //   only(seen, make)       a number worked out only where it is seen, 0 elsewhere: for the noises, of which a dot of stone or water needs up to 17
 //   ringShade(light, P)    the loop's own shadow at a point, 0..1 of the sun let through: exact, from its shape, no shadow map. For the road and the ground under it too
 //   ringSeen(light, P, R)  what of the loop a ray from P meets: vec4(colour, hit), for a mirror
@@ -77,7 +77,7 @@ export const eased = (c, gain = 1.75) => c.mul(float(gain).div(dot(c, vec3(0.30,
 // and under them a broad soft figure; then the joints between the blocks and a polish that shows the sky. No dust: it is kept ----
 // what the sun's cream and the sand's pink take from white stone is given back, by day; at sunset it still goes gold, and by night the moon leaves it grey, not blue
 export const FAIR = [0.93, 1.01, 1.115];
-export function marble(light, around = (l, P, R, sky) => sky, cast = () => float(1)) {
+export function marble(light, around = (l, P, R, sky) => sky, cast = () => float(1), under = () => float(1)) {
   const m = new THREE.MeshBasicNodeMaterial(); m.setupEnvironment = () => null; m.positionNode = roadLift();
   m.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld), V = P.sub(cameraPosition), d = length(V).toVar(), v = V.div(d), E = attribute('aStone', 'vec2'), kind = E.x, at = uv(), is = (k) => smoothstep(0.5, 0.4, abs(kind.sub(k)));
     const white = is(KIND.white), black = is(KIND.black), road = is(KIND.road).toVar(), s = mix(float(1.7), float(1), white).toVar();
@@ -95,7 +95,7 @@ export function marble(light, around = (l, P, R, sky) => sky, cast = () => float
     // blocks 2.4 m long: each a little lighter or darker than the next, a dark joint between
     const block = at.x.div(2.4), id = block.floor(), into = abs(fract(block).sub(0.5)).sub(0.5).abs().mul(2.4), joint = smoothstep(float(0.012).add(pixel), 0, into).mul(float(0.014).div(float(0.014).add(pixel))), tone = fract(id.mul(0.618).add(kind.mul(0.37))).sub(0.5).mul(0.07).add(1);
     const stone = mix(base, thread, veins.mul(veins.mul(0.5).add(0.5)).mul(mix(float(0.74), float(0.55), black.add(hue).min(1)))).mul(tone).mul(joint.mul(-0.4).add(1)).toVar();
-    const nightK = smoothstep(0.35, 1, light.U.night).toVar(), sh = light.shadeOf(P), open = roomy(P).toVar(), sun = sh.x.mul(ringShade(light, P)).mul(cast(P, N)).toVar(), sky = sh.y.mul(E.y).toVar();
+    const nightK = smoothstep(0.35, 1, light.U.night).toVar(), sh = light.shadeOf(P), open = roomy(P).toVar(), sun = sh.x.mul(ringShade(light, P)).mul(cast(P, N)).toVar(), beneath = float(1).toVar(); TSL.If(road.greaterThan(0), () => { beneath.assign(under(P)); }); const sky = sh.y.mul(E.y).mul(beneath).toVar();
     // what the sun on the pool and the ground sends back up, on faces that look down
     // (a little of it only: with all of it the white stone was the sand's pink wherever the sun did not reach it)
     const up = vec3(0.15, 0.145, 0.14).mul(vec3(light.U.sunCol)).mul(light.U.oSun).mul(N.y.negate().mul(0.5).add(0.5)).mul(smoothstep(45, 0, P.y)).mul(sky).mul(0.16);
@@ -112,6 +112,6 @@ export function marble(light, around = (l, P, R, sky) => sky, cast = () => float
     // after dark the drive's low lamps wash the walls beside them, a pool of light to each pair
     const kept = keptAt(P), wash = washOn(kept, P.y, turned(N)).mul(nightK);
     // the lamps show in the polish too (the 0.016), so that the black stone of a car is read by night
-    return light.fog(stone.mul(mix(lone, fair.add(up), nightK)).add(stone.add(0.016).mul(poolLight(light, P, N).add(wash)).mul(E.y.mul(0.5).add(0.5))).mul(float(1).sub(fres)).add(mirror.mul(fres)).add(gloss), P); })();
+    return light.fog(stone.mul(mix(lone, fair.add(up), nightK)).add(stone.add(0.016).mul(poolLight(light, P, N).add(wash)).mul(E.y.mul(0.5).add(0.5)).mul(beneath)).mul(float(1).sub(fres)).add(mirror.mul(fres)).add(gloss), P); })();
   return m;
 }

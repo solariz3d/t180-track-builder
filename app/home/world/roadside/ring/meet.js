@@ -1,10 +1,8 @@
-// app/home/world/roadside/ring/meet.js: THE SOFT DARK WHERE THINGS MEET. At a wall's foot, where the loop goes into its pool, in the corner of its road and its lips and under each
-// car, a point sees less of the sky. How much is worked out once, from the shapes themselves, and kept with the mesh as its second number (marble.js aStone, loop.js aFlow).
+// app/home/world/roadside/ring/meet.js: THE SOFT DARK WHERE THINGS MEET. At a wall's foot, where the loop goes into its pool, and in the corner of its road and its
+// lips, a point sees less of the sky (under a car: under.js). How much is worked out once, from the shapes themselves, and kept with the mesh as its second number (marble.js aStone, loop.js aFlow).
 //
 //   solids({ land, foot, frame })     how far a point is from the nearest stone, m, and how high the ground or the water lies under it
 //   openTo(place, arrays, { at })     generator: writes each point's share of the sky into arrays.extra, second number (or the one named by at); a frame may pass between two steps
-//   underCar(arrays) -> (p) -> share  what a car in the loop leaves of the sky to a point of the road over it: each piece of its underside by the angle it fills
-//   underCarSteps(arrays)             the same as a generator, a few of the car's faces a step
 //   dimOn(P)                          TSL, the same for what has no points of its own to keep it: the road, the sand and the kerbs beside the walls, and under the loop
 //
 // It goes by the sky alone: the sun has its own shadow. Pure but for dimOn.
@@ -48,20 +46,6 @@ export function* openTo(place, A, { at = 1, times = false, every = 250 } = {}) {
   const { along: [e, f], across: [g, h] } = place.frame, P = A.position, N = A.normal;
   for (let i = 0, k = 0; i < P.length; i += 3, k++) { const j = k * A.size + at, s = share(place, P[i] * e + P[i + 2] * f, P[i + 1], P[i] * g + P[i + 2] * h, N[i] * e + N[i + 2] * f, N[i + 1], N[i] * g + N[i + 2] * h); A.extra[j] = times ? A.extra[j] * s : s; if (k % every === every - 1) yield; }
   return A;
-}
-
-// ---- a car over the loop's road: its underside in squares, each as far from the road as its nearest point ----
-const CELL = 0.3, ROW = 65536;   // ROW: a square's number is its place round the loop times this, and its place along the drive
-export function underCar(A, frame = frameOf()) { const steps = underCarSteps(A, frame); for (;;) { const s = steps.next(); if (s.done) return s.value; } }
-export function* underCarSteps(A, frame = frameOf(), { every = 150 } = {}) {
-  const { along: [e, f], across: [g, h] } = frame, P = A.position, I = A.index, of = new Map(), S = [], D = [], U = [];   // of: a square's number -> its row in S, D, U: its middle, and how far from the road
-  for (let t = 0, n = 0; t < I.length; t += 3, n++) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], x = P[a], y = P[a + 1], z = P[a + 2], ux = P[b] - x, uy = P[b + 1] - y, uz = P[b + 2] - z, wx = P[c] - x, wy = P[c + 1] - y, wz = P[c + 2] - z, m = Math.ceil(max(hypot(ux, uy, uz), hypot(wx, wy, wz), hypot(ux - wx, uy - wy, uz - wz)) / (0.7 * CELL));   // the whole face, not its corners alone
-    for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) { const X = x + (ux * i + wx * j) / m, Z = z + (uz * i + wz * j) / m, v = X * g + Z * h, q = y + (uy * i + wy * j) / m - RING.up, s = Math.floor(atan2(q, v) * RING.r / CELL), d = Math.floor((X * e + Z * f - PLAN.at) / CELL), up = RING.r - hypot(v, q), k = s * ROW + d, at = of.get(k);
-      if (at === undefined) { of.set(k, S.length); S.push((s + 0.5) * CELL); D.push((d + 0.5) * CELL); U.push(max(up, 0.12)); } else if (up < U[at]) U[at] = max(up, 0.12); }
-    if (n % every === every - 1) yield; }
-  let s0 = Infinity, s1 = -Infinity, d0 = Infinity, d1 = -Infinity; for (let i = 0; i < S.length; i++) { s0 = min(s0, S[i]); s1 = max(s1, S[i]); d0 = min(d0, D[i]); d1 = max(d1, D[i]); }
-  return (Q, i) => { const X = Q[i], Z = Q[i + 2], v = X * g + Z * h, s = atan2(Q[i + 1] - RING.up, v) * RING.r, d = X * e + Z * f - PLAN.at; if (s < s0 - 3 || s > s1 + 3 || d < d0 - 3 || d > d1 + 3) return 1;
-    let shut = 0; for (let k = 0; k < S.length; k++) { const a = S[k] - s, b = D[k] - d, q = U[k] * U[k], w = q + a * a + b * b; shut += q * CELL * CELL / (PI * w * w); } return max(LEAST, 1 - min(1, shut)); };
 }
 
 // ---- for the road, the kerbs and the ground: outside the walls, and under the loop, which fills a share of the sky over the drive ----
