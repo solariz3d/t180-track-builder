@@ -27,7 +27,7 @@ export const FAN = { r0: 13.6, r1: 24.7, y0: 1 + ROOF.up, y1: 2 + ROOF.up, cover
 // rings of paving stones from the middle out, [from, stones]; the last ends where the steps begin
 export const FLOOR = [[0.02, 9], [6, 16], [13, 26], [20, 42]];
 export const BLOCK = { out: BAY_R + 1, high: 1.05 };   // the block with a car's name: m from its plate's middle, and its height
-export const LIGHTS = { low: 22, hung: ROOF.in + 2 };   // m from the middle: the lamps let into the floor, and those under the roof
+export const LIGHTS = { low: 22, hung: ROOF.in + 2, way: { off: 3.3, from: 26.2, to: 12, n: 10 } };   // m from the middle: the lamps let into the floor, and those under the roof; way: two rows of small ones from the bridge's end toward the middle, so far to each side
 const RISE = 0.3, TREAD = 0.8, CLEAR = 4.5, LEAST = 98;   // m; from: the hub reaches 9.9 m past the inside of the low wall its pillars stand behind
 
 const TAU = 2 * Math.PI, pillars = () => { const { r, n, gate, foot } = ROOF, one = (a, half, atGate) => ({ a, x: r * Math.cos(a), z: r * Math.sin(a), half, gate: atGate });
