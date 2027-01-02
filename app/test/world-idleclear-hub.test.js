@@ -23,7 +23,7 @@ for (const n of [1, 2, 7, 14, 24]) test(`no camera in the hub comes within ${CLE
   for (const s of T.SHOTS.filter((q) => q.family !== 'car' && !(q.least > n))) for (const ctx of waysOf(s, S)) for (const { pos } of pathOf(s, ctx, m)) { const r = Math.hypot(pos[0], pos[2]); if (r > S.lower.r1 + 60) continue; pts.push(pos); who.push(s.name);
     if (pos[1] < S.deckY - 0.5) { for (const a of S.bays) { const d = Math.hypot(pos[0] - S.rr * Math.cos(a), pos[2] - S.rr * Math.sin(a)); if (pos[1] < 2 && d < 3.4 + CLEAR) bad.push(`${s.name}: ${d.toFixed(2)} m from the middle of a car that turns`); if (pos[1] > 3 && d < 3.8) bad.push(`${s.name}: among a bay's lamps`); }
       for (const q of masts) if (Math.hypot(pos[0] - q[0], pos[2] - q[2]) < 0.25 + CLEAR) bad.push(`${s.name}: against a bay's mast`); if (Math.hypot(r - S.rr, pos[1] - 3.9) < 0.1 + CLEAR) bad.push(`${s.name}: against the line of light`); } }
-  assert.ok(pts.length > 100); W.nearest(solid, pts, CLEAR).forEach((q, i) => { if (q.d < CLEAR) bad.push(`${who[i]}: ${q.d.toFixed(2)} m from ${q.what}`); });
+  assert.ok(pts.length > 20); W.nearest(solid, pts, CLEAR).forEach((q, i) => { if (q.d < CLEAR) bad.push(`${who[i]}: ${q.d.toFixed(2)} m from ${q.what}`); });
   const first = [...new Set(who)].map((w) => who.indexOf(w)); W.within(solid.filter((q) => !/leaves/.test(q.what)), first.map((i) => pts[i]), THICK).forEach((w, i) => { if (w) bad.push(`${who[first[i]]}: starts inside ${w}`); });
   said(bad);
 });

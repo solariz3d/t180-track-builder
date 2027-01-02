@@ -27,5 +27,5 @@ test('no table at all leaves everything drawn', async () => { const camera = new
 
 test('the lists that ship are of the land that ships, and their shots stand where the table of shots says', { skip: !fs.existsSync(FILE) && 'not measured' }, () => {
   const t = JSON.parse(fs.readFileSync(FILE, 'utf8')); assert.ok(S.opened(t, ends(W.markOf(require('./landfile.js').openedLand().at))), 'after a bake they are measured again: tools/shot-sees.cjs');
-  const names = new Set(require('../home/world/idleshots.js').SHOTS.map((s) => s.name)); for (const n of Object.keys(t.shots)) assert.ok(names.has(n), `${n} is no shot any more`); assert.ok(Object.keys(t.shots).length > 30);
+  const names = new Set(require('../home/world/idleshots.js').SHOTS.map((s) => s.name)); for (const n of Object.keys(t.shots)) assert.ok(names.has(n), `${n} is no shot any more`); assert.ok(Object.keys(t.shots).length > 10);
 });

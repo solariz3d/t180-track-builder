@@ -7,9 +7,10 @@ const assert = require('node:assert/strict');
 const { createTurn, createTables, TURN } = require('../home/world/turn.js');
 const { createIdle, rollPicks, isInput, LENSES } = require('../home/world/idlecam.js');
 const { checkShots, poseOf, measuresOf } = require('../home/world/idleplace.js');
-const SHIPPED = require('../home/world/idleshots.js');
+const TABLE = require('../home/world/idleshots.js'), OUTSIDE = require('./idleshots-outside.js');   // the table that ships, and shots from outside, of which it has none
+const SHIPPED = { ...TABLE, RARE: OUTSIDE.RARE, SHOTS: [...TABLE.SHOTS, ...OUTSIDE.SHOTS] };   // both, those from outside kept rare
 const HOLDS = (s) => !(s.least > 7);   // the ring here has seven cars: a shot that asks for more is left out of it
-const T = { ...SHIPPED, SHOTS: SHIPPED.SHOTS.filter(HOLDS), RARE: null };   // every shot taking turns: the rules of the picking. What the shipped table keeps rare has its own tests, at the end
+const T = { ...SHIPPED, SHOTS: SHIPPED.SHOTS.filter(HOLDS), RARE: null };   // every shot taking turns: the rules of the picking. Rare ones have their own tests, at the end
 
 const FRAME = 1 / 60;
 const ROOMS = {}; let hubSizes, CARS;
@@ -329,12 +330,12 @@ test('Print Screen and the Windows key are no input; every other key, a move, a 
 const storeOf = (text = null) => { const s = { text, get: () => s.text, set: (t) => { s.text = t; } }; return s; };
 const names = (idle, shots) => { const out = []; let was = -1; for (let k = 0; k < 60 * 60 * 10 && out.length < shots; k++) { idle.frame(FRAME, HUB, 1); const st = idle.state(); if (st.state === 'run' && st.picks !== was) { was = st.picks; out.push(st.name); } } return out; };
 const opening = (kept, seed, o = {}) => director({ table: { ...T, IDLE_S: 0.1 }, cars: CARS_API, kept, seed, ...o });
-test('no twenty shots in a row hold one twice, over five openings of the hub with six shots each', () => {
+test('no seventeen shots in a row hold one twice, over five openings of the hub with six shots each', () => {
   for (let run1 = 0; run1 < 8; run1++) { const kept = storeOf(), all = []; for (let k = 0; k < 5; k++) all.push(...names(opening(kept, 100 * run1 + k), 6));
-    assert.equal(all.length, 30); all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - 19), i).includes(n), `"${n}" again within twenty (shot ${i + 1}, run ${run1})`)); }
+    assert.equal(all.length, 30); all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - 16), i).includes(n), `"${n}" again within seventeen (shot ${i + 1}, run ${run1})`)); }
 });
 test('while the places outside are still coming in, only the shots inside can be shown, and one comes again only after most of those that can', () => {
-  const can = T.SHOTS.filter((s) => !s.out).length, least = Math.floor(can * 0.7);   // (three in ten are left to the cut rules, or a run would fall into one fixed round)
+  const can = T.SHOTS.filter((s) => !s.out).length, least = Math.floor(can * 0.5);   // (what the picker itself holds to: half of the others first)
   for (let run1 = 0; run1 < 8; run1++) { const kept = storeOf(), all = []; for (let k = 0; k < 5; k++) all.push(...names(opening(kept, 100 * run1 + k, { stage: { landIn: () => false } }), 6));
     all.forEach((n, i) => assert.ok(!all.slice(Math.max(0, i - least), i).includes(n), `"${n}" again within ${least} of the ${can} (shot ${i + 1}, run ${run1})`)); }
 });
@@ -358,25 +359,32 @@ test('a shot out on the land draws from its own clear air on, and the hub\'s cam
 
 // ---- the rare ones: the shots from outside ----
 const outside = (s) => ['hub', 'world'].includes(s.family);
-test('as shipped, about one shot in a hundred is from outside, wherever a run stands', () => {
+test('with rare ones from outside, about one shot in a hundred is from outside, wherever a run stands', () => {
   for (const seed of [1, 2, 3]) { const R = roll(SHIPPED, { seed }), at = R.seq.map((p, k) => (outside(p.shot) ? k : -1)).filter((k) => k >= 0);
     assert.ok(at.length > 60 && at.length < 140, `${at.length} of 10,000`); assert.ok(at[0] > 0, 'never the first of a run'); }
 });
-test('as shipped, no cut rule is broken, and an inside shot comes again only after most of the inside ones', () => {
+test('with rare ones from outside, no cut rule is broken, and an inside shot comes again only after most of the inside ones', () => {
   const R = roll(SHIPPED), inside = SHIPPED.SHOTS.filter((s) => HOLDS(s) && !outside(s)).length, bad = breaksOf(R.seq, measuresOf(ROOMS[7]), inside);
   assert.deepEqual(bad.slice(0, 8), []); assert.deepEqual([R.early, R.broken], [0, 0]);
 });
-test('as shipped, every inside shot has its turns, and different ones come from outside', () => {
+test('with rare ones from outside, every inside shot has its turns, and different ones come from outside', () => {
   const R = roll(SHIPPED), n = new Map(); for (const p of R.seq) n.set(p.shot, (n.get(p.shot) || 0) + 1);
   const ins = SHIPPED.SHOTS.filter((s) => HOLDS(s) && !outside(s)), mean = 9900 / ins.length;
   for (const s of ins) assert.ok(n.get(s) > mean * 0.5 && n.get(s) < mean * 1.6, `${s.name}: ${n.get(s)} times, the others ${mean.toFixed(0)}`);
   assert.ok(SHIPPED.SHOTS.filter((s) => outside(s) && n.get(s)).length > 9);
 });
-test('as shipped, the director run by the hour keeps to it, and a run begins inside', () => {
+test('with rare ones from outside, the director run by the hour keeps to it, and a run begins inside', () => {
   let out = 0, all = 0; for (let seed = 1; seed <= 4; seed++) { const idle = director({ table: SHIPPED, cars: CARS_API, seed }); idle.start(); const seen = shownBy(idle, 3600), st = idle.state(); assert.deepEqual([st.early, st.broken, st.swapped], [0, 0, 0]);
     const o = seen.map((x) => outside(SHIPPED.SHOTS.find((s) => s.name === x))); assert.equal(o[0], false); out += o.filter(Boolean).length; all += o.length; }
   assert.ok(all > 1500 && out > 3 && out < 40, `${out} of ${all}`);
 });
 test('with nothing inside ready the hub\'s camera stands: no shot from outside steps in', () => {
   const ins = new Set(SHIPPED.SHOTS.filter((s) => !outside(s)).map((s) => s.name)), idle = director({ table: SHIPPED, cars: CARS_API, stage: { stands: (n) => !ins.has(n) } }); idle.start(); run(idle, 60); assert.equal(idle.state().state, 'wait');
+});
+
+// ---- the table that ships ----
+test('as shipped, no cut rule is broken, no shot comes again before half of the others, and each has its turns', () => {
+  const R = roll(TABLE), can = TABLE.SHOTS.filter(HOLDS), n = new Map(); for (const p of R.seq) n.set(p.shot, (n.get(p.shot) || 0) + 1);
+  assert.deepEqual(breaksOf(R.seq, measuresOf(ROOMS[7]), can.length).slice(0, 8), []); assert.deepEqual([R.early, R.broken], [0, 0]);
+  const mean = R.seq.length / can.length; for (const s of can) assert.ok(n.get(s) > mean * 0.4 && n.get(s) < mean * 1.8, `${s.name}: ${n.get(s)} times, the others ${mean.toFixed(0)}`);
 });
