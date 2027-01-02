@@ -109,9 +109,10 @@ export function createHeld({ renderer, scene, camera, pass, lives, time, say = (
   // the whole scene in a list, taken before the drawings are looked at, or what came in between the two would be in neither; and what is held and what is live, once every drawing is known
   // What stands under a hidden thing is left out: nobody sees it, and the frame that shows it has the hidden thing itself looked at (came), and all of this made anew. The near version of every place
   // he has been to stands so in the scene, some 15,000 things in all by the end of a round of the map
-  const list = () => { const own = new Set(lives()); all = []; at = 0; lamps = []; const down = (o) => { if (own.has(o)) return; if (o.isLight) lamps.push(o); all.push([o, o.visible, o.children.length, drawable(o) ? placeOf(o) : 0]); if (o.visible) for (const c of o.children) down(c); }; down(scene);
+  const lastOf = (o) => o.children[o.children.length - 1];
+  const list = () => { const own = new Set(lives()); all = []; at = 0; lamps = []; const down = (o) => { if (own.has(o)) return; if (o.isLight) lamps.push(o); all.push([o, o.visible, o.children.length, drawable(o) ? placeOf(o) : 0, lastOf(o)]); if (o.visible) for (const c of o.children) down(c); }; down(scene);
     for (const g of own) g.traverse((o) => { if (o.isLight) lamps.push(o); }); };
-  const came = () => { for (const a of all) if (a[0].visible !== a[1] || a[0].children.length !== a[2]) return true; return false; };   // something shows, comes in or goes
+  const came = () => { for (const a of all) if (a[0].visible !== a[1] || a[0].children.length !== a[2] || lastOf(a[0]) !== a[4]) return true; return false; };   // something shows, comes in or goes; or one goes as another comes, and there are as many as before: what comes stands last
   // in steps, SORT ms of them a frame: thousands of things and the numbers they read, all in one frame, was a stop of its own once everything stood
   let sorting = null; const sortSome = () => { const t0 = performance.now(); sorting = sorting || sort(); for (;;) { if (sorting.next().done) { sorting = null; return; } if (performance.now() - t0 >= SORT) return; } };
   function* sort() {
