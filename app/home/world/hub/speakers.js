@@ -1,6 +1,6 @@
 // app/home/world/hub/speakers.js: THE HUB'S SPEAKERS, drawn: a cast concrete cabinet on a foot, its front set back, with a horn over two cones. Where they stand is
 // speakers_plan.js; what comes out of them is ../sound/music.js. A part as sizes.js has it: build(ctx, S, mats) -> { group, footprints, dispose }.
-// The protos' hall has four of the same: hallSpeakers(P) -> { cast, steel, glass }, shapes in that place's own metres for its build (areas/protos/index.js), in whose stone and light they stand.
+// The protos' hall has four of the same: hallSpeakers(P) -> { cast, front, glass }, shapes in that place's own metres for its build (areas/protos/index.js), in whose stone and light they stand.
 // All of the hub's are three meshes, one to a material, whatever their number.
 import * as THREE from '../../../vendor/three/build/three.webgpu.js';
 import * as TSL from '../../../vendor/three/build/three.tsl.js';
@@ -43,9 +43,13 @@ export function build(ctx, S, mats) {
 
 // as areas/protos/shapes.js makes its own: loose triangles with the uv in metres on the face, and a colour that says how much sky they see
 export function hallSpeakers(P) {
+  // the hub's stuff is drawn from both sides and this place's from one: what belongs to the front has to look to the front
+  const forward = (g) => { const p = g.attributes.position, n = g.attributes.normal, a = [0, 1, 2].map(() => new THREE.Vector3());
+    for (let i = 0; i < p.count; i += 3) { a.forEach((v, k) => v.fromBufferAttribute(p, i + k)); if (a[1].clone().sub(a[0]).cross(a[2].clone().sub(a[0])).z >= -1e-9) continue; for (const q of [p, n]) for (let k = 0; k < 3; k++) { const v = q.array[3 * i + 3 + k]; q.array[3 * i + 3 + k] = q.array[3 * i + 6 + k]; q.array[3 * i + 6 + k] = v; }
+      for (let k = i; k < i + 3; k++) if (n.getZ(k) < 0) n.setXYZ(k, -n.getX(k), -n.getY(k), -n.getZ(k)); } return g; };
   const one = parts(), out = {}, dressed = (g) => { const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2), col = new Float32Array(p.count * 4);
     for (let i = 0; i < p.count; i++) { const k = i - i % 3, [x, y, z] = [n.getX(k), n.getY(k), n.getZ(k)].map(Math.abs); uv.set(y >= x && y >= z ? [p.getX(i), -p.getZ(i)] : x >= z ? [p.getZ(i), p.getY(i)] : [p.getX(i), p.getY(i)], i * 2); col.set([1, 0, 0, 1], i * 4); }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); return g; };
-  for (const [k, to] of [['stone', 'cast'], ['steel', 'steel'], ['dark', 'glass']]) { const g = mergeGeometries(one[k].map(strip)); out[to] = hallSpots(P).map((q) => dressed(g.clone().rotateY(Math.atan2(-Math.cos(q.turn), -Math.sin(q.turn))).translate(q.own[0], P.top, q.own[1]))); g.dispose(); for (const x of one[k]) x.dispose(); }
+  for (const [k, to] of [['stone', 'cast'], ['steel', 'front'], ['dark', 'glass']]) { const g = mergeGeometries(one[k].map(strip)); if (k !== 'stone') forward(g); out[to] = hallSpots(P).map((q) => dressed(g.clone().rotateY(Math.atan2(-Math.cos(q.turn), -Math.sin(q.turn))).translate(q.own[0], P.top, q.own[1]))); g.dispose(); for (const x of one[k]) x.dispose(); }
   return out;
 }

@@ -9,7 +9,7 @@
 import { speakerSpots } from '../hub/speakers_plan.js';
 import { blocked } from './sources.js';
 const REACH = 4;   // m inside which one is not louder
-const OPEN = 8;    // the same for the four in the protos' hall, which is open: they alone fill it, from some 24 m
+const OPEN = 5.5;  // the same for the four in the protos' hall, which is open: with little echo to help them they fill it from some 24 m, about as loud as it is in the hub
 const HALL = 3;    // the hall's share. Its table (places.js) counts from the sound 1 m off, and these are as loud 4 m off, and several: so straight and echo are equal about 12 m from one
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
