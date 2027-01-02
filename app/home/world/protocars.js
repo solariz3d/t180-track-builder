@@ -28,10 +28,12 @@ export function standOf(corners, pos) {
 // after dark the hub keeps a third of its room's light for the cars, for its own stand under their lamps; these have a lamp over each of them too, whose light no car takes, so they keep more of it
 const LATE = 3000;   // ms a car that stands is waited for until its full pictures are in
 const LEAST = 0.95, DAY = 1.35;   // and by day they stand in the shade of a roof with no lamps lit
+// three tells two plain materials apart by everything but which environment they have: without a key of its own the car on the stage shares its shader with a proto of the same make, and one of them is lit as the other
+const underRingKey = () => 'under the ring of light';
 export function createProtoCars({ renderer, scene, camera, list, model, skin, full, free, send, meshReach: reach, compile, after, far }) {
   const group = new THREE.Group(), slots = [], buffer = new THREE.Vector2(), frustum = new THREE.Frustum(), seen = new THREE.Matrix4(), ball = new THREE.Sphere(); group.name = 'proto-cars'; const missed = new Set();   // the plates whose car could not be read: it will not come
   let gone = false, copies = null, env = null, due = -1, dueAt = 0, done = false, tell = null; const whole = new Promise((r) => { tell = r; }); const gain = uniform(1);
-  const meshReach = (mesh, on, sl = null) => { reach(mesh, on); if (!env && scene.environmentNode) env = scene.environmentNode.mul(gain); if (env) mesh.material.envNode = sl && sl.lit ? sl.lit(env) : env; };   // (the far copies take the room's light alone)
+  const meshReach = (mesh, on, sl = null) => { reach(mesh, on); if (!env && scene.environmentNode) env = scene.environmentNode.mul(gain); if (!env) return; const m = mesh.material, own = sl && sl.lit; m.envNode = own ? sl.lit(env) : env; if (own) m.customProgramCacheKey = underRingKey; };   // (the far copies take the room's light alone)
   const underRing = (at) => { let node = null; return (room) => node || (node = room.add(haloOn(at))); };   // the one on the stage has the ring's light besides
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shades = [];
   // the dark a car lies in: whole under it, gone a hand's breadth past it

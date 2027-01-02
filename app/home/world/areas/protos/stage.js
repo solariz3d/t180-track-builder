@@ -69,6 +69,6 @@ class HaloLight extends THREE.Node {
   setup({ context }) {
     const dir = context.getUV ? context.getUV(this) : normalWorld, rough = context.getTextureLevel ? float(context.getTextureLevel(this)) : float(1), from = positionWorld.sub(vec3(...this.at)), up = dir.y.max(0.05), far = float(HALO.y - TOP).sub(from.y).div(up), hit = from.xz.add(dir.xz.mul(far));
     const width = float(HALO.wide).add(far.mul(rough.mul(rough)).mul(0.6)), ring = hit.length().sub(HALO.r).div(width), band = ring.mul(ring).negate().exp().mul(float(HALO.wide).div(width)).mul(smoothstep(0.05, 0.2, dir.y)), over = dir.y.mul(0.5).add(0.5).pow(2);
-    return vec3(1, 0.9, 0.74).mul(band.mul(16).add(over.mul(0.42))).mul(this.gain); }
+    return vec3(1, 0.9, 0.74).mul(band.mul(16).add(over.mul(0.34))).mul(this.gain); }
 }
 export const haloOn = (at, gain = float(1)) => TSL.nodeObject(new HaloLight(at, gain));
