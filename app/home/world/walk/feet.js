@@ -2,9 +2,9 @@
 // number of cars. No three.js and no DOM, and never read from the drawn triangles: app/test/hub-walk-feet.test.js holds the shapes to the drawn hub.
 //
 //   hubSolids(S, opts) -> [solid]     everything but the cars. S: hubSizes(N). opts.road: roadShape(S), if the caller has it already
-//   carSolid(x, z, rotY, len, wid)    a car, as a box nobody stands on. rotY as three.js turns about y, the length along the car's own z
+//   carSolid(x, z, rotY, len, wid, y)    a car, as a box nobody stands on; y: what it stands on, 0 if not said. rotY as three.js turns about y, the length along the car's own z
 //   standAt(S, i) -> { x, y, z, face }   beside car i, on its camera's side, just off the plinth. face: the angle (atan2(z, x)) that looks at the car
-//   BOUND                             m from the middle: past it a body is put back beside its car
+//   BOUND                             m from the middle: past it a body is put back beside its car. The protos' hall reaches further out: hall.js, which has its solids too
 //   planterRows(S)                    the floor's planters, [{ a, R, hl }], as garden.js lays them
 //
 // A SOLID. Metres, y up, the hub's middle at 0, 0; angles atan2(z, x). Its top is a floor, its underside a ceiling, its sides a wall:
@@ -166,9 +166,9 @@ export function hubSolids(S, { road = roadShape(S) } = {}) {
   return out;
 }
 
-export function carSolid(x, z, rotY, len, wid) {
-  if (![x, z, rotY, len, wid].every(Number.isFinite) || !(len > 0 && wid > 0)) throw new TypeError(`carSolid: needs a place, a turn and a size (${x}, ${z}, ${rotY}, ${len}, ${wid})`);
-  return { kind: 'box', name: 'car', x, z, hx: len / 2, hz: wid / 2, a: Math.PI / 2 - rotY, y0: 0, y1: 3, stand: false };
+export function carSolid(x, z, rotY, len, wid, y = 0) {
+  if (![x, z, rotY, len, wid, y].every(Number.isFinite) || !(len > 0 && wid > 0)) throw new TypeError(`carSolid: needs a place, a turn and a size (${x}, ${z}, ${rotY}, ${len}, ${wid})`);
+  return { kind: 'box', name: 'car', x, z, hx: len / 2, hz: wid / 2, a: Math.PI / 2 - rotY, y0: y, y1: y + 3, stand: false };
 }
 
 export function standAt(S, i) {

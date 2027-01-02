@@ -10,7 +10,7 @@ import * as TSL from '../../../../vendor/three/build/three.tsl.js';
 import { mergeGeometries } from '../../../../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { partOf } from '../../kit/index.js';
 import { ROOF } from './plan.js';
-import { STEPS, TOP, HALO } from './stage_plan.js';
+import { STEPS, TOP, HALO, STAIR, stairTop } from './stage_plan.js';
 import { ringOf, slabs, beamOf, lay } from './shapes.js';
 const { vec3, float, uv, texture, smoothstep, positionWorld, normalWorld } = TSL;
 
@@ -40,6 +40,9 @@ export async function buildStage(P, name, { kit, shadow, night, rest }) {
   // ---- the two rounds ----
   put('stone', ...blocks(16, 0, LOW, LINE[0], UP.r - 0.3, -Math.PI / 16)); await rest(); put('stone', ...blocks(12, LOW.h, UP, LINE[1], HEART + JOINT / 2, -Math.PI / 12)); await rest();
   { const s = slabs(0.02, HEART, TOP, 7, 5, { joint: JOINT, wander: 0 }); let q; while (!(q = s.next()).done) await rest(); put('stone', q.value); }
+  // the steps: each a stone of its own against its round, on a dark foot as they are
+  const stairs = STEPS.flatMap(({ r }, i) => STAIR.at.map((t) => ({ r, y0: i ? STEPS[i - 1].h : 0, h: stairTop(i), re: r + STAIR.deep, a: t, w: STAIR.half / (r + STAIR.deep) })));
+  for (const { r, y0, h, re, a, w } of stairs) { const c = 0.02, f = STAIR.foot; put('stone', ringOf([[re - f, y0 + 0.05], [re, y0 + 0.05], [re, h - c], [re - c, h], [r + 0.008, h], [r + 0.008, y0 + 0.05]], 10, a - w, a + w)); put('core', ringOf([[re - f, y0 - 0.02], [re - f, y0 + 0.06], [r, y0 + 0.06], [r, y0 - 0.02]], 10, a - w + f / re, a + w - f / re)); } await rest();
   // what is seen in the joints, and the feet: dark, and a little further in
   put('core', ringOf([[LOW.r - FOOT.back, -0.02], [LOW.r - FOOT.back, FOOT.high + 0.02], [LOW.r - 0.02, FOOT.high + 0.02], [LOW.r - 0.02, LOW.h - 0.03], [UP.r - 0.4, LOW.h - 0.03]], 128), ringOf([[UP.r - FOOT.back, LOW.h - 0.02], [UP.r - FOOT.back, LOW.h + FOOT.high + 0.02], [UP.r - 0.02, LOW.h + FOOT.high + 0.02], [UP.r - 0.02, TOP - 0.03], [0.01, TOP - 0.03]], 128)); await rest();
   for (const [i, { r0, r1 }] of LINE.entries()) put('line', ringOf([[r1, STEPS[i].h - 0.014], [r0, STEPS[i].h - 0.014]], 128));
@@ -55,7 +58,8 @@ export async function buildStage(P, name, { kit, shadow, night, rest }) {
   const thrown = []; for (const [i, { r0, r1 }] of LINE.entries()) { const mid = (r0 + r1) / 2, reach = 0.55, g = new THREE.RingGeometry(mid - reach, STEPS[i].r - 0.02, 128, 8).rotateX(-Math.PI / 2).translate(0, STEPS[i].h + 0.004, 0), p = g.attributes.position, q = g.attributes.uv; for (let k = 0; k < p.count; k++) q.setXY(k, Math.abs(Math.hypot(p.getX(k), p.getZ(k)) - mid) / reach, 0); thrown.push(g); }
   // and up the two faces: the lower one's from a light hidden in its foot, which lies on the floor round it too
   { const floor = new THREE.RingGeometry(LOW.r - FOOT.back, LOW.r + 1.5, 128, 8).rotateX(-Math.PI / 2).translate(0, 0.014, 0), p = floor.attributes.position, q = floor.attributes.uv; for (let k = 0; k < p.count; k++) q.setXY(k, Math.max(0, (Math.hypot(p.getX(k), p.getZ(k)) - LOW.r + FOOT.back) / (1.5 + FOOT.back)), 0); thrown.push(floor);
-    for (const [r, y0, y1] of [[LOW.r, FOOT.high, LOW.h], [UP.r, LOW.h + FOOT.high, TOP]]) { const face = new THREE.CylinderGeometry(r + 0.004, r + 0.004, y1 - y0 - 0.03, 160, 4, true).translate(0, (y0 + y1) / 2 - 0.01, 0), t = face.attributes.uv; for (let k = 0; k < t.count; k++) t.setXY(k, 0.25 + 0.6 * t.getY(k), 0); thrown.push(face); } }
+    for (const [r, y0, y1] of [[LOW.r, FOOT.high, LOW.h], [UP.r, LOW.h + FOOT.high, TOP]]) { const face = new THREE.CylinderGeometry(r + 0.004, r + 0.004, y1 - y0 - 0.03, 160, 4, true).translate(0, (y0 + y1) / 2 - 0.01, 0), t = face.attributes.uv; for (let k = 0; k < t.count; k++) t.setXY(k, 0.25 + 0.6 * t.getY(k), 0); thrown.push(face); }
+    for (const { y0, h, re, a, w } of stairs) { const face = new THREE.CylinderGeometry(re + 0.004, re + 0.004, h - y0 - 0.09, 10, 2, true, Math.PI / 2 - a - w, 2 * w).translate(0, (y0 + 0.05 + h) / 2 - 0.01, 0), t = face.attributes.uv; for (let k = 0; k < t.count; k++) t.setXY(k, 0.35 + 0.5 * t.getY(k), 0); thrown.push(face); } }
   const spill = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); spill.name = 'lamp-pools'; spill.setupEnvironment = () => null; { const d = uv().x.clamp(0, 1); spill.colorNode = vec3(...WARM).mul(float(0.5).mul(float(1).sub(d).pow(2)).mul(TSL.mix(float(0.35), float(1), smoothstep(0.35, 0.8, night)))); }
   const { g, tex } = letters(name, LOW.h + FOOT.high + (TOP - LOW.h - FOOT.high) / 2), ink = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }); ink.name = 'protos-names'; ink.setupEnvironment = () => null; ink.colorNode = vec3(1, 0.86, 0.64).mul(TSL.mix(float(2.2), float(1.7), smoothstep(0.35, 0.8, night))); ink.opacityNode = texture(tex, uv()).a; g.applyMatrix4(to);
   for (const [geometry, m, n] of [[world(thrown), spill, 'spill'], [g, ink, 'name']]) { const o = new THREE.Mesh(geometry, m); o.name = `protos-stage-${n}`; o.userData.noShadow = true; o.renderOrder = 1; group.add(o); } own.push(g, tex, spill, ink);

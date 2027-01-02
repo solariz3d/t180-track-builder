@@ -35,6 +35,9 @@ import { depthFirst } from '../hub/depth_first.js';
 import { createHeat } from '../hub/heat.js';
 import { either } from '../depth.js';
 import { hubSolids, carSolid, standAt, BOUND } from '../walk/feet.js';
+import { hallSolids, boundsOf } from '../walk/hall.js';
+import { protosPlan } from '../areas/protos/plan.js';
+import { stageSolids } from '../areas/protos/stage_plan.js';
 import { poolSolids } from '../roadside/ring/index.js';
 import { frameAt, slotPhi, toWorld, CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
 const { vec4 } = TSL;
@@ -149,10 +152,12 @@ export async function build(ctx) {
     camera.updateProjectionMatrix();
   };
   // what there is to stand on and bump into, for the one who walks (walk/): a world that gives no feet has no walk
-  let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1)]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
+  // hall: the place behind the hub as areas/protos/index.js draws it, for the walk and for what is heard in there
+  const before = (scene.userData.protos && scene.userData.protos.names.length) || 0, hall = protosPlan({ edge: S.gate.r1, back: S.back.a, ...(before ? { cars: before } : {}) });
+  let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1), ...hallSolids(hall, S), ...(scene.userData.protos && scene.userData.protos.stage ? stageSolids(hall) : [])]), standAt: (i) => standAt(S, i), car: carSolid, bound: boundsOf(BOUND, hall) });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
   // the cars once more, as the turntables mirror them: made before the frame is, while the room's own are still under way. Asked for after it, the hub stood ready and waited for them
   const early = () => (w.mirror ? w.mirror.warm() : null);
-  return { ...w, heat, ahead, early, last, place, light, near, nearAt, bring, first: desert.areas.first, whole, landIn, stands, cue, breathe: desert.breathe, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp, heat.bend).rgb, 1) : (sp) => w.post(sp, heat.bend) };
+  return { ...w, heat, ahead, early, last, place, light, near, nearAt, bring, first: desert.areas.first, whole, landIn, stands, cue, breathe: desert.breathe, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, hall, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp, heat.bend).rgb, 1) : (sp) => w.post(sp, heat.bend) };
 }
