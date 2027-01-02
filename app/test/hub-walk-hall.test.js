@@ -14,3 +14,11 @@ test('he walks from a car over the bridge, round the stage and back to his car, 
       w.tick({ wx: (x - s.x) / d, wz: (z - s.z) / d, forward: true }); const e = w.state(); assert.ok(Math.hypot(e.x - s.x, e.z - s.z) < 1, `${what}: put back on the way to point ${k}`); if (k === 27) assert.ok(e.y > P.top - 0.01, `${what}: dropped to ${e.y.toFixed(2)} on the hall's floor`); } });
   }
 });
+
+test('he walks up the stage by any of its steps, without a jump, and down again', async () => {
+  const im = (f) => import(`../home/world/${f}`), [{ hubSizes }, F, H, { createWalker }, { protosPlan, place }, { stageSolids, STAIR, TOP }] = await Promise.all(['hub/sizes.js', 'walk/feet.js', 'walk/hall.js', 'walk/walker.js', 'areas/protos/plan.js', 'areas/protos/stage_plan.js'].map(im));
+  const S = hubSizes(14), P = protosPlan({ edge: S.gate.r1, back: S.back.a, cars: 3 }), mid = place(P, 0, 0), w = createWalker([...H.hallSolids(P, S), ...stageSolids(P)], { back: F.standAt(S, 0), bound: H.boundsOf(F.BOUND, P) });
+  for (const t of STAIR.at) { const on = (r) => place(P, r * Math.cos(t), r * Math.sin(t)), [x, z] = on(7.5); w.spawn({ x, y: P.top, z });
+    for (const [r, high] of [[3.4, TOP], [7.5, 0]]) { const [X, Z] = on(r); for (let i = 0; i < 240 * 6; i++) { const s = w.state(), d = Math.hypot(X - s.x, Z - s.z); if (d < 0.2) break; w.tick({ wx: (X - s.x) / d, wz: (Z - s.z) / d, forward: true }); } for (let i = 0; i < 120; i++) w.tick({});
+      const e = w.state(), off = Math.hypot(e.x - mid[0], e.z - mid[1]), up = e.y - P.top; assert.ok(Math.abs(off - r) < 0.5 && Math.abs(up - high) < 0.02, `at ${t.toFixed(2)}: wanted ${r} m from the middle and ${high} up, stands ${off.toFixed(2)} and ${up.toFixed(2)}`); } }
+});
