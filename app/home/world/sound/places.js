@@ -6,6 +6,7 @@
 //     level    the echo of a steady sound at 1000 Hz, against the same sound heard straight from 1 m away (a plain factor)
 //     pre      seconds from the sound itself to the echo's beginning
 //     bright   the echo's level at 4000 Hz against 1000 Hz (a plain factor)
+//   S.hall, where there is one (hub/speakers_plan.js withHall): the protos' hall behind the hub, a place of its own
 //   The sound's own first bounce off the ground is not in it: that belongs to the source.
 //
 // WHERE THE NUMBERS ARE FROM. Rays walked through hubSizes(1), (14) and (30): the floor, the slab, columns, ramp, rims, both rings and the solar panels, with
@@ -37,6 +38,8 @@ const RISE = [1.6, 3.1, 4.7, 6.3, 8, 9.45, 12], RISE_HALL = [0.9, 0.61, 0.44, 0.
 const RAMP = [0.48, 0.48, 0.44];                // s: the ramp's own fall, under the open sky beside its walls
 // up on the roof: what the planter wall sends back by m from it, what the upper ring does by m inside it, and the fall under the ring and out on the terrace
 const WALL_M = [2.4, 8.4, 27], WALL_DB = [-18, -25, -39], RING_M = [0, 6, 25], RING_DB = [-14, -26, -38], EDGE_M = [-12, -7.5, -3, 0.9], EDGE_DB = [-14, -11.4, -13, -16.5], EDGE_RT = [0.58, 0.56, 0.53, 0.48];
+// the protos' hall: a roof on pillars, open all round and in the middle. NOT walked by rays: chosen, so that its echo is half as long as the hub's and less than half as loud. Over the bridge the hub's gives way to it
+const HALL = { dB: -21, rt: [0.85, 0.8, 0.6], bright: 0.85, pre: 0.012 }, INTO = [2, 14];   // m out from its floor's edge: all of it, none of it
 // high over all of it, by m over an ear on the roof
 const AIR_M = [0, 6, 12, 25, 50, 100, 300], AIR_DB = [-17, -21, -27, -34, -41, -48, -60], AIR_RT = [0.8, 0.9, 0.75];
 
@@ -76,5 +79,6 @@ export function placeAt(at, S) {
   }
   if (over > 0) { dB = mix(dB, read(over, AIR_M, AIR_DB), smooth(over, 0, 12) * inside);   // the level first; how it falls is still the roof's 6 m up
     into(smooth(over, 6, 12) * inside, dB, ...AIR_RT, 0.89, Math.min(DEEP, 0.058 + 2 * Math.max(0, over - 12) / C)); }
+  if (S.hall) { const h = S.hall; into((1 - smooth(Math.hypot(at[0] - h.x, at[2] - h.z), h.r + INTO[0], h.r + INTO[1])) * (1 - smooth(y, h.under, h.under + 6)), HALL.dB, ...HALL.rt, HALL.bright, HALL.pre); }
   return { rt: rt.map(Math.exp), level: 10 ** (dB / 20), pre, bright };
 }

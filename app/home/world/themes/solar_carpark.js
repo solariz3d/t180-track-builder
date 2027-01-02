@@ -25,8 +25,6 @@ import * as speakers from '../hub/speakers.js';
 import { createSun } from '../hub/sun.js';
 import { createMaterials } from '../hub/materials.js';
 import * as garden from '../hub/garden.js';
-import * as novice from '../hub/novice.js';
-import { noviceSolids } from '../hub/novice_plan.js';
 import { SAMPLES } from '../hub/garden_leaf.js';
 import { createRoomCapture } from '../hub/room.js';
 import { pageTurn } from '../pageturn.js';
@@ -37,6 +35,9 @@ import { depthFirst } from '../hub/depth_first.js';
 import { createHeat } from '../hub/heat.js';
 import { either } from '../depth.js';
 import { hubSolids, carSolid, standAt, BOUND } from '../walk/feet.js';
+import { hallSolids, boundsOf } from '../walk/hall.js';
+import { protosPlan } from '../areas/protos/plan.js';
+import { stageSolids } from '../areas/protos/stage_plan.js';
 import { poolSolids } from '../roadside/ring/index.js';
 import { frameAt, slotPhi, toWorld, CAM_LOCAL, TARGET_LOCAL } from '../ringlayout.js';
 const { vec4 } = TSL;
@@ -75,7 +76,6 @@ export async function build(ctx) {
 
   // ---- the building ----
   for (const [name, part] of Object.entries({ shell, roof, roads, speakers })) { const p = parts[name] = part.build(ctx, S, mats); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }
-  if (scene.userData.novice) { const p = parts.novice = novice.build(ctx, S, mats, scene.userData.novice.name); scene.add(p.group); ctx.cleanup(() => { p.group.removeFromParent(); p.dispose(); }); }   // the beginners' car, where one is installed
   const rigL = dressBays(ctx, S, mats, room, w);   // og's bay lights, in this room's colours
   layFloor(ctx, S, mats, rigL);
   const green = parts.garden = garden.build(ctx, S, mats, [...parts.shell.troughs, ...parts.roof.troughs]); scene.add(green.group); ctx.cleanup(() => { green.group.removeFromParent(); green.dispose(); });
@@ -152,10 +152,12 @@ export async function build(ctx) {
     camera.updateProjectionMatrix();
   };
   // what there is to stand on and bump into, for the one who walks (walk/): a world that gives no feet has no walk
-  let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1), ...(scene.userData.novice ? noviceSolids(S) : [])]), standAt: (i) => standAt(S, i), car: carSolid, bound: BOUND });
+  // hall: the place behind the hub as areas/protos/index.js draws it, for the walk and for what is heard in there
+  const before = (scene.userData.protos && scene.userData.protos.names.length) || 0, hall = protosPlan({ edge: S.gate.r1, back: S.back.a, ...(before ? { cars: before } : {}) });
+  let solids = null; const feet = () => ({ solids: solids || (solids = [...hubSolids(S), ...poolSolids(S.gate.r1), ...hallSolids(hall, S), ...(scene.userData.protos && scene.userData.protos.stage ? stageSolids(hall) : [])]), standAt: (i) => standAt(S, i), car: carSolid, bound: boundsOf(BOUND, hall) });
   // the samples the scene pass is drawn with (world.js), and the frame's alpha held at 1 (alpha-to-coverage leaves an edge's resolved alpha
   // under 1, which the page's black would show through)
   // the cars once more, as the turntables mirror them: made before the frame is, while the room's own are still under way. Asked for after it, the hub stood ready and waited for them
   const early = () => (w.mirror ? w.mirror.warm() : null);
-  return { ...w, heat, ahead, early, last, place, light, near, nearAt, bring, first: desert.areas.first, whole, landIn, stands, cue, breathe: desert.breathe, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp, heat.bend).rgb, 1) : (sp) => w.post(sp, heat.bend) };
+  return { ...w, heat, ahead, early, last, place, light, near, nearAt, bring, first: desert.areas.first, whole, landIn, stands, cue, breathe: desert.breathe, few: desert.areas.few, rewritten: desert.areas.rewritten, feet, hall, samples: SAMPLES, post: SAMPLES ? (sp) => vec4(w.post(sp, heat.bend).rgb, 1) : (sp) => w.post(sp, heat.bend) };
 }

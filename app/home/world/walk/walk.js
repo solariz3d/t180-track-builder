@@ -9,8 +9,9 @@
 //
 //   createWalk({ heldNetMs }) -> {
 //     on(), exit(), down(code, { repeat, alt, meta }), up(code), letGo(), look(dx, dy), wheel()    as the free camera's; down gives 'exit' for Esc, 'take' for E at a car
-//     enter({ solids, at: { x, y, z, face }, bound, cars, onSee })   on his feet there, looking along face (atan2(z, x)); lost, he is put back there
+//     enter({ solids, at: { x, y, z, face }, bound, cars, onSee })   on his feet there, looking along face (atan2(z, x)); lost, he is put back there. bound: as walker.js has it
 //                 cars: [{ i, x, y, z, turn, len, wid, hgt }], turn as three.js turns about y, the length along the car's own z. onSee(i or null): told when what sees() gives changes
+//     stand(solids)   other solids under and round him, from his next step on
 //     sees()      the car near him that he looks at, its i, or null
 //     frame(dt)   { eye, target, fov, ticks } to draw, or null when he does not walk
 //     state()     the body's own (walker.js), or null
@@ -50,6 +51,7 @@ export function createWalk({ heldNetMs = HELD_NET_MS } = {}) {
       body = createWalker(solids, { back: at, bound }); body.spawn(at); clock = createClock(body);
       yaw = at.face; pitch = 0; lastY = at.y; lag = 0; high = EYE.stand; cars = stood; onSee = tell; seen = null; letGo(); walking = true; return true;
     },
+    stand(solids) { if (body) body.setSolids(solids); },
     exit() { walking = false; seen = null; letGo(); return true; },
     down(code, { repeat = false, alt = false, meta = false } = {}) {
       if (!walking || alt || meta) return false;

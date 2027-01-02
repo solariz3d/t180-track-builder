@@ -40,7 +40,7 @@
 // saved with the last car. state.shown maps each car's id to the version picked for it last this session (not saved; the chosen one's is).
 // THE PROTOS, the cars from before the T-180s, come in the same scan, each marked proto: true (home.rs read_car). They are parted from the T-180s in scan(), the one place: state.cars
 // never holds one, so the ring, Change car, the race and every count are the T-180s'. state.protos has them, in the same form ([] where none is installed). They stand on the plates of the small place behind the hub (world/protocars.js).
-// THE BEGINNERS' CAR, marked novice: true by the scan, is parted from them in the same way: state.novices, on a plate of its own in the hub (world/hub/novice.js). One chosen is state.proto too: that is
+// THE BEGINNERS' CAR, marked novice: true by the scan, is parted from them in the same way: state.novices, on the stage in the middle of the protos' hall (world/areas/protos/stage.js). One chosen is state.proto too: that is
 // the car chosen from outside the T-180s, of whichever kind.
 //   home.setMode(m) / setTime('HH:MM') / setAi(n) / setLaps(n) / setMinutes(n) / setAiLevel(n) / setWeather(id) / setFx(bool)
 //   home.setWorld(id)          the hub's world (L354, Settings ▸ The hub ▸ World): only a world that is built is taken, saved beside fx; any other id changes nothing
