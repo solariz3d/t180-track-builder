@@ -35,6 +35,7 @@ export const HALF = 7680, TILE_N = 128, STEPS = [20, 10, 5, 2.5, 1.25];   // m: 
 export const H_LO = -40, H_STEP = 0.01;                           // m: a stored height is H_LO + n * H_STEP, n a 16-bit whole number
 export const SKY_CELL = 20, SKY_N = 2 * HALF / SKY_CELL + 1;        // the grid of the open sky, a byte a point
 export const COVER = 2;                                            // bytes a point: how pale (a dry lake, a line on rock), how moist
+const ROUND_M = 10, STEEP_M = 2.4;   // m: how far round a point of a wall the rock says which way it looks; and from what slope on (height over two steps, in steps: 1.2 up for 1 across)
 const MAGIC = 0x334c5448, V = TILE_N + 1, VV = V * V, MIN_TILE = TILE_N * STEPS[STEPS.length - 1], MAP_N = 2 * HALF / MIN_TILE, HEAD = 16, ROW = 16;   // 'HTL3': a file of another height step is another kind, and is refused
 
 // tiles: [{ x0, z0, step, heights: Float32Array(VV), cover: Uint8Array(VV * COVER) or null }]; sky: Uint8Array(SKY_N * SKY_N)
@@ -87,11 +88,14 @@ export function parseLand(buf, mouths = []) {
   // one tile as it is drawn, in its own metres (its corner at 0): V x V points, then a skirt, the edge again lower, that hides the gap between two tiles drawn at
   // different detail. On a cliff it hangs down to the lowest point near by: a neighbour drawn with every fourth point runs straight past all that lies between them
   const meshOf = (t) => {
-    const total = VV + 4 * V, position = new Float32Array(total * 3), normal = new Int8Array(total * 4), cover = new Uint8Array(total * 4), { step, raw } = t, h = new Float32Array(VV); for (let i = 0; i < VV; i++) h[i] = Y[raw[i]];
+    const total = VV + 4 * V, position = new Float32Array(total * 3), normal = new Int8Array(total * 4), cover = new Uint8Array(total * 4), { step, raw } = t, h = new Float32Array(VV), far = Math.max(1, Math.round(ROUND_M / step)), mid = Math.max(1, far >> 1); for (let i = 0; i < VV; i++) h[i] = Y[raw[i]];
+    const hAt = (i, j) => (i >= 0 && j >= 0 && i <= TILE_N && j <= TILE_N ? h[j * V + i] : at(t.x0 + i * step, t.z0 + j * step));
     for (let j = 0, k = 0; j < V; j++) for (let i = 0; i < V; i++, k++) {
       const x = t.x0 + i * step, z = t.z0 + j * step, y = h[k];
-      const gx = i > 0 && i < TILE_N ? h[k + 1] - h[k - 1] : at(x + step, z) - at(x - step, z), gz = j > 0 && j < TILE_N ? h[k + V] - h[k - V] : at(x, z + step) - at(x, z - step), l = 127 / Math.hypot(gx, 2 * step, gz);
-      position[3 * k] = i * step; position[3 * k + 1] = y; position[3 * k + 2] = j * step; normal[4 * k] = -gx * l; normal[4 * k + 1] = 2 * step * l; normal[4 * k + 2] = -gz * l;
+      const gx = i > 0 && i < TILE_N ? h[k + 1] - h[k - 1] : at(x + step, z) - at(x - step, z), gz = j > 0 && j < TILE_N ? h[k + V] - h[k - V] : at(x, z + step) - at(x, z - step), l = 127 / Math.hypot(gx, 2 * step, gz), flat = Math.hypot(gx, gz);
+      // a wall's points lie a metre or so before and behind its face, and each then looked its own way: the light drew bars down it, one to a column of points. How steep it is stays the point's own, which way it looks is the rock's round it, but for the side of a slot, 60 degrees off or more
+      let nx = -gx, nz = -gz; if (far > 1 && flat > STEEP_M * step) { let a = 0, b = 0; for (const d of [-mid, 0, mid]) { a -= hAt(i + far, j + d) - hAt(i - far, j + d); b -= hAt(i + d, j + far) - hAt(i + d, j - far); } const w = Math.hypot(a, b); if (a * nx + b * nz > 0.5 * w * flat) { nx = a / w * flat; nz = b / w * flat; } }
+      position[3 * k] = i * step; position[3 * k + 1] = y; position[3 * k + 2] = j * step; normal[4 * k] = nx * l; normal[4 * k + 1] = 2 * step * l; normal[4 * k + 2] = nz * l;
       if (t.cover) { cover[4 * k] = t.cover[2 * k]; cover[4 * k + 1] = t.cover[2 * k + 1]; }
     }
     const drop = 1.5 + step * 1.6, by = Math.max(8, 80 / step); let o = VV;   // by: so many points to either side a coarser neighbour's straight edge may span: 80 m, every fourth point of the coarsest
