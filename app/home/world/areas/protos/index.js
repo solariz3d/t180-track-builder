@@ -13,34 +13,30 @@ import { heightsAhead } from '../../kit/shadow.js';
 import { pace } from '../aqueduct/mesh.js';
 import { stand, clump, feet, hung } from '../../roadside/ring/beds.js';
 import { grower, place as onRing } from '../../hub/garden_leaf.js';
-import { protosPlan, place as inWorld, BAY_R, R } from './plan.js';
+import { protosPlan, roofAt, place as inWorld, BAY_R, R, ROOF, BEDS, FAN, FLOOR, BLOCK, LIGHTS } from './plan.js';
 import { nameBoards } from './names.js';
 import { beamOf, blade, greens, ringIn, ringOf, slabs, post, bridge, lay } from './shapes.js';
 
-const LAMPS = 18, TAU = 2 * Math.PI, NIGHT = { power: 3.2, night: true };
+const TAU = 2 * Math.PI, NIGHT = { power: 3.2, night: true };
 
 // ---- what stands round the floor ----
-// up: how much higher the roof is at the opening than over its pillars; bend: from where it rises. beds: where the soil lies, by its two radii, and how high over the roof's underside there
-const ROOF = { r: 20.4, n: 18, under: 4.6, in: 7.9, out: 23.3, deep: 1.25, bend: 16.6, up: 1, gap: 0.2 }, BEDS = { out: { r0: 21.3, r1: 22.9, y: 0.98 }, in: { r0: 8.25, r1: 9.35, y: 1.48 } };
-const top = (r) => 0.55 + (r < ROOF.bend ? 0.85 * (ROOF.bend - r) / (ROOF.bend - 8.25) : 0);   // the roof's upper side over its underside at the pillars
+const top = (r) => 0.55 + (r < ROOF.bend ? (ROOF.up - 0.15) * (ROOF.bend - r) / (ROOF.bend - BEDS.in.r0) : 0);   // the roof's upper side over its underside at the pillars
 function* first(add, P) {
-  const { r, n, under, in: r0, out: r1, deep, bend, up, gap } = ROOF, y = P.top + under, outline = (t) => { const k = Math.max(0, (t - 0.15) / 0.85) ** 2.4; return [-0.62 - 2.9 * k, 0.62 + 1.7 * k, 0.42 + 0.1 * t + 0.35 * k]; };
-  const rise = (q) => up * Math.max(0, bend - q) / (bend - r0), rib = (a) => { const t = 0.12, prof = [[17.6, -0.62], [bend - 0.6, -0.5], [r0 + 0.7, rise(r0 + 0.7) - 0.14], [r0 + 0.7, rise(r0 + 0.7) + t], [bend, t], [17.6, t]]; add('cast', lay(beamOf(prof, 0.62, 0.3), 0, y, 0, { ry: -a })); };
-  for (let i = 1; i + 1 < n; i++) { const a = Math.PI + TAU * (i + 0.5) / n; add('pillar', lay(post(under + 0.04, outline), r * Math.cos(a), P.top, r * Math.sin(a), { ry: -a })); rib(a); yield; }
-  for (const s of [-1, 1]) { const a = Math.PI + s * 0.262; add('pillar', lay(post(under + 0.04, (t) => { const o = outline(t); return [o[0] - 0.3, o[1] + 0.3, o[2] + 0.3]; }), r * Math.cos(a), P.top, r * Math.sin(a), { ry: -a })); rib(a); yield; }
+  const { under, in: r0, out: r1, deep, bend, up, gap } = ROOF, y = P.top + under, outline = (t) => { const k = Math.max(0, (t - 0.15) / 0.85) ** 2.4; return [-0.62 - 2.9 * k, 0.62 + 1.7 * k, 0.42 + 0.1 * t + 0.35 * k]; };
+  const rise = (q) => roofAt(P, q) - y, foot = bend + 1, rib = (a) => { const t = 0.12, prof = [[foot, -0.62], [bend - 0.6, -0.5], [r0 + 0.7, rise(r0 + 0.7) - 0.14], [r0 + 0.7, rise(r0 + 0.7) + t], [bend, t], [foot, t]]; add('cast', lay(beamOf(prof, 0.62, 0.3), 0, y, 0, { ry: -a })); };
+  for (const { a, x, z, gate } of P.pillars) { add('pillar', lay(post(under + 0.04, gate ? (t) => { const o = outline(t); return [o[0] - 0.3, o[1] + 0.3, o[2] + 0.3]; } : outline), x, P.top, z, { ry: -a })); rib(a); yield; }
   // the roof, with a bed along its outer edge and one along the opening, and a gap over the way in
   const a0 = Math.PI + gap, a1 = Math.PI + TAU - gap, lip = y + up, { out: O, in: I } = BEDS;
   add('cast', yield* ringIn([[r1 - 0.5, y], [r1 - 0.06, y + 0.12], [r1, y + 0.2], [r1, y + deep - 0.05], [r1 - 0.05, y + deep], [O.r1 + 0.05, y + deep], [O.r1, y + deep - 0.05], [O.r1, y + O.y - 0.1], [O.r0, y + O.y - 0.1], [O.r0, y + 1.1], [O.r0 - 0.04, y + 1.14], [O.r0 - 0.2, y + 1.14], [O.r0 - 0.2, y + 0.55], [bend, y + 0.55],
-    [I.r1 + 0.2, y + top(I.r1 + 0.2)], [I.r1 + 0.2, y + 1.62], [I.r1 + 0.04, y + 1.62], [I.r1, y + 1.58], [I.r1, y + I.y - 0.1], [I.r0, y + I.y - 0.1], [I.r0, lip + 0.6], [I.r0 - 0.05, lip + 0.65], [r0 + 0.05, lip + 0.65], [r0, lip + 0.6], [r0, lip + 0.1], [r0 + 0.1, lip], [bend, y], [r1 - 0.5, y]], 120, a0, a1, (q, h, z, u) => [u < -0.5 ? 0.8 : 1, 0, 0]));
+    [I.r1 + 0.2, y + top(I.r1 + 0.2)], [I.r1 + 0.2, y + up + 0.62], [I.r1 + 0.04, y + up + 0.62], [I.r1, y + up + 0.58], [I.r1, y + I.y - 0.1], [I.r0, y + I.y - 0.1], [I.r0, lip + 0.6], [I.r0 - 0.05, lip + 0.65], [r0 + 0.05, lip + 0.65], [r0, lip + 0.6], [r0, lip + 0.1], [r0 + 0.1, lip], [bend, y], [r1 - 0.5, y]], 120, a0, a1, (q, h, z, u) => [u < -0.5 ? 0.8 : 1, 0, 0]));
   for (const B of [O, I]) { yield; add('bed', ringOf([[B.r1, y + B.y], [B.r0, y + B.y]], 120, a0, a1)); const w = 0.14 / B.r0; for (const a of [a0 + 0.002, a1 - 0.002 - w]) add('cast', ringOf([[B.r1 - 0.01, y + B.y - 0.09], [B.r1 - 0.01, y + B.y + 0.14], [B.r0 + 0.01, y + B.y + 0.14], [B.r0 + 0.01, y + B.y - 0.09], [B.r1 - 0.01, y + B.y - 0.09]], 2, a, a + w)); }
   add('ring', ringOf([[I.r0 + 0.2, y + rise(I.r0 + 0.2) - 0.012], [I.r0 + 0.32, y + rise(I.r0 + 0.32) - 0.012]], 120, a0 + 0.02, a1 - 0.02));   // a line of light under the opening's edge, as the hub has one
 }
-const FAN = { r0: 10.6, r1: 20.7, y0: 2.0, y1: 3.0, cover: 0.62 };
 function* sun(add, P) {
-  const { r0, r1, y0, y1, cover } = FAN, { n, under } = ROOF, y = P.top + under, half = (r) => r * Math.PI / n * cover, at = (r) => y0 + (y1 - y0) * (r - r0) / (r1 - r0);
+  const { r0, r1, y0, y1, cover, posts } = FAN, { n, under } = ROOF, y = P.top + under, half = (r) => r * Math.PI / n * cover, at = (r) => y0 + (y1 - y0) * (r - r0) / (r1 - r0);
   for (let i = 1; i < n; i++) { const a = Math.PI + TAU * i / n, B = blade({ r0, r1, y0, y1, half }), on = (g) => lay(g, 0, y, 0, { ry: -a }); add('glass', on(B.glass)); add('steel', on(B.frame));
     const beam = beamOf([[r0 + 0.1, at(r0 + 0.1) - 0.2], [r1 - 0.1, at(r1 - 0.1) - 0.2], [r1 - 0.1, at(r1 - 0.1) - 0.002], [r0 + 0.1, at(r0 + 0.1) - 0.002]], 0.05, 0.05); add('steel', on(beam));
-    for (const r of [12, 19.3]) add('steel', on(ringOf([[0.055, top(r) - 0.02], [0.055, at(r) - 0.15]], 10).translate(r, 0, 0))); yield; }
+    for (const r of posts) add('steel', on(ringOf([[0.055, top(r) - 0.02], [0.055, at(r) - 0.15]], 10).translate(r, 0, 0))); yield; }
 }
 function* green(P) {
   const G = grower(47), { r, V3 } = G, { gap, under, out, in: inner, deep, up } = ROOF, y = P.top + under, end = 0.03, from = Math.PI + gap + end, to = Math.PI + TAU - gap - end, sector = (a) => Math.min(7, Math.floor((a - from) / (to - from) * 8)), lush = (s) => 0.55 + 0.45 * Math.sin(s * 0.37 + r() * 0.3) * Math.sin(s * 0.13 + 1.7);
@@ -71,18 +67,19 @@ export async function build(ctx, _, kit) {
   const add = (s, g) => put(s, g.applyMatrix4(out)), floor = 'cast', rest = pace(ctx.breathe, 2), through = async (steps) => { let s; while (!(s = steps.next()).done) await rest(); return s.value; };
   // ---- the steps and the floor ----
   const [s0, s1, s2] = P.steps; add(floor, await through(ringIn([[s0.r, -0.5], [s0.r, s0.y - 0.03], [s0.r - 0.03, s0.y], [s1.r, s0.y], [s1.r, s1.y - 0.03], [s1.r - 0.03, s1.y], [s2.r, s1.y], [s2.r, s2.y - 0.05]], 144))); await rest(); add('bed', ringOf([[s2.r - 0.01, P.top - 0.05], [0.01, P.top - 0.05]], 96)); await rest();
-  for (const [i, [a, b, n]] of [[16, s2.r, 36], [8, 16, 18], [0.02, 8, 9]].entries()) { add(floor, await through(slabs(a, b, P.top, n, i + 3, { wander: 0.004, joint: 0.03 }))); await rest(); }
+  for (const [i, [a, n]] of FLOOR.entries()) { add(floor, await through(slabs(a, i + 1 < FLOOR.length ? FLOOR[i + 1][0] : s2.r, P.top, n, i + 3, { wander: 0.004, joint: 0.03 }))); await rest(); }
   await through(first(add, P)); await through(sun(add, P));
   // ---- the bays: a low round stone for the car, and behind it a block for its name ----
   for (const b of P.bays) { const a = Math.atan2(b.z, b.x), at = (g) => lay(g, b.x, P.top, b.z); add('cast', at(ringOf([[BAY_R, -0.1], [BAY_R, 0.1], [BAY_R - 0.06, 0.16], [0.01, 0.16]], 72))); add('ring', at(ringOf([[BAY_R - 0.22, 0.166], [BAY_R - 0.3, 0.166]], 72)));
-    const k = BAY_R + 1.0; add('cast', lay(post(1.05, (t) => [-0.42 + 0.26 * t, 0.42, 1.35 - 0.02 * t], 4), b.x + k * Math.cos(a), P.top, b.z + k * Math.sin(a), { ry: -a })); await rest(); }
+    const k = BLOCK.out; add('cast', lay(post(BLOCK.high, (t) => [-0.42 + 0.26 * t, 0.42, 1.35 - 0.02 * t], 4), b.x + k * Math.cos(a), P.top, b.z + k * Math.sin(a), { ry: -a })); await rest(); }
   { const B = bridge(P); put('cast', B.deck); put('cast', B.sides); put('line', B.line); put('steel', B.sill); } await ctx.breathe();
 
-  const at = (x, z, y = 0) => { const [X, Z] = inWorld(P, x, z); return [X, y, Z]; }, mid = at(-9, 0, 1), FEET = Math.max(3, 10 - P.bays.length), over = (r) => P.top + ROOF.under + ROOF.up * (ROOF.bend - r) / (ROOF.bend - ROOF.in), hung = P.bays.slice(0, 7).map((b) => { const a = Math.atan2(b.z, b.x); return [9.9 * Math.cos(a), 9.9 * Math.sin(a)]; }), low = Array.from({ length: FEET }, (_, i) => { const t = Math.PI + TAU * (i + 0.5) / FEET; return [LAMPS * Math.cos(t), LAMPS * Math.sin(t)]; }),
-    lamps = [...low.map(([x, z]) => ({ at: at(x, z, P.top + 0.7), power: 4.6, reach: 13 })), ...hung.map(([x, z]) => ({ at: at(x, z, over(9.9) - 0.5), power: 5, reach: 12 })), ...[-1, 1].map((s) => ({ at: at(-P.c + P.bridge.up + 3, s * 4.9, 0.7), power: 1.3, reach: 7 }))];
+  const at = (x, z, y = 0) => { const [X, Z] = inWorld(P, x, z); return [X, y, Z]; }, mid = at(-9, 0, 1), FEET = Math.max(3, 10 - P.bays.length), under0 = roofAt(P, LIGHTS.hung), lowered = (x, z) => (P.pillars.some((p) => Math.abs(z * Math.cos(p.a) - x * Math.sin(p.a)) < 0.75 && x * p.x + z * p.z > 0) ? 0.24 : 0), hung = P.bays.slice(0, 7).map((b) => { const a = Math.atan2(b.z, b.x); return [LIGHTS.hung * Math.cos(a), LIGHTS.hung * Math.sin(a)]; }), low = Array.from({ length: FEET }, (_, i) => { const t = Math.PI + TAU * (i + 0.5) / FEET; return [LIGHTS.low * Math.cos(t), LIGHTS.low * Math.sin(t)]; }),
+    lamps = [...low.map(([x, z]) => ({ at: at(x, z, P.top + 0.7), power: 4.6, reach: 13 })), ...hung.map(([x, z]) => ({ at: at(x, z, under0 - lowered(x, z) - 0.5), power: 6.5, reach: 14 })), ...[-1, 1].map((s) => ({ at: at(-P.c + P.bridge.up + 3, s * 4.9, 0.7), power: 1.3, reach: 7 }))];
   for (const [x, z] of low) { await rest(); const g = ringOf([[0.24, P.top + 0.03], [0.01, P.top + 0.03]], 20); put('ring', lay(g, x, 0, z).applyMatrix4(out)); const f = ringOf([[0.34, P.top - 0.05], [0.34, P.top + 0.04], [0.24, P.top + 0.04], [0.24, P.top + 0.02]], 20); put('cast', lay(f, x, 0, z).applyMatrix4(out)); }   // lamps let into the floor, at the feet of what stands round it
-  for (const [x, z] of hung) { await rest(); const y = over(9.9) - 0.06; put('ring', lay(ringOf([[0.01, y - 0.05], [0.26, y - 0.05]], 24), x, 0, z).applyMatrix4(out)); put('cast', lay(ringOf([[0.26, y - 0.06], [0.33, y - 0.06], [0.33, y + 0.2]], 24), x, 0, z).applyMatrix4(out)); }   // and one under the roof before each car
-  const S = kit.shadow({ center: mid, radius: 46, size: 2048, lamps });
+  for (const [x, z] of hung) { await rest(); const y = under0 - lowered(x, z) - 0.06; put('ring', lay(ringOf([[0.01, y - 0.05], [0.26, y - 0.05]], 24), x, 0, z).applyMatrix4(out)); put('cast', lay(ringOf([[0.26, y - 0.06], [0.33, y - 0.06], [0.33, y + 0.2]], 24), x, 0, z).applyMatrix4(out)); }   // and one under the roof before each car, or under the rib where one runs there
+  { const { off, from, to, n } = LIGHTS.way; for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const x = -from + (from - to) * i / (n - 1); put('ring', lay(ringOf([[0.09, P.top + 0.022], [0.01, P.top + 0.022]], 16), x, 0, s * off).applyMatrix4(out)); put('cast', lay(ringOf([[0.13, P.top - 0.05], [0.13, P.top + 0.026], [0.09, P.top + 0.026], [0.09, P.top + 0.015]], 16), x, 0, s * off).applyMatrix4(out)); } await rest(); }   // the bridge's two lines of light go on over the floor and lead to the middle
+  const S = kit.shadow({ center: mid, radius: R + 21, size: 2048, lamps });
   const merged = function* (list) { const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 4]]) { const a = new Float32Array(list.reduce((q, e) => q + e.attributes[k].count * n, 0)); let i = 0; for (const e of list) { yield; a.set(e.attributes[k].array, i); i += e.attributes[k].array.length; } g.setAttribute(k, new THREE.BufferAttribute(a, n)); } own.push(g); yield; return g.applyMatrix4(turn); };
   const pale = { as: 'concrete', tint: [1.16, 1.32, 1.5], streak: 0.5, dust: 0.28, stain: 'water', low: [0.5, 0.35] }, leaf = (tint) => ({ as: 'painted', tint, rust: 0, wear: 0, metal: 0, rough: 0.25, dust: 0.12, streak: 0, low: [0, 0], relief: 0, twoSided: true });
   const WEAR = { cast: pale, soffit: { ...pale, tint: [0.98, 1.38, 1.98], streak: 0, dust: 0 }, pillar: { ...pale, tint: [1.08, 1.34, 1.66] }, back: { as: 'painted', tint: [0.2, 0.34, 0.56], rust: 0, wear: 0, dust: 0, streak: 0, low: [0, 0] }, bed: { as: 'sand', tint: [0.3, 0.28, 0.27] }, glass: { as: 'painted', tint: [0.035, 0.05, 0.085], rough: -0.45, metal: 0.2, rust: 0, wear: 0, dust: 0, streak: 0.05, low: [0, 0], relief: 0.05 }, steel: { as: 'painted', dust: 0.05, tint: [0.42, 0.45, 0.48], metal: 0.4, rust: 0, wear: 0.1, streak: 0.2, low: [0, 0] }, deep: leaf([0.075, 0.13, 0.045]), pale: leaf([0.17, 0.23, 0.08]) };

@@ -22,7 +22,7 @@
 //     by.pick(names)                  the one to make next: by the road, before the eye, where the flight is heading, the near and the large first; then the rest
 //     by.close(name)                  is its close version to be ready: from the eye, from where the flight will be in LEAD s, or from the road
 export const LEAD = 6, ASIDE = 3, BY_ROAD = 0.5, SIGHT = Math.cos(50 * Math.PI / 180);   // s; how much further off a place counts that is not before the eye; how much nearer one by the road; half of what he sees to either side
-export const IN = { r: 62, y: 8.6 } /* (over the slab and higher than that is the roof, on whichever side of it) */, THERE = { r: 30, half: 8, y: 16 };   // shots looked ahead; m: the hub under its roof, a standing man on which is higher; round the middle of the place behind it, to either side of the way there, and over the sand
+export const IN = { r: 62, y: 8.6 } /* (over the slab and higher than that is the roof, on whichever side of it) */, THERE = { r: 34, half: 8, y: 16 };   // shots looked ahead; m: the hub under its roof, a standing man on which is higher; round the middle of the place behind it, to either side of the way there, and over the sand
 const rowIs = (r) => Array.isArray(r) && r.every((n) => typeof n === 'string');
 import { nearest } from './byhub.js';
 export function createNeed({ table = null, mark = '', all, back = null, coming = () => [] }) {
