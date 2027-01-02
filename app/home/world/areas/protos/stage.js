@@ -20,6 +20,7 @@ const CABLES = 12, NAMES = 4, LETTERS = { px: 256, font: 226, high: 0.41, off: 0
 
 export const stageLamps = (P) => [-1, 1].map((s) => [0, P.top + HALO.y - 0.4, s * 3.2, 7.5, 13]);
 
+// (a name stands on the middle of a block, and no joint runs through it)
 // one round's blocks, from its foot up, over the edge and in to r0 on top, with the groove for the light
 function blocks(n, y0, { r, h }, line, r0, turn) {
   const c = 0.025, prof = [[r - FOOT.back, y0 + FOOT.high], [r - 0.01, y0 + FOOT.high], [r, y0 + FOOT.high + 0.01], [r, h - c], [r - c, h], [line.r1, h], [line.r1, h - 0.02], [line.r0, h - 0.02], [line.r0, h], [r0, h], [r0, h - 0.1]], w = JOINT / 2 / r;
@@ -37,7 +38,7 @@ export async function buildStage(P, name, { kit, shadow, night, rest }) {
   const T = P.top, group = new THREE.Group(), own = [], of = {}, put = (s, ...g) => (of[s] = of[s] || []).push(...g), to = new THREE.Matrix4().makeRotationY(-P.a).multiply(new THREE.Matrix4().makeTranslation(P.c, T, 0)); group.name = 'protos-stage';
   const world = (list) => { const g = mergeGeometries(list, false).applyMatrix4(to); own.push(g); return g; };
   // ---- the two rounds ----
-  put('stone', ...blocks(18, 0, LOW, LINE[0], UP.r - 0.3, 0)); await rest(); put('stone', ...blocks(14, LOW.h, UP, LINE[1], HEART + JOINT / 2, 0.1)); await rest();
+  put('stone', ...blocks(16, 0, LOW, LINE[0], UP.r - 0.3, -Math.PI / 16)); await rest(); put('stone', ...blocks(12, LOW.h, UP, LINE[1], HEART + JOINT / 2, -Math.PI / 12)); await rest();
   { const s = slabs(0.02, HEART, TOP, 7, 5, { joint: JOINT, wander: 0 }); let q; while (!(q = s.next()).done) await rest(); put('stone', q.value); }
   // what is seen in the joints, and the feet: dark, and a little further in
   put('core', ringOf([[LOW.r - FOOT.back, -0.02], [LOW.r - FOOT.back, FOOT.high + 0.02], [LOW.r - 0.02, FOOT.high + 0.02], [LOW.r - 0.02, LOW.h - 0.03], [UP.r - 0.4, LOW.h - 0.03]], 128), ringOf([[UP.r - FOOT.back, LOW.h - 0.02], [UP.r - FOOT.back, LOW.h + FOOT.high + 0.02], [UP.r - 0.02, LOW.h + FOOT.high + 0.02], [UP.r - 0.02, TOP - 0.03], [0.01, TOP - 0.03]], 128)); await rest();
@@ -47,11 +48,14 @@ export async function buildStage(P, name, { kit, shadow, night, rest }) {
   put('halo', ringOf([[r - w + 0.03, y - 0.006], [r + w - 0.03, y - 0.006]], 160));
   for (let i = 0; i < CABLES; i++) { const a = Math.PI + ROOF.gate + i * (TAU - 2 * ROOF.gate) / (CABLES - 1), x0 = r + w - 0.02, x1 = ROOF.in + 0.03, y0 = y + 0.1, y1 = ROOF.under + ROOF.up + 0.5; put('steel', lay(beamOf([[x0, y0 - 0.008], [x1, y1 - 0.008], [x1, y1 + 0.008], [x0, y0 + 0.008]], 0.008, 0.008), 0, 0, 0, { ry: -a }), lay(beamOf([[x1 - 0.06, y1 - 0.09], [x1, y1 - 0.09], [x1, y1 + 0.09], [x1 - 0.06, y1 + 0.09]], 0.09, 0.09), 0, 0, 0, { ry: -a })); }
   await rest();
-  const WEAR = { stone: { as: 'concrete', tint: [2.25, 2.6, 3.15], rough: -0.3, relief: 0.35, dust: 0.08, streak: 0, wear: 0.1, low: [0, 0] }, core: { as: 'painted', tint: [0.05, 0.05, 0.055], rust: 0, wear: 0, dust: 0, streak: 0, low: [0, 0] }, steel: { as: 'painted', tint: [0.1, 0.1, 0.11], metal: 0.5, rough: -0.1, rust: 0, wear: 0.05, dust: 0.05, streak: 0, low: [0, 0] } };
+  const WEAR = { stone: { as: 'concrete', tint: [2.8, 2.65, 2.6], rough: -0.3, relief: 0.35, dust: 0.08, streak: 0, wear: 0.1, low: [0, 0] }, core: { as: 'painted', tint: [0.05, 0.05, 0.055], rust: 0, wear: 0, dust: 0, streak: 0, low: [0, 0] }, steel: { as: 'painted', tint: [0.1, 0.1, 0.11], metal: 0.5, rough: -0.1, rust: 0, wear: 0.05, dust: 0.05, streak: 0, low: [0, 0] } };
   for (const s of Object.keys(WEAR)) { group.add(kit.one(partOf(`protos-stage-${s}`, [{ surface: s, geometry: world(of[s]) }]), { shadow, wear: WEAR })); await rest(); }
   for (const [s, power] of [['line', 3], ['halo', 6]]) { const m = new THREE.Mesh(world(of[s]), kit.glow(s === 'halo' ? [1, 0.9, 0.74] : WARM, { power, night: false })); m.name = `protos-stage-${s}`; m.userData.noShadow = true; group.add(m); }
   // ---- what the lines throw on the stone beside them, and the name ----
   const thrown = []; for (const [i, { r0, r1 }] of LINE.entries()) { const mid = (r0 + r1) / 2, reach = 0.55, g = new THREE.RingGeometry(mid - reach, STEPS[i].r - 0.02, 128, 8).rotateX(-Math.PI / 2).translate(0, STEPS[i].h + 0.004, 0), p = g.attributes.position, q = g.attributes.uv; for (let k = 0; k < p.count; k++) q.setXY(k, Math.abs(Math.hypot(p.getX(k), p.getZ(k)) - mid) / reach, 0); thrown.push(g); }
+  // and up the two faces: the lower one's from a light hidden in its foot, which lies on the floor round it too
+  { const floor = new THREE.RingGeometry(LOW.r - FOOT.back, LOW.r + 1.5, 128, 8).rotateX(-Math.PI / 2).translate(0, 0.014, 0), p = floor.attributes.position, q = floor.attributes.uv; for (let k = 0; k < p.count; k++) q.setXY(k, Math.max(0, (Math.hypot(p.getX(k), p.getZ(k)) - LOW.r + FOOT.back) / (1.5 + FOOT.back)), 0); thrown.push(floor);
+    for (const [r, y0, y1] of [[LOW.r, FOOT.high, LOW.h], [UP.r, LOW.h + FOOT.high, TOP]]) { const face = new THREE.CylinderGeometry(r + 0.004, r + 0.004, y1 - y0 - 0.03, 160, 4, true).translate(0, (y0 + y1) / 2 - 0.01, 0), t = face.attributes.uv; for (let k = 0; k < t.count; k++) t.setXY(k, 0.25 + 0.6 * t.getY(k), 0); thrown.push(face); } }
   const spill = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); spill.name = 'lamp-pools'; spill.setupEnvironment = () => null; { const d = uv().x.clamp(0, 1); spill.colorNode = vec3(...WARM).mul(float(0.5).mul(float(1).sub(d).pow(2)).mul(TSL.mix(float(0.35), float(1), smoothstep(0.35, 0.8, night)))); }
   const { g, tex } = letters(name, LOW.h + FOOT.high + (TOP - LOW.h - FOOT.high) / 2), ink = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }); ink.name = 'protos-names'; ink.setupEnvironment = () => null; ink.colorNode = vec3(1, 0.86, 0.64).mul(TSL.mix(float(2.2), float(1.7), smoothstep(0.35, 0.8, night))); ink.opacityNode = texture(tex, uv()).a; g.applyMatrix4(to);
   for (const [geometry, m, n] of [[world(thrown), spill, 'spill'], [g, ink, 'name']]) { const o = new THREE.Mesh(geometry, m); o.name = `protos-stage-${n}`; o.userData.noShadow = true; o.renderOrder = 1; group.add(o); } own.push(g, tex, spill, ink);
@@ -65,6 +69,6 @@ class HaloLight extends THREE.Node {
   setup({ context }) {
     const dir = context.getUV ? context.getUV(this) : normalWorld, rough = context.getTextureLevel ? float(context.getTextureLevel(this)) : float(1), from = positionWorld.sub(vec3(...this.at)), up = dir.y.max(0.05), far = float(HALO.y - TOP).sub(from.y).div(up), hit = from.xz.add(dir.xz.mul(far));
     const width = float(HALO.wide).add(far.mul(rough.mul(rough)).mul(0.6)), ring = hit.length().sub(HALO.r).div(width), band = ring.mul(ring).negate().exp().mul(float(HALO.wide).div(width)).mul(smoothstep(0.05, 0.2, dir.y)), over = dir.y.mul(0.5).add(0.5).pow(2);
-    return vec3(1, 0.9, 0.74).mul(band.mul(7).add(over.mul(0.16))).mul(this.gain); }
+    return vec3(1, 0.9, 0.74).mul(band.mul(16).add(over.mul(0.42))).mul(this.gain); }
 }
 export const haloOn = (at, gain = float(1)) => TSL.nodeObject(new HaloLight(at, gain));
