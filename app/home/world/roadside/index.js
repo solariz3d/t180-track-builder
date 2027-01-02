@@ -154,7 +154,7 @@ export function* standing({ bags: here, halos, later = null }, mats) {
   const show = (q) => { if (q.near) q.near.visible = q.at === 'near'; };
   // WHAT IS HELD IS NOT DRAWN YET (hold): each square of land's things wait together until they may be seen (areas/arrive.js), so nothing beside a road comes in before the eye
   const hold = (wait) => { const by = new Map(); for (const q of squares.values()) { const c = q.box.getCenter(new THREE.Vector3()), k = `${Math.floor(c.x / TILE)} ${Math.floor(c.z / TILE)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(q); q.held = true; }
-    for (const list of by.values()) { const box = new THREE.Box3(); for (const q of list) box.union(q.box); const { center: { x, y, z }, radius: r } = box.getBoundingSphere(new THREE.Sphere()); wait({ x, y, z, r, near: r + CLOSE, box }, () => { for (const q of list) q.held = false; }); } };
+    for (const list of by.values()) { const box = new THREE.Box3(); for (const q of list) box.union(q.box); const { center: { x, y, z }, radius: r } = box.getBoundingSphere(new THREE.Sphere()); wait({ x, y, z, r, near: r + CLOSE, box, small: true }, () => { for (const q of list) q.held = false; }); } };
   const holds = (eye, m) => { for (const q of squares.values()) if (q.held && q.box.distanceToPoint(eye) < m) return true; return false; };
   let reading = 0, closed = false; const read = async (q) => { const D = q.deep, g = q.near.geometry; D.state = 'coming'; reading++;
     try { const piece = await later.read(D.piece); if (closed) return; wake(g, piece); D.state = 'in'; D.since = 0; mayGo(g); } catch (e) { if (closed) return; D.state = 'lost'; console.error(`${q.near.name} is seen from afar only: ${e && e.message || e}`); } finally { reading--; } };
@@ -196,9 +196,10 @@ export function openRoadside({ land, roads, basic, light, landMat, pics = null, 
     return { ...coat.mats, land: landMat, shade, halo };
   }
   // each length of road takes its own rows' lamps
-  function* dressTar(tar, dress) { for (const g of tar) for (const o of g.children) { const { road, row, across, mouth } = o.userData, a = o.geometry.attributes.aDress, d = dress.get(road); if (!a || !d) throw new Error(`roadside: ${road} cannot take its lamps`); if (mouth && mouth.meet) { dressMeet({ road, on: mouth.on, made: mouth.meet }, (name) => dress.get(name), a.array); Glow.lampsOver(mouth.meet, (k) => dress.get(k ? mouth.on : road), a.array); a.needsUpdate = true; yield 'a road\'s lamps'; continue; } for (let i = 0; i < a.count; i++) { const k = 4 * (row + Math.floor(i / across)); a.array.set(d.subarray(k, k + 4), 4 * i); } a.needsUpdate = true; yield 'a road\'s lamps'; } }
+  // It is only written here; what was written is sent with `lit` (below), or the roads would light up a length at a time
+  function* dressTar(tar, dress, written) { for (const g of tar) for (const o of g.children) { const { road, row, across, mouth } = o.userData, a = o.geometry.attributes.aDress, d = dress.get(road); if (!a || !d) throw new Error(`roadside: ${road} cannot take its lamps`); if (mouth && mouth.meet) { dressMeet({ road, on: mouth.on, made: mouth.meet }, (name) => dress.get(name), a.array); Glow.lampsOver(mouth.meet, (k) => dress.get(k ? mouth.on : road), a.array); written.push(a); yield 'a road\'s lamps'; continue; } for (let i = 0; i < a.count; i++) { const k = 4 * (row + Math.floor(i / across)); a.array.set(d.subarray(k, k + 4), 4 * i); } written.push(a); yield 'a road\'s lamps'; } }
 
-  const build = async ({ breathe = async () => {}, compile = async () => {}, tar = [], send = async () => {}, gathered = null, unseen = null } = {}) => {
+  const build = async ({ breathe = async () => {}, compile = async () => {}, tar = [], send = async () => {}, gathered = null, unseen = null, told = () => {}, lit: lamps = () => {} } = {}) => {   // told(heads): where the lamps shine from, known before they are lit. lit(heads): they are lit now
     const t0 = performance.now(), { openSkins, markOf = null } = typeof skins === 'function' ? { openSkins: skins } : skins, longest = { ms: 0, at: '' }; let from = t0;
     // the time runs from one frame let through to the next, over however many steps that is
     const rest = async (at) => { const ms = performance.now() - from; if (ms > longest.ms) Object.assign(longest, { ms, at }); await breathe(); halfway(); from = performance.now(); };
@@ -210,8 +211,12 @@ export function openRoadside({ land, roads, basic, light, landMat, pics = null, 
     thrown.fill(got.casts); await rest('the shadows');
     // one of each kind through the shaders before any is shown, or the first of its kind to come near would hold up a frame: the smallest, for the card is sent it whole
     const one = new THREE.Group(), kinds = new Map(), size = (o) => o.geometry.attributes.position.count; for (const o of made.group.children) if (o.geometry.index.array.length && (!kinds.has(o.material) || size(o) < size(kinds.get(o.material)))) kinds.set(o.material, o); for (const o of kinds.values()) { const c = new THREE.Mesh(o.geometry, o.material); c.renderOrder = o.renderOrder; one.add(c); }
-    one.updateMatrixWorld(true); await compile(one); await breathe(); halfway(); from = performance.now(); await go(dressTar(tar, got.dress)); await rest('the last road\'s lamps'); if (unseen) made.hold(unseen); group.add(made.group); group.updateMatrixWorld(true); freeze(group);
-    api.info = { meshes: made.group.children.length, ms: Math.round(performance.now() - t0), longest: Math.round(longest.ms), at: longest.at, lamps: got.halos.length }; api.heads = got.halos.map((h) => ({ ...h, power: h.power * POWER })); };
+    one.updateMatrixWorld(true); await compile(one); await breathe(); halfway(); from = performance.now(); const written = []; await go(dressTar(tar, got.dress, written)); await rest('the last road\'s lamps');
+    api.heads = got.halos.map((h) => ({ ...h, power: h.power * POWER })); told(api.heads);
+    // THE LAMPS ARE LIT TOGETHER, once they may be (unseen): their glow, their light on the road and on all that lies beside it. They are before every eye, so they wait as a ball round the whole land
+    const light = async () => { group.add(made.group); group.updateMatrixWorld(true); freeze(group); lamps(api.heads); for (let i = 0; i < written.length; i++) { written[i].needsUpdate = true; if (i % 8 === 7) await breathe(); } };
+    if (unseen) { made.hold(unseen); await unseen({ name: 'the street lamps', x: 0, y: 0, z: 0, r: 9000 }, light); } else await light(); halfway();
+    api.info = { meshes: made.group.children.length, ms: Math.round(performance.now() - t0), longest: Math.round(longest.ms), at: longest.at, lamps: got.halos.length }; };
   const api = { group, build, info: null, heads: [], look: (eye) => { if (it && group.children.length) { it.look(eye, SEND); it.night(U.night.value > 0.35); if (!stood) stood = !it.holds(eye, SEEN); } }, get stood() { return stood; }, whole: () => !it || it.whole(), deep: () => it && it.deep(),
     dispose: () => { if (closed) return; closed = gone = true; if (it) it.dispose(); if (coat && coat.dispose) coat.dispose(); group.removeFromParent(); } };
   return api;

@@ -37,3 +37,23 @@ test('outside says what three\'s own cut says, but for a rim of a few hundredths
 test('an eye that already stands beside a place when it is ready gets it at once', async () => {
   const { eye, place, shown } = await set(); eye(0, 0, 0); eye(0, 0, 0); place('station', 0, -70, 65, 420); eye(0, 0, 0); assert.deepEqual(shown, ['station']);
 });
+
+// ---- an eye by the hub, where the old picture can be laid over the land (areas/veil.js) ----
+const softly = async () => { const THREE = await at('vendor/three/build/three.webgpu.js'), A = await at('home/world/areas/arrive.js'), c = { t: 0 }, camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 20000), shown = [], did = [], s = { lies: false, yes: null, able: true, over: false };
+  const soft = { able: () => s.able, can: () => s.able && !s.lies, lies: () => s.lies, frame() {}, cover(_, yes) { did.push('cover'); s.lies = true; s.yes = yes; }, uncover() { did.push('uncover'); }, drop() { did.push('drop'); s.lies = false; } };
+  const arrive = A.createArrivals({ now: () => c.t, soft, within: (x, y, z) => Math.hypot(x, z) < 59, covered: () => s.over });
+  const eye = (x, z, turn) => { camera.position.set(x, 2, z); camera.rotation.set(0, turn * Math.PI / 180, 0); camera.updateMatrixWorld(true); camera.updateProjectionMatrix(); arrive.look(camera); }, place = (name, x, z, r = 50, more = {}) => arrive.wait({ x, y: 0, z, r, near: 400, ...more, show: (how) => shown.push(`${name} ${how}`) });
+  return { A, c, s, eye, place, shown, did, arrive }; };
+test('before an eye at rest by the hub nothing comes, near or all round it, until the old picture lies over the land', async () => {
+  const { A, c, s, eye, place, shown, did } = await softly(); eye(0, 0, 0); place('jets', 0, 0, 252); place('lamp', 0, -80); eye(0, 0, 0); assert.deepEqual([shown, did], [[], []]);
+  c.t = A.STILL + 1; eye(0, 0, 0); eye(0, 0, 0); assert.deepEqual([shown, did], [[], ['cover']]); s.yes(); for (let i = 0; i < 4; i++) eye(0, 0, 0); assert.deepEqual([shown, did], [['jets soft', 'lamp soft'], ['cover', 'uncover']]);
+});
+test('an eye that stirs takes the old picture away, and what had not come yet waits again', async () => {
+  const { A, c, s, eye, place, shown, did } = await softly(); eye(0, 0, 0); place('jets', 0, 0, 252); c.t = A.STILL + 1; eye(0, 0, 0); s.yes(); eye(0, 0, 1); eye(0, 0, 2); assert.deepEqual([shown, did], [[], ['cover', 'drop']]);
+});
+test('under the intro, and at a cut, all of it is simply there', async () => {
+  const { s, eye, place, shown } = await softly(); s.over = true; eye(0, 0, 0); place('jets', 0, 0, 252); eye(0, 0, 0); assert.deepEqual(shown, ['jets covered']); s.over = false; place('dam', 0, -900); eye(0, 0, 0); eye(30, -20, 40); assert.deepEqual(shown, ['jets covered', 'dam cut']);
+});
+test('where the old picture cannot be laid, or the eye is out in the land, it is as it always was', async () => {
+  const { s, eye, place, shown } = await softly(); s.able = false; eye(0, 0, 0); place('near', 0, -80); eye(0, 0, 0); assert.deepEqual(shown, ['near close']); s.able = true; eye(0, 300, 0); place('out', 0, 0); eye(0, 300, 0); assert.deepEqual(shown, ['near close', 'out close']);
+});

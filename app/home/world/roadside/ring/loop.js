@@ -5,7 +5,7 @@
 //   makeRing({ light, land, hubEdge, arrays }) -> { group, look(eye), setCar(name, placed, breathe), shade(P), draws, dispose }
 //     light     the desert's own: { U, lit, fog, shadeOf, skyOf }. land: { at(x, z) }. hubEdge: the furthest out the hub's own wall and gate reach, m
 //     group     world metres, not added to anything. look(eye): once a frame, near or far; true when far. shade(P): the loop's shadow as a node, for the road and the ground under it
-//     setCar    a car stood in the loop (cars.js placeCar: { near, far }) goes into the stone's own meshes, near and far, so it costs no draw
+//     setCar    (when(change): calls change() once it may be seen; left out, at once)  a car stood in the loop (cars.js placeCar: { near, far }) goes into the stone's own meshes, near and far, so it costs no draw
 //   ringArrays({ land, hubEdge, half })   the same as plain arrays, no GPU: { near: { stone, water, foot, footWater, flow, foam, jets: { ring, long, foot } }, far: { stone, water, flow, foam },
 //                                         mid: { stone, flow, foam, foot } }: the middling shapes: the fountain's walls and loop, the water on it, the wall of the hub's pool.
 //                                         foam: the heap at each foot where the sheet lands; it is drawn joined to flow
@@ -150,14 +150,14 @@ export function makeRing({ light, land, hubEdge = 0, arrays: A = ringArrays({ la
   // a car is cut from the loop's own stone: each of the three stone meshes is made again with the cars that stand so far, one mesh and then a frame. No draw is added
   // the water it stands over lies in its shade, and the car's own underside in the road's
   const SLICE = 2 /* ms of a frame a car may take for its shade */, stood = solids({ land, frame: A.frame }), flows = [byLoop, byHub, far].map((to) => { const a = to.children.find((o) => o.name === 'ring-flow').geometry.attributes.aFlow; return { a, P: to.children.find((o) => o.name === 'ring-flow').geometry.attributes.position.array, was: a.array.slice(), cars: new Map() }; });   // cars: for each car that stands, the share it leaves each point; one that comes changes none of the others'
-  const setCar = async (name, placed, breathe = async () => {}) => { const rest = pace(breathe, SLICE);
+  const setCar = async (name, placed, breathe = async () => {}, when = (change) => change()) => { const rest = pace(breathe, SLICE);
     // all that is to be worked out first, a little in each frame; the car, its shadow and its shade on the water then come together, as they are ready
     if (!placed.shaded) { placed.shaded = true; for (const c of new Set([placed.near, placed.far])) for (const _ of openTo(stood, c, { times: true, every: 60 })) { await rest(); if (dead) return; } }
     const steps = underCarSteps(placed.near, A.frame); let under; while (!(under = steps.next()).done) { await rest(); if (dead) return; }
     const left = []; for (const { a, P } of flows) { const share = new Float64Array(a.count); left.push(share); for (let i = 0; i < a.count; i++) { share[i] = under.value(P, 3 * i); if (i % 60 === 59) { await rest(); if (dead) return; } } }
-    await breathe(); if (dead) return; stands.set(name, placed); throws(new THREE.Mesh(geometryOf(placed.near, 'aStone')));
+    await breathe(); if (dead) return; await when(async () => { if (dead) return; stands.set(name, placed); throws(new THREE.Mesh(geometryOf(placed.near, 'aStone')));
     flows.forEach(({ a, was, cars }, k) => { cars.set(name, left[k]); for (let i = 0; i < a.count; i++) { let s = was[3 * i + 2]; for (const car of cars.values()) s *= car[i]; a.array[3 * i + 2] = s; } a.needsUpdate = true; }); await breathe(); if (dead) return;
-    for (const to of [byLoop, byHub, far]) { if (dead) return; const m = to.children.find((o) => o.name === 'ring-stone'), was = m.geometry; m.geometry = geometryOf(join(bare.get(to), ...[...stands.values()].map((c) => (to === far ? c.far : c.near))), 'aStone'); was.dispose(); await breathe(); } };
+    for (const to of [byLoop, byHub, far]) { if (dead) return; const m = to.children.find((o) => o.name === 'ring-stone'), was = m.geometry; m.geometry = geometryOf(join(bare.get(to), ...[...stands.values()].map((c) => (to === far ? c.far : c.near))), 'aStone'); was.dispose(); await breathe(); } }); };
   put(near, 'ring-water', join(A.near.water, A.near.footWater), 'aFall', water); put(far, 'ring-water', A.far.water, 'aFall', water);
   jets('ring-jets-foot', A.near.jets.foot); jets('ring-jets-out', joinDrops(A.near.jets.long, A.near.jets.ring));   // the long pools' first: from the hub they are behind the loop's
   const [ax, az] = A.frame.along, meshes = (g) => g.children.filter((o) => o.isMesh).length; let set = 'hub';
