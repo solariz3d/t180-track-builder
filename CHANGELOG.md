@@ -110,6 +110,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- **Nothing pops in round the hub any more.** Some seconds after the hall showed, all street lamps came on at once, then the roads' sides, then the pool with its fountains. They fade in now, or come while out of sight, and so do the far places, which used to wait up to a minute and then stand there at one stroke.
 - **What stands before you in the hub is made first** (`app/home/world/areas/whatnext.js`). The round place behind the hub, and the terraces near one side of it, counted as the spot where you stand and were made before the dam in front of you.
   `input-late.log` has a line for each place: when it was begun, ready and shown, and why then. A place that is ready before an eye at rest is still held for up to a minute and then stands there at one stroke.
 - **Sunlit cliffs in the Assetto Corsa map no longer go dark past about 1.5 km** (`src/export/look/light.js`). A dark edge slid over them as one drove nearer: where the game's own shadows end, a far wall was given about a quarter of the sun. Takes effect when the map is written again.
