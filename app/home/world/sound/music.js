@@ -1,7 +1,8 @@
 // app/home/world/sound/music.js: THE PLAYER'S OWN MUSIC, OUT OF THE SPEAKERS THAT STAND IN THE HUB (hub/speakers_plan.js). Nothing is opened, loaded or heard until they press
 // play, and none of it sounds while the hub is not before them. Which song, and whether, is the controller's (home/controller.js tunes); this makes it so.
 //
-//   makeMusic({ N, song, volume, from, ended, failed, press, state, say, open })  -> { tell(), here(on), key(code, repeat), line(), frame(eye, dir, revving), volume(v), sounding(), place(), dispose() }
+//   makeMusic({ N, hall, song, volume, from, ended, failed, press, state, say, open })  -> { tell(), here(on), key(code, repeat), line(), frame(eye, dir, revving), volume(v), sounding(), place(), dispose() }
+//     hall      the protos' hall (areas/protos/plan.js protosPlan) where there is one: four more of the same speakers stand in it, on the same song
 //     song()    { url, name, turn } while music is on, else null. turn: a new number each time a song is to begin from its beginning
 //     from      { name, s }: where a song is taken up again, once, for a hub that went and came back (place() of the one before it: the same shape, or null while nothing is on)
 //     ended(turn), failed(turn, why)    that one is over; it cannot be played. press('play' | 'stop' | 'next'); state() -> { on, folder, name }, for the line; say(): the line has changed
@@ -11,14 +12,14 @@
 // ONE PLAYER, SEVERAL SPEAKERS (speakers.js): one song on one clock, so they never drift apart. It is streamed: the page holds a few seconds of it.
 // ITS OWN ROOM: another AudioContext than the cars', with an echo of its own, so neither changes how the other sounds, and either can sleep.
 import { hubSizes } from '../hub/sizes.js';
-import { speakerSpots } from '../hub/speakers_plan.js';
+import { speakerSpots, withHall } from '../hub/speakers_plan.js';
 const HERE = (f) => new URL(f, import.meta.url).href, PLAY = 'KeyM', NEXT = 'KeyN', CLOSE = 3.2;   // m from which a speaker can be worked
 
 // the sound itself: a song streamed by an <audio>, into the speakers
-async function openRoom(N, loud) {
+async function openRoom(N, hall, loud) {
   const ctx = new AudioContext({ latencyHint: 'playback' });
   try {
-    const [{ makeSoundscape }, { placeAt }, { speakersOf, hides }] = await Promise.all([import('./sources.js'), import('./places.js'), import('./speakers.js'), ctx.audioWorklet.addModule(HERE('./echo.js'))]), S = hubSizes(N);
+    const [{ makeSoundscape }, { placeAt }, { speakersOf, hides }] = await Promise.all([import('./sources.js'), import('./places.js'), import('./speakers.js'), ctx.audioWorklet.addModule(HERE('./echo.js'))]), S = withHall(hubSizes(N), hall);
     const echo = new AudioWorkletNode(ctx, 'hub-echo', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }), scape = makeSoundscape(ctx, S, { placeAt, echo, hides }); scape.volume(loud);
     const boxes = speakersOf(ctx, scape, S), el = new Audio(), song = ctx.createMediaElementSource(el), fade = ctx.createGain(); el.crossOrigin = 'anonymous'; el.preload = 'auto'; fade.gain.value = 0; song.connect(fade); fade.connect(boxes.into);
     let rest = null, change = null, going = false, back = null, turn = null; const to = (v, tc) => { fade.gain.cancelScheduledValues(ctx.currentTime); fade.gain.setTargetAtTime(v, ctx.currentTime, tc); };
@@ -39,8 +40,8 @@ async function openRoom(N, loud) {
   } catch (e) { ctx.close(); throw e; }
 }
 
-export function makeMusic({ N, song, volume, from = null, ended = () => {}, failed = () => {}, press = () => {}, state = () => ({ on: false, folder: null }), say = () => {}, open = () => openRoom(N, volume()) }) {
-  let R = null, opening = null, shown = true, over = false, turn = null, runs = false, close = false, told = null, looked = 0, heard = -1; const spots = speakerSpots(hubSizes(N));
+export function makeMusic({ N, hall = null, song, volume, from = null, ended = () => {}, failed = () => {}, press = () => {}, state = () => ({ on: false, folder: null }), say = () => {}, open = () => openRoom(N, hall, volume()) }) {
+  let R = null, opening = null, shown = true, over = false, turn = null, runs = false, close = false, told = null, looked = 0, heard = -1; const S = withHall(hubSizes(N), hall), spots = [...speakerSpots(S), ...(S.hall ? S.hall.spots : [])];
   const back = (what, n, why) => { if (over || n !== turn) return; if (what === 'ended') ended(n); else failed(n, why); };
   const music = {
     // what is wanted against what is: called whenever either may have changed
@@ -57,7 +58,7 @@ export function makeMusic({ N, song, volume, from = null, ended = () => {}, fail
     // a drawn frame, on foot or while it sounds: the listener thirty times a second, which the glides join; the line ten times
     frame(eye, dir, revving = false, now = performance.now()) {
       if (R && runs) { R.dip(revving); if (now - heard >= 30) { heard = now; R.listen(eye, dir); } }
-      if (now - looked < 100) return; looked = now; close = eye[1] < 3 && spots.some((q) => Math.hypot(q.x - eye[0], q.z - eye[2]) < CLOSE); const l = music.line(); if (l !== told) { told = l; say(); } },
+      if (now - looked < 100) return; looked = now; close = spots.some((q) => eye[1] - (q.y || 0) < 3 && Math.hypot(q.x - eye[0], q.z - eye[2]) < CLOSE); const l = music.line(); if (l !== told) { told = l; say(); } },
     volume: (v) => { if (R) R.volume(v); }, sounding: () => runs, room: () => R,
     place() { const w = over ? null : song(); return !w ? null : { name: w.name, s: R && turn === w.turn ? R.at() : from && from.name === w.name ? from.s : 0 }; },
     dispose() { over = true; runs = false; if (R) { const r = R; R = null; r.dispose(); } },

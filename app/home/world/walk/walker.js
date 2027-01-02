@@ -13,6 +13,7 @@
 //     state()              { x, y, z, vx, vy, vz, mode: 'ground' | 'air' | 'slide', height, crouched, topSpeed, jumps, landings, slides }, y at the feet
 //     setSolids(list)
 //   }
+// bound: m from the middle, or [{ x, z, r }], circles that overlap: he may be wherever one of them has him, and the one that gives him the most room counts.
 // Over the last EDGE metres before `bound` the way out grows slow, and he comes to stand there.
 // Lost (y under LOST_Y, not a number, or further from the middle than `bound`): put at `back`, or where he was last spawned.
 //
@@ -77,6 +78,7 @@ function look(s, x, z) {
 }
 
 export function createWalker(solids, { back = null, bound = Infinity } = {}) {
+  const rings = Array.isArray(bound) ? bound : bound < Infinity ? [{ x: 0, z: 0, r: bound }] : [];
   let list = [], near = [], home = back;
   let x = 0, y = 0, z = 0, vx = 0, vy = 0, vz = 0, mode = 'air', grounded = false, h = N.standHeight, gx = 0, gz = 0, under = null;   // gx, gz: how the floor underfoot rises; under: the solid it is
   let wasJump = false, wasCrouch = false, airAge = 0, coyote = false, jumpAge = NEVER, canCut = false, justLanded = false, sprint = 0;
@@ -306,11 +308,12 @@ export function createWalker(solids, { back = null, bound = Infinity } = {}) {
     const v = speed();
     if (v > N.softCapSpeed) scale(Math.min(v - (v - N.softCapSpeed) * N.softCapDrag * DT, N.hardCapSpeed) / v);
 
-    if (bound < Infinity) { const l = Math.hypot(x, z), out = l > 0 ? (vx * x + vz * z) / l : 0, most = Math.max(0, bound - 1 - l) * N.softCapSpeed / EDGE; if (out > most) { vx -= x / l * (out - most); vz -= z / l * (out - most); } }
+    if (rings.length) { const b = roomiest(), ux = x - b.x, uz = z - b.z, l = Math.hypot(ux, uz), out = l > 0 ? (vx * ux + vz * uz) / l : 0, most = Math.max(0, b.r - 1 - l) * N.softCapSpeed / EDGE; if (out > most) { vx -= ux / l * (out - most); vz -= uz / l * (out - most); } }
     if (mode === 'air') moveInAir(my); else moveOnGround();
   }
 
-  const lost = () => !(y >= LOST_Y) || !(Math.hypot(x, z) <= bound) || !Number.isFinite(vx + vy + vz);
+  const roomiest = () => rings.reduce((a, b) => (b.r - Math.hypot(x - b.x, z - b.z) > a.r - Math.hypot(x - a.x, z - a.z) ? b : a));
+  const lost = () => !(y >= LOST_Y) || (rings.length > 0 && !rings.some((b) => Math.hypot(x - b.x, z - b.z) <= b.r)) || !Number.isFinite(vx + vy + vz);
   const w = {
     spawn(p) {
       x = p.x; y = p.y; z = p.z; vx = vy = vz = 0; h = N.standHeight; slopeOf(null);

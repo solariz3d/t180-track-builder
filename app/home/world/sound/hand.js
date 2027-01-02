@@ -2,7 +2,7 @@
 // down. For world.js, which gives it the keys and the frame, and for the panel in Drive (panel.js), whose buttons are the same hand on the chosen car. A car's sound is made
 // ready before he asks for it (ready), so that it cranks at the click.
 //
-//   makeHand({ N, read, tells, car, volume, say, breathe })  -> { ready(i), key(code, i, repeat), lift(code), mouse(down, i), line(i), frame(eye, dir, i), volume(v), sounding(), revving(), leave(), hush(), dispose() }
+//   makeHand({ N, hall, read, tells, car, volume, say, breathe })  -> { ready(i), key(code, i, repeat), lift(code), mouse(down, i), line(i), frame(eye, dir, i), volume(v), sounding(), revving(), leave(), hush(), dispose() }
 //     N       how many cars the hub stands for (its size); read(id, from, len) -> Promise<{ total, bytes }>, a piece of that car's own bank
 //     stay(yes)  the room is awake though no car runs: a car is painted      stick(kind, at, wait): a graphic is laid on it ('lay') or torn off ('rip') at a place of the hub, so many s from now (stick/sources.txt)
 //     tells(id) -> Promise<{ coords, words }>: what the car's own plain files say, null for one that did not come; its start is told from them too (start.js)
@@ -14,13 +14,14 @@
 import { makeCars } from './cars.js';
 import { saysOf } from './start.js';
 import { hubSizes } from '../hub/sizes.js';
+import { withHall } from '../hub/speakers_plan.js';
 // HOW LOUD A CAR IS IN THE HUB, times the level its voice is made at: the one number for it. What is over full scale with the Sound slider far up is held by the room's guard (sources.js)
 export const LOUD = 3;
 export const STICK = { reach: 6, fall: 0.5, loud: 2.6, share: 1.4, soon: true }, STICKS = { lay: './stick/film.wav', rip: './stick/rip.wav' };   // a graphic as a source: quiet beside a car, and clear from where he paints; near by it is no louder
 export const CAR = { reach: 5, fall: 0.5, loud: LOUD };   // a car as a source: as loud 5 m off as close by, then 3 dB less for each doubling of the way, so it is still loud from across the ring
 const START = 'KeyF', FOOT = 'KeyR', KEPT = 160e6 /* bytes of voices kept, 21 to 29 MB each */, HERE = (f) => new URL(f, import.meta.url).href;
 
-export function makeHand({ N, read, tells = async () => ({}), car, volume, say = () => {}, breathe = () => new Promise((r) => setTimeout(r, 0)) }) {
+export function makeHand({ N, hall = null, read, tells = async () => ({}), car, volume, say = () => {}, breathe = () => new Promise((r) => setTimeout(r, 0)) }) {
   let R = null, worker = null, asks = 0, held = null, by = null, told = null, looked = 0, over = false; const jobs = new Map(), voices = new Map(), places = new Map(), dials = new Map(), sizes = new Map(), buffers = new WeakMap(); let make = null;   // buffers: a voice -> its sound as the room plays it
 
   // ---- a car's voice, off the page's thread; the last few are kept ----
@@ -55,7 +56,7 @@ export function makeHand({ N, read, tells = async () => ({}), car, volume, say =
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     try {
       const [{ makeSoundscape }, { placeAt }, { makeEngine, buffersOf }] = await Promise.all([import('./sources.js'), import('./places.js'), import('./engine.js'), ctx.audioWorklet.addModule(HERE('./echo.js'))]);
-      make = buffersOf; const echo = new AudioWorkletNode(ctx, 'hub-echo', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }), scape = makeSoundscape(ctx, hubSizes(N), { placeAt, echo }); scape.volume(volume());
+      make = buffersOf; const echo = new AudioWorkletNode(ctx, 'hub-echo', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }), scape = makeSoundscape(ctx, withHall(hubSizes(N), hall), { placeAt, echo }); scape.volume(volume());
       if (over) throw new Error('the hub was closed'); let doze = null;
       R = { ctx, scape, quiet: scape.quiet,
         sleep: (on) => { if (on && staying) return; if (!on) { clearTimeout(doze); doze = null; if (ctx.state === 'suspended') ctx.resume(); } else if (doze === null && ctx.state === 'running') doze = setTimeout(() => { doze = null; if (ctx.state === 'running') ctx.suspend(); }, 1500); },   // (the echo's end is let out first; asked again meanwhile, the wait goes on)

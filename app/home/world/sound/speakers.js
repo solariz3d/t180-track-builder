@@ -1,6 +1,7 @@
 // app/home/world/sound/speakers.js: WHAT THE HUB'S SPEAKERS MAKE OF A TUNE (they stand where ../hub/speakers_plan.js puts them). For music.js, and for the page to listen on.
 //
-//   speakersOf(ctx, scape, S) -> { into, dip(on), hear(eye), dispose() }     scape: sources.js makeSoundscape with `hides` below; into: the node a tune is played to; dip: the cars are revving; hear: where the listener is
+//   speakersOf(ctx, scape, S) -> { into, dip(on), hear(eye), dispose() }     scape: sources.js makeSoundscape with `hides` below; S.hall (withHall): those in the protos' hall with them, in the same breath; into: the node a tune is played to; dip: the cars are revving; hear: where the listener is
+//   fromHall(a, b, S)         how much stands between one in the hub and a place in the hall, 0..1: bays and blades, more the further in
 //   behindSpiral(a, b, S)     how much of the spiral stands between two points, 0..1
 //
 // ONE TUNE FROM SEVERAL PLACES: the straight sound of each carries no delay for its way (sources.js), and the two bounces near a speaker keep theirs fixed: a wait that changes
@@ -8,6 +9,7 @@
 import { speakerSpots } from '../hub/speakers_plan.js';
 import { blocked } from './sources.js';
 const REACH = 4;   // m inside which one is not louder
+const OPEN = 8;    // the same for the four in the protos' hall, which is open: they alone fill it, from some 24 m
 const HALL = 3;    // the hall's share. Its table (places.js) counts from the sound 1 m off, and these are as loud 4 m off, and several: so straight and echo are equal about 12 m from one
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -25,7 +27,10 @@ export function upFrom(eye, S) {
   const r = Math.hypot(eye[0], eye[2]), over = smooth(S.ceil - 1.5, S.deckY + 1.2, eye[1]) * (1 - smooth(S.edge + 2, S.edge + 12, r)), out = 0.36 * 8 / (8 + Math.max(0, r - S.openR));
   return { gain: 1 - (1 - out) * over, hz: 14000 * (2400 / 14000) ** over };
 }
-export const hides = (a, b, S) => 1 - (1 - blocked(a, b, S)) * (1 - behindSpiral(a, b, S));
+export function fromHall(a, b, S) {
+  const H = S.hall; if (!H) return 0; const there = (p) => Math.hypot(p[0] - H.x, p[2] - H.z) < H.r, far = there(a) ? b : there(b) ? a : null; return far ? 1 - smooth(S.edge - 8, S.edge + 4, Math.hypot(far[0], far[2])) : 0;
+}
+export const hides = (a, b, S) => 1 - (1 - blocked(a, b, S)) * (1 - behindSpiral(a, b, S)) * (1 - fromHall(a, b, S));
 
 // the speakers fed by one node: the box they all are, the dip under the cars' revs, the one share the hall gets.
 export function speakersOf(ctx, scape, S) {
@@ -35,6 +40,7 @@ export function speakersOf(ctx, scape, S) {
   push.curve = Float32Array.from({ length: 1025 }, (_, i) => { const x = i / 512 - 1; return Math.tanh(1.1 * x) / 1.1; }); push.oversample = '2x';   // a big box pressed a little: soft at the top, never a rasp
   into.connect(low); low.connect(high); high.connect(push); push.connect(body); body.connect(dip); dip.connect(thin); thin.connect(tone); tone.connect(hall); hall.connect(scape.hall);
   const on = speakerSpots(S).map((q, i) => scape.add({ at: q.at, forward: q.forward, out: dip, reach: REACH, share: 0, early: [0.0083 + 0.0011 * i, 0.0171 + 0.0017 * i] }));
+  if (S.hall) S.hall.spots.forEach((q, i) => on.push(scape.add({ at: q.at, forward: q.forward, out: dip, reach: OPEN, share: 0, early: [0.0091 + 0.0011 * i, 0.0179 + 0.0017 * i] })));
   let down = false;
   return { into, dip: (yes, t = ctx.currentTime) => { if (yes === down) return; down = yes; const tc = yes ? 0.05 : 0.45; body.gain.setTargetAtTime(yes ? -4.5 : 0, t, tc); dip.gain.setTargetAtTime(yes ? 0.8 : 1, t, tc); },
     hear: (eye, t = ctx.currentTime) => { const u = upFrom(eye, S); hall.gain.setTargetAtTime(HALL * u.gain, t, 0.08); tone.frequency.setTargetAtTime(u.hz, t, 0.08); },

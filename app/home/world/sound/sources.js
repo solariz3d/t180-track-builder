@@ -1,7 +1,7 @@
 // app/home/world/sound/sources.js: THE HUB AS A ROOM FOR SOUND. Whatever sounds in it has a place; the listener walks and turns, and the thing stays where it stands.
 //
 //   makeSoundscape(ctx, S, { placeAt, echo, hides })  -> { out, hall, add(source), listen(listener), quiet(on), volume(v), echoed(on), dispose() }
-//     S         hubSizes(N): where the concrete is
+//     S         hubSizes(N): where the concrete is. S.hall (hub/speakers_plan.js withHall): the protos' hall, a second room with a floor and a roof of its own
 //     placeAt   places.js; echo: a node that takes one channel and gives two, told the place by echo.port.postMessage (echo.js, 'hub-echo')
 //     hides     (a, b, S) -> 0..1, how much concrete stands between two points; `blocked`, unless another is given. hall: the way into the echo, for what is to be in it once
 //     source    { at: [x, y, z], forward: [x, y, z] | null, out: AudioNode, reach = 4, fall = 1, loud = 1, box = false, share = null, early = null, soon = false }   reach: m inside which it is not louder; fall: how it goes down beyond that (reachOf); loud: times its own
@@ -49,6 +49,9 @@ export function earsOf(at, me) {
   return { right, ahead, ears: [-1, 1].map((e) => { const off = Math.max(0, -e * right); return { late: LATE - e * way / 2, gain: 1 - 0.55 * off, hz: 18000 * Math.pow(0.16, off) * back }; }) };
 }
 
+// the room a place is in, by its floor and its ceiling; null in the open
+export function roomOf(p, S) { const H = S.hall; if (Math.hypot(p[0], p[2]) < S.edge) return p[1] < S.ceil ? { floor: S.floor, ceil: S.ceil } : null; return H && Math.hypot(p[0] - H.x, p[2] - H.z) < H.r && p[1] < H.under ? { floor: H.top, ceil: H.under } : null; }
+
 const BEND = 0.8, ROOF = 0.99, ROOM = 4;   // where the bending begins; the most that leaves; times full scale the curve is drawn for (a shaper holds what is past its ends at them)
 export const ceiling = (x) => { const a = Math.abs(x); return a <= BEND ? x : Math.sign(x) * (BEND + (ROOF - BEND) * Math.tanh((a - BEND) / (ROOF - BEND))); };
 
@@ -69,8 +72,8 @@ export function makeSoundscape(ctx, S, { placeAt, echo, hides = blocked }) {
     earsOf(at, me).ears.forEach((e, i) => { const h = s.heads[i]; glide(h.wait.delayTime, e.late, t, tc); glide(h.gain.gain, e.gain, t, tc); glide(h.dull.frequency, e.hz, t, tc); });
     glide(s.dull.frequency, Math.exp(Math.log(OPEN_HZ) + (Math.log(SHUT_HZ) - Math.log(OPEN_HZ)) * wall) * (0.3 + 0.7 * front), t, tc);
     // the floor's and the slab's bounce: the source seen in the mirror of each. Only where both stand in the same storey
-    const inRoom = Math.hypot(me.at[0], me.at[2]) < S.edge && Math.hypot(at[0], at[2]) < S.edge && me.at[1] < S.ceil && at[1] < S.ceil;
-    for (const e of s.early) { const m = [at[0], 2 * e.plane - at[1], at[2]], D = Math.hypot(m[0] - me.at[0], m[1] - me.at[1], m[2] - me.at[2]);
+    const mine = roomOf(me.at, S), own = roomOf(at, S), inRoom = !!mine && !!own && mine.floor === own.floor;
+    for (const e of s.early) { const m = [at[0], 2 * (own || S)[e.plane] - at[1], at[2]], D = Math.hypot(m[0] - me.at[0], m[1] - me.at[1], m[2] - me.at[2]);
       glide(e.gain.gain, (e.always || inRoom ? 1 : 0) * 0.5 * reachOf(D, s.reach, s.fall) * (1 - wall), t, tc); if (e.late === null) glide(e.delay.delayTime, clamp((D - d) / C, 0, 0.09), t, tc < GLIDE ? tc : 0.06); put(e.pan, m, t, tc); } };
   const ears = (t, tc) => { if (L.positionX) { glide(L.positionX, me.at[0], t, tc); glide(L.positionY, me.at[1], t, tc); glide(L.positionZ, me.at[2], t, tc); glide(L.forwardX, me.forward[0], t, tc); glide(L.forwardY, me.forward[1], t, tc); glide(L.forwardZ, me.forward[2], t, tc); }
     else { L.setPosition(...me.at); L.setOrientation(...me.forward, 0, 1, 0); } };
@@ -84,7 +87,7 @@ export function makeSoundscape(ctx, S, { placeAt, echo, hides = blocked }) {
     from.connect(s.into); head.connect(s.dull); s.dull.connect(s.level);
     s.heads = [0, 1].map((i) => { const h = { wait: ctx.createDelay(0.01), gain: ctx.createGain(), dull: node('lowpass', (n) => { n.frequency.value = 18000; n.Q.value = 0.4; }) }; h.wait.delayTime.value = LATE; s.level.connect(h.wait); h.wait.connect(h.dull); h.dull.connect(h.gain); h.gain.connect(s.pan, 0, i); s.made.push(h.wait, h.gain, h.dull); return h; });
     s.pan.connect(dry); head.connect(s.send); s.send.connect(send);
-    s.early = [{ plane: S.floor, always: false }, { plane: S.ceil, always: false }].map((e, i) => { const n = { ...e, late: early ? early[i] : null, delay: ctx.createDelay(0.1), gain: ctx.createGain(), tone: node('lowpass', (f) => { f.frequency.value = 6000; f.Q.value = 0.5; }), pan: panner('equalpower') }; n.gain.gain.value = 0; if (n.late !== null) n.delay.delayTime.value = n.late;
+    s.early = [{ plane: 'floor', always: false }, { plane: 'ceil', always: false }].map((e, i) => { const n = { ...e, late: early ? early[i] : null, delay: ctx.createDelay(0.1), gain: ctx.createGain(), tone: node('lowpass', (f) => { f.frequency.value = 6000; f.Q.value = 0.5; }), pan: panner('equalpower') }; n.gain.gain.value = 0; if (n.late !== null) n.delay.delayTime.value = n.late;
       head.connect(n.delay); n.delay.connect(n.tone); n.tone.connect(n.gain); n.gain.connect(n.pan); n.pan.connect(dry); return n; });
     list.add(s); aim(s, ctx.currentTime, soon ? 0.001 : GLIDE);
     return { move: (p, f = s.forward) => { s.at = [...p]; s.forward = f && [...f]; aim(s, ctx.currentTime, GLIDE); },

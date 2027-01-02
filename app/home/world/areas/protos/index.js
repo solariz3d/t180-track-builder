@@ -15,6 +15,7 @@ import { stand, clump, feet, hung } from '../../roadside/ring/beds.js';
 import { grower, place as onRing } from '../../hub/garden_leaf.js';
 import { protosPlan, place as inWorld, BAY_R, R } from './plan.js';
 import { nameBoards } from './names.js';
+import { hallSpeakers } from '../../hub/speakers.js';
 import { beamOf, blade, greens, ringIn, ringOf, slabs, post, bridge, lay } from './shapes.js';
 
 const LAMPS = 18, TAU = 2 * Math.PI, NIGHT = { power: 3.2, night: true };
@@ -76,6 +77,7 @@ export async function build(ctx, _, kit) {
   // ---- the bays: a low round stone for the car, and behind it a block for its name ----
   for (const b of P.bays) { const a = Math.atan2(b.z, b.x), at = (g) => lay(g, b.x, P.top, b.z); add('cast', at(ringOf([[BAY_R, -0.1], [BAY_R, 0.1], [BAY_R - 0.06, 0.16], [0.01, 0.16]], 72))); add('ring', at(ringOf([[BAY_R - 0.22, 0.166], [BAY_R - 0.3, 0.166]], 72)));
     const k = BAY_R + 1.0; add('cast', lay(post(1.05, (t) => [-0.42 + 0.26 * t, 0.42, 1.35 - 0.02 * t], 4), b.x + k * Math.cos(a), P.top, b.z + k * Math.sin(a), { ry: -a })); await rest(); }
+  for (const [s, list] of Object.entries(hallSpeakers(P))) for (const g of list) add(s, g);   // the song of the hub plays on in here (sound/speakers.js)
   { const B = bridge(P); put('cast', B.deck); put('cast', B.sides); put('line', B.line); put('steel', B.sill); } await ctx.breathe();
 
   const at = (x, z, y = 0) => { const [X, Z] = inWorld(P, x, z); return [X, y, Z]; }, mid = at(-9, 0, 1), FEET = Math.max(3, 10 - P.bays.length), over = (r) => P.top + ROOF.under + ROOF.up * (ROOF.bend - r) / (ROOF.bend - ROOF.in), hung = P.bays.slice(0, 7).map((b) => { const a = Math.atan2(b.z, b.x); return [9.9 * Math.cos(a), 9.9 * Math.sin(a)]; }), low = Array.from({ length: FEET }, (_, i) => { const t = Math.PI + TAU * (i + 0.5) / FEET; return [LAMPS * Math.cos(t), LAMPS * Math.sin(t)]; }),
