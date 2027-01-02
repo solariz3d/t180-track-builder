@@ -21,7 +21,7 @@ const turning = (S) => { const { poseOf } = require(W + 'idleplace.js'), { SHOTS
     const l = [suns, bays].filter(moves).flat().flatMap((c) => [0, 0.5, 1].map((u) => at(c, u))); if (l.length) out[s.name] = l; }
   for (const [n, l] of Object.entries(out)) if (!l.flat().every(Number.isFinite)) throw new Error(`${n}: an eye of it is no place`); return out; };
 async function eyes(cars = 14) {
-  const { hubSizes } = await import(W + 'hub/sizes.js'), { protosPlan, place } = await import(W + 'areas/protos/plan.js'), F = await import(W + 'areas/protos/flight.js'), S = hubSizes(cars), out = {};
+  const { hubSizes } = await import(W + 'hub/sizes.js'), { protosPlan, place, R } = await import(W + 'areas/protos/plan.js'), F = await import(W + 'areas/protos/flight.js'), S = hubSizes(cars), out = {};
   // four looks from a point, 95 degrees wide each in the bench's picture (2 to 1), so that they lap over
   const four = (x, y, z, tilt) => around(x, y, z, 4, 58, tilt, 0.3);
   out.hub = grid(S.edge + 5, 7, (x, z) => [...four(x, 1.75, z, 0), ...(Math.hypot(x, z) > S.rr ? four(x, 2.6, z, 0.1) : [])]);
@@ -30,8 +30,8 @@ async function eyes(cars = 14) {
   const P = protosPlan({ edge: S.gate.r1, back: S.back.a, cars: 3 });
   for (let i = 0; i < cars; i++) { const fly = F.createFlight({ S, P }), go = (done) => { for (let q = 0; q < 900 && fly.state().at !== done; q++) { const p = fly.frame(1 / 60); if (p && q % 14 === 0) look(p); } }; fly.to(i, i % P.bays.length); go('there'); fly.home(i); go('hub'); }
   for (let k = 0; k < P.bays.length; k++) for (let i = 0; i < 12; i++) look(F.turnPose(P, k, i * Math.PI / 6));
-  for (const e of grid(26, 8, (x, z) => { const [X, Z] = place(P, x, z); return four(X, P.top + 1.75, Z, 0); })) out.protos.push(e);
-  for (let r = P.bridge.from; r < P.c - 24; r += 6) out.protos.push(...four(r * Math.cos(P.a), P.top + 1.75, r * Math.sin(P.a), 0));
+  for (const e of grid(R + 1, 8, (x, z) => { const [X, Z] = place(P, x, z); return four(X, P.top + 1.75, Z, 0); })) out.protos.push(e);
+  for (let r = P.bridge.from; r < P.c - R + 1; r += 6) out.protos.push(...four(r * Math.cos(P.a), P.top + 1.75, r * Math.sin(P.a), 0));
   return { ...out, ...turning(S) }; }
 // a place's group hangs right under the desert, as area-<its name>, or by a name it gave itself (OWN)
 const OWN = ['protos'], NONE = /^(desert-|wild-|ring)/;
