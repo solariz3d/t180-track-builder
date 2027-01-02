@@ -58,6 +58,7 @@ const whole = (P, k) => !!P.bays[k].stage || P.bays.filter((b) => !b.stage).leng
 export function turnPose(P, k, a) { const T = turnOf(P, k), [x, z] = eyeAt(P, k, a), p = place(P, x, z), b = P.bays[k], t = place(P, b.x, b.z), y = P.top + upAt(P, k); return { pos: [p[0], y, p[1]], target: [t[0], y - T.eye + T.look, t[1]], fov: T.fov }; }
 
 // ---- inside the place, in its own metres ----
+const SHORT = 2, SPIN = 200 * Math.PI / 180;   // m: a way shorter than this is none (two turns touch, and one can be at the very point where the other begins); rad/s the view may turn on a way by itself
 const DOOR = 9 - PLACE_R, SETTLE = 3.25;   // m from the place's middle: until here every way is the same; how far into the turn one who comes settles
 const KEEP = 7.2, PAST = 4.7, CORNER = 10;   // m from the middle, where the stage is, and from a proto's middle, that a way keeps; how many metres more it may go to be spared a corner of one radian
 const offLine = ([x, z], [ax, az], [bx, bz]) => { const u = bx - ax, w = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * w) / (u * u + w * w || 1))); return Math.hypot(ax + u * t - x, az + w * t - z); };
@@ -77,7 +78,7 @@ function within(P, from, { door = null, k = null, turn = null }, vel = null) {
   const d = Math.hypot(...from), at = Math.atan2(from[1], from[0]), by = cars.reduce((q, c) => (Math.hypot(from[0] - c.x, from[1] - c.z) < Math.hypot(from[0] - q.x, from[1] - q.z) ? c : q)), r = Math.hypot(from[0] - by.x, from[1] - by.z);
   straight([], from); for (const w of [1, -1]) { const e = at + w * Math.acos(Math.min(1, L / d)); lane(d > L ? [from] : [], e, w, Math.min(d, L)); }
   if (by !== goal && r < TURN.r + 2) { const a = Math.atan2(from[1] - by.z, from[0] - by.x), mid = Math.atan2(-by.z, -by.x); for (const w of [1, -1]) { const full = roundTo(mid - a, w), line = arcOf(by.x, by.z, TURN.r, a, w * full, r); for (let j = 2; j < line.length; j += 2) straight(line.slice(0, j), line[j]); lane(line, Math.atan2(by.z, by.x), -w); } }
-  let best = null; for (const q of ways) { let cost = 0, near = 0, was = vel; for (let j = 1; j < q.pts.length; j++) { const p = q.pts[j - 1], e = q.pts[j], u = [e[0] - p[0], e[1] - p[1]], l = Math.hypot(...u); if (l < 1e-6) continue; cost += l; if (was) { const turns = Math.abs(Math.atan2(was[0] * u[1] - was[1] * u[0], was[0] * u[0] + was[1] * u[1])); if (turns > 0.3) cost += CORNER * turns; } was = u;
+  let best = null; for (const q of ways) { if (lengths(q.pts).pop() < SHORT) continue; let cost = 0, near = 0, was = vel; for (let j = 1; j < q.pts.length; j++) { const p = q.pts[j - 1], e = q.pts[j], u = [e[0] - p[0], e[1] - p[1]], l = Math.hypot(...u); if (l < 1e-6) continue; cost += l; if (was) { const turns = Math.abs(Math.atan2(was[0] * u[1] - was[1] * u[0], was[0] * u[0] + was[1] * u[1])); if (turns > 0.3) cost += CORNER * turns; } was = u;
       if (staged) near = Math.max(near, KEEP - offLine([0, 0], p, e)); for (const c of cars) near = Math.max(near, PAST - offLine([c.x, c.z], p, e)); if (best && near > 0.05 && !best.near) break; }
     near = near > 0.05 ? near : 0; if (!best || (near ? best.near > near : best.near || cost < best.cost)) best = { ...q, cost, near }; }
   return best; }
@@ -98,10 +99,13 @@ function landings({ span, long, T, last }) {
 // ---- a line made into a way ----
 // pts: [x, z]; y(point): the eye's height; ends: the two poses; law: the hub's glide; last: m/s at the far end, the turn's own
 // fine, fine0: m before its end and after its beginning in which it keeps closer to its corners. ends[].way: [yaw, tilt] it looks along there, in place of a target. straight: 1: it looks at what it goes to all the way, 0: it looks along the way first
-function made({ pts, y, ends, law, wide, last, fine = 30, fine0 = -10, straight = 0 }) {
+function made(o) {   // a short way on which the view has far to turn is given the time for it
+  let R = drawn(o); for (let n = 0; n < 4 && R.spin > SPIN; n++) R = drawn({ ...o, time: R.T * Math.min(2, R.spin / SPIN * 1.01) }); return R;
+}
+function drawn({ pts, y, ends, law, wide, last, fine = 30, fine0 = -10, straight = 0, time = 0 }) {
   let line = evenly(pts); const n0 = line.length - 1, both = [0, 1].map((k) => { const row = line.map((p) => p[k]), a = soft(row, 12), b = soft(row, 4); return a.map((v, i) => mix(b[i], v, smooth(((n0 - i) * STEP - fine) / 10) * smooth((i * STEP - fine0) / 10))); }); line = evenly(both[0].map((x, i) => [x, both[1][i]]));
   const n = line.length - 1, sum = lengths(line), long = sum[n], ys = soft(line.map(y), 20); { const d0 = ends[0].pos[1] - ys[0], d1 = ends[1].pos[1] - ys[n], by = Math.min(14, long / 2); for (let i = 0; i <= n; i++) ys[i] += d0 * (1 - smooth(sum[i] / by)) + d1 * (1 - smooth((long - sum[i]) / by)); }
-  const T = law.T1 * (long / law.ARC_REF) ** law.T_EXP, span = (u) => Math.max(0, Math.min(1, (1 - Math.cos(Math.PI * u)) / 2 + last * T / long * (u ** 3 - u ** 2)));   // the hub's own curve, and at its end the pace of the turn
+  const T = time || law.T1 * (long / law.ARC_REF) ** law.T_EXP, span = (u) => Math.max(0, Math.min(1, (1 - Math.cos(Math.PI * u)) / 2 + last * T / long * (u ** 3 - u ** 2)));   // the hub's own curve, and at its end the pace of the turn
   const on = (s) => { const q = Math.max(0, Math.min(1, s / long)); return [read(both2[0], q), read(ys, q), read(both2[1], q)]; }, both2 = [0, 1].map((k) => line.map((p) => p[k]));
   const us = Array.from({ length: N + 1 }, (_, i) => i / N), S = us.map((u) => span(u) * long), eye = S.map(on);
   // where it looks: from what the one end looks at round to a point that runs ahead along the way, and from there to what the other end looks at; one turn into the next, by the nearer side
@@ -110,7 +114,8 @@ function made({ pts, y, ends, law, wide, last, fine = 30, fine0 = -10, straight 
     const eased = (row) => { const q = soft(row, 19); return q.map((v, i) => mix(row[i], v, smooth((1 - rows[i].v) / REST))); };   // softened, but for where it arrives: there it looks at what it goes to and nowhere else, and is at rest when the eye is
     return { yaw: eased(yaw), tilt: eased(rows.map((r) => mix(mix(r.way[1], r.from[1], r.a), r.to[1], r.b))) }; };
   const up = looks(1), down = looks(-1), apart = up.yaw.map((v, i) => down.yaw[i] - v), nil = (q) => q - TAU * Math.round(q / TAU), low = apart.map((v) => v - (apart[0] - nil(apart[0]))), high = apart.map((v) => v - (apart[N] - nil(apart[N])));   // how far apart the two looks are, counted from either end, where they are one
-  return { long, T, line: line.map((p, i) => [p[0], ys[i], p[1]]), at: (u) => span(u) * long, ...landings({ span, long, T, last }), when: (s) => { let a = 0, b = 1; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (span(m) * long < s) a = m; else b = m; } return (a + b) / 2; },
+  const spin = up.yaw.reduce((m, v, i) => (i ? Math.max(m, Math.abs(v - up.yaw[i - 1]) * Math.cos(up.tilt[i])) : 0), 0) * N / T;
+  return { long, T, spin, line: line.map((p, i) => [p[0], ys[i], p[1]]), at: (u) => span(u) * long, ...landings({ span, long, T, last }), when: (s) => { let a = 0, b = 1; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (span(m) * long < s) a = m; else b = m; } return (a + b) / 2; },
     pose: (u, g, end = 0) => {   // g: 1 looking up the way, 0 down it; end: the one it goes to, 0 or 1, by which side it turns round
       const p = on(span(u) * long), yaw = read(up.yaw, u) + read(end ? high : low, u) * (1 - g), tilt = mix(read(down.tilt, u), read(up.tilt, u), g), c = Math.cos(tilt);
       return { pos: p, target: [p[0] + Math.cos(yaw) * c, p[1] + Math.sin(tilt), p[2] + Math.sin(yaw) * c], fov: mix(ends[0].fov, ends[1].fov, smooth(u)) + wide * Math.sin(Math.PI * u) ** 2 }; } };
@@ -163,7 +168,7 @@ export function onward(S, P, { eye, to, fov = 30, glide = GLIDE }) {
 const MOST = 120;   // m drawn on behind the eye
 // what is left of the old motion t s into the new one: x beside it and v quicker than it at the start, both gone after T with no jolt at either end
 const easeOff = (x, v, t, T) => { if (t >= T) return 0; const q = t / T, q3 = q * q * q; return x * (1 - q3 * (10 - 15 * q + 6 * q * q)) + v * T * (q - q3 * (6 - 8 * q + 3 * q * q)); };
-const OFF = { eye: 0.9, look: 1.3, more: 0.35 };   // s; and for the look so much more to a radian it has to come round
+const OFF = { eye: 0.9, look: 1.3, more: 0.35, most: 4 };   // s; and for the look so much more to a radian it has to come round, and never longer than `most`
 const lookOf = (from, to) => { const d = to.map((q, n) => q - from[n]); return [Math.atan2(d[2], d[0]), Math.atan2(d[1], Math.hypot(d[0], d[2]))]; };
 
 export function createFlight({ S, P, plates = P.bays.map((_, n) => n), fov = 30, reduced = () => false, glide = GLIDE }) {
@@ -178,7 +183,11 @@ export function createFlight({ S, P, plates = P.bays.map((_, n) => n), fov = 30,
     start(w, true); at = there ? 'out' : 'back'; u = w.from; if (u > 0) quick = Math.max(0.3, Math.min(3, Math.hypot(...e.vel) / Math.max(0.5, R.pace(u, true))));
     const T = 1 / 240, next = w.after(u, true, quick * T), p = w.pose(u, 1, 1), q = w.pose(next === null ? 1 : next, 1, 1), l = lookOf(p.pos, p.target), m = lookOf(q.pos, q.target);
     const round = near(e.way[0] - l[0]), spin = e.turn[0] - near(m[0] - l[0]) / T, d = Math.abs(round) > 2.4 && round * spin > 0 ? round - Math.sign(round) * TAU : round;   // (nearly half round either way: on, as it turns)
-    off = { t: 0, long: OFF.look + Math.abs(d) * OFF.more, pos: e.pos.map((o, n) => [o - p.pos[n], e.vel[n] - (q.pos[n] - p.pos[n]) / T]), way: [[d, spin], [e.way[1] - l[1], e.turn[1] - (m[1] - l[1]) / T]], fov: [e.fov - p.fov, e.wide - (q.fov - p.fov) / T] }; };
+    off = { t: 0, long: OFF.look + Math.abs(d) * OFF.more, pos: e.pos.map((o, n) => [o - p.pos[n], e.vel[n] - (q.pos[n] - p.pos[n]) / T]), way: [[d, spin], [e.way[1] - l[1], e.turn[1] - (m[1] - l[1]) / T]], fov: [e.fov - p.fov, e.wide - (q.fov - p.fov) / T] };
+    // what is left of the old turning comes on top of the way's own: where the two together are too quick, it is let out over longer
+    const D = 1 / 30, yaws = []; for (let v = u, j = 0; v !== null && j < 180; j++, v = w.after(v, true, D)) { const o = w.pose(v, 1, 1); yaws.push(lookOf(o.pos, o.target)); }
+    const most = (long) => { let m = 0; for (let j = 1; j < yaws.length; j++) m = Math.max(m, Math.abs(near(yaws[j][0] - yaws[j - 1][0]) + easeOff(...off.way[0], j * D, long) - easeOff(...off.way[0], (j - 1) * D, long)) * Math.cos(yaws[j][1]) / D); return m; };
+    let best = most(off.long); for (let long = off.long * 1.1; best > SPIN && long < OFF.most; long *= 1.1) { const m = most(long); if (m < best) { best = m; off.long = long; } } };
   const settle = () => { at = 'there'; k = R.k; a = R.a; roundWay = R.turnWay; round = 1; R = null; }, land = () => { at = 'hub'; R = off = seen = then = null; };
   const swingAt = () => { const d = near(a - middle(P, k)); if (Math.abs(d) > TURN.swing && Math.sign(d) === roundWay) roundWay = -roundWay; };
   const atHome = (car) => { if (!seen) return true; const h = hubPose(S, car); return Math.hypot(...h.pos.map((q, n) => q - seen.pos[n])) < 0.05 && Math.hypot(...seen.vel) < 0.2; };
