@@ -685,6 +685,10 @@ class T180World extends HTMLElement {
     const pp = new THREE.RenderPipeline(renderer);
     const scenePass = makeScenePass(scene, camera, theme.samples || 0);
     pp.outputNode = theme.post(scenePass);
+    // for what comes in on the land (areas/veil.js): the depth the last frame was drawn with, as the card has it; and whether the intro still lies over the world, so that nobody sees what comes
+    W.pictureDepth = () => { const d = scenePass.renderTarget.depthTexture, t = d && renderer.backend.get(d); return (t && t.texture) || null; };
+    // (not before the world is drawn whole: until then the page has the opening itself to do)
+    let drawnOnce = false; W.covered = () => { const i = drawnOnce && document.getElementById('intro'); return !!i && !i.classList.contains('out'); };
     const held = W.solar && W.backend === 'webgpu' && theme.samples > 1 ? createHeld({ renderer, scene, camera, pass: scenePass, lives: () => slots.map((sl) => sl.sg), time: shaderTime }) : null;
     if (held) { const again = setInterval(() => held.look(), 1000); this._cleanup.push(() => clearInterval(again), () => held.dispose()); } W.held = held;   // for the measuring surface; look: the card's memory given back while nothing is held
     const replay = W.solar && W.backend === 'webgpu' ? createReplay({ renderer, scene, camera, pass: scenePass }) : null; if (replay) this._cleanup.push(() => replay.dispose()); W.replay = replay;
@@ -1007,9 +1011,9 @@ class T180World extends HTMLElement {
     window.addEventListener('focus', onFront); window.addEventListener('blur', onFront); document.addEventListener('visibilitychange', onHidden); this.addEventListener('world-walk', onWalk); onFront(); whereNow();
     this._cleanup.push(() => { window.removeEventListener('focus', onFront); window.removeEventListener('blur', onFront); document.removeEventListener('visibilitychange', onHidden); this.removeEventListener('world-walk', onWalk); record.end(); });
     W.drawnWhole = new Promise((r) => { drawnDone = r; });
-    W.drawnWhole.then(() => { if (protosMay) protosMay(); });
-    W.drawnWhole.then(() => { W.turning = () => !this.reduce.matches && !walk.on(); });   // the cars turn before his eyes from here on: what is made meanwhile keeps to what the screen leaves (outside/desert.js). Not before: the opening itself is in a hurry
-    W.drawnWhole.then(() => { renderer.compileYieldInterval = COMPILE_SHOWN_MS;   // shown from here on: short slices (COMPILE_SHOWN_MS)
+    W.drawnWhole.then(() => { drawnOnce = true; if (protosMay) protosMay(); });
+    W.drawnWhole.then(() => { W.turning = () => !this.reduce.matches && !walk.on() && !W.covered(); });   // the cars turn before his eyes from here on: what is made meanwhile keeps to what the screen leaves (outside/desert.js). Not before: the opening itself is in a hurry
+    W.drawnWhole.then(() => { const short = () => { if (this._disposed) return; if (W.covered()) setTimeout(short, 50); else if (!paintWaits) renderer.compileYieldInterval = COMPILE_SHOWN_MS; }; short();   // shown from here on: short slices (COMPILE_SHOWN_MS)
       Promise.resolve(this.invoke('hub_is_drawn')).catch((e) => console.warn(`the program was not told that the hub is drawn: ${(e && e.message) || e}`)); });   // this start's browser switches did their work (src-tauri/src/store.rs)
     const loop = this._loop = createFrameLoop({ raf: (f) => requestAnimationFrame(f), caf: (i) => cancelAnimationFrame(i), now: () => performance.now(), alive: () => this.isConnected,
       frame: (dt, gap) => { record.beat(document.timeline.currentTime);
