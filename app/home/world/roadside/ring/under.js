@@ -25,8 +25,9 @@ export function* underCarSteps(A, frame = frameOf(), { every = 150 } = {}) {
   const { along: [e, f], across: [g, h] } = frame, P = A.position, I = A.index, n = P.length / 3, { cell } = GRID, S = new Float64Array(n), D = new Float64Array(n), U = new Float64Array(n);
   let s0 = Infinity, s1 = -Infinity, d0 = Infinity, d1 = -Infinity;
   for (let i = 0; i < n; i++) { const x = P[3 * i], z = P[3 * i + 2], v = x * g + z * h, y = P[3 * i + 1] - RING.up; S[i] = (angle(y, v) * RING.r - GRID.from) / cell; D[i] = (x * e + z * f - PLAN.at + RING.half) / cell; U[i] = max(0, RING.r - hypot(v, y)); s0 = min(s0, S[i]); s1 = max(s1, S[i]); d0 = min(d0, D[i]); d1 = max(d1, D[i]); }
-  const m = ceil(ROUND / cell), a0 = max(0, floor(s0) - m), a1 = min(GRID.rows, ceil(s1) + m), rows = a1 - a0, b0 = min(0, floor(d0)), wide = max(GRID.cols, ceil(d1) + 1) - b0, low = new Float32Array(rows * wide).fill(-1), high = new Float32Array(rows * wide);   // wide: the car may stand out over a kerb
+  const m = ceil(ROUND / cell), a0 = max(0, floor(s0) - m), a1 = min(GRID.rows, ceil(s1) + m), rows = a1 - a0;
   if (!(rows > 0)) throw new Error('under: this car does not stand on the loop\'s road');
+  const b0 = min(0, floor(d0)), wide = max(GRID.cols, ceil(d1) + 1) - b0, low = new Float32Array(rows * wide).fill(-1), high = new Float32Array(rows * wide);   // wide: the car may stand out over a kerb
   // ---- the car as columns over the road: where each begins and ends ----
   for (let t = 0, k = 0; t < I.length; t += 3, k++) { const a = I[t], b = I[t + 1], c = I[t + 2], us = S[b] - S[a], ud = D[b] - D[a], uu = U[b] - U[a], ws = S[c] - S[a], wd = D[c] - D[a], wu = U[c] - U[a], q = max(1, ceil(max(hypot(us, ud), hypot(ws, wd), hypot(us - ws, ud - wd)) / 0.7));
     for (let i = 0; i <= q; i++) for (let j = 0; i + j <= q; j++) { const r = floor(S[a] + (us * i + ws * j) / q) - a0, w = floor(D[a] + (ud * i + wd * j) / q) - b0, u = U[a] + (uu * i + wu * j) / q; if (r < 0 || r >= rows) continue; const o = r * wide + w; if (low[o] < 0) low[o] = high[o] = u; else if (u < low[o]) low[o] = u; else if (u > high[o]) high[o] = u; }
