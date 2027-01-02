@@ -86,6 +86,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The hub's idle cameras show cars, and nothing else.** The shots of the empty building, its trees and the hub from outside are gone, and so are those of many cars in which a car was small or out of sight for a moment: 37 shots are left of 66,
+  each with a car in it from its first frame to its last. Fewer shots come round sooner: one is seen again after half of the others at the earliest.
 - **The canyon's walls stand like rock** (`tools/land/faces.cjs`, `tools/hub-land.cjs`). Round the outside of the map every wall was one sheet from the top to the sand, like a hung curtain, and inside it many had even ribs from foot to rim. Most of those ribs are gone; here and there a wall still has a row of like columns. The outer walls now have rubble, cliffs and ledges, their feet where they were;
   every face is made of flat pieces that meet in corners, each bed broken in other places, each panel about as wide as its bed is high, and some cliffs run through two beds. The rock under roads, places, pylons and the lake keeps its shape.
 - **No more straight bars of light and dark down the canyon walls, in the hub and in Assetto Corsa** (`app/home/world/outside/land.js`, `app/home/world/outside/landskin.js`). Each point of a wall looked its own way, so low sun drew an upright bar to every column of points on rock that is nearly flat.

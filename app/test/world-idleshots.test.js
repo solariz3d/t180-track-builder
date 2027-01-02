@@ -19,10 +19,9 @@ const ctxOf = (bay, nose, car = CARS[2], sun = SUN) => ({ bay, sun, car: { bay, 
 
 test('the shot table as shipped reads with no problems', () => { assert.deepEqual(checkShots(T.SHOTS), []); });
 
-test('the families have their share, and no shot goes out into the map: the hub holds only what is seen from it', () => {
+test('every shot is of cars, and none needs a place out on the map', () => {
   const n = {}; for (const s of T.SHOTS) n[s.family] = (n[s.family] || 0) + 1;
-  for (const [k, least] of Object.entries({ car: 20, cars: 16, inside: 10, hub: 10 })) assert.ok(n[k] >= least, `${k}: ${n[k]} of at least ${least}`);
-  assert.equal(n.world, undefined); assert.deepEqual(T.SHOTS.filter((s) => s.needs.length).map((s) => s.name), []);
+  assert.deepEqual(Object.keys(n).sort(), ['car', 'cars']); assert.ok(n.car >= 20 && n.cars >= 12, JSON.stringify(n)); assert.deepEqual(T.SHOTS.filter((s) => s.needs.length).map((s) => s.name), []);
 });
 
 test('every shot has a name of its own, a lens of the kit, six to ten seconds, and names what it needs near', () => {
@@ -31,7 +30,7 @@ test('every shot has a name of its own, a lens of the kit, six to ten seconds, a
 });
 
 test('a mistake in a shot is named with its field', () => {
-  const s = ONE[0], w = { ...T.SHOTS.find((q) => q.family === 'hub'), family: 'world' }, one = (o, base = s) => checkShots([{ ...base, ...o }]);
+  const s = ONE[0], w = { ...require('./idleshots-outside.js').SHOTS[0], family: 'world' }, one = (o, base = s) => checkShots([{ ...base, ...o }]);
   assert.match(one({ family: 'boat' })[0], /family "boat" is not/);
   assert.match(one({ cam: [['own', 'x', 0, 0], ['own', 1, 0, 0]] })[0], /cam from: "x" is not a share of the car/);
   assert.match(one({ cam: [['nose', 0, 'wid+1', 1], ['nose', 0, 4, 1]] })[0], /cam from: "wid\+1" is not a number, or len/);
@@ -91,6 +90,15 @@ test('a car shot that is not a close one keeps its car in the picture and lets i
     const mid = see(0, 0, 0.5), box = [-1, 1].flatMap((a) => [-1, 1].flatMap((l) => [0, 1].map((t) => see(a, l, t)))).filter(Boolean), wide = Math.min(1, Math.max(...box.map((q) => q[0]))) - Math.max(-1, Math.min(...box.map((q) => q[0])));
     if (!mid || Math.abs(mid[0]) > 0.8 || Math.abs(mid[1]) > 0.8) bad.add(`${s.name}: a car of ${car.len} m has its middle at ${mid && mid.map((x) => x.toFixed(2))} (1 is the edge)`); if (wide < 0.6) bad.add(`${s.name}: a car of ${car.len} m fills ${(wide * 50).toFixed(0)} % of the picture's width`); }
   assert.deepEqual([...bad], []);
+});
+
+test('a shot of many cars has one in its picture from its first frame to its last, a tenth of the picture wide or more: 1 to 24 cars, every bay, the sun on any side', () => {
+  const bad = new Set();
+  for (let n = 1; n <= 24; n++) { const S = hubSizes(n), m = measuresOf(infoOf(S)); for (const s of T.SHOTS.filter((q) => q.family === 'cars' && !(q.least > n))) for (const bay of S.bays) for (const sun of [-Math.PI / 2, 0, 1, 2.5]) for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+    const ctx = { bay, sun }, { pos, dir } = poseOf(s, k, ctx, m), lens = lensAt(s, k, ctx, m), h = Math.hypot(dir[0], dir[2]), r = [-dir[2] / h, 0, dir[0] / h], u = [-dir[1] * dir[0] / h, h, -dir[1] * dir[2] / h]; let most = 0;
+    for (const b of S.bays) { const v = [S.rr * Math.cos(b) - pos[0], 0.7 - pos[1], S.rr * Math.sin(b) - pos[2]], z = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]; if (z <= 1) continue; const x = (v[0] * r[0] + v[2] * r[2]) / z * lens / 18, y = (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) / z * lens / 10.125; if (Math.abs(x) < 0.85 && Math.abs(y) < 0.9) most = Math.max(most, 5 * lens / 36 / z); }
+    if (most < 0.1) bad.add(`${s.name}: ${(most * 100).toFixed(0)} % at ${k}, ${n} cars`); } }
+  assert.deepEqual([...bad].slice(0, 20), []);
 });
 
 test('a room that does not give a measure is refused by that measure\'s name', () => {
